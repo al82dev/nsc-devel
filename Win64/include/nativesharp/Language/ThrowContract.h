@@ -13,4 +13,4 @@ struct ThrowContract final
     bool crossesCAbi = false;
     bool hasAdapter = false;
 };
-}
+} // namespace nativesharp::language

@@ -17,8 +17,8 @@ using nativesharp::mir::MirFunction;
 using nativesharp::mir::MirInstruction;
 using nativesharp::mir::MirModule;
 using nativesharp::mir::MirOpcode;
-using nativesharp::mir::MirVerifier;
 using nativesharp::mir::MirValue;
+using nativesharp::mir::MirVerifier;
 using nativesharp::sema::Symbol;
 using nativesharp::sema::SymbolKind;
 using nativesharp::sema::Type;
@@ -54,7 +54,7 @@ MirInstruction* addReturnVoid(FunctionFixture& fixture)
     fixture.entry->addInstruction(instruction);
     return instruction;
 }
-}
+} // namespace
 
 int main()
 {
@@ -195,7 +195,7 @@ int main()
         addReturnVoid(fixture);
         MirVerifier verifier;
         tests.expect(verifier.verify(fixture.module),
-            "verifier deliberately permits multiple definitions before SSA construction");
+                     "verifier deliberately permits multiple definitions before SSA construction");
     }
 
     {
@@ -231,7 +231,6 @@ int main()
         MirVerifier verifier;
         tests.expect(!verifier.verify(module), "verifier rejects virtual values crossing function ownership");
     }
-
 
     {
         Type* type = types.functionType(types.builtin(TypeKind::Void), {});
@@ -337,13 +336,11 @@ int main()
         fixture.entry->addInstruction(address);
         addReturnVoid(fixture);
         MirVerifier verifier;
-        tests.expect(
-            !verifier.verify(fixture.module),
-            "verifier rejects array index.address with pointer base mismatch");
+        tests.expect(!verifier.verify(fixture.module),
+                     "verifier rejects array index.address with pointer base mismatch");
         tests.expect(verifier.error().find("array index.address") != std::string::npos,
-            "array index.address negative test fails for the intended base/result relationship");
+                     "array index.address negative test fails for the intended base/result relationship");
     }
-
 
     {
         Type* type = types.functionType(types.builtin(TypeKind::Void), {});
@@ -356,9 +353,8 @@ int main()
         fixture.entry->addInstruction(constant);
         addReturnVoid(fixture);
         MirVerifier verifier;
-        tests.expect(
-            !verifier.verify(fixture.module),
-            "verifier rejects constant payload incompatible with result type");
+        tests.expect(!verifier.verify(fixture.module),
+                     "verifier rejects constant payload incompatible with result type");
     }
 
     {
@@ -386,7 +382,6 @@ int main()
         tests.expect(!verifier.verify(module), "verifier rejects duplicate function symbols at module level");
     }
 
-
     {
         Type* type = types.functionType(types.builtin(TypeKind::Void), {});
         Symbol functionSymbol(SymbolKind::Function, "F", type, nullptr);
@@ -399,9 +394,8 @@ int main()
         addReturnVoid(fixture);
         MirVerifier verifier;
         tests.expect(!verifier.verify(fixture.module),
-            "verifier rejects load.symbol for local storage not owned by the current function");
+                     "verifier rejects load.symbol for local storage not owned by the current function");
     }
-
 
     {
         Type* type = types.functionType(types.builtin(TypeKind::Void), {});
@@ -432,7 +426,6 @@ int main()
         tests.expect(!verifier.verify(fixture.module), "verifier rejects relational comparison on pointers");
     }
 
-
     {
         Type* parameterType = types.builtin(TypeKind::Int);
         Type* functionType = types.functionType(types.builtin(TypeKind::Void), {parameterType});
@@ -444,9 +437,8 @@ int main()
         addReturnVoid(fixture);
         MirVerifier verifier;
         tests.expect(!verifier.verify(fixture.module),
-            "verifier rejects runtime parameter values without an explicit positional param instruction");
+                     "verifier rejects runtime parameter values without an explicit positional param instruction");
     }
-
 
     {
         Type* parameterType = types.builtin(TypeKind::Int);

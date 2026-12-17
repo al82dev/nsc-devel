@@ -13,8 +13,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -24,23 +24,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -51,15 +44,11 @@ ExitCode runDriver(
     return result;
 }
 
-bool rejected(
-    const std::filesystem::path& directory,
-    std::string_view source,
-    std::string& diagnostic)
+bool rejected(const std::filesystem::path& directory, std::string_view source, std::string& diagnostic)
 {
     writeProject(directory, "Rejected", source);
     const std::string project = (directory / "Rejected.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--check-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--check-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
@@ -70,19 +59,24 @@ bool rejected(
 std::string functionContaining(std::string_view module, std::string_view marker)
 {
     const std::size_t markerAt = module.find(marker);
-    if (markerAt == std::string_view::npos) return {};
+    if (markerAt == std::string_view::npos)
+    {
+        return {};
+    }
     const std::size_t begin = module.rfind("define ", markerAt);
     const std::size_t end = module.find("\n}\n", markerAt);
-    if (begin == std::string_view::npos || end == std::string_view::npos) return {};
+    if (begin == std::string_view::npos || end == std::string_view::npos)
+    {
+        return {};
+    }
     return std::string(module.substr(begin, end + 3U - begin));
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t01_typed_parameter_packs";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t01_typed_parameter_packs";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
@@ -148,35 +142,30 @@ namespace TypedPacks
 
     const std::string positiveProject = (positive / "TypedPacks.nsproj").string();
     const std::string executable = (positive / "TypedPacks.exe").string();
-    const std::array<std::string_view, 5> emitArguments = {
-        "--emit-project-oop-exe", positiveProject, "-O0", "-o", executable};
+    const std::array<std::string_view, 5> emitArguments = {"--emit-project-oop-exe", positiveProject, "-O0", "-o",
+                                                           executable};
     std::string output;
     std::string error;
     const ExitCode emitted = runDriver(emitArguments, output, error);
-    tests.expect(
-        emitted == ExitCode::Success,
-        "O0 accepts zero/one/many, direct-span forwarding, noheap, and fixed-over-pack overloads (" +
-            error + output + ")");
+    tests.expect(emitted == ExitCode::Success,
+                 "O0 accepts zero/one/many, direct-span forwarding, noheap, and fixed-over-pack overloads (" + error +
+                     output + ")");
     if (emitted == ExitCode::Success)
     {
         const std::string command = "\"" + executable + "\"";
-        tests.expect(
-            std::system(command.c_str()) == 42,
-            "typed parameter packs execute with left-to-right element evaluation");
+        tests.expect(std::system(command.c_str()) == 42,
+                     "typed parameter packs execute with left-to-right element evaluation");
     }
 
-    const std::array<std::string_view, 3> llvmArguments = {
-        "--dump-project-oop-llvm", positiveProject, "-O0"};
+    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", positiveProject, "-O0"};
     output.clear();
     error.clear();
     const bool dumped = runDriver(llvmArguments, output, error) == ExitCode::Success;
     const std::string packFunction = functionContaining(output, "params.elements");
-    tests.expect(
-        dumped && !packFunction.empty() &&
-            packFunction.find("alloca [3 x i32]") != std::string::npos &&
-            packFunction.find("params.span") != std::string::npos &&
-            packFunction.find("call ptr @__nativesharp_alloc") == std::string::npos,
-        "expanded packs use explicit stack storage and make no heap-allocation call (" + error + ")");
+    tests.expect(dumped && !packFunction.empty() && packFunction.find("alloca [3 x i32]") != std::string::npos &&
+                     packFunction.find("params.span") != std::string::npos &&
+                     packFunction.find("call ptr @__nativesharp_alloc") == std::string::npos,
+                 "expanded packs use explicit stack storage and make no heap-allocation call (" + error + ")");
 
     std::string diagnostic;
     const bool ownerRejected = rejected(root / "owner", R"NS(
@@ -191,10 +180,11 @@ class Program
         return Consume(move(value));
     }
 }
-)NS", diagnostic);
-    tests.expect(
-        ownerRejected && diagnostic.find("an expanded params span only borrows its elements") != std::string::npos,
-        "expanded packs reject ownership transfer and non-copyable elements (" + diagnostic + ")");
+)NS",
+                                        diagnostic);
+    tests.expect(ownerRejected &&
+                     diagnostic.find("an expanded params span only borrows its elements") != std::string::npos,
+                 "expanded packs reject ownership transfer and non-copyable elements (" + diagnostic + ")");
 
     diagnostic.clear();
     const bool directEscapeRejected = rejected(root / "direct-escape", R"NS(
@@ -205,12 +195,11 @@ class Program
     public static ReadOnlySpan<int> Leak() { return Capture(20, 22); }
     public static int Main() { return 0; }
 }
-)NS", diagnostic);
-    tests.expect(
-        directEscapeRejected &&
-            diagnostic.find("expanded parameter pack") != std::string::npos &&
-            diagnostic.find("cannot escape") != std::string::npos,
-        "a view backed by an expanded pack cannot escape through a direct return (" + diagnostic + ")");
+)NS",
+                                               diagnostic);
+    tests.expect(directEscapeRejected && diagnostic.find("expanded parameter pack") != std::string::npos &&
+                     diagnostic.find("cannot escape") != std::string::npos,
+                 "a view backed by an expanded pack cannot escape through a direct return (" + diagnostic + ")");
 
     diagnostic.clear();
     const bool localEscapeRejected = rejected(root / "local-escape", R"NS(
@@ -225,10 +214,10 @@ class Program
     }
     public static int Main() { return 0; }
 }
-)NS", diagnostic);
-    tests.expect(
-        localEscapeRejected && diagnostic.find("cannot be returned") != std::string::npos,
-        "a local view retains the expanded-pack frame origin (" + diagnostic + ")");
+)NS",
+                                              diagnostic);
+    tests.expect(localEscapeRejected && diagnostic.find("cannot be returned") != std::string::npos,
+                 "a local view retains the expanded-pack frame origin (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

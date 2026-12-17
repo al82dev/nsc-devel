@@ -35,17 +35,18 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view text)
 {
-    return std::ranges::any_of(
-        compilation.diagnostics().diagnostics(),
-        [text](const auto& diagnostic) { return diagnostic.message().find(text) != std::string::npos; });
+    return std::ranges::any_of(compilation.diagnostics().diagnostics(),
+                               [text](const auto& diagnostic)
+                               {
+                                   return diagnostic.message().find(text) != std::string::npos;
+                               });
 }
 
 void testPositivePipeline(TestContext& tests, const std::filesystem::path& root)
@@ -116,83 +117,122 @@ namespace Demo
     tests.expect(compilation.oopHirModel() != nullptr, "monomorphized callables reach HIR");
     tests.expect(compilation.oopMirModel() != nullptr, "monomorphized callables reach MIR");
     if (!ok || compilation.genericModel() == nullptr || compilation.nameLookup() == nullptr ||
-        compilation.oopHirModel() == nullptr || compilation.oopMirModel() == nullptr) return;
+        compilation.oopHirModel() == nullptr || compilation.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     const auto templates = compilation.genericModel()->templates();
     const auto specializations = compilation.genericModel()->specializations();
     tests.expect(templates.size() == 5, "five generic templates are registered exactly once");
     tests.expect(specializations.size() == 7, "seven unique concrete specializations are materialized");
-    tests.expect(std::ranges::count_if(templates, [](const auto& item) {
-        return item.kind == GenericTemplateKind::Struct;
-    }) == 2, "two struct templates are distinguished");
-    tests.expect(std::ranges::count_if(templates, [](const auto& item) {
-        return item.kind == GenericTemplateKind::Class;
-    }) == 1, "one class template is distinguished");
-    tests.expect(std::ranges::count_if(templates, [](const auto& item) {
-        return item.kind == GenericTemplateKind::Method;
-    }) == 2, "two method templates are distinguished");
-    tests.expect(std::ranges::count_if(specializations, [](const auto& item) {
-        return item.specializationKey.find("Box`1<int>") != std::string::npos;
-    }) == 1, "repeated Box<int> use hits the specialization cache");
-    tests.expect(std::ranges::count_if(specializations, [](const auto& item) {
-        return item.specializationKey.find("Identity``1<int>") != std::string::npos;
-    }) == 1, "repeated Identity<int> call hits the method specialization cache");
-    tests.expect(std::ranges::any_of(specializations, [](const auto& item) {
-        return item.specializationKey.find("Box`1<long>") != std::string::npos;
-    }), "one template can produce a distinct long specialization");
-    tests.expect(std::ranges::any_of(specializations, [](const auto& item) {
-        return item.specializationKey.find("Pair`2<int,int>") != std::string::npos;
-    }), "two-parameter generic struct substitution is canonicalized");
-    tests.expect(std::ranges::any_of(specializations, [](const auto& item) {
-        return item.specializationKey.find("Holder`1<int>") != std::string::npos;
-    }), "generic class specialization is materialized");
-    tests.expect(std::ranges::all_of(specializations, [](const auto& item) {
-        return item.specializedSyntax != nullptr && !item.specializedName.empty();
-    }), "every cache record points at a concrete synthetic AST declaration");
+    tests.expect(std::ranges::count_if(templates,
+                                       [](const auto& item)
+                                       {
+                                           return item.kind == GenericTemplateKind::Struct;
+                                       }) == 2,
+                 "two struct templates are distinguished");
+    tests.expect(std::ranges::count_if(templates,
+                                       [](const auto& item)
+                                       {
+                                           return item.kind == GenericTemplateKind::Class;
+                                       }) == 1,
+                 "one class template is distinguished");
+    tests.expect(std::ranges::count_if(templates,
+                                       [](const auto& item)
+                                       {
+                                           return item.kind == GenericTemplateKind::Method;
+                                       }) == 2,
+                 "two method templates are distinguished");
+    tests.expect(std::ranges::count_if(specializations,
+                                       [](const auto& item)
+                                       {
+                                           return item.specializationKey.find("Box`1<int>") != std::string::npos;
+                                       }) == 1,
+                 "repeated Box<int> use hits the specialization cache");
+    tests.expect(std::ranges::count_if(specializations,
+                                       [](const auto& item)
+                                       {
+                                           return item.specializationKey.find("Identity``1<int>") != std::string::npos;
+                                       }) == 1,
+                 "repeated Identity<int> call hits the method specialization cache");
+    tests.expect(std::ranges::any_of(specializations,
+                                     [](const auto& item)
+                                     {
+                                         return item.specializationKey.find("Box`1<long>") != std::string::npos;
+                                     }),
+                 "one template can produce a distinct long specialization");
+    tests.expect(std::ranges::any_of(specializations,
+                                     [](const auto& item)
+                                     {
+                                         return item.specializationKey.find("Pair`2<int,int>") != std::string::npos;
+                                     }),
+                 "two-parameter generic struct substitution is canonicalized");
+    tests.expect(std::ranges::any_of(specializations,
+                                     [](const auto& item)
+                                     {
+                                         return item.specializationKey.find("Holder`1<int>") != std::string::npos;
+                                     }),
+                 "generic class specialization is materialized");
+    tests.expect(std::ranges::all_of(specializations,
+                                     [](const auto& item)
+                                     {
+                                         return item.specializedSyntax != nullptr && !item.specializedName.empty();
+                                     }),
+                 "every cache record points at a concrete synthetic AST declaration");
 
     const std::string genericDump = nativesharp::frontend::ProjectGenericModelDumper::dump(*compilation.genericModel());
     tests.expect(genericDump.find("templates=5 specializations=7") != std::string::npos,
-        "generic dump exposes template and specialization cardinality");
+                 "generic dump exposes template and specialization cardinality");
     tests.expect(genericDump.find("Box__g1__int") != std::string::npos,
-        "generic dump exposes deterministic concrete type names");
+                 "generic dump exposes deterministic concrete type names");
     tests.expect(genericDump.find("Identity__g1__long") != std::string::npos,
-        "generic dump exposes deterministic concrete method names");
+                 "generic dump exposes deterministic concrete method names");
     tests.expect(genericDump.find("Pair__g2__int__int") != std::string::npos,
-        "generic dump preserves generic arity in the synthetic name");
+                 "generic dump preserves generic arity in the synthetic name");
 
     const std::string hir = nativesharp::frontend::ProjectOopHirModelDumper::dump(*compilation.oopHirModel());
-    tests.expect(hir.find("generic-specialization=Stage44Positive::Demo.Algorithms.Identity``1<int>") != std::string::npos,
-        "HIR records the canonical method specialization key");
+    tests.expect(hir.find("generic-specialization=Stage44Positive::Demo.Algorithms.Identity``1<int>") !=
+                     std::string::npos,
+                 "HIR records the canonical method specialization key");
     tests.expect(hir.find("generic-specialization=Stage44Positive::Demo.Box`1<int>") != std::string::npos,
-        "HIR records specialization provenance for methods cloned from a generic type");
+                 "HIR records specialization provenance for methods cloned from a generic type");
     const std::string mir = nativesharp::frontend::ProjectOopMirModelDumper::dump(*compilation.oopMirModel());
-    tests.expect(mir.find("type:Stage44Positive::Demo.Box__g1__int__h") != std::string::npos && mir.find("size=4 align=4") != std::string::npos,
-        "MIR uses Stage 40 physical layout for Box<int>");
-    tests.expect(mir.find("type:Stage44Positive::Demo.Box__g1__long__h") != std::string::npos && mir.find("size=8 align=8") != std::string::npos,
-        "MIR specializes value layout for Box<long>");
-    tests.expect(mir.find("type:Stage44Positive::Demo.Pair__g2__int__int__h") != std::string::npos && mir.find("size=8 align=4") != std::string::npos,
-        "MIR computes concrete layout after two-parameter substitution");
+    tests.expect(mir.find("type:Stage44Positive::Demo.Box__g1__int__h") != std::string::npos &&
+                     mir.find("size=4 align=4") != std::string::npos,
+                 "MIR uses Stage 40 physical layout for Box<int>");
+    tests.expect(mir.find("type:Stage44Positive::Demo.Box__g1__long__h") != std::string::npos &&
+                     mir.find("size=8 align=8") != std::string::npos,
+                 "MIR specializes value layout for Box<long>");
+    tests.expect(mir.find("type:Stage44Positive::Demo.Pair__g2__int__int__h") != std::string::npos &&
+                     mir.find("size=8 align=4") != std::string::npos,
+                 "MIR computes concrete layout after two-parameter substitution");
     tests.expect(mir.find("Holder__g1__int") != std::string::npos,
-        "generic class references use the normal native class ABI");
+                 "generic class references use the normal native class ABI");
     tests.expect(mir.find("First__g1__int") != std::string::npos && mir.find("builtin:int[]") != std::string::npos,
-        "T[] inside a generic method substitutes to the Stage 41 dynamic array representation");
+                 "T[] inside a generic method substitutes to the Stage 41 dynamic array representation");
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*compilation.nameLookup(), *compilation.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(), "Stage 44 concrete MIR lowers to LLVM");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "Stage 44 LLVM verifies before optimization");
     const std::string llvm = module->text();
     tests.expect(llvm.find("Box__g1__int") != std::string::npos, "LLVM contains concrete Box<int> symbols");
     tests.expect(llvm.find("Box__g1__long") != std::string::npos, "LLVM contains concrete Box<long> symbols");
-    tests.expect(llvm.find("Holder__g1__int") != std::string::npos, "LLVM contains the concrete generic class descriptor/callables");
+    tests.expect(llvm.find("Holder__g1__int") != std::string::npos,
+                 "LLVM contains the concrete generic class descriptor/callables");
     tests.expect(llvm.find("Identity__g1__int") != std::string::npos, "LLVM contains concrete Identity<int>");
     tests.expect(llvm.find("Identity__g1__long") != std::string::npos, "LLVM contains concrete Identity<long>");
     tests.expect(llvm.find("<T>") == std::string::npos, "LLVM receives no source-level generic parameter syntax");
     tests.expect(llvm.find("comdat any") != std::string::npos,
-        "generic ODR definitions retain per-symbol COMDAT selection");
-    tests.expect(llvm.find("__nsc_generic_odr_") == std::string::npos,
+                 "generic ODR definitions retain per-symbol COMDAT selection");
+    tests.expect(
+        llvm.find("__nsc_generic_odr_") == std::string::npos,
         "generic ODR definitions use their physical symbol as the COFF leader instead of a detached byte global");
 
     std::string targetError;
@@ -201,23 +241,24 @@ namespace Demo
 #else
     constexpr auto optimizationLevel = nativesharp::llvm_backend::LlvmOptimizationLevel::O2;
 #endif
-    auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(
-        optimizationLevel, targetError);
+    auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(optimizationLevel, targetError);
     tests.expect(target != nullptr && targetError.empty(), "Stage 44 obtains the Windows x64 target machine");
-    if (target == nullptr) return;
+    if (target == nullptr)
+    {
+        return;
+    }
     tests.expect(target->configureModuleForTarget(*module, targetError), "Stage 44 applies Win64 data layout");
     nativesharp::llvm_backend::LlvmOptimizer optimizer;
     tests.expect(optimizer.optimize(*module, *target, optimizationLevel, targetError),
-        "monomorphized LLVM survives the selected optimization level");
+                 "monomorphized LLVM survives the selected optimization level");
     tests.expect(module->verify(verifyError), "optimized Stage 44 LLVM remains verifier-clean");
     const auto object = directory / "stage44.obj";
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Stage 44 emits Windows x64 COFF");
+                 "Stage 44 emits Windows x64 COFF");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "Stage 44 COFF passes structural verification");
     tests.expect(verifier.info().machine == 0x8664, "Stage 44 COFF machine is AMD64 / 0x8664");
 }
-
 
 void testAdvancedMonomorphization(TestContext& tests, const std::filesystem::path& root)
 {
@@ -261,18 +302,19 @@ public class Program
 )NS");
         ProjectCompilation compilation;
         std::string error;
-        const bool ok = compilation.compileProjectOopMir(
-            directory / "GenericInterfaceHierarchy.nsproj", error);
+        const bool ok = compilation.compileProjectOopMir(directory / "GenericInterfaceHierarchy.nsproj", error);
         tests.expect(ok && error.empty(),
-            "generic interface inheritance, constraints, closed static members, and dispatch reach OOP MIR");
+                     "generic interface inheritance, constraints, closed static members, and dispatch reach OOP MIR");
         if (ok && compilation.genericModel() != nullptr)
         {
-            const auto interfaces = std::ranges::count_if(
-                compilation.genericModel()->specializations(), [](const auto& specialization)
-                {
-                    return specialization.kind == GenericTemplateKind::Interface;
-                });
-            tests.expect(interfaces == 2,
+            const auto interfaces =
+                std::ranges::count_if(compilation.genericModel()->specializations(),
+                                      [](const auto& specialization)
+                                      {
+                                          return specialization.kind == GenericTemplateKind::Interface;
+                                      });
+            tests.expect(
+                interfaces == 2,
                 "IValue<int> and ITaggedValue<int> are each represented by one closed interface specialization");
         }
     }
@@ -305,17 +347,14 @@ class Program
 )NS");
         ProjectCompilation compilation;
         std::string error;
-        const bool ok = compilation.compileProjectOopMir(
-            directory / "GenericInterfaceImplementation.nsproj", error);
+        const bool ok = compilation.compileProjectOopMir(directory / "GenericInterfaceImplementation.nsproj", error);
         tests.expect(ok && error.empty(),
-            "a closed generic interface implementation is demanded by its interface table");
+                     "a closed generic interface implementation is demanded by its interface table");
         if (ok && compilation.oopHirModel() != nullptr)
         {
-            const std::string hir = nativesharp::frontend::ProjectOopHirModelDumper::dump(
-                *compilation.oopHirModel());
-            tests.expect(hir.find("Box__g1__int") != std::string::npos &&
-                    hir.find("Get") != std::string::npos,
-                "the interface-only generic implementation reaches concrete HIR");
+            const std::string hir = nativesharp::frontend::ProjectOopHirModelDumper::dump(*compilation.oopHirModel());
+            tests.expect(hir.find("Box__g1__int") != std::string::npos && hir.find("Get") != std::string::npos,
+                         "the interface-only generic implementation reaches concrete HIR");
         }
     }
 
@@ -330,16 +369,18 @@ class H { public Box<Box<int>> Nested; public Node<int> Root; }
         ProjectCompilation compilation;
         std::string error;
         const bool ok = compilation.compileProjectNames(directory / "NestedRecursive.nsproj", error);
-        tests.expect(ok && error.empty(), "nested and self-recursive generic uses monomorphize without parser whitespace hacks");
+        tests.expect(ok && error.empty(),
+                     "nested and self-recursive generic uses monomorphize without parser whitespace hacks");
         tests.expect(compilation.genericModel() != nullptr && compilation.genericModel()->specializations().size() == 3,
-            "nested Box<Box<int>> and recursive Node<int> reuse the specialization cache");
+                     "nested Box<Box<int>> and recursive Node<int> reuse the specialization cache");
         if (compilation.genericModel() != nullptr)
         {
-            const std::string dump = nativesharp::frontend::ProjectGenericModelDumper::dump(*compilation.genericModel());
+            const std::string dump =
+                nativesharp::frontend::ProjectGenericModelDumper::dump(*compilation.genericModel());
             tests.expect(dump.find("Box__g1__int__h") != std::string::npos,
-                "inner nested generic specialization is concrete");
+                         "inner nested generic specialization is concrete");
             tests.expect(dump.find("Node__g1__int__h") != std::string::npos,
-                "recursive generic reference resolves to the in-progress cached specialization");
+                         "recursive generic reference resolves to the in-progress cached specialization");
         }
     }
 
@@ -363,9 +404,9 @@ class H
         const bool ok = compilation.compileProjectOopMir(directory / "ArityOverload.nsproj", error);
         tests.expect(ok && error.empty(), "generic identities are disambiguated by arity for types and methods");
         tests.expect(compilation.genericModel() != nullptr && compilation.genericModel()->templates().size() == 4,
-            "same source name with different generic arity yields distinct templates");
+                     "same source name with different generic arity yields distinct templates");
         tests.expect(compilation.genericModel() != nullptr && compilation.genericModel()->specializations().size() == 4,
-            "both generic arities produce independent concrete specializations");
+                     "both generic arities produce independent concrete specializations");
     }
 
     {
@@ -389,52 +430,72 @@ namespace Outer { using Provider; namespace Inner { using Local = Alternative.It
         if (ok && compilation.genericModel() != nullptr)
         {
             const auto records = compilation.genericModel()->templates();
-            const auto found = std::ranges::find_if(records, [](const auto& item) { return item.name == "F"; });
+            const auto found = std::ranges::find_if(records,
+                                                    [](const auto& item)
+                                                    {
+                                                        return item.name == "F";
+                                                    });
             tests.expect(found != records.end(), "generic method declaration is present");
             if (found != records.end())
             {
-                tests.expect(std::ranges::find(found->declarationImports, "Provider") != found->declarationImports.end(),
-                    "generic record retains its declaration import");
+                tests.expect(std::ranges::find(found->declarationImports, "Provider") !=
+                                 found->declarationImports.end(),
+                             "generic record retains its declaration import");
                 tests.expect(std::ranges::find(found->declarationAliases,
-                    std::pair<std::string, std::string>{"Pick", "Provider.Item"}) != found->declarationAliases.end(),
-                    "generic record retains its declaration alias");
-                tests.expect(found->sourceImports.size() == 2 &&
-                    found->sourceImports[0].namespaceName.empty() &&
-                    found->sourceImports[0].alias.empty() && found->sourceImports[0].target == "Provider" &&
-                    found->sourceImports[1].namespaceName.empty() &&
-                    found->sourceImports[1].alias == "Pick" && found->sourceImports[1].target == "Provider.Item",
+                                               std::pair<std::string, std::string>{"Pick", "Provider.Item"}) !=
+                                 found->declarationAliases.end(),
+                             "generic record retains its declaration alias");
+                tests.expect(
+                    found->sourceImports.size() == 2 && found->sourceImports[0].namespaceName.empty() &&
+                        found->sourceImports[0].alias.empty() && found->sourceImports[0].target == "Provider" &&
+                        found->sourceImports[1].namespaceName.empty() && found->sourceImports[1].alias == "Pick" &&
+                        found->sourceImports[1].target == "Provider.Item",
                     "generic record retains exact file-level directives without synthetic imports");
             }
-            const auto first = std::ranges::find_if(records, [](const auto& item) { return item.name == "G"; });
-            const auto second = std::ranges::find_if(records, [](const auto& item) { return item.name == "H"; });
+            const auto first = std::ranges::find_if(records,
+                                                    [](const auto& item)
+                                                    {
+                                                        return item.name == "G";
+                                                    });
+            const auto second = std::ranges::find_if(records,
+                                                     [](const auto& item)
+                                                     {
+                                                         return item.name == "H";
+                                                     });
             tests.expect(first != records.end() && second != records.end(), "both scoped generic methods are present");
             if (first != records.end() && second != records.end())
             {
                 tests.expect(std::ranges::find(first->declarationAliases,
-                    std::pair<std::string, std::string>{"Local", "Provider.Item"}) != first->declarationAliases.end(),
-                    "first generic record retains its own scoped alias");
+                                               std::pair<std::string, std::string>{"Local", "Provider.Item"}) !=
+                                 first->declarationAliases.end(),
+                             "first generic record retains its own scoped alias");
                 tests.expect(std::ranges::find(second->declarationAliases,
-                    std::pair<std::string, std::string>{"Local", "Alternative.Item"}) != second->declarationAliases.end(),
-                    "second generic record retains its distinct scoped alias");
+                                               std::pair<std::string, std::string>{"Local", "Alternative.Item"}) !=
+                                 second->declarationAliases.end(),
+                             "second generic record retains its distinct scoped alias");
                 tests.expect(first->sourceImports.size() == 3 &&
-                    first->sourceImports.back().namespaceName == "ScopedA" &&
-                    first->sourceImports.back().alias == "Local" &&
-                    first->sourceImports.back().target == "Provider.Item",
-                    "first record retains its exact scoped alias");
+                                 first->sourceImports.back().namespaceName == "ScopedA" &&
+                                 first->sourceImports.back().alias == "Local" &&
+                                 first->sourceImports.back().target == "Provider.Item",
+                             "first record retains its exact scoped alias");
                 tests.expect(second->sourceImports.size() == 3 &&
-                    second->sourceImports.back().namespaceName == "ScopedB" &&
-                    second->sourceImports.back().alias == "Local" &&
-                    second->sourceImports.back().target == "Alternative.Item",
-                    "second record retains its exact scoped alias without leaking the first");
+                                 second->sourceImports.back().namespaceName == "ScopedB" &&
+                                 second->sourceImports.back().alias == "Local" &&
+                                 second->sourceImports.back().target == "Alternative.Item",
+                             "second record retains its exact scoped alias without leaking the first");
             }
-            const auto nested = std::ranges::find_if(records, [](const auto& item) { return item.name == "J"; });
+            const auto nested = std::ranges::find_if(records,
+                                                     [](const auto& item)
+                                                     {
+                                                         return item.name == "J";
+                                                     });
             tests.expect(nested != records.end() && nested->sourceImports.size() == 4 &&
-                nested->sourceImports[2].namespaceName == "Outer" &&
-                nested->sourceImports[2].alias.empty() && nested->sourceImports[2].target == "Provider" &&
-                nested->sourceImports[3].namespaceName == "Outer.Inner" &&
-                nested->sourceImports[3].alias == "Local" &&
-                nested->sourceImports[3].target == "Alternative.Item",
-                "nested record retains both authored lexical scopes in order");
+                             nested->sourceImports[2].namespaceName == "Outer" &&
+                             nested->sourceImports[2].alias.empty() && nested->sourceImports[2].target == "Provider" &&
+                             nested->sourceImports[3].namespaceName == "Outer.Inner" &&
+                             nested->sourceImports[3].alias == "Local" &&
+                             nested->sourceImports[3].target == "Alternative.Item",
+                         "nested record retains both authored lexical scopes in order");
         }
     }
 
@@ -455,9 +516,9 @@ namespace Shared
 }
 )NS");
         writeFile(app / "GenericApp.nsproj",
-            "<Project><PropertyGroup><Name>GenericApp</Name></PropertyGroup><ItemGroup>"
-            "<Compile Include=\"**/*.ns\" /><ProjectReference Include=\"../Core/GenericCore.nsproj\" />"
-            "</ItemGroup></Project>");
+                  "<Project><PropertyGroup><Name>GenericApp</Name></PropertyGroup><ItemGroup>"
+                  "<Compile Include=\"**/*.ns\" /><ProjectReference Include=\"../Core/GenericCore.nsproj\" />"
+                  "</ItemGroup></Project>");
         writeFile(app / "Main.ns", R"NS(
 using Shared;
 class H
@@ -472,15 +533,17 @@ class H
         ProjectCompilation compilation;
         std::string error;
         const bool ok = compilation.compileProjectOopMir(app / "GenericApp.nsproj", error);
-        tests.expect(ok && error.empty(), "generic templates remain usable across ProjectReference visibility boundaries");
+        tests.expect(ok && error.empty(),
+                     "generic templates remain usable across ProjectReference visibility boundaries");
         tests.expect(compilation.genericModel() != nullptr && compilation.genericModel()->specializations().size() == 2,
-            "referenced generic class and generic method are each monomorphized once");
+                     "referenced generic class and generic method are each monomorphized once");
     }
 }
 
 void testNegativeContracts(TestContext& tests, const std::filesystem::path& root)
 {
-    const auto expectGenericReject = [&](std::string_view name, std::string_view source, std::string_view expected) {
+    const auto expectGenericReject = [&](std::string_view name, std::string_view source, std::string_view expected)
+    {
         const auto directory = root / std::string(name);
         writeProject(directory, name);
         writeFile(directory / "Main.ns", source);
@@ -494,16 +557,19 @@ void testNegativeContracts(TestContext& tests, const std::filesystem::path& root
     expectGenericReject("WrongTypeArity", R"NS(
 class Box<T> { public T Value; }
 class H { public static void F() { Box<int, long> value; } }
-)NS", "expects 1 type argument(s) but received 2");
+)NS",
+                        "expects 1 type argument(s) but received 2");
 
     expectGenericReject("OpenGenericUse", R"NS(
 class Box<T> { public T Value; }
 class H { public static void F() { Box value; } }
-)NS", "expects 1 type argument(s) but received 0");
+)NS",
+                        "expects 1 type argument(s) but received 0");
 
     expectGenericReject("UnknownGenericType", R"NS(
 class H { public Missing<int> Value; }
-)NS", "does not name a unique visible generic class/struct template");
+)NS",
+                        "does not name a unique visible generic class/struct template");
 
     expectGenericReject("WrongMethodArity", R"NS(
 class H
@@ -511,11 +577,13 @@ class H
     public static T Identity<T>(T value) { return value; }
     public static int F() { return Identity<int, long>(1); }
 }
-)NS", "expects 1 type argument(s) but received 2");
+)NS",
+                        "expects 1 type argument(s) but received 2");
 
     expectGenericReject("UnknownGenericMethod", R"NS(
 class H { public static int F() { return Missing<int>(1); } }
-)NS", "does not match any visible generic method declaration");
+)NS",
+                        "does not match any visible generic method declaration");
 
     expectGenericReject("AmbiguousGenericMethod", R"NS(
 namespace A { public class C { public static T F<T>(T value) { return value; } } }
@@ -523,11 +591,13 @@ namespace B { public class C { public static T F<T>(T value) { return value; } }
 using A;
 using B;
 class H { public static int Run() { return C.F<int>(1); } }
-)NS", "is ambiguous between 2 visible generic method declarations");
+)NS",
+                        "is ambiguous between 2 visible generic method declarations");
 
     expectGenericReject("PartialGeneric", R"NS(
 partial class Box<T> { public T Value; }
-)NS", "partial generic types are deferred beyond Stage 44");
+)NS",
+                        "partial generic types are deferred beyond Stage 44");
 
     {
         const auto directory = root / "GenericMethodInsideGenericType";
@@ -545,9 +615,11 @@ class H { public static void F() { Box<int> value = null; } }
     expectGenericReject("DuplicateGenericIdentity", R"NS(
 class Box<T> { public T A; }
 class Box<U> { public U B; }
-)NS", "duplicate generic type identity");
+)NS",
+                        "duplicate generic type identity");
 
-    const auto syntaxReject = [&](std::string_view name, std::string_view source, std::string_view expected) {
+    const auto syntaxReject = [&](std::string_view name, std::string_view source, std::string_view expected)
+    {
         const auto directory = root / std::string(name);
         writeProject(directory, name);
         writeFile(directory / "Main.ns", source);
@@ -560,7 +632,8 @@ class Box<U> { public U B; }
 
     syntaxReject("DuplicateParameter", R"NS(
 class Box<T, T> { public T Value; }
-)NS", "duplicate generic type parameter");
+)NS",
+                 "duplicate generic type parameter");
 
     // YA NO SE APLAZAN: NSC-LIMIT-007 implemento los constraints, y con ellos desaparecio el
     // mensaje «generic constraints are deferred beyond Stage 44» que esta comprobacion exigia.
@@ -568,9 +641,10 @@ class Box<T, T> { public T Value; }
     // de constraints-- y el parser lo sigue rechazando, ahora por lo que de verdad le pasa.
     syntaxReject("ConstraintWithoutConstraintList", R"NS(
 class Box<T> where T { public T Value; }
-)NS", "expected ':' or '==' after the constrained generic parameter");
+)NS",
+                 "expected ':' or '==' after the constrained generic parameter");
 }
-}
+} // namespace
 
 int main()
 {

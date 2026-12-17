@@ -49,4 +49,4 @@ struct CppImportedStaticMethod final
     // WC2: which parameters are by-value pointers to `wchar_t`, which a NativeSharp string may reach (WC1).
     std::vector<bool> parameterPointeeWideCharacter = {};
 };
-}
+} // namespace nativesharp::frontend

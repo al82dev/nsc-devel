@@ -6,14 +6,14 @@ namespace nativesharp::driver
 {
 class CompilerLanguageScope final
 {
-  public:
+public:
     explicit CompilerLanguageScope(CompilerLanguage language) noexcept;
     ~CompilerLanguageScope();
 
-    CompilerLanguageScope(const CompilerLanguageScope &) = delete;
-    CompilerLanguageScope &operator=(const CompilerLanguageScope &) = delete;
+    CompilerLanguageScope(const CompilerLanguageScope&) = delete;
+    CompilerLanguageScope& operator=(const CompilerLanguageScope&) = delete;
 
-  private:
+private:
     CompilerLanguage previous_;
 };
 } // namespace nativesharp::driver

@@ -11,4 +11,4 @@ struct ModuleLifetimeState final
     std::size_t liveObjects = 0;
     bool unloading = false;
 };
-}
+} // namespace nativesharp::language

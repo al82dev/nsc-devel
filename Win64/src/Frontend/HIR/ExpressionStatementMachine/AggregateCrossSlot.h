@@ -14,4 +14,4 @@ struct AggregateCrossSlot final
     std::uint64_t storageAlignment = 1U;
     bool volatileAccess = false;
 };
-}
+} // namespace nativesharp::frontend::internal

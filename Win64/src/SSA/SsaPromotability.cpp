@@ -17,13 +17,11 @@ bool isFunctionStorage(const sema::Symbol* symbol) noexcept
     {
         return false;
     }
-    return symbol->kind() == sema::SymbolKind::Variable ||
-        symbol->kind() == sema::SymbolKind::Parameter;
+    return symbol->kind() == sema::SymbolKind::Variable || symbol->kind() == sema::SymbolKind::Parameter;
 }
-}
+} // namespace
 
-std::vector<sema::Symbol*> SsaPromotability::findPromotableSymbols(
-    const mir::MirFunction* function) const
+std::vector<sema::Symbol*> SsaPromotability::findPromotableSymbols(const mir::MirFunction* function) const
 {
     std::vector<sema::Symbol*> result;
     if (function == nullptr || !function->defined())
@@ -41,9 +39,7 @@ std::vector<sema::Symbol*> SsaPromotability::findPromotableSymbols(
     return result;
 }
 
-bool SsaPromotability::isPromotable(
-    const mir::MirFunction* function,
-    const sema::Symbol* symbol) const
+bool SsaPromotability::isPromotable(const mir::MirFunction* function, const sema::Symbol* symbol) const
 {
     if (function == nullptr || !function->defined() || !isFunctionStorage(symbol))
     {
@@ -84,4 +80,4 @@ bool SsaPromotability::isPromotable(
     }
     return true;
 }
-}
+} // namespace nativesharp::ssa

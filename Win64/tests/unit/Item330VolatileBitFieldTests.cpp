@@ -20,23 +20,17 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view extraItems = {})
+void writeProject(const std::filesystem::path& root, std::string_view name, std::string_view source,
+                  std::string_view extraItems = {})
 {
-    writeFile(root / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) + "</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup>" + std::string(extraItems) +
-        "</Project>");
+    writeFile(root / (std::string(name) + ".nsproj"), "<Project><PropertyGroup><Name>" + std::string(name) +
+                                                          "</Name></PropertyGroup>"
+                                                          "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup>" +
+                                                          std::string(extraItems) + "</Project>");
     writeFile(root / "Main.ns", source);
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -46,7 +40,7 @@ nativesharp::ExitCode runDriver(
     error = err.str();
     return code;
 }
-}
+} // namespace
 
 int main()
 {
@@ -99,38 +93,37 @@ public class Program
 
     for (const std::string_view optimization : {std::string_view("-O0"), std::string_view("-O2")})
     {
-        const std::array<std::string_view, 3> llvmArguments = {
-            "--dump-project-oop-llvm", project, optimization};
+        const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", project, optimization};
         const bool lowered = runDriver(llvmArguments, output, error) == ExitCode::Success;
         tests.expect(lowered, std::string(optimization) + " volatile bit fields lower (" + error + ")");
         if (lowered)
         {
             tests.expect(output.find("load volatile i32") != std::string::npos &&
                              output.find("store volatile i32") != std::string::npos,
-                std::string(optimization) + " accesses the complete allocation unit as volatile");
+                         std::string(optimization) + " accesses the complete allocation unit as volatile");
             tests.expect(output.find("load atomic") == std::string::npos &&
                              output.find("store atomic") == std::string::npos &&
                              output.find("fence ") == std::string::npos,
-                std::string(optimization) + " volatile remains non-atomic");
+                         std::string(optimization) + " volatile remains non-atomic");
         }
 
         const std::string suffix = optimization == "-O0" ? "O0" : "O2";
         const std::string executable = (valid / ("VolatileBitFields" + suffix + ".exe")).string();
-        const std::array<std::string_view, 5> executableArguments = {
-            optimization, "--emit-project-oop-exe", project, "-o", executable};
+        const std::array<std::string_view, 5> executableArguments = {optimization, "--emit-project-oop-exe", project,
+                                                                     "-o", executable};
         const bool emitted = runDriver(executableArguments, output, error) == ExitCode::Success;
         tests.expect(emitted, suffix + " volatile bit-field executable emits (" + error + ")");
         if (emitted)
         {
             tests.expect(std::system(("\"" + executable + "\"").c_str()) == 0,
-                suffix + " volatile updates preserve adjacent fields");
+                         suffix + " volatile updates preserve adjacent fields");
         }
     }
 
     const auto producer = root / "producer";
     writeFile(producer / "Producer.nsproj",
-        "<Project><PropertyGroup><Name>Producer</Name><OutputType>StaticLibrary</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>Producer</Name><OutputType>StaticLibrary</OutputType>"
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(producer / "Registers.ns", R"NS(
 namespace Shared
 {
@@ -139,18 +132,15 @@ namespace Shared
 )NS");
     const std::string producerProject = (producer / "Producer.nsproj").string();
     const std::string producerLibrary = (producer / "Producer.lib").string();
-    const std::array<std::string_view, 5> producerArguments = {
-        "-O0", "--emit-project-oop-lib", producerProject, "-o", producerLibrary};
-    const bool producerEmitted =
-        runDriver(producerArguments, output, error) == ExitCode::Success;
-    tests.expect(producerEmitted,
-        "volatile bit-field producer emits NSMETA (" + error + ")");
+    const std::array<std::string_view, 5> producerArguments = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                               producerLibrary};
+    const bool producerEmitted = runDriver(producerArguments, output, error) == ExitCode::Success;
+    tests.expect(producerEmitted, "volatile bit-field producer emits NSMETA (" + error + ")");
 
     const auto consumer = root / "consumer";
-    const std::string references =
-        "<ItemGroup><LibraryReference Include=\"" +
-        (producer / "Producer.lib").generic_string() + "\" Metadata=\"" +
-        (producer / "Producer.nsmeta").generic_string() + "\" /></ItemGroup>";
+    const std::string references = "<ItemGroup><LibraryReference Include=\"" +
+                                   (producer / "Producer.lib").generic_string() + "\" Metadata=\"" +
+                                   (producer / "Producer.nsmeta").generic_string() + "\" /></ItemGroup>";
     writeProject(consumer, "Consumer", R"NS(
 using Shared;
 public class Consumer
@@ -161,18 +151,17 @@ public class Consumer
         return value->Ready;
     }
 }
-)NS", references);
+)NS",
+                 references);
     const std::string consumerProject = (consumer / "Consumer.nsproj").string();
-    const std::array<std::string_view, 3> consumerArguments = {
-        "--dump-project-oop-llvm", consumerProject, "-O0"};
+    const std::array<std::string_view, 3> consumerArguments = {"--dump-project-oop-llvm", consumerProject, "-O0"};
     output.clear();
     error.clear();
-    const bool consumed = producerEmitted &&
-        runDriver(consumerArguments, output, error) == ExitCode::Success;
+    const bool consumed = producerEmitted && runDriver(consumerArguments, output, error) == ExitCode::Success;
     tests.expect(consumed, "LibraryReference reconstructs volatile bit fields (" + error + ")");
     tests.expect(consumed && output.find("load volatile i32") != std::string::npos &&
                      output.find("store volatile i32") != std::string::npos,
-        "precompiled volatile bit fields retain unit-level volatile accesses");
+                 "precompiled volatile bit fields retain unit-level volatile accesses");
 
     return tests.resultKeeping(root);
 }

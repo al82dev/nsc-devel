@@ -8,10 +8,8 @@ void ProjectCallableBindingIndex::clear() noexcept
     size_ = 0;
 }
 
-void ProjectCallableBindingIndex::record(
-    std::size_t callableOrdinal,
-    const ast::AstNode* syntax,
-    std::size_t bindingOrdinal)
+void ProjectCallableBindingIndex::record(std::size_t callableOrdinal, const ast::AstNode* syntax,
+                                         std::size_t bindingOrdinal)
 {
     if (syntax == nullptr)
     {
@@ -19,9 +17,7 @@ void ProjectCallableBindingIndex::record(
     }
 
     auto& bindingsByCallable = bindingOrdinalsBySyntaxAndCallable_[syntax];
-    const auto [ignored, inserted] = bindingsByCallable.insert_or_assign(
-        callableOrdinal,
-        bindingOrdinal);
+    const auto [ignored, inserted] = bindingsByCallable.insert_or_assign(callableOrdinal, bindingOrdinal);
     static_cast<void>(ignored);
     if (inserted)
     {
@@ -29,9 +25,8 @@ void ProjectCallableBindingIndex::record(
     }
 }
 
-std::optional<std::size_t> ProjectCallableBindingIndex::latest(
-    const ast::AstNode* syntax,
-    std::size_t callableOrdinal) const noexcept
+std::optional<std::size_t> ProjectCallableBindingIndex::latest(const ast::AstNode* syntax,
+                                                               std::size_t callableOrdinal) const noexcept
 {
     const auto syntaxIterator = bindingOrdinalsBySyntaxAndCallable_.find(syntax);
     if (syntaxIterator == bindingOrdinalsBySyntaxAndCallable_.end())
@@ -51,4 +46,4 @@ std::size_t ProjectCallableBindingIndex::size() const noexcept
 {
     return size_;
 }
-}
+} // namespace nativesharp::frontend

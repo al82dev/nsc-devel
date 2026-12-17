@@ -18,8 +18,6 @@ private:
     friend struct ProjectOopHirModelTestAccess;
 
     static std::string dumpNodeForTesting(const ProjectOopMirNode* node, int depth);
-    static std::size_t nodeTraversalDepthForTesting(
-        const ProjectOopMirNode* node,
-        std::size_t& visitedNodes);
+    static std::size_t nodeTraversalDepthForTesting(const ProjectOopMirNode* node, std::size_t& visitedNodes);
 };
-}
+} // namespace nativesharp::frontend

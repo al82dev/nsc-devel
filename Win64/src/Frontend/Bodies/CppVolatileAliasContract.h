@@ -20,15 +20,33 @@ inline std::size_t cVolatilePointeeScalarWidth(std::string_view typeKey)
     unsigned depth = 0;
     while (const auto element = ProjectMemberModel::fixedArrayElementTypeKey(key))
     {
-        if (++depth > 64) return 0;
+        if (++depth > 64)
+        {
+            return 0;
+        }
         key = *element;
     }
-    if (!key.ends_with('*')) return 0;
+    if (!key.ends_with('*'))
+    {
+        return 0;
+    }
     key.pop_back();
-    if (key == "builtin:bool" || key == "builtin:sbyte" || key == "builtin:byte") return 1;
-    if (key == "builtin:short" || key == "builtin:ushort") return 2;
-    if (key == "builtin:int" || key == "builtin:uint" || key == "builtin:float") return 4;
-    if (key == "builtin:long" || key == "builtin:ulong" || key == "builtin:double") return 8;
+    if (key == "builtin:bool" || key == "builtin:sbyte" || key == "builtin:byte")
+    {
+        return 1;
+    }
+    if (key == "builtin:short" || key == "builtin:ushort")
+    {
+        return 2;
+    }
+    if (key == "builtin:int" || key == "builtin:uint" || key == "builtin:float")
+    {
+        return 4;
+    }
+    if (key == "builtin:long" || key == "builtin:ulong" || key == "builtin:double")
+    {
+        return 8;
+    }
     return 0;
 }
-}
+} // namespace nativesharp::frontend::method_body_detail

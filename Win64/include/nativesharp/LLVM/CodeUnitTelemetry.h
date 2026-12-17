@@ -33,4 +33,4 @@ struct CodeUnitTelemetry final
     //     optimizacion, intentada solo despues de fallar la busqueda por identidad MIR.
     CodeUnitIrReuse irReuse = CodeUnitIrReuse::Off;
 };
-}
+} // namespace nativesharp::llvm_backend

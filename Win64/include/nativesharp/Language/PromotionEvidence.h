@@ -16,4 +16,4 @@ struct PromotionEvidence final
     bool artifactsReproducible = false;
     bool hashesPublished = false;
 };
-}
+} // namespace nativesharp::language

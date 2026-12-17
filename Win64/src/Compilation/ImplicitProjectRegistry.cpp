@@ -29,16 +29,20 @@ std::string registryKey(const std::filesystem::path& projectFile)
 {
     std::error_code error;
     std::filesystem::path canonical = std::filesystem::weakly_canonical(projectFile, error);
-    if (error) canonical = projectFile.lexically_normal();
+    if (error)
+    {
+        canonical = projectFile.lexically_normal();
+    }
     const auto encoded = canonical.generic_u8string();
     std::string key(reinterpret_cast<const char*>(encoded.data()), encoded.size());
-    std::ranges::transform(key, key.begin(), [](unsigned char value)
-    {
-        return static_cast<char>(std::tolower(value));
-    });
+    std::ranges::transform(key, key.begin(),
+                           [](unsigned char value)
+                           {
+                               return static_cast<char>(std::tolower(value));
+                           });
     return key;
 }
-}
+} // namespace
 
 void ImplicitProjectRegistry::add(const std::filesystem::path& projectFile, std::string text)
 {
@@ -52,7 +56,10 @@ std::optional<std::string> ImplicitProjectRegistry::find(const std::filesystem::
     const std::string key = registryKey(projectFile);
     const std::lock_guard<std::mutex> lock(registryMutex());
     const auto found = registryTexts().find(key);
-    if (found == registryTexts().end()) return std::nullopt;
+    if (found == registryTexts().end())
+    {
+        return std::nullopt;
+    }
     return found->second;
 }
-}
+} // namespace nativesharp::compilation

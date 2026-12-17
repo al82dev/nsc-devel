@@ -24,12 +24,11 @@ std::string inputPathUtf8(const std::filesystem::path& path)
 std::string inputPathKey(const std::filesystem::path& path)
 {
     std::string key = inputPathUtf8(path.lexically_normal());
-    std::transform(
-        key.begin(), key.end(), key.begin(),
-        [](unsigned char value)
-        {
-            return static_cast<char>(std::tolower(value));
-        });
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char value)
+                   {
+                       return static_cast<char>(std::tolower(value));
+                   });
     return key;
 }
 
@@ -40,9 +39,7 @@ void appendIdentityField(std::string& material, std::string_view value)
     material.append(value);
 }
 
-std::string logicalInputPath(
-    const std::filesystem::path& rootDirectory,
-    const std::filesystem::path& path)
+std::string logicalInputPath(const std::filesystem::path& rootDirectory, const std::filesystem::path& path)
 {
     const std::filesystem::path relative = path.lexically_relative(rootDirectory);
     if (!relative.empty() && *relative.begin() != "..")
@@ -65,9 +62,12 @@ struct SourceRead final
         try
         {
             buffer = source::SourceManager::readFileBuffer(path, error);
-            if (!buffer) return;
-            const std::span<const std::uint8_t> bytes{
-                reinterpret_cast<const std::uint8_t*>(buffer->data()), buffer->size()};
+            if (!buffer)
+            {
+                return;
+            }
+            const std::span<const std::uint8_t> bytes{reinterpret_cast<const std::uint8_t*>(buffer->data()),
+                                                      buffer->size()};
             digest = basic::sha256Hex(basic::sha256(bytes));
         }
         catch (...)
@@ -78,21 +78,31 @@ struct SourceRead final
     }
 };
 
-void readSources(
-    std::span<const std::filesystem::path> paths,
-    std::span<SourceRead> reads,
-    driver::CompilationWorkerPool* pool)
+void readSources(std::span<const std::filesystem::path> paths, std::span<SourceRead> reads,
+                 driver::CompilationWorkerPool* pool)
 {
-    if (reads.empty()) return;
+    if (reads.empty())
+    {
+        return;
+    }
     if (reads.size() == 1 || pool == nullptr)
     {
-        for (auto& read : reads) read.run(paths[read.ordinal]);
+        for (auto& read : reads)
+        {
+            read.run(paths[read.ordinal]);
+        }
         return;
     }
     try
     {
         for (auto& read : reads)
-            pool->submit([paths, slot = &read](std::size_t) { slot->run(paths[slot->ordinal]); });
+        {
+            pool->submit(
+                [paths, slot = &read](std::size_t)
+                {
+                    slot->run(paths[slot->ordinal]);
+                });
+        }
     }
     catch (...)
     {
@@ -103,25 +113,19 @@ void readSources(
     pool->wait();
 }
 
-bool appendInputIdentity(
-    std::string& material,
-    const std::filesystem::path& rootDirectory,
-    const std::filesystem::path& path,
-    const std::string& pathKey,
-    SourceRead* read,
-    const std::unordered_map<std::string, std::string>& inputDigests,
-    const std::unordered_map<std::string, std::uintmax_t>& inputSizes,
-    std::unordered_map<std::string, std::string>& newSourceBuffers,
-    std::unordered_map<std::string, std::string>& newInputDigests,
-    std::unordered_map<std::string, std::uintmax_t>& newInputSizes,
-    const LibraryMetadataRepository& metadataRepository,
-    const FileDigestCache& digestCache,
-    std::string& error)
+bool appendInputIdentity(std::string& material, const std::filesystem::path& rootDirectory,
+                         const std::filesystem::path& path, const std::string& pathKey, SourceRead* read,
+                         const std::unordered_map<std::string, std::string>& inputDigests,
+                         const std::unordered_map<std::string, std::uintmax_t>& inputSizes,
+                         std::unordered_map<std::string, std::string>& newSourceBuffers,
+                         std::unordered_map<std::string, std::string>& newInputDigests,
+                         std::unordered_map<std::string, std::uintmax_t>& newInputSizes,
+                         const LibraryMetadataRepository& metadataRepository, const FileDigestCache& digestCache,
+                         std::string& error)
 {
     const auto cachedDigest = inputDigests.find(pathKey);
     const auto cachedSize = inputSizes.find(pathKey);
-    const bool cached =
-        cachedDigest != inputDigests.end() && cachedSize != inputSizes.end();
+    const bool cached = cachedDigest != inputDigests.end() && cachedSize != inputSizes.end();
     std::string digestText;
     std::uintmax_t size = 0;
     if (cached)
@@ -131,7 +135,10 @@ bool appendInputIdentity(
     }
     else if (read != nullptr)
     {
-        if (read->failure) std::rethrow_exception(read->failure);
+        if (read->failure)
+        {
+            std::rethrow_exception(read->failure);
+        }
         if (!read->buffer)
         {
             // Cancellation discards queued tasks. Never publish an incomplete manifest.
@@ -166,13 +173,10 @@ bool appendInputIdentity(
     appendIdentityField(material, digestText);
     return true;
 }
-}
+} // namespace
 
-CompilationInputManifest::CompilationInputManifest(
-    ProjectGraph graph,
-    ProjectLoadOptions loadOptions)
-    : graph_(std::move(graph)),
-      rootDirectory_(graph_.rootProjectFile().parent_path()),
+CompilationInputManifest::CompilationInputManifest(ProjectGraph graph, ProjectLoadOptions loadOptions)
+    : graph_(std::move(graph)), rootDirectory_(graph_.rootProjectFile().parent_path()),
       loadOptions_(std::move(loadOptions))
 {
     collectGraphInputs(graph_);
@@ -212,12 +216,11 @@ void CompilationInputManifest::addInputFile(std::filesystem::path path)
     }
     path = path.lexically_normal();
     const std::string key = inputPathKey(path);
-    const auto position = std::lower_bound(
-        inputFiles_.begin(), inputFiles_.end(), key,
-        [](const std::filesystem::path& candidate, const std::string& expected)
-        {
-            return inputPathKey(candidate) < expected;
-        });
+    const auto position = std::lower_bound(inputFiles_.begin(), inputFiles_.end(), key,
+                                           [](const std::filesystem::path& candidate, const std::string& expected)
+                                           {
+                                               return inputPathKey(candidate) < expected;
+                                           });
     if (position != inputFiles_.end() && inputPathKey(*position) == key)
     {
         return;
@@ -232,10 +235,8 @@ void CompilationInputManifest::addIdentityField(std::string name, std::string va
     identity_.clear();
 }
 
-void CompilationInputManifest::addVerifiedInputDigest(
-    std::filesystem::path path,
-    std::string digest,
-    std::uintmax_t size)
+void CompilationInputManifest::addVerifiedInputDigest(std::filesystem::path path, std::string digest,
+                                                      std::uintmax_t size)
 {
     const std::string key = inputPathKey(path.lexically_normal());
     inputDigests_.insert_or_assign(key, std::move(digest));
@@ -261,17 +262,14 @@ void CompilationInputManifest::setCppSessionInputsCaptured() noexcept
     identity_.clear();
 }
 
-bool CompilationInputManifest::calculateIdentity(
-    const LibraryMetadataRepository& metadataRepository,
-    std::string& error)
+bool CompilationInputManifest::calculateIdentity(const LibraryMetadataRepository& metadataRepository,
+                                                 std::string& error)
 {
     return calculateIdentityWithPool(metadataRepository, nullptr, error);
 }
 
-bool CompilationInputManifest::calculateIdentityWithPool(
-    const LibraryMetadataRepository& metadataRepository,
-    driver::CompilationWorkerPool* pool,
-    std::string& error)
+bool CompilationInputManifest::calculateIdentityWithPool(const LibraryMetadataRepository& metadataRepository,
+                                                         driver::CompilationWorkerPool* pool, std::string& error)
 {
     // Until Clang's transitive includes and semantic imports participate in the bundle identity,
     // a cached artifact must not make an unimplemented C/C++ reference appear to compile.
@@ -291,17 +289,13 @@ bool CompilationInputManifest::calculateIdentityWithPool(
     appendIdentityField(material, "nsc-compilation-bundle-v1");
     appendIdentityField(material, kCompilerVersion);
     appendIdentityField(material, "generic-instantiation-depth");
-    appendIdentityField(
-        material,
-        loadOptions_.genericInstantiationDepth.has_value()
-            ? std::to_string(*loadOptions_.genericInstantiationDepth)
-            : "default");
+    appendIdentityField(material, loadOptions_.genericInstantiationDepth.has_value()
+                                      ? std::to_string(*loadOptions_.genericInstantiationDepth)
+                                      : "default");
     appendIdentityField(material, "generic-instantiation-count");
-    appendIdentityField(
-        material,
-        loadOptions_.genericInstantiationCount.has_value()
-            ? std::to_string(*loadOptions_.genericInstantiationCount)
-            : "default");
+    appendIdentityField(material, loadOptions_.genericInstantiationCount.has_value()
+                                      ? std::to_string(*loadOptions_.genericInstantiationCount)
+                                      : "default");
     for (const auto& [name, value] : fields)
     {
         appendIdentityField(material, name);
@@ -315,7 +309,10 @@ bool CompilationInputManifest::calculateIdentityWithPool(
     inputSizes.reserve(inputFiles_.size());
     // Bound pending buffers independently of the project's size. Workers never
     // mutate the manifest, file digest cache, metadata repository or hash stream.
-    if (driver::currentCompilationWorkerIndex() != driver::kNoCompilationWorker) pool = nullptr;
+    if (driver::currentCompilationWorkerIndex() != driver::kNoCompilationWorker)
+    {
+        pool = nullptr;
+    }
     const std::size_t limit = pool == nullptr ? 1 : std::min<std::size_t>(16, pool->workerCount());
     std::vector<SourceRead> reads;
     reads.reserve(limit);
@@ -327,18 +324,19 @@ bool CompilationInputManifest::calculateIdentityWithPool(
         for (std::size_t i = first; i < inputFiles_.size() && reads.size() < limit; ++i)
         {
             const auto& key = keys.emplace_back(inputPathKey(inputFiles_[i]));
-            if (sourceInputKeys_.contains(key) &&
-                !(inputDigests_.contains(key) && inputSizes_.contains(key)))
+            if (sourceInputKeys_.contains(key) && !(inputDigests_.contains(key) && inputSizes_.contains(key)))
+            {
                 reads.push_back(SourceRead{i, {}, {}, {}, {}});
+            }
         }
         readSources(inputFiles_, reads, pool);
         auto next = reads.begin();
         for (const auto& key : keys)
         {
             SourceRead* const read = next != reads.end() && next->ordinal == first ? &*next++ : nullptr;
-            if (!appendInputIdentity(material, rootDirectory_, inputFiles_[first], key, read,
-                    inputDigests_, inputSizes_, sourceBuffers, inputDigests, inputSizes,
-                    metadataRepository, inputDigestCache_, error))
+            if (!appendInputIdentity(material, rootDirectory_, inputFiles_[first], key, read, inputDigests_,
+                                     inputSizes_, sourceBuffers, inputDigests, inputSizes, metadataRepository,
+                                     inputDigestCache_, error))
             {
                 identity_.clear();
                 return false;
@@ -346,8 +344,7 @@ bool CompilationInputManifest::calculateIdentityWithPool(
             ++first;
         }
     }
-    const std::span<const std::uint8_t> bytes{
-        reinterpret_cast<const std::uint8_t*>(material.data()), material.size()};
+    const std::span<const std::uint8_t> bytes{reinterpret_cast<const std::uint8_t*>(material.data()), material.size()};
     identity_ = basic::sha256Hex(basic::sha256(bytes));
     sourceBuffers_.merge(sourceBuffers);
     inputDigests_.merge(inputDigests);
@@ -355,8 +352,7 @@ bool CompilationInputManifest::calculateIdentityWithPool(
     return true;
 }
 
-std::optional<std::string> CompilationInputManifest::sourceBuffer(
-    const std::filesystem::path& path) const
+std::optional<std::string> CompilationInputManifest::sourceBuffer(const std::filesystem::path& path) const
 {
     const auto position = sourceBuffers_.find(inputPathKey(path));
     if (position == sourceBuffers_.end())
@@ -366,10 +362,8 @@ std::optional<std::string> CompilationInputManifest::sourceBuffer(
     return position->second;
 }
 
-bool CompilationInputManifest::inputDigest(
-    const std::filesystem::path& path,
-    std::string& digest,
-    std::uintmax_t& size) const
+bool CompilationInputManifest::inputDigest(const std::filesystem::path& path, std::string& digest,
+                                           std::uintmax_t& size) const
 {
     const std::string key = inputPathKey(path);
     const auto digestPosition = inputDigests_.find(key);
@@ -404,12 +398,10 @@ void CompilationInputManifest::setBundleOutputPath(std::filesystem::path outputP
     addRequiredBundleOutput(std::move(outputPath));
 }
 
-void CompilationInputManifest::addRequiredBundleOutput(
-    std::filesystem::path outputPath)
+void CompilationInputManifest::addRequiredBundleOutput(std::filesystem::path outputPath)
 {
     const std::string name = inputPathUtf8(outputPath.filename());
-    if (name.empty() || std::ranges::find(requiredBundleOutputNames_, name) !=
-            requiredBundleOutputNames_.end())
+    if (name.empty() || std::ranges::find(requiredBundleOutputNames_, name) != requiredBundleOutputNames_.end())
     {
         return;
     }
@@ -418,21 +410,24 @@ void CompilationInputManifest::addRequiredBundleOutput(
 
 void CompilationInputManifest::addRequiredBundleRelativeOutput(const std::filesystem::path& relativePath)
 {
-    if (relativePath.empty() || relativePath.has_root_path()) return;
+    if (relativePath.empty() || relativePath.has_root_path())
+    {
+        return;
+    }
     const std::string name = inputPathUtf8(relativePath);
     if (name.empty() || std::ranges::find(requiredBundleOutputNames_, name) != requiredBundleOutputNames_.end())
+    {
         return;
+    }
     requiredBundleOutputNames_.push_back(name);
 }
 
-const std::filesystem::path&
-CompilationInputManifest::bundleOutputDirectory() const noexcept
+const std::filesystem::path& CompilationInputManifest::bundleOutputDirectory() const noexcept
 {
     return bundleOutputDirectory_;
 }
 
-const std::vector<std::string>&
-CompilationInputManifest::requiredBundleOutputNames() const noexcept
+const std::vector<std::string>& CompilationInputManifest::requiredBundleOutputNames() const noexcept
 {
     return requiredBundleOutputNames_;
 }
@@ -500,7 +495,9 @@ void CompilationInputManifest::collectGraphInputs(const ProjectGraph& graph)
                 receiverSidecar += ".nsreceiver";
                 std::error_code receiverStatus;
                 if (std::filesystem::is_regular_file(receiverSidecar, receiverStatus))
+                {
                     inputFiles_.push_back(std::move(receiverSidecar));
+                }
                 std::filesystem::path thinLtoSidecar = reference.libraryPath;
                 thinLtoSidecar.replace_extension(".nsthinlto");
                 std::error_code statusError;
@@ -512,13 +509,27 @@ void CompilationInputManifest::collectGraphInputs(const ProjectGraph& graph)
         }
         for (const CppLibraryReference& reference : project.cppLibraryReferences())
         {
-            if (!reference.headerPath.empty()) inputFiles_.push_back(reference.headerPath);
+            if (!reference.headerPath.empty())
+            {
+                inputFiles_.push_back(reference.headerPath);
+            }
             // H1: every header of a group. / Cada encabezado de un grupo.
             for (std::size_t header = 1; header < reference.headerPaths.size(); ++header)
+            {
                 inputFiles_.push_back(reference.headerPaths[header]);
-            if (!reference.libraryPath.empty()) inputFiles_.push_back(reference.libraryPath);
-            for (const auto& additional : reference.additionalLibraryPaths) inputFiles_.push_back(additional);
-            if (!reference.runtimePath.empty()) inputFiles_.push_back(reference.runtimePath);
+            }
+            if (!reference.libraryPath.empty())
+            {
+                inputFiles_.push_back(reference.libraryPath);
+            }
+            for (const auto& additional : reference.additionalLibraryPaths)
+            {
+                inputFiles_.push_back(additional);
+            }
+            if (!reference.runtimePath.empty())
+            {
+                inputFiles_.push_back(reference.runtimePath);
+            }
         }
         for (const SdkManifest& sdk : project.sdkReferences())
         {
@@ -528,8 +539,7 @@ void CompilationInputManifest::collectGraphInputs(const ProjectGraph& graph)
             }
             for (const SdkLibraryDependency& library : sdk.libraries)
             {
-                inputFiles_.push_back(
-                    sdk.manifestPath.parent_path() / library.relativePath);
+                inputFiles_.push_back(sdk.manifestPath.parent_path() / library.relativePath);
             }
         }
     }
@@ -537,19 +547,16 @@ void CompilationInputManifest::collectGraphInputs(const ProjectGraph& graph)
 
 void CompilationInputManifest::canonicalizeInputOrder()
 {
-    std::sort(
-        inputFiles_.begin(), inputFiles_.end(),
-        [](const std::filesystem::path& left, const std::filesystem::path& right)
-        {
-            return inputPathKey(left) < inputPathKey(right);
-        });
-    inputFiles_.erase(
-        std::unique(
-            inputFiles_.begin(), inputFiles_.end(),
-            [](const std::filesystem::path& left, const std::filesystem::path& right)
-            {
-                return inputPathKey(left) == inputPathKey(right);
-            }),
-        inputFiles_.end());
+    std::sort(inputFiles_.begin(), inputFiles_.end(),
+              [](const std::filesystem::path& left, const std::filesystem::path& right)
+              {
+                  return inputPathKey(left) < inputPathKey(right);
+              });
+    inputFiles_.erase(std::unique(inputFiles_.begin(), inputFiles_.end(),
+                                  [](const std::filesystem::path& left, const std::filesystem::path& right)
+                                  {
+                                      return inputPathKey(left) == inputPathKey(right);
+                                  }),
+                      inputFiles_.end());
 }
-}
+} // namespace nativesharp::compilation

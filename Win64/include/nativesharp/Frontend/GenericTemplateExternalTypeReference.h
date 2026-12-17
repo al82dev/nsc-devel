@@ -13,4 +13,4 @@ struct GenericTemplateExternalTypeReference final
     // the original template source keeps pointer/array syntax around the rewritten base name.
     std::string typeKey;
 };
-}
+} // namespace nativesharp::frontend

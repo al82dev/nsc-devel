@@ -7,4 +7,4 @@ enum class FunctionTypeCarrierSyntaxKind
     Pointer,
     Reference
 };
-}
+} // namespace nativesharp::ast

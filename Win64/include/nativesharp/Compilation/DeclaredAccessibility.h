@@ -8,4 +8,4 @@ enum class DeclaredAccessibility
     Internal,
     Public
 };
-}
+} // namespace nativesharp::compilation

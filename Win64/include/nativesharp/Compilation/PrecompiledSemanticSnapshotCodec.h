@@ -16,9 +16,6 @@ class PrecompiledSemanticSnapshotCodec final
 public:
     static std::string encode(const PrecompiledSemanticSnapshot& snapshot);
 
-    static bool decode(
-        std::string_view bytes,
-        PrecompiledSemanticSnapshot& snapshot,
-        std::string& error);
+    static bool decode(std::string_view bytes, PrecompiledSemanticSnapshot& snapshot, std::string& error);
 };
-}
+} // namespace nativesharp::compilation

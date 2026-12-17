@@ -46,4 +46,4 @@ enum class MethodShadowingKind
     LocalShadowsParameter,
     LocalShadowsLocal
 };
-}
+} // namespace nativesharp::frontend

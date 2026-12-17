@@ -64,4 +64,4 @@ private:
 };
 
 std::size_t currentCompilationWorkerIndex() noexcept;
-}
+} // namespace nativesharp::driver

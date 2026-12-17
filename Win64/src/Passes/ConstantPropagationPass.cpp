@@ -29,9 +29,7 @@ PreservedAnalyses ConstantPropagationPass::preservedAnalyses() const noexcept
     return PreservedAnalyses::cfgAndDominance();
 }
 
-PassRunResult ConstantPropagationPass::run(
-    PassContext& context,
-    std::string& error)
+PassRunResult ConstantPropagationPass::run(PassContext& context, std::string& error)
 {
     (void)error;
     PassRunResult result;
@@ -52,10 +50,8 @@ PassRunResult ConstantPropagationPass::run(
         {
             for (mir::MirInstruction* instruction : block->instructions())
             {
-                if (instruction != nullptr &&
-                    instruction->opcode() == mir::MirOpcode::Constant &&
-                    instruction->result() != nullptr &&
-                    instruction->hasConstant())
+                if (instruction != nullptr && instruction->opcode() == mir::MirOpcode::Constant &&
+                    instruction->result() != nullptr && instruction->hasConstant())
                 {
                     known.emplace(instruction->result(), instruction->constant());
                 }
@@ -83,8 +79,7 @@ PassRunResult ConstantPropagationPass::run(
                         continue;
                     }
 
-                    const std::optional<sema::ConstantValue> folded =
-                        ConstantFolder::fold(instruction, known);
+                    const std::optional<sema::ConstantValue> folded = ConstantFolder::fold(instruction, known);
                     if (folded.has_value())
                     {
                         known.emplace(instruction->result(), *folded);
@@ -111,11 +106,8 @@ PassRunResult ConstantPropagationPass::run(
                 }
 
                 const mir::MirOpcode opcode = instruction->opcode();
-                if (opcode == mir::MirOpcode::Constant ||
-                    opcode == mir::MirOpcode::Parameter ||
-                    opcode == mir::MirOpcode::Undef ||
-                    opcode == mir::MirOpcode::Phi ||
-                    opcode == mir::MirOpcode::Copy)
+                if (opcode == mir::MirOpcode::Constant || opcode == mir::MirOpcode::Parameter ||
+                    opcode == mir::MirOpcode::Undef || opcode == mir::MirOpcode::Phi || opcode == mir::MirOpcode::Copy)
                 {
                     continue;
                 }
@@ -136,4 +128,4 @@ PassRunResult ConstantPropagationPass::run(
 
     return result;
 }
-}
+} // namespace nativesharp::passes

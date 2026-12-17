@@ -7,11 +7,10 @@
 
 namespace nativesharp::linker
 {
-std::unique_ptr<ScopedTemporaryDirectory> ScopedTemporaryDirectory::create(
-    std::string_view prefix,
-    std::string_view stageLabel,
-    std::string_view keepRoot,
-    std::string& error)
+std::unique_ptr<ScopedTemporaryDirectory> ScopedTemporaryDirectory::create(std::string_view prefix,
+                                                                           std::string_view stageLabel,
+                                                                           std::string_view keepRoot,
+                                                                           std::string& error)
 {
     error.clear();
     std::error_code filesystemError;
@@ -24,7 +23,7 @@ std::unique_ptr<ScopedTemporaryDirectory> ScopedTemporaryDirectory::create(
         if (filesystemError)
         {
             error = "could not create the NSC_KEEP_LINK_TEMPS directory '" + std::string(keepRoot) +
-                "': " + filesystemError.message();
+                    "': " + filesystemError.message();
             return nullptr;
         }
         filesystemError.clear();
@@ -42,16 +41,17 @@ std::unique_ptr<ScopedTemporaryDirectory> ScopedTemporaryDirectory::create(
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     for (std::uint32_t attempt = 0; attempt < 100; ++attempt)
     {
-        const std::filesystem::path candidate = root /
-            (std::string(prefix) + std::to_string(stamp) + "-" + std::to_string(attempt));
+        const std::filesystem::path candidate =
+            root / (std::string(prefix) + std::to_string(stamp) + "-" + std::to_string(attempt));
         filesystemError.clear();
         if (std::filesystem::create_directory(candidate, filesystemError))
-            return std::unique_ptr<ScopedTemporaryDirectory>(
-                new ScopedTemporaryDirectory(candidate, keep));
+        {
+            return std::unique_ptr<ScopedTemporaryDirectory>(new ScopedTemporaryDirectory(candidate, keep));
+        }
         if (filesystemError && filesystemError != std::errc::file_exists)
         {
-            error = "could not create a " + std::string(stageLabel) +
-                " temporary directory: " + filesystemError.message();
+            error =
+                "could not create a " + std::string(stageLabel) + " temporary directory: " + filesystemError.message();
             return nullptr;
         }
     }
@@ -59,16 +59,17 @@ std::unique_ptr<ScopedTemporaryDirectory> ScopedTemporaryDirectory::create(
     return nullptr;
 }
 
-ScopedTemporaryDirectory::ScopedTemporaryDirectory(
-    std::filesystem::path path,
-    const bool keep) noexcept
+ScopedTemporaryDirectory::ScopedTemporaryDirectory(std::filesystem::path path, const bool keep) noexcept
     : path_(std::move(path)), keep_(keep)
 {
 }
 
 ScopedTemporaryDirectory::~ScopedTemporaryDirectory()
 {
-    if (keep_) return;
+    if (keep_)
+    {
+        return;
+    }
     std::error_code error;
     std::filesystem::remove_all(path_, error);
 }
@@ -77,4 +78,4 @@ const std::filesystem::path& ScopedTemporaryDirectory::path() const noexcept
 {
     return path_;
 }
-}
+} // namespace nativesharp::linker

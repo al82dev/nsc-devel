@@ -13,7 +13,7 @@ enum class FloatingPointMode
     Deterministic
 };
 
-}
+} // namespace nativesharp::llvm_backend
 
 #include "nativesharp/LLVM/FloatingPointDenormalMode.h"
 #include "nativesharp/LLVM/FloatingPointModeScope.h"
@@ -44,4 +44,4 @@ FloatingPointState captureFloatingPointState() noexcept;
 // API below, this deliberately has no restore step: the worker owns the state until it exits.
 void initializeFloatingPointStateForWorker(const FloatingPointState& state) noexcept;
 
-}
+} // namespace nativesharp::llvm_backend

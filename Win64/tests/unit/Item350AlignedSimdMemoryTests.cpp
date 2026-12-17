@@ -34,12 +34,12 @@ ExitCode run(std::span<const std::string_view> args, std::string& output, std::s
 }
 
 bool execute(const std::filesystem::path& project, const std::filesystem::path& executable,
-    std::string_view optimization, std::string& diagnostic)
+             std::string_view optimization, std::string& diagnostic)
 {
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, optimization, "-o", executableText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, optimization, "-o",
+                                                  executableText};
     std::string out;
     std::string err;
     if (run(args, out, err) != ExitCode::Success)
@@ -51,24 +51,24 @@ bool execute(const std::filesystem::path& project, const std::filesystem::path& 
     diagnostic = result == 42 ? std::string{} : "process result " + std::to_string(result);
     return result == 42;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "item350_aligned_simd_memory";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "item350_aligned_simd_memory";
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
     const std::string coreProject =
         (std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/NativeSharp.Core.nsproj")
             .generic_string();
-    writeFile(root / "AlignedSimd.nsproj",
-        "<Project><PropertyGroup><Name>AlignedSimd</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/>"
-        "<ProjectReference Include=\"" + coreProject + "\"/>"
-        "</ItemGroup></Project>");
+    writeFile(root / "AlignedSimd.nsproj", "<Project><PropertyGroup><Name>AlignedSimd</Name></PropertyGroup>"
+                                           "<ItemGroup><Compile Include=\"**/*.ns\"/>"
+                                           "<ProjectReference Include=\"" +
+                                               coreProject +
+                                               "\"/>"
+                                               "</ItemGroup></Project>");
     writeFile(root / "Main.ns", R"NS(
 using NativeSharp.Core.Numerics;
 
@@ -100,12 +100,15 @@ public class Program
     std::string err;
     const bool dumped = run(irArgs, out, err) == ExitCode::Success;
     tests.expect(dumped && out.find("simd.load.aligned = load <4 x i32>") != std::string::npos &&
-            out.find("align 16") != std::string::npos,
-        "aligned load publishes a 16-byte LLVM alignment contract (" + err + ")");
+                     out.find("align 16") != std::string::npos,
+                 "aligned load publishes a 16-byte LLVM alignment contract (" + err + ")");
     tests.expect(dumped && out.find("store <4 x i32>") != std::string::npos,
-        "aligned store writes the full vector in one LLVM operation");
+                 "aligned store writes the full vector in one LLVM operation");
 
     const int result = tests.result();
-    if (result == 0) std::filesystem::remove_all(root, filesystemError);
+    if (result == 0)
+    {
+        std::filesystem::remove_all(root, filesystemError);
+    }
     return result;
 }

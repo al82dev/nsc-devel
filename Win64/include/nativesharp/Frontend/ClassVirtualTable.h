@@ -27,4 +27,4 @@ struct ClassVirtualTable final
     bool isAbstract = false;
     bool isSealed = false;
 };
-}
+} // namespace nativesharp::frontend

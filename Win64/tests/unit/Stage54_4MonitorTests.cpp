@@ -81,10 +81,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 // Same absolute-path ProjectReference trick Stage 54.3's own test file uses, needed by the
@@ -92,14 +91,14 @@ void writeProject(const std::filesystem::path& directory, std::string_view name)
 // fixture stand-ins).
 void writeProjectWithThreadingLibraries(const std::filesystem::path& directory, std::string_view name)
 {
-    const std::filesystem::path threading =
-        std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core.Threading/NativeSharp.Core.Threading.nsproj";
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-            "<LibraryReference Include=\"NativeSharpCore.lib\" Metadata=\"NativeSharpCore.nsmeta\" />"
-            "<ProjectReference Include=\"" + threading.string() + "\" /></ItemGroup></Project>");
+    const std::filesystem::path threading = std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) /
+                                            "stdlib/NativeSharp.Core.Threading/NativeSharp.Core.Threading.nsproj";
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                  "<LibraryReference Include=\"NativeSharpCore.lib\" Metadata=\"NativeSharpCore.nsmeta\" />"
+                  "<ProjectReference Include=\"" +
+                  threading.string() + "\" /></ItemGroup></Project>");
 }
 
 bool commandAvailable(std::string_view command)
@@ -113,27 +112,34 @@ bool commandAvailable(std::string_view command)
 
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
 // Direct Wine invocation, matching the other Stage 53/54 real-execution tests. It deliberately
 // applies no automatic deadline; cancellation belongs to the outer test controller.
-bool runUnderWine(
-    const std::string& wine,
-    const std::filesystem::path& workingDirectory,
-    const std::filesystem::path& exePath,
-    const std::filesystem::path& logPath,
-    int& exitCode,
-    bool& crashed)
+bool runUnderWine(const std::string& wine, const std::filesystem::path& workingDirectory,
+                  const std::filesystem::path& exePath, const std::filesystem::path& logPath, int& exitCode,
+                  bool& crashed)
 {
-    const std::string command = "cd " + workingDirectory.string() +
-        " && WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
+    const std::string command = "cd " + workingDirectory.string() + " && WINEDEBUG=-all " + wine + " " +
+                                exePath.string() + " >" + logPath.string() + " 2>&1";
     const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -143,19 +149,14 @@ bool runUnderWine(
     std::ostringstream logText;
     logText << logStream.rdbuf();
     const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
+    crashed = log.find("page fault") != std::string::npos || log.find("Unhandled exception") != std::string::npos;
     return true;
 }
 
-std::filesystem::path buildExe(
-    TestContext& tests,
-    const std::filesystem::path& project,
-    const std::filesystem::path& root,
-    nativesharp::llvm_backend::LlvmOptimizationLevel level,
-    std::string_view levelFlag,
-    std::string_view exeStem,
-    std::string_view label)
+std::filesystem::path buildExe(TestContext& tests, const std::filesystem::path& project,
+                               const std::filesystem::path& root,
+                               nativesharp::llvm_backend::LlvmOptimizationLevel level, std::string_view levelFlag,
+                               std::string_view exeStem, std::string_view label)
 {
     std::string error;
     ProjectCompilation bodies;
@@ -167,8 +168,8 @@ std::filesystem::path buildExe(
     {
         nativesharp::compilation::ProjectGraphLoader loader(1, {}, options);
         auto graph = loader.load(project, error);
-        return graph.has_value() && nativesharp::compilation::preparePrecompiledProject(
-            std::move(*graph), options, compilation, error);
+        return graph.has_value() &&
+               nativesharp::compilation::preparePrecompiledProject(std::move(*graph), options, compilation, error);
     };
     if (!prepare(bodies))
     {
@@ -176,7 +177,7 @@ std::filesystem::path buildExe(
         return {};
     }
     tests.expect(bodies.compileProjectMethodBodies(project, error),
-        std::string(label) + ": passes method-body ownership analysis");
+                 std::string(label) + ": passes method-body ownership analysis");
     tests.expect(error.empty(), std::string(label) + ": method-body analysis has no loader error");
 
     error.clear();
@@ -190,27 +191,39 @@ std::filesystem::path buildExe(
     const bool mirOk = mir.compileProjectOopMir(project, error);
     std::string mirDiagnostics;
     for (const auto& diagnostic : mir.diagnostics().diagnostics())
+    {
         mirDiagnostics += diagnostic.message() + '\n';
+    }
     tests.expect(mirOk, std::string(label) + ": lowers to OOP MIR (" + error + mirDiagnostics + ")");
     tests.expect(error.empty(), std::string(label) + ": MIR lowering has no loader/lowering error");
-    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return {};
+    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return {};
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(), std::string(label) + ": lowers to LLVM");
-    if (module == nullptr) return {};
+    if (module == nullptr)
+    {
+        return {};
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), std::string(label) + ": LLVM verifies clean");
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(level, targetError);
     tests.expect(target != nullptr && targetError.empty(), std::string(label) + ": obtains Windows x64 target machine");
-    if (target == nullptr) return {};
-    tests.expect(target->configureModuleForTarget(*module, targetError), std::string(label) + ": applies Windows x64 data layout");
+    if (target == nullptr)
+    {
+        return {};
+    }
+    tests.expect(target->configureModuleForTarget(*module, targetError),
+                 std::string(label) + ": applies Windows x64 data layout");
 
     const auto object = root / (std::string(exeStem) + "_" + std::string(levelFlag) + ".obj");
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        std::string(label) + ": emits Windows x64 COFF");
+                 std::string(label) + ": emits Windows x64 COFF");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), std::string(label) + ": object passes structural COFF verification");
     tests.expect(verifier.info().machine == 0x8664, std::string(label) + ": object machine is AMD64 / 0x8664");
@@ -223,7 +236,8 @@ std::filesystem::path buildExe(
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode driverResult = driver.run(args, out, err);
-    tests.expect(driverResult == ExitCode::Success, std::string(label) + ": Driver emits a real Windows x64 PE executable (" + err.str() + ")");
+    tests.expect(driverResult == ExitCode::Success,
+                 std::string(label) + ": Driver emits a real Windows x64 PE executable (" + err.str() + ")");
     tests.expect(err.str().empty(), std::string(label) + ": no Driver diagnostics");
     tests.expect(std::filesystem::is_regular_file(exePath), std::string(label) + ": .exe file exists on disk");
     return exePath;
@@ -278,28 +292,34 @@ class Program
     ProjectCompilation mir;
     const bool ok = mir.compileProjectOopMir(directory / "MonitorCore.nsproj", error);
     tests.expect(ok && error.empty(), "Monitor core-operation fixture reaches OOP MIR");
-    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(), "Monitor core-operation fixture lowers to LLVM");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "Monitor core-operation fixture LLVM verifies clean");
 
     const std::string llvm = module->text();
     tests.expect(llvm.find("call void @__nativesharp_monitor_enter(") != std::string::npos,
-        "Monitor.Enter() lowers to a direct call to __nativesharp_monitor_enter");
+                 "Monitor.Enter() lowers to a direct call to __nativesharp_monitor_enter");
     tests.expect(llvm.find("call void @__nativesharp_monitor_exit(") != std::string::npos,
-        "Monitor.Exit() lowers to a direct call to __nativesharp_monitor_exit");
+                 "Monitor.Exit() lowers to a direct call to __nativesharp_monitor_exit");
     tests.expect(llvm.find("call i1 @__nativesharp_monitor_wait(") != std::string::npos,
-        "Monitor.Wait(...) lowers to a direct call to __nativesharp_monitor_wait, passing BOTH the "
-        "cv_ AND lock_ field addresses (the first core operation in this project needing two field "
-        "addresses from a single receiver, lowered exactly once)");
+                 "Monitor.Wait(...) lowers to a direct call to __nativesharp_monitor_wait, passing BOTH the "
+                 "cv_ AND lock_ field addresses (the first core operation in this project needing two field "
+                 "addresses from a single receiver, lowered exactly once)");
     tests.expect(llvm.find("call void @__nativesharp_monitor_pulse(") != std::string::npos,
-        "Monitor.Pulse() lowers to a direct call to __nativesharp_monitor_pulse");
+                 "Monitor.Pulse() lowers to a direct call to __nativesharp_monitor_pulse");
     tests.expect(llvm.find("call void @__nativesharp_monitor_pulse_all(") != std::string::npos,
-        "Monitor.PulseAll() lowers to a direct call to __nativesharp_monitor_pulse_all");
+                 "Monitor.PulseAll() lowers to a direct call to __nativesharp_monitor_pulse_all");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -313,41 +333,44 @@ void testRuntimeModuleCallsRealWin32MonitorHooks(TestContext& tests)
     std::string error;
     std::unique_ptr<nativesharp::llvm_backend::LlvmModule> runtimeModulePtr = builder.buildSupport(error);
     tests.expect(runtimeModulePtr != nullptr && error.empty(),
-        "Windows runtime module (with Stage 54.4 monitor hooks) builds cleanly");
-    if (runtimeModulePtr == nullptr) return;
+                 "Windows runtime module (with Stage 54.4 monitor hooks) builds cleanly");
+    if (runtimeModulePtr == nullptr)
+    {
+        return;
+    }
     nativesharp::llvm_backend::LlvmModule& runtimeModule = *runtimeModulePtr;
     std::string verifyError;
     tests.expect(runtimeModule.verify(verifyError), "Windows runtime module LLVM verifies clean");
 
     const std::string llvm = runtimeModule.text();
     tests.expect(llvm.find("declare void @AcquireSRWLockExclusive(") != std::string::npos,
-        "runtime module declares the real kernel32 AcquireSRWLockExclusive import");
+                 "runtime module declares the real kernel32 AcquireSRWLockExclusive import");
     tests.expect(llvm.find("declare void @ReleaseSRWLockExclusive(") != std::string::npos,
-        "runtime module declares the real kernel32 ReleaseSRWLockExclusive import");
+                 "runtime module declares the real kernel32 ReleaseSRWLockExclusive import");
     tests.expect(llvm.find("declare void @WakeConditionVariable(") != std::string::npos,
-        "runtime module declares the real kernel32 WakeConditionVariable import");
+                 "runtime module declares the real kernel32 WakeConditionVariable import");
     tests.expect(llvm.find("declare void @WakeAllConditionVariable(") != std::string::npos,
-        "runtime module declares the real kernel32 WakeAllConditionVariable import");
+                 "runtime module declares the real kernel32 WakeAllConditionVariable import");
     tests.expect(llvm.find("declare i32 @SleepConditionVariableSRW(") != std::string::npos,
-        "runtime module declares the real kernel32 SleepConditionVariableSRW import (Win32 BOOL, "
-        "i.e. i32 -- unlike __nativesharp_monitor_wait's own i1 return, the raw import keeps Win32's "
-        "native 32-bit BOOL width)");
+                 "runtime module declares the real kernel32 SleepConditionVariableSRW import (Win32 BOOL, "
+                 "i.e. i32 -- unlike __nativesharp_monitor_wait's own i1 return, the raw import keeps Win32's "
+                 "native 32-bit BOOL width)");
     tests.expect(llvm.find("define void @__nativesharp_monitor_enter(") != std::string::npos &&
-            llvm.find("call void @AcquireSRWLockExclusive(") != std::string::npos,
-        "__nativesharp_monitor_enter calls the real AcquireSRWLockExclusive");
+                     llvm.find("call void @AcquireSRWLockExclusive(") != std::string::npos,
+                 "__nativesharp_monitor_enter calls the real AcquireSRWLockExclusive");
     tests.expect(llvm.find("define void @__nativesharp_monitor_exit(") != std::string::npos &&
-            llvm.find("call void @ReleaseSRWLockExclusive(") != std::string::npos,
-        "__nativesharp_monitor_exit calls the real ReleaseSRWLockExclusive");
+                     llvm.find("call void @ReleaseSRWLockExclusive(") != std::string::npos,
+                 "__nativesharp_monitor_exit calls the real ReleaseSRWLockExclusive");
     tests.expect(llvm.find("define i1 @__nativesharp_monitor_wait(") != std::string::npos &&
-            llvm.find("call i32 @SleepConditionVariableSRW(") != std::string::npos,
-        "__nativesharp_monitor_wait calls the real SleepConditionVariableSRW with the caller-chosen "
-        "millisecond timeout (Flags=0)");
+                     llvm.find("call i32 @SleepConditionVariableSRW(") != std::string::npos,
+                 "__nativesharp_monitor_wait calls the real SleepConditionVariableSRW with the caller-chosen "
+                 "millisecond timeout (Flags=0)");
     tests.expect(llvm.find("define void @__nativesharp_monitor_pulse(") != std::string::npos &&
-            llvm.find("call void @WakeConditionVariable(") != std::string::npos,
-        "__nativesharp_monitor_pulse calls the real WakeConditionVariable (wakes exactly one waiter)");
+                     llvm.find("call void @WakeConditionVariable(") != std::string::npos,
+                 "__nativesharp_monitor_pulse calls the real WakeConditionVariable (wakes exactly one waiter)");
     tests.expect(llvm.find("define void @__nativesharp_monitor_pulse_all(") != std::string::npos &&
-            llvm.find("call void @WakeAllConditionVariable(") != std::string::npos,
-        "__nativesharp_monitor_pulse_all calls the real WakeAllConditionVariable (wakes every waiter)");
+                     llvm.find("call void @WakeAllConditionVariable(") != std::string::npos,
+                 "__nativesharp_monitor_pulse_all calls the real WakeAllConditionVariable (wakes every waiter)");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -357,29 +380,32 @@ void testRuntimeModuleCallsRealWin32MonitorHooks(TestContext& tests)
 
 constexpr int kWineRunsPerLevel = 5;
 
-void testPackagedExampleAtOptimizationLevel(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    nativesharp::llvm_backend::LlvmOptimizationLevel level,
-    std::string_view levelFlag,
-    std::string_view levelLabel)
+void testPackagedExampleAtOptimizationLevel(TestContext& tests, const std::filesystem::path& root,
+                                            nativesharp::llvm_backend::LlvmOptimizationLevel level,
+                                            std::string_view levelFlag, std::string_view levelLabel)
 {
     const std::filesystem::path project =
         std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage54_4/Stage54_4Monitor.nsproj";
     tests.expect(std::filesystem::exists(project),
-        "packaged Stage 54.4 monitor example project exists in the source tree");
-    if (!std::filesystem::exists(project)) return;
+                 "packaged Stage 54.4 monitor example project exists in the source tree");
+    if (!std::filesystem::exists(project))
+    {
+        return;
+    }
 
     const std::string label = std::string("packaged Stage 54.4 example (") + std::string(levelLabel) + ")";
-    const std::filesystem::path exePath =
-        buildExe(tests, project, root, level, levelFlag, "Stage54_4Monitor", label);
-    if (exePath.empty()) return;
+    const std::filesystem::path exePath = buildExe(tests, project, root, level, levelFlag, "Stage54_4Monitor", label);
+    if (exePath.empty())
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
     {
         tests.expect(true, std::string("Wine not available in this environment -- Stage 54.4 (") +
-            std::string(levelLabel) + ") real-execution check skipped, all structural checks above still ran");
+                               std::string(levelLabel) +
+                               ") real-execution check skipped, all structural checks above still ran");
         return;
     }
 
@@ -392,21 +418,20 @@ void testPackagedExampleAtOptimizationLevel(
     {
         int exitCode = 0;
         bool crashed = false;
-        const auto logPath = root /
-            (std::string("Stage54_4Monitor_") + std::string(levelLabel) + "_run" +
-                std::to_string(iteration) + ".log");
+        const auto logPath = root / (std::string("Stage54_4Monitor_") + std::string(levelLabel) + "_run" +
+                                     std::to_string(iteration) + ".log");
         const bool ran = runUnderWine(wine, workingDirectory, exePath, logPath, exitCode, crashed);
-        const std::string runLabel = std::string(levelLabel) + " run " + std::to_string(iteration + 1) +
-            "/" + std::to_string(kWineRunsPerLevel);
+        const std::string runLabel =
+            std::string(levelLabel) + " run " + std::to_string(iteration + 1) + "/" + std::to_string(kWineRunsPerLevel);
         tests.expect(ran, "Wine could be invoked on the Stage 54.4 (" + runLabel + ") executable");
         tests.expect(!crashed, "Stage 54.4 (" + runLabel + ") executable does not crash under real execution");
         tests.expect(exitCode == 0,
-            "Stage 54.4 (" + runLabel +
-                ") executable returns exit code 0 (all 7 monitor runtime checks passed -- mutual "
-                "exclusion, a real Wait(timeout) expiration, safe no-op Pulse/PulseAll, a real "
-                "cross-thread Wait/Pulse wake, a 6-thread PulseAll broadcast barrier, and a real "
-                "4-producer/4-consumer bounded queue; see examples/project_stage54_4/Main.ns for the "
-                "check numbering)");
+                     "Stage 54.4 (" + runLabel +
+                         ") executable returns exit code 0 (all 7 monitor runtime checks passed -- mutual "
+                         "exclusion, a real Wait(timeout) expiration, safe no-op Pulse/PulseAll, a real "
+                         "cross-thread Wait/Pulse wake, a 6-thread PulseAll broadcast barrier, and a real "
+                         "4-producer/4-consumer bounded queue; see examples/project_stage54_4/Main.ns for the "
+                         "check numbering)");
     }
 }
 
@@ -491,16 +516,20 @@ class Program
 )NS");
 
     const std::string label = "PulseAll-broadcast regression";
-    const std::filesystem::path exePath = buildExe(
-        tests, directory / "PulseAllBroadcast.nsproj", root,
-        nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0", "PulseAllBroadcast", label);
-    if (exePath.empty()) return;
+    const std::filesystem::path exePath =
+        buildExe(tests, directory / "PulseAllBroadcast.nsproj", root,
+                 nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0", "PulseAllBroadcast", label);
+    if (exePath.empty())
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
     {
-        tests.expect(true, "Wine not available in this environment -- " + label + " real-execution "
-            "check skipped, all structural checks above still ran");
+        tests.expect(true, "Wine not available in this environment -- " + label +
+                               " real-execution "
+                               "check skipped, all structural checks above still ran");
         return;
     }
 
@@ -515,15 +544,17 @@ class Program
         bool crashed = false;
         const auto logPath = root / (std::string("PulseAllBroadcast_run") + std::to_string(iteration) + ".log");
         const bool ran = runUnderWine(wine, workingDirectory, exePath, logPath, exitCode, crashed);
-        const std::string runLabel = "run " + std::to_string(iteration + 1) + "/" + std::to_string(kPulseAllRegressionWineRuns);
+        const std::string runLabel =
+            "run " + std::to_string(iteration + 1) + "/" + std::to_string(kPulseAllRegressionWineRuns);
         tests.expect(ran, label + " (" + runLabel + "): Wine could be invoked on the executable");
         tests.expect(!crashed, label + " (" + runLabel + "): executable does not crash under real execution");
         // The critical assertion is the executable's real zero exit code. The harness does not
         // synthesize a timeout exit code for a PulseAll->Pulse regression.
         tests.expect(exitCode == 0,
-            label + " (" + runLabel + "): exit code 0, all 8 barrier-blocked worker threads woke up "
-            "from the SAME single PulseAll() call and completed -- regression guard for PulseAll() "
-            "ever behaving like a single Pulse()");
+                     label + " (" + runLabel +
+                         "): exit code 0, all 8 barrier-blocked worker threads woke up "
+                         "from the SAME single PulseAll() call and completed -- regression guard for PulseAll() "
+                         "ever behaving like a single Pulse()");
     }
 }
 
@@ -569,16 +600,20 @@ class Program
 )NS");
 
     const std::string label = "Wait(timeout)-genuinely-expires regression";
-    const std::filesystem::path exePath = buildExe(
-        tests, directory / "WaitTimeoutExpires.nsproj", root,
-        nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0", "WaitTimeoutExpires", label);
-    if (exePath.empty()) return;
+    const std::filesystem::path exePath =
+        buildExe(tests, directory / "WaitTimeoutExpires.nsproj", root,
+                 nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0", "WaitTimeoutExpires", label);
+    if (exePath.empty())
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
     {
-        tests.expect(true, "Wine not available in this environment -- " + label + " real-execution "
-            "check skipped, all structural checks above still ran");
+        tests.expect(true, "Wine not available in this environment -- " + label +
+                               " real-execution "
+                               "check skipped, all structural checks above still ran");
         return;
     }
 
@@ -593,16 +628,18 @@ class Program
         bool crashed = false;
         const auto logPath = root / (std::string("WaitTimeoutExpires_run") + std::to_string(iteration) + ".log");
         const bool ran = runUnderWine(wine, workingDirectory, exePath, logPath, exitCode, crashed);
-        const std::string runLabel = "run " + std::to_string(iteration + 1) + "/" + std::to_string(kTimeoutRegressionWineRuns);
+        const std::string runLabel =
+            "run " + std::to_string(iteration + 1) + "/" + std::to_string(kTimeoutRegressionWineRuns);
         tests.expect(ran, label + " (" + runLabel + "): Wine could be invoked on the executable");
         tests.expect(!crashed, label + " (" + runLabel + "): executable does not crash under real execution");
         tests.expect(exitCode == 0,
-            label + " (" + runLabel + "): exit code 0, three consecutive Wait(timeout) calls on a "
-            "condition nobody ever signals all genuinely expired (10ms, 50ms, 200ms) and the lock "
-            "remained usable afterward");
+                     label + " (" + runLabel +
+                         "): exit code 0, three consecutive Wait(timeout) calls on a "
+                         "condition nobody ever signals all genuinely expired (10ms, 50ms, 200ms) and the lock "
+                         "remained usable afterward");
     }
 }
-}
+} // namespace
 
 int main()
 {
@@ -614,14 +651,14 @@ int main()
 
     testMonitorCoreOperationsLowerToRuntimeCalls(tests, root);
     testRuntimeModuleCallsRealWin32MonitorHooks(tests);
-    testPackagedExampleAtOptimizationLevel(
-        tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0", "O0");
-    testPackagedExampleAtOptimizationLevel(
-        tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O1, "-O1", "O1");
-    testPackagedExampleAtOptimizationLevel(
-        tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, "-O2", "O2");
-    testPackagedExampleAtOptimizationLevel(
-        tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O3, "-O3", "O3");
+    testPackagedExampleAtOptimizationLevel(tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0",
+                                           "O0");
+    testPackagedExampleAtOptimizationLevel(tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O1, "-O1",
+                                           "O1");
+    testPackagedExampleAtOptimizationLevel(tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, "-O2",
+                                           "O2");
+    testPackagedExampleAtOptimizationLevel(tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O3, "-O3",
+                                           "O3");
     testPulseAllWakesAllWaitingThreads(tests, root);
     testWaitTimeoutGenuinelyExpires(tests, root);
 

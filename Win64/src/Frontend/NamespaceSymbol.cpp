@@ -5,9 +5,7 @@
 namespace nativesharp::frontend
 {
 NamespaceSymbol::NamespaceSymbol(std::string name, std::string fullName, NamespaceSymbol* parent)
-    : name_(std::move(name)),
-      fullName_(std::move(fullName)),
-      parent_(parent)
+    : name_(std::move(name)), fullName_(std::move(fullName)), parent_(parent)
 {
 }
 
@@ -40,10 +38,7 @@ NamespaceSymbol& NamespaceSymbol::ensureChild(std::string_view name)
     }
     fullName += name;
 
-    children_.push_back(std::make_unique<NamespaceSymbol>(
-        std::string(name),
-        std::move(fullName),
-        this));
+    children_.push_back(std::make_unique<NamespaceSymbol>(std::string(name), std::move(fullName), this));
     return *children_.back();
 }
 
@@ -96,8 +91,7 @@ std::span<const std::unique_ptr<NamespaceSymbol>> NamespaceSymbol::children() co
     return children_;
 }
 
-GlobalNamespace::GlobalNamespace()
-    : root_("", "", nullptr)
+GlobalNamespace::GlobalNamespace() : root_("", "", nullptr)
 {
 }
 
@@ -148,4 +142,4 @@ const NamespaceSymbol* GlobalNamespace::findNamespace(std::span<const std::strin
     }
     return current;
 }
-}
+} // namespace nativesharp::frontend

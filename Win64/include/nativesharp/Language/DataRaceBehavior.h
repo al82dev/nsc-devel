@@ -8,4 +8,4 @@ enum class DataRaceBehavior : std::uint8_t
 {
     UndefinedBehavior
 };
-}
+} // namespace nativesharp::language

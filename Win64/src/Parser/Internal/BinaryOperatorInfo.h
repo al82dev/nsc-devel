@@ -14,4 +14,4 @@ struct BinaryOperatorInfo final
     BinaryRightHandSide rightHandSide;
     ast::AstNodeKind resultKind;
 };
-}
+} // namespace nativesharp::parser

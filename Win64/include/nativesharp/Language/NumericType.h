@@ -4,5 +4,10 @@
 
 namespace nativesharp::language
 {
-struct NumericType final { NumericKind kind; unsigned bits; bool isSigned; };
-}
+struct NumericType final
+{
+    NumericKind kind;
+    unsigned bits;
+    bool isSigned;
+};
+} // namespace nativesharp::language

@@ -10,4 +10,4 @@ struct ProjectMethodBodyModel::SwitchFrame final
     std::optional<SwitchAnalysisState> state;
     std::optional<OwnershipFlowSnapshot> restoreAfterExit;
 };
-}
+} // namespace nativesharp::frontend

@@ -17,4 +17,4 @@ struct CompilationStageContract final
     StageInformation produces;
     bool diagnosticsRequireBackend;
 };
-}
+} // namespace nativesharp::frontend

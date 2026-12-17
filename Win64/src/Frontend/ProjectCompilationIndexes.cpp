@@ -77,8 +77,7 @@ void ProjectCompilationIndexes::rebuildTypes(std::span<const NamedTypeDeclaratio
     {
         const NamedTypeDeclaration& type = types[ordinal];
         typesByOrdinal_.push_back(&type);
-        typeOrdinalByIdentity_.try_emplace(
-            std::string(type.identity.keyView()), ordinal);
+        typeOrdinalByIdentity_.try_emplace(std::string(type.identity.keyView()), ordinal);
         typeOrdinalsByName_[type.identity.name()].push_back(ordinal);
         const std::string_view qualifiedName = type.identity.fullyQualifiedNameView();
         if (qualifiedName != type.identity.name())
@@ -89,9 +88,8 @@ void ProjectCompilationIndexes::rebuildTypes(std::span<const NamedTypeDeclaratio
     typeIndexBuilt_ = true;
 }
 
-void ProjectCompilationIndexes::rebuildGenerics(
-    std::span<const GenericTemplateRecord> templates,
-    std::span<const GenericSpecializationRecord> specializations)
+void ProjectCompilationIndexes::rebuildGenerics(std::span<const GenericTemplateRecord> templates,
+                                                std::span<const GenericSpecializationRecord> specializations)
 {
     genericTemplatesByOrdinal_.clear();
     genericTemplateByCanonicalKey_.clear();
@@ -195,24 +193,27 @@ void ProjectCompilationIndexes::appendMembers(std::span<const ClassMemberSymbol>
 {
     membersByOrdinal_.clear();
     membersByOrdinal_.reserve(members.size());
-    for (const ClassMemberSymbol& member : members) membersByOrdinal_.push_back(&member);
+    for (const ClassMemberSymbol& member : members)
+    {
+        membersByOrdinal_.push_back(&member);
+    }
     for (std::size_t ordinal = firstNew; ordinal < members.size(); ++ordinal)
     {
         const ClassMemberSymbol& member = members[ordinal];
         memberOrdinalsByName_[member.name].push_back(ordinal);
         if (member.declaringTypeOrdinal >= memberOrdinalsBySignature_.size())
+        {
             memberOrdinalsBySignature_.resize(member.declaringTypeOrdinal + 1U);
+        }
         memberOrdinalsBySignature_[member.declaringTypeOrdinal][member.signatureKey].push_back(ordinal);
     }
 }
 
-void ProjectCompilationIndexes::rebuildLayouts(
-    std::span<const ClassObjectLayout> classLayouts,
-    std::span<const StructValueLayout> structLayouts,
-    std::span<const ObjectFieldLayout> promotedFields,
-    std::span<const ObjectAllocationPlan> allocationPlans,
-    std::size_t memberCount,
-    std::size_t typeCount)
+void ProjectCompilationIndexes::rebuildLayouts(std::span<const ClassObjectLayout> classLayouts,
+                                               std::span<const StructValueLayout> structLayouts,
+                                               std::span<const ObjectFieldLayout> promotedFields,
+                                               std::span<const ObjectAllocationPlan> allocationPlans,
+                                               std::size_t memberCount, std::size_t typeCount)
 {
     layoutIndexesBuilt_ = false;
     clearHirBindings();
@@ -238,7 +239,10 @@ void ProjectCompilationIndexes::rebuildLayouts(
             structLayoutsByType_.resize(layout.typeOrdinal + 1U, nullptr);
         }
         structLayoutsByType_[layout.typeOrdinal] = &layout;
-        for (const ObjectFieldLayout& field : layout.fields) registerField(field);
+        for (const ObjectFieldLayout& field : layout.fields)
+        {
+            registerField(field);
+        }
     }
     for (const ClassObjectLayout& layout : classLayouts)
     {
@@ -247,15 +251,25 @@ void ProjectCompilationIndexes::rebuildLayouts(
             classLayoutsByType_.resize(layout.typeOrdinal + 1U, nullptr);
         }
         classLayoutsByType_[layout.typeOrdinal] = &layout;
-        for (const ObjectFieldLayout& field : layout.fields) registerField(field);
+        for (const ObjectFieldLayout& field : layout.fields)
+        {
+            registerField(field);
+        }
     }
-    for (const ObjectFieldLayout& field : promotedFields) registerField(field);
+    for (const ObjectFieldLayout& field : promotedFields)
+    {
+        registerField(field);
+    }
     for (const ObjectAllocationPlan& plan : allocationPlans)
     {
         if (plan.constructionOrdinal >= allocationPlansByConstruction_.size())
+        {
             allocationPlansByConstruction_.resize(plan.constructionOrdinal + 1U, nullptr);
+        }
         if (allocationPlansByConstruction_[plan.constructionOrdinal] == nullptr)
+        {
             allocationPlansByConstruction_[plan.constructionOrdinal] = &plan;
+        }
     }
     layoutIndexesBuilt_ = true;
 }
@@ -275,46 +289,70 @@ bool ProjectCompilationIndexes::hasMirLayoutIndexes() const noexcept
     return mirLayoutIndexesBuilt_;
 }
 
-void ProjectCompilationIndexes::rebuildHirBindings(
-    std::span<const MethodLocalSymbol> locals,
-    std::span<const MethodLambdaBinding> lambdas,
-    std::span<const MethodLambdaValueBinding> lambdaValues,
-    std::span<const MethodCleanupRegion> cleanupRegions)
+void ProjectCompilationIndexes::rebuildHirBindings(std::span<const MethodLocalSymbol> locals,
+                                                   std::span<const MethodLambdaBinding> lambdas,
+                                                   std::span<const MethodLambdaValueBinding> lambdaValues,
+                                                   std::span<const MethodCleanupRegion> cleanupRegions)
 {
     clearHirBindings();
     hirLocalBySyntax_.reserve(locals.size());
     for (std::size_t localOrdinal = 0; localOrdinal < locals.size(); ++localOrdinal)
     {
         const MethodLocalSymbol& local = locals[localOrdinal];
-        if (local.syntax != nullptr) hirLocalBySyntax_.try_emplace(local.syntax, &local);
+        if (local.syntax != nullptr)
+        {
+            hirLocalBySyntax_.try_emplace(local.syntax, &local);
+        }
         if (local.lambdaOrdinal.has_value())
         {
-            if (local.lambdaParameterOrdinal.has_value()) continue;
+            if (local.lambdaParameterOrdinal.has_value())
+            {
+                continue;
+            }
             const std::size_t lambdaOrdinal = *local.lambdaOrdinal;
             if (lambdaOrdinal >= hirLocalOrdinalsByLambda_.size())
+            {
                 hirLocalOrdinalsByLambda_.resize(lambdaOrdinal + 1U);
+            }
             hirLocalOrdinalsByLambda_[lambdaOrdinal].push_back(localOrdinal);
         }
         else
         {
             if (local.methodMemberOrdinal >= hirLocalOrdinalsByMember_.size())
+            {
                 hirLocalOrdinalsByMember_.resize(local.methodMemberOrdinal + 1U);
+            }
             hirLocalOrdinalsByMember_[local.methodMemberOrdinal].push_back(localOrdinal);
         }
     }
     hirLambdaBySyntax_.reserve(lambdas.size());
     for (const MethodLambdaBinding& lambda : lambdas)
-        if (lambda.syntax != nullptr) hirLambdaBySyntax_.try_emplace(lambda.syntax, &lambda);
+    {
+        if (lambda.syntax != nullptr)
+        {
+            hirLambdaBySyntax_.try_emplace(lambda.syntax, &lambda);
+        }
+    }
     hirLambdaValueBySyntax_.reserve(lambdaValues.size());
     for (const MethodLambdaValueBinding& value : lambdaValues)
-        if (value.syntax != nullptr) hirLambdaValueBySyntax_.try_emplace(value.syntax, &value);
+    {
+        if (value.syntax != nullptr)
+        {
+            hirLambdaValueBySyntax_.try_emplace(value.syntax, &value);
+        }
+    }
     hirCleanupRegionBySyntax_.reserve(cleanupRegions.size());
     for (std::size_t cleanupOrdinal = 0; cleanupOrdinal < cleanupRegions.size(); ++cleanupOrdinal)
     {
         const MethodCleanupRegion& region = cleanupRegions[cleanupOrdinal];
-        if (region.syntax != nullptr) hirCleanupRegionBySyntax_.try_emplace(region.syntax, &region);
+        if (region.syntax != nullptr)
+        {
+            hirCleanupRegionBySyntax_.try_emplace(region.syntax, &region);
+        }
         if (region.methodMemberOrdinal >= hirCleanupRegionOrdinalsByMember_.size())
+        {
             hirCleanupRegionOrdinalsByMember_.resize(region.methodMemberOrdinal + 1U);
+        }
         hirCleanupRegionOrdinalsByMember_[region.methodMemberOrdinal].push_back(cleanupOrdinal);
     }
     hirOwnerIndexesBuilt_ = true;
@@ -337,10 +375,8 @@ void ProjectCompilationIndexes::clearHirBindings() noexcept
     clearMirFunctions();
 }
 
-void ProjectCompilationIndexes::rebuildMirFunctions(
-    std::span<const ProjectOopMirFunction> functions,
-    std::size_t memberCount,
-    std::size_t namespaceFunctionCount)
+void ProjectCompilationIndexes::rebuildMirFunctions(std::span<const ProjectOopMirFunction> functions,
+                                                    std::size_t memberCount, std::size_t namespaceFunctionCount)
 {
     clearMirFunctions();
     mirFunctionsByMember_.assign(memberCount, nullptr);
@@ -355,15 +391,21 @@ void ProjectCompilationIndexes::rebuildMirFunctions(
         {
             const std::size_t ordinal = *function.lambdaOrdinal;
             if (ordinal >= mirFunctionsByLambda_.size())
+            {
                 mirFunctionsByLambda_.resize(ordinal + 1U, nullptr);
+            }
             if (mirFunctionsByLambda_[ordinal] == nullptr)
+            {
                 mirFunctionsByLambda_[ordinal] = &function;
+            }
         }
         if (function.namespaceFunctionOrdinal.has_value())
         {
             const std::size_t ordinal = *function.namespaceFunctionOrdinal;
             if (ordinal >= mirFunctionsByNamespaceFunction_.size())
+            {
                 mirFunctionsByNamespaceFunction_.resize(ordinal + 1U, nullptr);
+            }
             mirFunctionsByNamespaceFunction_[ordinal] = &function;
         }
         else if (!function.isLambda && !function.isSyntheticImplicitConstructor &&
@@ -374,18 +416,21 @@ void ProjectCompilationIndexes::rebuildMirFunctions(
         MirAsyncFrameIndex& locals = mirAsyncLocalsByFunction_[&function];
         locals.reserve(function.asyncFrameLocals.size());
         for (const MirAsyncFrameSlot& slot : function.asyncFrameLocals)
+        {
             locals.emplace(std::get<0>(slot), &slot);
+        }
         MirAsyncFrameIndex& parameters = mirAsyncParametersByFunction_[&function];
         parameters.reserve(function.asyncFrameParameters.size());
         for (const MirAsyncFrameSlot& slot : function.asyncFrameParameters)
+        {
             parameters.emplace(std::get<0>(slot), &slot);
+        }
     }
 }
 
-void ProjectCompilationIndexes::rebuildMirLayouts(
-    std::span<const ProjectOopMirStructLayout> structLayouts,
-    std::span<const ProjectOopMirClassLayout> classLayouts,
-    std::size_t typeCount)
+void ProjectCompilationIndexes::rebuildMirLayouts(std::span<const ProjectOopMirStructLayout> structLayouts,
+                                                  std::span<const ProjectOopMirClassLayout> classLayouts,
+                                                  std::size_t typeCount)
 {
     mirLayoutIndexesBuilt_ = false;
     mirStructLayoutsByType_.assign(typeCount, nullptr);
@@ -396,7 +441,9 @@ void ProjectCompilationIndexes::rebuildMirLayouts(
         if (layout.typeOrdinal != (std::numeric_limits<std::size_t>::max)())
         {
             if (layout.typeOrdinal >= mirStructLayoutsByType_.size())
+            {
                 mirStructLayoutsByType_.resize(layout.typeOrdinal + 1U, nullptr);
+            }
             mirStructLayoutsByType_[layout.typeOrdinal] = &layout;
         }
         mirStructLayoutsByTypeKey_.try_emplace(layout.typeKey, &layout);
@@ -410,7 +457,9 @@ void ProjectCompilationIndexes::rebuildMirLayouts(
         if (layout.typeOrdinal != (std::numeric_limits<std::size_t>::max)())
         {
             if (layout.typeOrdinal >= mirClassLayoutsByType_.size())
+            {
                 mirClassLayoutsByType_.resize(layout.typeOrdinal + 1U, nullptr);
+            }
             mirClassLayoutsByType_[layout.typeOrdinal] = &layout;
         }
         mirClassLayoutsByTypeKey_.try_emplace(layout.typeKey, &layout);
@@ -418,8 +467,7 @@ void ProjectCompilationIndexes::rebuildMirLayouts(
     mirLayoutIndexesBuilt_ = true;
 }
 
-void ProjectCompilationIndexes::rebuildMirInterfaces(
-    std::span<const ProjectOopMirInterfaceBinding> interfaceBindings)
+void ProjectCompilationIndexes::rebuildMirInterfaces(std::span<const ProjectOopMirInterfaceBinding> interfaceBindings)
 {
     mirInterfaceBindingsByImplementingType_.clear();
     mirInterfaceSlotsByMember_.clear();
@@ -427,16 +475,14 @@ void ProjectCompilationIndexes::rebuildMirInterfaces(
     {
         if (binding.implementingTypeOrdinal >= mirInterfaceBindingsByImplementingType_.size())
         {
-            mirInterfaceBindingsByImplementingType_.resize(
-                binding.implementingTypeOrdinal + 1U);
+            mirInterfaceBindingsByImplementingType_.resize(binding.implementingTypeOrdinal + 1U);
         }
         mirInterfaceBindingsByImplementingType_[binding.implementingTypeOrdinal].try_emplace(
             binding.interfaceTypeOrdinal, &binding);
         for (std::size_t slot = 0; slot < binding.interfaceMemberOrdinals.size(); ++slot)
         {
-            mirInterfaceSlotsByMember_.try_emplace(
-                binding.interfaceMemberOrdinals[slot],
-                MirInterfaceSlot{binding.stableInterfaceTypeId, slot});
+            mirInterfaceSlotsByMember_.try_emplace(binding.interfaceMemberOrdinals[slot],
+                                                   MirInterfaceSlot{binding.stableInterfaceTypeId, slot});
         }
     }
 }
@@ -458,11 +504,9 @@ void ProjectCompilationIndexes::clearMirFunctions() noexcept
     mirAsyncParametersByFunction_.clear();
 }
 
-void ProjectCompilationIndexes::rebuildDispatch(
-    std::span<const VirtualMethodInfo> virtualMethods,
-    std::span<const ClassVirtualTable> classTables,
-    std::size_t memberCount,
-    std::size_t typeCount)
+void ProjectCompilationIndexes::rebuildDispatch(std::span<const VirtualMethodInfo> virtualMethods,
+                                                std::span<const ClassVirtualTable> classTables, std::size_t memberCount,
+                                                std::size_t typeCount)
 {
     virtualMethodsByMember_.assign(memberCount, nullptr);
     for (const VirtualMethodInfo& method : virtualMethods)
@@ -484,45 +528,39 @@ void ProjectCompilationIndexes::rebuildDispatch(
     }
 }
 
-const NamedTypeDeclaration* ProjectCompilationIndexes::typeForOrdinal(
-    std::size_t ordinal) const noexcept
+const NamedTypeDeclaration* ProjectCompilationIndexes::typeForOrdinal(std::size_t ordinal) const noexcept
 {
     return ordinal < typesByOrdinal_.size() ? typesByOrdinal_[ordinal] : nullptr;
 }
 
-std::optional<std::size_t> ProjectCompilationIndexes::typeOrdinalForIdentity(
-    std::string_view identity) const
+std::optional<std::size_t> ProjectCompilationIndexes::typeOrdinalForIdentity(std::string_view identity) const
 {
     const auto iterator = typeOrdinalByIdentity_.find(identity);
-    return iterator == typeOrdinalByIdentity_.end()
-        ? std::nullopt : std::optional<std::size_t>(iterator->second);
+    return iterator == typeOrdinalByIdentity_.end() ? std::nullopt : std::optional<std::size_t>(iterator->second);
 }
 
-std::span<const std::size_t> ProjectCompilationIndexes::typeOrdinalsForName(
-    std::string_view name) const
+std::span<const std::size_t> ProjectCompilationIndexes::typeOrdinalsForName(std::string_view name) const
 {
     const auto iterator = typeOrdinalsByName_.find(name);
-    return iterator == typeOrdinalsByName_.end()
-        ? std::span<const std::size_t>{} : std::span<const std::size_t>(iterator->second);
+    return iterator == typeOrdinalsByName_.end() ? std::span<const std::size_t>{}
+                                                 : std::span<const std::size_t>(iterator->second);
 }
 
-const ClassMemberSymbol* ProjectCompilationIndexes::memberForOrdinal(
-    std::size_t ordinal) const noexcept
+const ClassMemberSymbol* ProjectCompilationIndexes::memberForOrdinal(std::size_t ordinal) const noexcept
 {
     return ordinal < membersByOrdinal_.size() ? membersByOrdinal_[ordinal] : nullptr;
 }
 
-std::span<const std::size_t> ProjectCompilationIndexes::memberOrdinalsForName(
-    std::string_view name) const noexcept
+std::span<const std::size_t> ProjectCompilationIndexes::memberOrdinalsForName(std::string_view name) const noexcept
 {
     const auto iterator = memberOrdinalsByName_.find(name);
-    return iterator == memberOrdinalsByName_.end()
-        ? std::span<const std::size_t>{} : std::span<const std::size_t>(iterator->second);
+    return iterator == memberOrdinalsByName_.end() ? std::span<const std::size_t>{}
+                                                   : std::span<const std::size_t>(iterator->second);
 }
 
-std::span<const std::size_t> ProjectCompilationIndexes::memberOrdinalsForSignature(
-    std::size_t typeOrdinal,
-    std::string_view signature) const noexcept
+std::span<const std::size_t>
+ProjectCompilationIndexes::memberOrdinalsForSignature(std::size_t typeOrdinal,
+                                                      std::string_view signature) const noexcept
 {
     if (typeOrdinal >= memberOrdinalsBySignature_.size())
     {
@@ -530,100 +568,90 @@ std::span<const std::size_t> ProjectCompilationIndexes::memberOrdinalsForSignatu
     }
     const MemberSignatureIndex& index = memberOrdinalsBySignature_[typeOrdinal];
     const auto iterator = index.find(signature);
-    return iterator == index.end()
-        ? std::span<const std::size_t>{} : std::span<const std::size_t>(iterator->second);
+    return iterator == index.end() ? std::span<const std::size_t>{} : std::span<const std::size_t>(iterator->second);
 }
 
-const VirtualMethodInfo* ProjectCompilationIndexes::virtualMethodForMember(
-    std::size_t memberOrdinal) const noexcept
+const VirtualMethodInfo* ProjectCompilationIndexes::virtualMethodForMember(std::size_t memberOrdinal) const noexcept
 {
-    return memberOrdinal < virtualMethodsByMember_.size()
-        ? virtualMethodsByMember_[memberOrdinal] : nullptr;
+    return memberOrdinal < virtualMethodsByMember_.size() ? virtualMethodsByMember_[memberOrdinal] : nullptr;
 }
 
-const ClassVirtualTable* ProjectCompilationIndexes::virtualTableForType(
-    std::size_t typeOrdinal) const noexcept
+const ClassVirtualTable* ProjectCompilationIndexes::virtualTableForType(std::size_t typeOrdinal) const noexcept
 {
     return typeOrdinal < virtualTablesByType_.size() ? virtualTablesByType_[typeOrdinal] : nullptr;
 }
 
-const ClassObjectLayout* ProjectCompilationIndexes::classLayoutForType(
-    std::size_t typeOrdinal) const noexcept
+const ClassObjectLayout* ProjectCompilationIndexes::classLayoutForType(std::size_t typeOrdinal) const noexcept
 {
     return typeOrdinal < classLayoutsByType_.size() ? classLayoutsByType_[typeOrdinal] : nullptr;
 }
 
-const StructValueLayout* ProjectCompilationIndexes::structLayoutForType(
-    std::size_t typeOrdinal) const noexcept
+const StructValueLayout* ProjectCompilationIndexes::structLayoutForType(std::size_t typeOrdinal) const noexcept
 {
     return typeOrdinal < structLayoutsByType_.size() ? structLayoutsByType_[typeOrdinal] : nullptr;
 }
 
-const ObjectFieldLayout* ProjectCompilationIndexes::fieldLayoutForMember(
-    std::size_t memberOrdinal) const noexcept
+const ObjectFieldLayout* ProjectCompilationIndexes::fieldLayoutForMember(std::size_t memberOrdinal) const noexcept
 {
-    return memberOrdinal < fieldLayoutsByMember_.size()
-        ? fieldLayoutsByMember_[memberOrdinal] : nullptr;
+    return memberOrdinal < fieldLayoutsByMember_.size() ? fieldLayoutsByMember_[memberOrdinal] : nullptr;
 }
 
-const ObjectAllocationPlan* ProjectCompilationIndexes::allocationPlanForConstruction(
-    std::size_t constructionOrdinal) const noexcept
+const ObjectAllocationPlan*
+ProjectCompilationIndexes::allocationPlanForConstruction(std::size_t constructionOrdinal) const noexcept
 {
     return constructionOrdinal < allocationPlansByConstruction_.size()
-        ? allocationPlansByConstruction_[constructionOrdinal] : nullptr;
+               ? allocationPlansByConstruction_[constructionOrdinal]
+               : nullptr;
 }
 
-const GenericTemplateRecord* ProjectCompilationIndexes::genericTemplateForOrdinal(
-    std::size_t ordinal) const noexcept
+const GenericTemplateRecord* ProjectCompilationIndexes::genericTemplateForOrdinal(std::size_t ordinal) const noexcept
 {
     return ordinal < genericTemplatesByOrdinal_.size() ? genericTemplatesByOrdinal_[ordinal] : nullptr;
 }
 
-const GenericTemplateRecord* ProjectCompilationIndexes::genericTemplateForCanonicalKey(
-    std::string_view canonicalKey) const noexcept
+const GenericTemplateRecord*
+ProjectCompilationIndexes::genericTemplateForCanonicalKey(std::string_view canonicalKey) const noexcept
 {
     const auto iterator = genericTemplateByCanonicalKey_.find(canonicalKey);
     return iterator == genericTemplateByCanonicalKey_.end() ? nullptr : iterator->second;
 }
 
-std::span<const std::size_t> ProjectCompilationIndexes::genericTemplateOrdinalsForName(
-    std::string_view name) const noexcept
+std::span<const std::size_t>
+ProjectCompilationIndexes::genericTemplateOrdinalsForName(std::string_view name) const noexcept
 {
     const auto iterator = genericTemplateOrdinalsByName_.find(name);
-    return iterator == genericTemplateOrdinalsByName_.end()
-        ? std::span<const std::size_t>{} : std::span<const std::size_t>(iterator->second);
+    return iterator == genericTemplateOrdinalsByName_.end() ? std::span<const std::size_t>{}
+                                                            : std::span<const std::size_t>(iterator->second);
 }
 
-const GenericSpecializationRecord* ProjectCompilationIndexes::genericSpecializationForOrdinal(
-    std::size_t ordinal) const noexcept
+const GenericSpecializationRecord*
+ProjectCompilationIndexes::genericSpecializationForOrdinal(std::size_t ordinal) const noexcept
 {
-    return ordinal < genericSpecializationsByOrdinal_.size()
-        ? genericSpecializationsByOrdinal_[ordinal] : nullptr;
+    return ordinal < genericSpecializationsByOrdinal_.size() ? genericSpecializationsByOrdinal_[ordinal] : nullptr;
 }
 
-const GenericSpecializationRecord* ProjectCompilationIndexes::genericSpecializationForSyntax(
-    const ast::AstNode* syntax) const noexcept
+const GenericSpecializationRecord*
+ProjectCompilationIndexes::genericSpecializationForSyntax(const ast::AstNode* syntax) const noexcept
 {
     const auto iterator = genericSpecializationBySyntax_.find(syntax);
     return iterator == genericSpecializationBySyntax_.end() ? nullptr : iterator->second;
 }
 
-const GenericSpecializationRecord* ProjectCompilationIndexes::genericSpecializationForKey(
-    std::string_view key) const noexcept
+const GenericSpecializationRecord*
+ProjectCompilationIndexes::genericSpecializationForKey(std::string_view key) const noexcept
 {
     const auto iterator = genericSpecializationByKey_.find(key);
     return iterator == genericSpecializationByKey_.end() ? nullptr : iterator->second;
 }
 
-const GenericSpecializationRecord* ProjectCompilationIndexes::genericSpecializationForName(
-    std::string_view name) const noexcept
+const GenericSpecializationRecord*
+ProjectCompilationIndexes::genericSpecializationForName(std::string_view name) const noexcept
 {
     const auto iterator = genericSpecializationByName_.find(name);
     return iterator == genericSpecializationByName_.end() ? nullptr : iterator->second;
 }
 
-const MethodLocalSymbol* ProjectCompilationIndexes::hirLocalForSyntax(
-    const ast::AstNode* syntax) const noexcept
+const MethodLocalSymbol* ProjectCompilationIndexes::hirLocalForSyntax(const ast::AstNode* syntax) const noexcept
 {
     const auto iterator = hirLocalBySyntax_.find(syntax);
     return iterator == hirLocalBySyntax_.end() ? nullptr : iterator->second;
@@ -634,12 +662,12 @@ bool ProjectCompilationIndexes::hasHirOwnerIndexes() const noexcept
     return hirOwnerIndexesBuilt_;
 }
 
-std::span<const std::size_t> ProjectCompilationIndexes::hirLocalOrdinalsForMember(
-    std::size_t memberOrdinal) const noexcept
+std::span<const std::size_t>
+ProjectCompilationIndexes::hirLocalOrdinalsForMember(std::size_t memberOrdinal) const noexcept
 {
     return memberOrdinal < hirLocalOrdinalsByMember_.size()
-        ? std::span<const std::size_t>(hirLocalOrdinalsByMember_[memberOrdinal])
-        : std::span<const std::size_t>();
+               ? std::span<const std::size_t>(hirLocalOrdinalsByMember_[memberOrdinal])
+               : std::span<const std::size_t>();
 }
 
 bool ProjectCompilationIndexes::hasHirLambdaIndexes() const noexcept
@@ -647,12 +675,12 @@ bool ProjectCompilationIndexes::hasHirLambdaIndexes() const noexcept
     return hirLambdaIndexesBuilt_;
 }
 
-std::span<const std::size_t> ProjectCompilationIndexes::hirLocalOrdinalsForLambda(
-    std::size_t lambdaOrdinal) const noexcept
+std::span<const std::size_t>
+ProjectCompilationIndexes::hirLocalOrdinalsForLambda(std::size_t lambdaOrdinal) const noexcept
 {
     return lambdaOrdinal < hirLocalOrdinalsByLambda_.size()
-        ? std::span<const std::size_t>(hirLocalOrdinalsByLambda_[lambdaOrdinal])
-        : std::span<const std::size_t>();
+               ? std::span<const std::size_t>(hirLocalOrdinalsByLambda_[lambdaOrdinal])
+               : std::span<const std::size_t>();
 }
 
 bool ProjectCompilationIndexes::hasHirCleanupOwnerIndex() const noexcept
@@ -660,135 +688,139 @@ bool ProjectCompilationIndexes::hasHirCleanupOwnerIndex() const noexcept
     return hirCleanupOwnerIndexBuilt_;
 }
 
-std::span<const std::size_t> ProjectCompilationIndexes::hirCleanupRegionOrdinalsForMember(
-    std::size_t memberOrdinal) const noexcept
+std::span<const std::size_t>
+ProjectCompilationIndexes::hirCleanupRegionOrdinalsForMember(std::size_t memberOrdinal) const noexcept
 {
     return memberOrdinal < hirCleanupRegionOrdinalsByMember_.size()
-        ? std::span<const std::size_t>(hirCleanupRegionOrdinalsByMember_[memberOrdinal])
-        : std::span<const std::size_t>();
+               ? std::span<const std::size_t>(hirCleanupRegionOrdinalsByMember_[memberOrdinal])
+               : std::span<const std::size_t>();
 }
 
-const MethodLambdaBinding* ProjectCompilationIndexes::hirLambdaForSyntax(
-    const ast::AstNode* syntax) const noexcept
+const MethodLambdaBinding* ProjectCompilationIndexes::hirLambdaForSyntax(const ast::AstNode* syntax) const noexcept
 {
     const auto iterator = hirLambdaBySyntax_.find(syntax);
     return iterator == hirLambdaBySyntax_.end() ? nullptr : iterator->second;
 }
 
-const MethodLambdaValueBinding* ProjectCompilationIndexes::hirLambdaValueForSyntax(
-    const ast::AstNode* syntax) const noexcept
+const MethodLambdaValueBinding*
+ProjectCompilationIndexes::hirLambdaValueForSyntax(const ast::AstNode* syntax) const noexcept
 {
     const auto iterator = hirLambdaValueBySyntax_.find(syntax);
     return iterator == hirLambdaValueBySyntax_.end() ? nullptr : iterator->second;
 }
 
-const MethodCleanupRegion* ProjectCompilationIndexes::hirCleanupRegionForSyntax(
-    const ast::AstNode* syntax) const noexcept
+const MethodCleanupRegion*
+ProjectCompilationIndexes::hirCleanupRegionForSyntax(const ast::AstNode* syntax) const noexcept
 {
     const auto iterator = hirCleanupRegionBySyntax_.find(syntax);
     return iterator == hirCleanupRegionBySyntax_.end() ? nullptr : iterator->second;
 }
 
-const ProjectOopMirFunction* ProjectCompilationIndexes::mirFunctionForMember(
-    std::size_t memberOrdinal) const noexcept
+const ProjectOopMirFunction* ProjectCompilationIndexes::mirFunctionForMember(std::size_t memberOrdinal) const noexcept
 {
-    return memberOrdinal < mirFunctionsByMember_.size()
-        ? mirFunctionsByMember_[memberOrdinal] : nullptr;
+    return memberOrdinal < mirFunctionsByMember_.size() ? mirFunctionsByMember_[memberOrdinal] : nullptr;
 }
 
-const ProjectOopMirFunction* ProjectCompilationIndexes::mirFunctionForNamespaceFunction(
-    std::size_t functionOrdinal) const noexcept
+const ProjectOopMirFunction*
+ProjectCompilationIndexes::mirFunctionForNamespaceFunction(std::size_t functionOrdinal) const noexcept
 {
-    return functionOrdinal < mirFunctionsByNamespaceFunction_.size()
-        ? mirFunctionsByNamespaceFunction_[functionOrdinal] : nullptr;
+    return functionOrdinal < mirFunctionsByNamespaceFunction_.size() ? mirFunctionsByNamespaceFunction_[functionOrdinal]
+                                                                     : nullptr;
 }
 
-const ProjectOopMirFunction* ProjectCompilationIndexes::mirFunctionForMangledName(
-    std::string_view mangledName) const noexcept
+const ProjectOopMirFunction*
+ProjectCompilationIndexes::mirFunctionForMangledName(std::string_view mangledName) const noexcept
 {
     const auto iterator = mirFunctionsByMangledName_.find(mangledName);
     return iterator == mirFunctionsByMangledName_.end() ? nullptr : iterator->second;
 }
 
-const ProjectOopMirFunction* ProjectCompilationIndexes::mirFunctionForLambda(
-    std::size_t lambdaOrdinal) const noexcept
+const ProjectOopMirFunction* ProjectCompilationIndexes::mirFunctionForLambda(std::size_t lambdaOrdinal) const noexcept
 {
-    return lambdaOrdinal < mirFunctionsByLambda_.size()
-        ? mirFunctionsByLambda_[lambdaOrdinal] : nullptr;
+    return lambdaOrdinal < mirFunctionsByLambda_.size() ? mirFunctionsByLambda_[lambdaOrdinal] : nullptr;
 }
 
-const ProjectOopMirStructLayout* ProjectCompilationIndexes::mirStructLayoutForType(
-    std::size_t typeOrdinal) const noexcept
+const ProjectOopMirStructLayout*
+ProjectCompilationIndexes::mirStructLayoutForType(std::size_t typeOrdinal) const noexcept
 {
-    return typeOrdinal < mirStructLayoutsByType_.size()
-        ? mirStructLayoutsByType_[typeOrdinal] : nullptr;
+    return typeOrdinal < mirStructLayoutsByType_.size() ? mirStructLayoutsByType_[typeOrdinal] : nullptr;
 }
 
-const ProjectOopMirStructLayout* ProjectCompilationIndexes::mirStructLayoutForTypeKey(
-    std::string_view typeKey) const noexcept
+const ProjectOopMirStructLayout*
+ProjectCompilationIndexes::mirStructLayoutForTypeKey(std::string_view typeKey) const noexcept
 {
     const auto iterator = mirStructLayoutsByTypeKey_.find(typeKey);
     return iterator == mirStructLayoutsByTypeKey_.end() ? nullptr : iterator->second;
 }
 
-const ProjectOopMirClassLayout* ProjectCompilationIndexes::mirClassLayoutForType(
-    std::size_t typeOrdinal) const noexcept
+const ProjectOopMirClassLayout* ProjectCompilationIndexes::mirClassLayoutForType(std::size_t typeOrdinal) const noexcept
 {
-    return typeOrdinal < mirClassLayoutsByType_.size()
-        ? mirClassLayoutsByType_[typeOrdinal] : nullptr;
+    return typeOrdinal < mirClassLayoutsByType_.size() ? mirClassLayoutsByType_[typeOrdinal] : nullptr;
 }
 
-const ProjectOopMirClassLayout* ProjectCompilationIndexes::mirClassLayoutForTypeKey(
-    std::string_view typeKey) const noexcept
+const ProjectOopMirClassLayout*
+ProjectCompilationIndexes::mirClassLayoutForTypeKey(std::string_view typeKey) const noexcept
 {
     const auto iterator = mirClassLayoutsByTypeKey_.find(typeKey);
     return iterator == mirClassLayoutsByTypeKey_.end() ? nullptr : iterator->second;
 }
 
-const ProjectOopMirInterfaceBinding* ProjectCompilationIndexes::mirInterfaceBindingForTypes(
-    std::size_t implementingTypeOrdinal,
-    std::size_t interfaceTypeOrdinal) const noexcept
+const ProjectOopMirInterfaceBinding*
+ProjectCompilationIndexes::mirInterfaceBindingForTypes(std::size_t implementingTypeOrdinal,
+                                                       std::size_t interfaceTypeOrdinal) const noexcept
 {
-    if (implementingTypeOrdinal >= mirInterfaceBindingsByImplementingType_.size()) return nullptr;
+    if (implementingTypeOrdinal >= mirInterfaceBindingsByImplementingType_.size())
+    {
+        return nullptr;
+    }
     const auto& bindings = mirInterfaceBindingsByImplementingType_[implementingTypeOrdinal];
     const auto iterator = bindings.find(interfaceTypeOrdinal);
     return iterator == bindings.end() ? nullptr : iterator->second;
 }
 
-bool ProjectCompilationIndexes::mirInterfaceSlotForMember(
-    std::size_t interfaceMemberOrdinal,
-    std::uint64_t& stableInterfaceTypeId,
-    std::size_t& slot) const noexcept
+bool ProjectCompilationIndexes::mirInterfaceSlotForMember(std::size_t interfaceMemberOrdinal,
+                                                          std::uint64_t& stableInterfaceTypeId,
+                                                          std::size_t& slot) const noexcept
 {
     const auto iterator = mirInterfaceSlotsByMember_.find(interfaceMemberOrdinal);
-    if (iterator == mirInterfaceSlotsByMember_.end()) return false;
+    if (iterator == mirInterfaceSlotsByMember_.end())
+    {
+        return false;
+    }
     stableInterfaceTypeId = iterator->second.stableInterfaceTypeId;
     slot = iterator->second.slot;
     return true;
 }
 
 const ProjectCompilationIndexes::MirAsyncFrameSlot*
-ProjectCompilationIndexes::mirAsyncLocalForOrdinal(
-    const ProjectOopMirFunction& function,
-    std::size_t localOrdinal) const noexcept
+ProjectCompilationIndexes::mirAsyncLocalForOrdinal(const ProjectOopMirFunction& function,
+                                                   std::size_t localOrdinal) const noexcept
 {
     const auto functionIndex = mirAsyncLocalsByFunction_.find(&function);
-    if (functionIndex == mirAsyncLocalsByFunction_.end()) return nullptr;
+    if (functionIndex == mirAsyncLocalsByFunction_.end())
+    {
+        return nullptr;
+    }
     const auto slot = functionIndex->second.find(localOrdinal);
     return slot == functionIndex->second.end() ? nullptr : slot->second;
 }
 
-const ProjectCompilationIndexes::MirAsyncFrameSlot*
-ProjectCompilationIndexes::mirAsyncParameterForOrdinal(
-    const ProjectOopMirFunction& function,
-    std::size_t parameterOrdinal,
-    std::string_view typeKey) const noexcept
+const ProjectCompilationIndexes::MirAsyncFrameSlot* ProjectCompilationIndexes::mirAsyncParameterForOrdinal(
+    const ProjectOopMirFunction& function, std::size_t parameterOrdinal, std::string_view typeKey) const noexcept
 {
     const auto functionIndex = mirAsyncParametersByFunction_.find(&function);
-    if (functionIndex == mirAsyncParametersByFunction_.end()) return nullptr;
+    if (functionIndex == mirAsyncParametersByFunction_.end())
+    {
+        return nullptr;
+    }
     const auto [first, last] = functionIndex->second.equal_range(parameterOrdinal);
     for (auto slot = first; slot != last; ++slot)
-        if (std::get<2>(*slot->second) == typeKey) return slot->second;
+    {
+        if (std::get<2>(*slot->second) == typeKey)
+        {
+            return slot->second;
+        }
+    }
     return nullptr;
 }
-}
+} // namespace nativesharp::frontend

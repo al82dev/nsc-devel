@@ -7,4 +7,4 @@ enum class MirVerificationMode
     PreSsa,
     Ssa
 };
-}
+} // namespace nativesharp::mir

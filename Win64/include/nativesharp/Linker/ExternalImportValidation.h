@@ -20,7 +20,5 @@ namespace nativesharp::linker
 //     DLL que no se encuentra aqui no se juzga, porque puede distribuirse junto al programa. DEC-13:
 //     el driver la llama solo con --validate-system-imports; por defecto la compilacion nunca lee las
 //     DLL del host.
-bool validateExternalImportExports(
-    std::span<const ExternalImportModule> externalImports,
-    std::string& error);
-}
+bool validateExternalImportExports(std::span<const ExternalImportModule> externalImports, std::string& error);
+} // namespace nativesharp::linker

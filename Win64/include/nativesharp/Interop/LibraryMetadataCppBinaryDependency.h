@@ -17,4 +17,4 @@ struct LibraryMetadataCppBinaryDependency final
     std::array<std::uint8_t, 32> runtimeDigest{};
     bool operator==(const LibraryMetadataCppBinaryDependency&) const = default;
 };
-}
+} // namespace nativesharp::interop

@@ -44,66 +44,69 @@
 #include <unordered_set>
 #include <utility>
 #include "ConstGenericArguments.h"
+
 namespace nativesharp::frontend::internal
 {
-bool decodeConstGenericArgument(
-    const ast::TypeSyntax* syntax,
-    std::string& typeKey,
-    std::string& value) noexcept
+bool decodeConstGenericArgument(const ast::TypeSyntax* syntax, std::string& typeKey, std::string& value) noexcept
 {
     return syntax != nullptr && syntax->typeArguments().empty() && syntax->modifiers().empty() &&
-        language::parseConstGenericArgumentMarker(syntax->baseName(), typeKey, value);
+           language::parseConstGenericArgumentMarker(syntax->baseName(), typeKey, value);
 }
 
-ast::AstNode* constArgumentExpression(
-    ast::AstArena& arena,
-    std::string_view typeKey,
-    std::string_view value,
-    SourceRange range);
+ast::AstNode* constArgumentExpression(ast::AstArena& arena, std::string_view typeKey, std::string_view value,
+                                      SourceRange range);
 
-static ast::AstNode* tupleConstArgumentExpression(
-    ast::AstArena& arena,
-    std::string_view value,
-    SourceRange range)
+static ast::AstNode* tupleConstArgumentExpression(ast::AstArena& arena, std::string_view value, SourceRange range)
 {
-    ast::AstNode* tuple = arena.make<ast::AstNode>(
-        ast::AstNodeKind::TupleExpression, range);
+    ast::AstNode* tuple = arena.make<ast::AstNode>(ast::AstNodeKind::TupleExpression, range);
     std::size_t cursor = 0;
     while (cursor < value.size())
     {
         const std::size_t colon = value.find(':', cursor);
-        if (colon == std::string_view::npos || colon == cursor) return nullptr;
-        std::size_t length = 0;
-        const auto lengthResult = std::from_chars(
-            value.data() + cursor, value.data() + colon, length);
-        if (lengthResult.ec != std::errc{} || lengthResult.ptr != value.data() + colon)
+        if (colon == std::string_view::npos || colon == cursor)
+        {
             return nullptr;
+        }
+        std::size_t length = 0;
+        const auto lengthResult = std::from_chars(value.data() + cursor, value.data() + colon, length);
+        if (lengthResult.ec != std::errc{} || lengthResult.ptr != value.data() + colon)
+        {
+            return nullptr;
+        }
         const std::size_t markerBegin = colon + 1U;
-        if (length > value.size() - markerBegin) return nullptr;
+        if (length > value.size() - markerBegin)
+        {
+            return nullptr;
+        }
         const std::size_t markerEnd = markerBegin + length;
-        if (markerEnd >= value.size() || value[markerEnd] != ';') return nullptr;
+        if (markerEnd >= value.size() || value[markerEnd] != ';')
+        {
+            return nullptr;
+        }
         std::string elementType;
         std::string elementValue;
-        if (!language::parseConstGenericArgumentMarker(
-                value.substr(markerBegin, length), elementType, elementValue))
+        if (!language::parseConstGenericArgumentMarker(value.substr(markerBegin, length), elementType, elementValue))
+        {
             return nullptr;
-        ast::AstNode* element = constArgumentExpression(
-            arena, elementType, elementValue, range);
-        if (element == nullptr) return nullptr;
+        }
+        ast::AstNode* element = constArgumentExpression(arena, elementType, elementValue, range);
+        if (element == nullptr)
+        {
+            return nullptr;
+        }
         tuple->addChild(element);
         cursor = markerEnd + 1U;
     }
     return tuple;
 }
 
-ast::AstNode* constArgumentExpression(
-    ast::AstArena& arena,
-    std::string_view typeKey,
-    std::string_view value,
-    SourceRange range)
+ast::AstNode* constArgumentExpression(ast::AstArena& arena, std::string_view typeKey, std::string_view value,
+                                      SourceRange range)
 {
     if (typeKey.starts_with("tuple<"))
+    {
         return tupleConstArgumentExpression(arena, value, range);
+    }
 
     // An enum value parameter keeps its enum type: `(Namespace.Enum)value`. The key is
     // `enum:<module>::<namespace-qualified name>` (TemplateCollector::collectEnumTemplateData).
@@ -111,14 +114,18 @@ ast::AstNode* constArgumentExpression(
     {
         const std::string_view qualified = typeKey.substr(5);
         const std::size_t module = qualified.find("::");
-        const std::string_view name =
-            module == std::string_view::npos ? qualified : qualified.substr(module + 2U);
-        if (name.empty()) return nullptr;
+        const std::string_view name = module == std::string_view::npos ? qualified : qualified.substr(module + 2U);
+        if (name.empty())
+        {
+            return nullptr;
+        }
         ast::AstNode* operand = constArgumentExpression(arena, "builtin:long", value, range);
-        if (operand == nullptr) return nullptr;
+        if (operand == nullptr)
+        {
+            return nullptr;
+        }
         ast::AstNode* cast = arena.make<ast::AstNode>(ast::AstNodeKind::CastExpression, range);
-        cast->setTypeSyntax(arena.make<ast::TypeSyntax>(
-            range, lexer::TokenKind::Identifier, std::string(name)));
+        cast->setTypeSyntax(arena.make<ast::TypeSyntax>(range, lexer::TokenKind::Identifier, std::string(name)));
         cast->setFirst(operand);
         return cast;
     }
@@ -127,16 +134,16 @@ ast::AstNode* constArgumentExpression(
     if (!boolean && !value.empty() && value.front() == '-')
     {
         std::uint64_t magnitude = 0;
-        const auto result = std::from_chars(
-            value.data() + 1, value.data() + value.size(), magnitude);
-        if (result.ec != std::errc{} || result.ptr != value.data() + value.size()) return nullptr;
-        ast::AstNode* operand = arena.make<ast::AstNode>(
-            ast::AstNodeKind::IntegerLiteralExpression, range);
+        const auto result = std::from_chars(value.data() + 1, value.data() + value.size(), magnitude);
+        if (result.ec != std::errc{} || result.ptr != value.data() + value.size())
+        {
+            return nullptr;
+        }
+        ast::AstNode* operand = arena.make<ast::AstNode>(ast::AstNodeKind::IntegerLiteralExpression, range);
         operand->setText(std::string(value.substr(1)));
         operand->setTokenKind(lexer::TokenKind::IntegerLiteral);
         operand->setIntegerValue(magnitude);
-        ast::AstNode* negation = arena.make<ast::AstNode>(
-            ast::AstNodeKind::UnaryExpression, range);
+        ast::AstNode* negation = arena.make<ast::AstNode>(ast::AstNodeKind::UnaryExpression, range);
         negation->setText(std::string(value));
         negation->setTokenKind(lexer::TokenKind::Minus);
         negation->setFirst(operand);
@@ -144,30 +151,29 @@ ast::AstNode* constArgumentExpression(
     }
 
     ast::AstNode* literal = arena.make<ast::AstNode>(
-        boolean ? ast::AstNodeKind::BooleanLiteralExpression
-                : ast::AstNodeKind::IntegerLiteralExpression,
-        range);
+        boolean ? ast::AstNodeKind::BooleanLiteralExpression : ast::AstNodeKind::IntegerLiteralExpression, range);
     literal->setText(std::string(value));
-    literal->setTokenKind(boolean
-        ? (value == "true" ? lexer::TokenKind::KwTrue : lexer::TokenKind::KwFalse)
-        : lexer::TokenKind::IntegerLiteral);
+    literal->setTokenKind(boolean ? (value == "true" ? lexer::TokenKind::KwTrue : lexer::TokenKind::KwFalse)
+                                  : lexer::TokenKind::IntegerLiteral);
     if (!boolean)
     {
         std::uint64_t integer = 0;
-        const auto result = std::from_chars(
-            value.data(), value.data() + value.size(), integer);
-        if (result.ec != std::errc{} || result.ptr != value.data() + value.size()) return nullptr;
+        const auto result = std::from_chars(value.data(), value.data() + value.size(), integer);
+        if (result.ec != std::errc{} || result.ptr != value.data() + value.size())
+        {
+            return nullptr;
+        }
         literal->setIntegerValue(integer);
     }
     return literal;
 }
 
-bool normalizeConstExpressionArgument(
-    ast::TypeSyntax* syntax,
-    std::string& typeKey,
-    std::string& value)
+bool normalizeConstExpressionArgument(ast::TypeSyntax* syntax, std::string& typeKey, std::string& value)
 {
-    if (syntax == nullptr || syntax->constExpression() == nullptr) return false;
+    if (syntax == nullptr || syntax->constExpression() == nullptr)
+    {
+        return false;
+    }
     const ast::AstNode* expression = syntax->constExpression();
     if (expression->kind() == ast::AstNodeKind::TupleExpression)
     {
@@ -175,18 +181,21 @@ bool normalizeConstExpressionArgument(
         std::string tupleValue;
         for (std::size_t index = 0; index < expression->children().size(); ++index)
         {
-            ast::TypeSyntax elementCarrier(
-                expression->children()[index]->range(), lexer::TokenKind::Invalid,
-                "$nsc_const_expression$");
+            ast::TypeSyntax elementCarrier(expression->children()[index]->range(), lexer::TokenKind::Invalid,
+                                           "$nsc_const_expression$");
             elementCarrier.setConstExpression(expression->children()[index]);
             std::string elementType;
             std::string elementValue;
-            if (!normalizeConstExpressionArgument(
-                    &elementCarrier, elementType, elementValue)) return false;
-            if (index != 0) tupleType += ',';
+            if (!normalizeConstExpressionArgument(&elementCarrier, elementType, elementValue))
+            {
+                return false;
+            }
+            if (index != 0)
+            {
+                tupleType += ',';
+            }
             tupleType += elementType;
-            const std::string marker =
-                language::constGenericArgumentMarker(elementType, elementValue);
+            const std::string marker = language::constGenericArgumentMarker(elementType, elementValue);
             tupleValue += std::to_string(marker.size()) + ":" + marker + ";";
         }
         tupleType += '>';
@@ -205,7 +214,10 @@ bool normalizeConstExpressionArgument(
     {
         const ProjectIntegerEvaluator evaluator(nullptr);
         const std::optional<ProjectIntegerValue> evaluated = evaluator.evaluate(expression);
-        if (!evaluated.has_value()) return false;
+        if (!evaluated.has_value())
+        {
+            return false;
+        }
         typeKey = evaluated->typeKey;
         value = std::to_string(evaluated->bits);
     }
@@ -216,18 +228,25 @@ bool normalizeConstExpressionArgument(
 
 std::string constGenericParameterTypeKey(const ast::GenericParameterSyntax& parameter)
 {
-    if (parameter.constantType == nullptr) return {};
+    if (parameter.constantType == nullptr)
+    {
+        return {};
+    }
     return lexer::isBuiltinTypeKeyword(parameter.constantType->baseTokenKind())
-        ? "builtin:" + parameter.constantType->baseName()
-        : std::string{};
+               ? "builtin:" + parameter.constantType->baseName()
+               : std::string{};
 }
 
 std::optional<std::size_t> trailingPackIndex(const GenericTemplateRecord& record) noexcept
 {
-    if (record.parameterSyntaxes.empty()) return std::nullopt;
+    if (record.parameterSyntaxes.empty())
+    {
+        return std::nullopt;
+    }
     const std::size_t index = record.parameterSyntaxes.size() - 1U;
     return record.parameterSyntaxes[index].kind == ast::GenericParameterSyntaxKind::TypePack ||
-        record.parameterSyntaxes[index].kind == ast::GenericParameterSyntaxKind::ConstantPack
-        ? std::optional<std::size_t>(index) : std::nullopt;
+                   record.parameterSyntaxes[index].kind == ast::GenericParameterSyntaxKind::ConstantPack
+               ? std::optional<std::size_t>(index)
+               : std::nullopt;
 }
-}
+} // namespace nativesharp::frontend::internal

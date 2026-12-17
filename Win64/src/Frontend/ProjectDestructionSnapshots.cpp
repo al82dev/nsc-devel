@@ -41,10 +41,16 @@ void ProjectDestructionModel::readSnapshotDestruction()
     for (const PrecompiledSnapshotUnit& snapshot : precompiledSnapshots_)
     {
         const std::string* const payload = precompiledSnapshotSection(snapshot, kDestructionSection);
-        if (payload == nullptr) continue;
+        if (payload == nullptr)
+        {
+            continue;
+        }
         PrecompiledSnapshotReader reader(*payload, snapshot.index);
         const std::uint64_t count = reader.u64();
-        for (std::uint64_t entry = 0; entry < count && !reader.failed(); ++entry) readSnapshotPlan(reader);
+        for (std::uint64_t entry = 0; entry < count && !reader.failed(); ++entry)
+        {
+            readSnapshotPlan(reader);
+        }
     }
 }
 
@@ -64,7 +70,9 @@ bool ProjectDestructionModel::readSnapshotPlan(PrecompiledSnapshotReader& reader
     resolved = readMemberReferences(reader, *nameLookup_, *memberModel_, plan.destructorMemberOrdinals) && resolved;
     if (!resolved || !typeOrdinal.has_value() || reader.failed() ||
         snapshotOwningType(nameLookup_->namedTypes()[*typeOrdinal], precompiledSnapshots_) == nullptr)
+    {
         return false;
+    }
     snapshotPlans_.insert_or_assign(*typeOrdinal, std::move(plan));
     return true;
 }
@@ -74,18 +82,19 @@ bool ProjectDestructionModel::readSnapshotPlan(PrecompiledSnapshotReader& reader
 // ES: Instala el plan de `typeOrdinal` después de construir el plan de su base, para que los planes
 //     se agreguen en el mismo orden que hoy. Regresa false si no hay entrada; `built` es el
 //     resultado de buildClass.
-bool ProjectDestructionModel::installSnapshotPlan(
-    std::size_t typeOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics,
-    bool& built)
+bool ProjectDestructionModel::installSnapshotPlan(std::size_t typeOrdinal, diagnostics::DiagnosticEngine& diagnostics,
+                                                  bool& built)
 {
     const auto found = snapshotPlans_.find(typeOrdinal);
-    if (found == snapshotPlans_.end()) return false;
+    if (found == snapshotPlans_.end())
+    {
+        return false;
+    }
     ClassDestructionPlan plan = std::move(found->second);
     snapshotPlans_.erase(found);
     const std::optional<std::size_t> baseTypeOrdinal = inheritanceModel_->baseTypeOrdinal(typeOrdinal);
-    if (baseTypeOrdinal.has_value() && (!buildClass(*baseTypeOrdinal, diagnostics) ||
-            planForType(*baseTypeOrdinal) == nullptr))
+    if (baseTypeOrdinal.has_value() &&
+        (!buildClass(*baseTypeOrdinal, diagnostics) || planForType(*baseTypeOrdinal) == nullptr))
     {
         buildingType_[typeOrdinal] = false;
         built = false;
@@ -112,7 +121,10 @@ bool ProjectDestructionModel::writePrecompiledSnapshotDestruction(std::string& p
     std::uint64_t count = 0;
     for (const ClassDestructionPlan& plan : plans_)
     {
-        if (!typePartsInFile(nameLookup_->namedTypes()[plan.typeOrdinal], *snapshotCaptureFile_)) continue;
+        if (!typePartsInFile(nameLookup_->namedTypes()[plan.typeOrdinal], *snapshotCaptureFile_))
+        {
+            continue;
+        }
         writeTypeReference(entries, *nameLookup_, plan.typeOrdinal, written);
         entries.text(plan.destructionEntryName);
         entries.text(plan.objectDestructionEntryName);
@@ -120,8 +132,8 @@ bool ProjectDestructionModel::writePrecompiledSnapshotDestruction(std::string& p
         entries.text(plan.crossModuleDestroyEntryName);
         entries.text(plan.crossModuleDeallocateEntryName);
         entries.u32(plan.crossModuleLifetimeAbiMajor);
-        writeOptionalMemberReference(
-            entries, *nameLookup_, *memberModel_, plan.explicitDestructorMemberOrdinal, written);
+        writeOptionalMemberReference(entries, *nameLookup_, *memberModel_, plan.explicitDestructorMemberOrdinal,
+                                     written);
         writeMemberReferences(entries, *nameLookup_, *memberModel_, plan.destructorMemberOrdinals, written);
         ++count;
     }
@@ -135,4 +147,4 @@ bool ProjectDestructionModel::writePrecompiledSnapshotDestruction(std::string& p
     payload = header.take() + entries.take();
     return true;
 }
-}
+} // namespace nativesharp::frontend

@@ -10,7 +10,5 @@ bool isStructuralGenericSurface(const ast::TypeSyntax* syntax) noexcept;
 GenericTemplateKind genericTypeTemplateKind(const ast::AstNode* node) noexcept;
 std::size_t valueParameterCount(const ast::AstNode* node) noexcept;
 bool isGenericMethodTemplateNode(const ast::AstNode* node) noexcept;
-GenericTemplateAccessibility genericTemplateAccessibility(
-    const ast::AstNode* node,
-    bool isMethod) noexcept;
-}
+GenericTemplateAccessibility genericTemplateAccessibility(const ast::AstNode* node, bool isMethod) noexcept;
+} // namespace nativesharp::frontend::internal

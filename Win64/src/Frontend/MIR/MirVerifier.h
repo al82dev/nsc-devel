@@ -16,12 +16,10 @@ private:
     void recordFunctionSpecializations();
     void recordStaticFieldSpecializations();
     bool recordDispatchSpecializationsAndBindings(std::string& error);
-    bool appendInterfaceBinding(
-        const ProjectOopMirDispatchTable& table,
-        const ProjectOopMirDispatchTable::InterfaceTable& source,
-        std::string& error);
+    bool appendInterfaceBinding(const ProjectOopMirDispatchTable& table,
+                                const ProjectOopMirDispatchTable::InterfaceTable& source, std::string& error);
     bool validatePanicHandler(std::string& error);
 
     ProjectOopMirModel& model_;
 };
-}
+} // namespace nativesharp::frontend

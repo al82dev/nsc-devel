@@ -21,4 +21,4 @@ enum class LanguageFeature
     ConditionDeclarations,
     StaticLocals
 };
-}
+} // namespace nativesharp::language

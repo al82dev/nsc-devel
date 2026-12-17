@@ -14,4 +14,4 @@ struct MemberCompletionOverload final
     std::vector<std::string> constraints;
     std::vector<std::string> modifiers;
 };
-}
+} // namespace nativesharp::language_service

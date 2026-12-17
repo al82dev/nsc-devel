@@ -41,4 +41,4 @@ public:
     std::shared_ptr<frontend::ProjectCompilation> currentCompilation;
     std::shared_ptr<SemanticIndex> semanticIndex;
 };
-}
+} // namespace nativesharp::language_service

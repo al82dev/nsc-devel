@@ -18,7 +18,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
     stream << text;
 }
-}
+} // namespace
 
 int main()
 {
@@ -30,9 +30,8 @@ int main()
     const auto root = std::filesystem::temp_directory_path() / "nativesharp_stage68_simd";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
-    writeFile(root / "Simd.nsproj",
-        "<Project><PropertyGroup><Name>Simd</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(root / "Simd.nsproj", "<Project><PropertyGroup><Name>Simd</Name></PropertyGroup>"
+                                    "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Simd.ns", R"NS(
 namespace NativeSharp.Core.Numerics
 {
@@ -65,13 +64,10 @@ namespace Simd
     tests.expect(code == ExitCode::Success, "Float32x4 program reaches verified LLVM IR at O0");
     tests.expect(error.str().empty(), "valid Float32x4 program keeps stderr empty");
     tests.expect(output.str().find("<4 x float>") != std::string::npos,
-        "Float32x4 lowering uses a 128-bit LLVM vector");
-    tests.expect(output.str().find("fadd <4 x float>") != std::string::npos,
-        "Float32x4.Add emits vector fadd");
-    tests.expect(output.str().find("fsub <4 x float>") != std::string::npos,
-        "Float32x4.Subtract emits vector fsub");
-    tests.expect(output.str().find("fmul <4 x float>") != std::string::npos,
-        "Float32x4.Multiply emits vector fmul");
+                 "Float32x4 lowering uses a 128-bit LLVM vector");
+    tests.expect(output.str().find("fadd <4 x float>") != std::string::npos, "Float32x4.Add emits vector fadd");
+    tests.expect(output.str().find("fsub <4 x float>") != std::string::npos, "Float32x4.Subtract emits vector fsub");
+    tests.expect(output.str().find("fmul <4 x float>") != std::string::npos, "Float32x4.Multiply emits vector fmul");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

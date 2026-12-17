@@ -54,191 +54,339 @@ void pushDouble(std::vector<std::uint8_t>& out, double v)
 {
     std::uint64_t bits = 0;
     std::memcpy(&bits, &v, sizeof(bits));
-    for (unsigned i = 0; i < 8; ++i) out.push_back(static_cast<std::uint8_t>((bits >> (i * 8)) & 0xFFU));
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        out.push_back(static_cast<std::uint8_t>((bits >> (i * 8)) & 0xFFU));
+    }
 }
 
-void pushU8(std::vector<std::uint8_t>& out, std::uint8_t v) { out.push_back(v); }
-void pushBool(std::vector<std::uint8_t>& out, bool v) { out.push_back(v ? 1U : 0U); }
+void pushU8(std::vector<std::uint8_t>& out, std::uint8_t v)
+{
+    out.push_back(v);
+}
+
+void pushBool(std::vector<std::uint8_t>& out, bool v)
+{
+    out.push_back(v ? 1U : 0U);
+}
+
 void pushU32(std::vector<std::uint8_t>& out, std::uint32_t v)
 {
-    for (unsigned i = 0; i < 4; ++i) out.push_back(static_cast<std::uint8_t>((v >> (i * 8)) & 0xFFU));
+    for (unsigned i = 0; i < 4; ++i)
+    {
+        out.push_back(static_cast<std::uint8_t>((v >> (i * 8)) & 0xFFU));
+    }
 }
+
 void pushU64(std::vector<std::uint8_t>& out, std::uint64_t v)
 {
-    for (unsigned i = 0; i < 8; ++i) out.push_back(static_cast<std::uint8_t>((v >> (i * 8)) & 0xFFU));
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        out.push_back(static_cast<std::uint8_t>((v >> (i * 8)) & 0xFFU));
+    }
 }
+
 void pushStr(std::vector<std::uint8_t>& out, std::string_view s)
 {
     pushU32(out, static_cast<std::uint32_t>(s.size()));
     out.insert(out.end(), s.begin(), s.end());
 }
+
 void pushOptStr(std::vector<std::uint8_t>& out, const std::optional<std::string>& s)
 {
-    if (!s) { pushU8(out, 0); return; }
+    if (!s)
+    {
+        pushU8(out, 0);
+        return;
+    }
     pushU8(out, 1);
     pushStr(out, *s);
 }
+
 void pushOptU64(std::vector<std::uint8_t>& out, const std::optional<std::uint64_t>& v)
 {
-    if (!v) { pushU8(out, 0); return; }
+    if (!v)
+    {
+        pushU8(out, 0);
+        return;
+    }
     pushU8(out, 1);
     pushU64(out, *v);
 }
+
 void pushOptBool(std::vector<std::uint8_t>& out, const std::optional<bool>& v)
 {
-    if (!v) { pushU8(out, 0); return; }
+    if (!v)
+    {
+        pushU8(out, 0);
+        return;
+    }
     pushU8(out, 1);
     pushBool(out, *v);
 }
+
 void pushStrVec(std::vector<std::uint8_t>& out, const std::vector<std::string>& vec)
 {
     pushU32(out, static_cast<std::uint32_t>(vec.size()));
-    for (const auto& s : vec) pushStr(out, s);
+    for (const auto& s : vec)
+    {
+        pushStr(out, s);
+    }
 }
+
 void pushBoolVec(std::vector<std::uint8_t>& out, const std::vector<bool>& vec)
 {
     pushU32(out, static_cast<std::uint32_t>(vec.size()));
-    for (const bool b : vec) pushBool(out, b);
+    for (const bool b : vec)
+    {
+        pushBool(out, b);
+    }
 }
+
 void pushU8Vec(std::vector<std::uint8_t>& out, const std::vector<std::uint8_t>& vec)
 {
     pushU32(out, static_cast<std::uint32_t>(vec.size()));
     out.insert(out.end(), vec.begin(), vec.end());
 }
+
 void pushPassKindVec(std::vector<std::uint8_t>& out, const std::vector<ParameterPassKind>& vec)
 {
     pushU32(out, static_cast<std::uint32_t>(vec.size()));
-    for (const auto k : vec) pushU8(out, static_cast<std::uint8_t>(k));
+    for (const auto k : vec)
+    {
+        pushU8(out, static_cast<std::uint8_t>(k));
+    }
 }
 
 class BinaryReader final
 {
 public:
-    BinaryReader(const std::uint8_t* data, std::size_t size) noexcept : cur_(data), end_(data + size) {}
-    std::size_t rem() const noexcept { return static_cast<std::size_t>(end_ - cur_); }
+    BinaryReader(const std::uint8_t* data, std::size_t size) noexcept : cur_(data), end_(data + size)
+    {
+    }
+
+    std::size_t rem() const noexcept
+    {
+        return static_cast<std::size_t>(end_ - cur_);
+    }
+
     bool bytes(std::uint8_t* dst, std::size_t n) noexcept
     {
-        if (rem() < n) return false;
-        if (n > 0) std::memcpy(dst, cur_, n);
+        if (rem() < n)
+        {
+            return false;
+        }
+        if (n > 0)
+        {
+            std::memcpy(dst, cur_, n);
+        }
         cur_ += n;
         return true;
     }
+
     bool u8(std::uint8_t& v) noexcept
     {
-        if (rem() < 1) return false;
+        if (rem() < 1)
+        {
+            return false;
+        }
         v = *cur_++;
         return true;
     }
+
     bool flag(bool& v) noexcept
     {
         std::uint8_t b = 0;
-        if (!u8(b)) return false;
+        if (!u8(b))
+        {
+            return false;
+        }
         v = b != 0;
         return true;
     }
+
     bool u32(std::uint32_t& v) noexcept
     {
-        if (rem() < 4) return false;
-        v = static_cast<std::uint32_t>(cur_[0]) |
-            (static_cast<std::uint32_t>(cur_[1]) << 8) |
-            (static_cast<std::uint32_t>(cur_[2]) << 16) |
-            (static_cast<std::uint32_t>(cur_[3]) << 24);
+        if (rem() < 4)
+        {
+            return false;
+        }
+        v = static_cast<std::uint32_t>(cur_[0]) | (static_cast<std::uint32_t>(cur_[1]) << 8) |
+            (static_cast<std::uint32_t>(cur_[2]) << 16) | (static_cast<std::uint32_t>(cur_[3]) << 24);
         cur_ += 4;
         return true;
     }
+
     bool u64(std::uint64_t& v) noexcept
     {
-        if (rem() < 8) return false;
+        if (rem() < 8)
+        {
+            return false;
+        }
         v = 0;
-        for (unsigned i = 0; i < 8; ++i) v |= static_cast<std::uint64_t>(cur_[i]) << (i * 8);
+        for (unsigned i = 0; i < 8; ++i)
+        {
+            v |= static_cast<std::uint64_t>(cur_[i]) << (i * 8);
+        }
         cur_ += 8;
         return true;
     }
+
     bool f64(double& v) noexcept
     {
         std::uint64_t bits = 0;
-        if (!u64(bits)) return false;
+        if (!u64(bits))
+        {
+            return false;
+        }
         std::memcpy(&v, &bits, sizeof(v));
         return true;
     }
+
     bool str(std::string& out)
     {
         std::uint32_t len = 0;
-        if (!u32(len) || rem() < len) return false;
+        if (!u32(len) || rem() < len)
+        {
+            return false;
+        }
         out.assign(reinterpret_cast<const char*>(cur_), len);
         cur_ += len;
         return true;
     }
+
     bool optStr(std::optional<std::string>& out)
     {
         std::uint8_t has = 0;
-        if (!u8(has)) return false;
-        if (!has) { out.reset(); return true; }
+        if (!u8(has))
+        {
+            return false;
+        }
+        if (!has)
+        {
+            out.reset();
+            return true;
+        }
         std::string s;
-        if (!str(s)) return false;
+        if (!str(s))
+        {
+            return false;
+        }
         out = std::move(s);
         return true;
     }
+
     bool optU64(std::optional<std::uint64_t>& out)
     {
         std::uint8_t has = 0;
-        if (!u8(has)) return false;
-        if (!has) { out.reset(); return true; }
+        if (!u8(has))
+        {
+            return false;
+        }
+        if (!has)
+        {
+            out.reset();
+            return true;
+        }
         std::uint64_t v = 0;
-        if (!u64(v)) return false;
+        if (!u64(v))
+        {
+            return false;
+        }
         out = v;
         return true;
     }
+
     bool optBool(std::optional<bool>& out)
     {
         std::uint8_t has = 0;
-        if (!u8(has)) return false;
-        if (!has) { out.reset(); return true; }
+        if (!u8(has))
+        {
+            return false;
+        }
+        if (!has)
+        {
+            out.reset();
+            return true;
+        }
         bool v = false;
-        if (!flag(v)) return false;
+        if (!flag(v))
+        {
+            return false;
+        }
         out = v;
         return true;
     }
+
     bool strVec(std::vector<std::string>& out)
     {
         std::uint32_t n = 0;
-        if (!u32(n) || n > rem() / 4 + 1) return false;
+        if (!u32(n) || n > rem() / 4 + 1)
+        {
+            return false;
+        }
         out.resize(n);
         for (std::uint32_t i = 0; i < n; ++i)
-            if (!str(out[i])) return false;
+        {
+            if (!str(out[i]))
+            {
+                return false;
+            }
+        }
         return true;
     }
+
     bool boolVec(std::vector<bool>& out)
     {
         std::uint32_t n = 0;
-        if (!u32(n) || n > rem()) return false;
+        if (!u32(n) || n > rem())
+        {
+            return false;
+        }
         out.resize(n);
         for (std::uint32_t i = 0; i < n; ++i)
         {
             bool b = false;
-            if (!flag(b)) return false;
+            if (!flag(b))
+            {
+                return false;
+            }
             out[i] = b;
         }
         return true;
     }
+
     bool u8Vec(std::vector<std::uint8_t>& out)
     {
         std::uint32_t n = 0;
-        if (!u32(n) || n > rem()) return false;
+        if (!u32(n) || n > rem())
+        {
+            return false;
+        }
         out.resize(n);
-        if (n > 0) std::memcpy(out.data(), cur_, n);
+        if (n > 0)
+        {
+            std::memcpy(out.data(), cur_, n);
+        }
         cur_ += n;
         return true;
     }
+
     bool passKindVec(std::vector<ParameterPassKind>& out)
     {
         std::uint32_t n = 0;
-        if (!u32(n) || n > rem()) return false;
+        if (!u32(n) || n > rem())
+        {
+            return false;
+        }
         out.resize(n);
         for (std::uint32_t i = 0; i < n; ++i)
         {
             std::uint8_t b = 0;
-            if (!u8(b)) return false;
+            if (!u8(b))
+            {
+                return false;
+            }
             out[i] = static_cast<ParameterPassKind>(b);
         }
         return true;
@@ -331,9 +479,16 @@ std::vector<std::uint8_t> serializeBundle(const std::string& keyHex, const CppMe
         pushBool(body, f.pointeeVolatile);
         pushBool(body, f.pointeeAtomic);
         pushU32(body, static_cast<std::uint32_t>(f.cppArrayElementStrides.size()));
-        for (const auto s : f.cppArrayElementStrides) pushU64(body, s);
+        for (const auto s : f.cppArrayElementStrides)
+        {
+            pushU64(body, s);
+        }
         pushU32(body, static_cast<std::uint32_t>(f.cppArrayPhysicalLayouts.size()));
-        for (const auto& [sz, al] : f.cppArrayPhysicalLayouts) { pushU64(body, sz); pushU64(body, al); }
+        for (const auto& [sz, al] : f.cppArrayPhysicalLayouts)
+        {
+            pushU64(body, sz);
+            pushU64(body, al);
+        }
         pushU8(body, static_cast<std::uint8_t>(f.accessibility));
         pushOptStr(body, f.notImportedReason);
         pushU8(body, f.pointerLevelQualifiers);
@@ -409,8 +564,7 @@ std::vector<std::uint8_t> serializeBundle(const std::string& keyHex, const CppMe
     return out;
 }
 
-bool deserializeBundle(std::span<const std::uint8_t> data,
-                       std::string_view expectedKeyHex,
+bool deserializeBundle(std::span<const std::uint8_t> data, std::string_view expectedKeyHex,
                        CppMemberProjectionBundle& out)
 {
     BinaryReader r(data.data(), data.size());
@@ -418,19 +572,37 @@ bool deserializeBundle(std::span<const std::uint8_t> data,
     std::uint32_t schema = 0;
     std::string storedKey;
     basic::Sha256Digest storedHash{};
-    if (!r.bytes(magic, 8) || std::memcmp(magic, kProjMagic, 8) != 0) return false;
-    if (!r.u32(schema) || schema != kProjSchema) return false;
-    if (!r.str(storedKey) || storedKey != expectedKeyHex) return false;
-    if (!r.bytes(storedHash.data(), storedHash.size())) return false;
+    if (!r.bytes(magic, 8) || std::memcmp(magic, kProjMagic, 8) != 0)
+    {
+        return false;
+    }
+    if (!r.u32(schema) || schema != kProjSchema)
+    {
+        return false;
+    }
+    if (!r.str(storedKey) || storedKey != expectedKeyHex)
+    {
+        return false;
+    }
+    if (!r.bytes(storedHash.data(), storedHash.size()))
+    {
+        return false;
+    }
 
     const std::size_t bodyOffset = data.size() - r.rem();
     const auto actualHash = basic::sha256(data.subspan(bodyOffset));
-    if (actualHash != storedHash) return false;
+    if (actualHash != storedHash)
+    {
+        return false;
+    }
 
     CppMemberProjectionBundle b;
     std::uint32_t count = 0;
 
-    if (!r.u32(count)) return false;
+    if (!r.u32(count))
+    {
+        return false;
+    }
     b.lifetimeMethods.resize(count);
     for (std::uint32_t i = 0; i < count; ++i)
     {
@@ -445,13 +617,18 @@ bool deserializeBundle(std::span<const std::uint8_t> data,
             !r.boolVec(m.parameterRvalueReferences) || !r.flag(m.factory) || !r.flag(m.implicitMoveOnly) ||
             !r.flag(m.templateSpecialization) || !r.boolVec(m.parameterPointeeWideCharacter) ||
             !r.boolVec(m.parameterOwned) || !r.flag(m.isExplicit))
+        {
             return false;
+        }
         m.projectOrdinal = static_cast<std::size_t>(ord);
         m.kind = static_cast<CppImportedLifetimeKind>(kind);
         m.accessibility = static_cast<ClassMemberAccessibility>(acc);
     }
 
-    if (!r.u32(count)) return false;
+    if (!r.u32(count))
+    {
+        return false;
+    }
     b.instanceMethods.resize(count);
     for (std::uint32_t i = 0; i < count; ++i)
     {
@@ -460,20 +637,24 @@ bool deserializeBundle(std::span<const std::uint8_t> data,
         std::uint8_t acc = 0;
         if (!r.u64(ord) || !r.str(m.ownerIdentityKey) || !r.str(m.name) || !r.str(m.externalSymbol) ||
             !r.str(m.returnTypeKey) || !r.strVec(m.parameterTypeKeys) || !r.flag(m.receiverConst) ||
-            !r.flag(m.dllImport) || !r.flag(m.returnPointeeReadonly) ||
-            !r.boolVec(m.parameterPointeeReadonly) || !r.u8Vec(m.objectSizeModes) ||
-            !r.flag(m.sharedExternalSymbolVerified) || !r.passKindVec(m.parameterPassKinds) ||
-            !r.flag(m.returnsReference) || !r.flag(m.returnsReadonlyReference) ||
-            !r.flag(m.constructedResult) || !r.u8(acc) || !r.strVec(m.cppParameterSpellings) ||
-            !r.str(m.cppSignatureSuffix) || !r.str(m.cppDeclarationSpelling) ||
-            !r.boolVec(m.parameterRvalueReferences) || !r.flag(m.isDeleted) ||
-            !r.flag(m.receiverRvalue) || !r.boolVec(m.parameterPointeeWideCharacter))
+            !r.flag(m.dllImport) || !r.flag(m.returnPointeeReadonly) || !r.boolVec(m.parameterPointeeReadonly) ||
+            !r.u8Vec(m.objectSizeModes) || !r.flag(m.sharedExternalSymbolVerified) ||
+            !r.passKindVec(m.parameterPassKinds) || !r.flag(m.returnsReference) ||
+            !r.flag(m.returnsReadonlyReference) || !r.flag(m.constructedResult) || !r.u8(acc) ||
+            !r.strVec(m.cppParameterSpellings) || !r.str(m.cppSignatureSuffix) || !r.str(m.cppDeclarationSpelling) ||
+            !r.boolVec(m.parameterRvalueReferences) || !r.flag(m.isDeleted) || !r.flag(m.receiverRvalue) ||
+            !r.boolVec(m.parameterPointeeWideCharacter))
+        {
             return false;
+        }
         m.projectOrdinal = static_cast<std::size_t>(ord);
         m.accessibility = static_cast<ClassMemberAccessibility>(acc);
     }
 
-    if (!r.u32(count)) return false;
+    if (!r.u32(count))
+    {
+        return false;
+    }
     b.instanceFields.resize(count);
     for (std::uint32_t i = 0; i < count; ++i)
     {
@@ -481,30 +662,48 @@ bool deserializeBundle(std::span<const std::uint8_t> data,
         std::uint64_t ord = 0;
         std::uint32_t strideCount = 0, physCount = 0;
         std::uint8_t acc = 0;
-        if (!r.u64(ord) || !r.str(f.ownerIdentityKey) || !r.str(f.name) || !r.str(f.typeKey) ||
-            !r.u64(f.byteOffset) || !r.flag(f.isConst) || !r.flag(f.isVolatile) ||
-            !r.flag(f.pointeeReadonly) || !r.u64(f.byteSize) || !r.u64(f.byteAlignment) ||
-            !r.optBool(f.microsoftVolatileSemantics) || !r.optStr(f.clangUsr) ||
+        if (!r.u64(ord) || !r.str(f.ownerIdentityKey) || !r.str(f.name) || !r.str(f.typeKey) || !r.u64(f.byteOffset) ||
+            !r.flag(f.isConst) || !r.flag(f.isVolatile) || !r.flag(f.pointeeReadonly) || !r.u64(f.byteSize) ||
+            !r.u64(f.byteAlignment) || !r.optBool(f.microsoftVolatileSemantics) || !r.optStr(f.clangUsr) ||
             !r.optU64(f.bitOffset) || !r.optU64(f.bitWidth) || !r.flag(f.isAnonymousCarrier) ||
             !r.flag(f.pointeeVolatile) || !r.flag(f.pointeeAtomic) || !r.u32(strideCount))
+        {
             return false;
+        }
         f.projectOrdinal = static_cast<std::size_t>(ord);
         f.cppArrayElementStrides.resize(strideCount);
         for (std::uint32_t s = 0; s < strideCount; ++s)
-            if (!r.u64(f.cppArrayElementStrides[s])) return false;
-        if (!r.u32(physCount)) return false;
+        {
+            if (!r.u64(f.cppArrayElementStrides[s]))
+            {
+                return false;
+            }
+        }
+        if (!r.u32(physCount))
+        {
+            return false;
+        }
         f.cppArrayPhysicalLayouts.resize(physCount);
         for (std::uint32_t p = 0; p < physCount; ++p)
+        {
             if (!r.u64(f.cppArrayPhysicalLayouts[p].first) || !r.u64(f.cppArrayPhysicalLayouts[p].second))
+            {
                 return false;
+            }
+        }
         if (!r.u8(acc) || !r.optStr(f.notImportedReason) || !r.u8(f.pointerLevelQualifiers) ||
-            !r.flag(f.atomicStorage) || !r.optU64(f.volatileUnitByteOffset) ||
-            !r.optU64(f.volatileUnitBitOffset) || !r.optU64(f.volatileUnitBytes))
+            !r.flag(f.atomicStorage) || !r.optU64(f.volatileUnitByteOffset) || !r.optU64(f.volatileUnitBitOffset) ||
+            !r.optU64(f.volatileUnitBytes))
+        {
             return false;
+        }
         f.accessibility = static_cast<ClassMemberAccessibility>(acc);
     }
 
-    if (!r.u32(count)) return false;
+    if (!r.u32(count))
+    {
+        return false;
+    }
     b.staticMethods.resize(count);
     for (std::uint32_t i = 0; i < count; ++i)
     {
@@ -513,19 +712,22 @@ bool deserializeBundle(std::span<const std::uint8_t> data,
         std::uint8_t acc = 0;
         if (!r.u64(ord) || !r.str(m.ownerIdentityKey) || !r.str(m.name) || !r.str(m.externalSymbol) ||
             !r.str(m.returnTypeKey) || !r.strVec(m.parameterTypeKeys) || !r.flag(m.dllImport) ||
-            !r.flag(m.returnPointeeReadonly) || !r.boolVec(m.parameterPointeeReadonly) ||
-            !r.u8Vec(m.objectSizeModes) || !r.flag(m.sharedExternalSymbolVerified) || !r.u8(acc) ||
-            !r.strVec(m.cppParameterSpellings) || !r.str(m.cppSignatureSuffix) ||
-            !r.str(m.cppDeclarationSpelling) || !r.passKindVec(m.parameterPassKinds) ||
-            !r.flag(m.returnsReference) || !r.flag(m.returnsReadonlyReference) ||
-            !r.flag(m.constructedResult) || !r.boolVec(m.parameterRvalueReferences) ||
-            !r.boolVec(m.parameterPointeeWideCharacter))
+            !r.flag(m.returnPointeeReadonly) || !r.boolVec(m.parameterPointeeReadonly) || !r.u8Vec(m.objectSizeModes) ||
+            !r.flag(m.sharedExternalSymbolVerified) || !r.u8(acc) || !r.strVec(m.cppParameterSpellings) ||
+            !r.str(m.cppSignatureSuffix) || !r.str(m.cppDeclarationSpelling) || !r.passKindVec(m.parameterPassKinds) ||
+            !r.flag(m.returnsReference) || !r.flag(m.returnsReadonlyReference) || !r.flag(m.constructedResult) ||
+            !r.boolVec(m.parameterRvalueReferences) || !r.boolVec(m.parameterPointeeWideCharacter))
+        {
             return false;
+        }
         m.projectOrdinal = static_cast<std::size_t>(ord);
         m.accessibility = static_cast<ClassMemberAccessibility>(acc);
     }
 
-    if (!r.u32(count)) return false;
+    if (!r.u32(count))
+    {
+        return false;
+    }
     b.staticFields.resize(count);
     for (std::uint32_t i = 0; i < count; ++i)
     {
@@ -534,23 +736,28 @@ bool deserializeBundle(std::span<const std::uint8_t> data,
         std::uint8_t acc = 0;
         if (!r.u64(ord) || !r.str(f.ownerIdentityKey) || !r.str(f.name) || !r.str(f.externalSymbol) ||
             !r.str(f.typeKey) || !r.flag(f.isConst) || !r.flag(f.isVolatile) || !r.flag(f.dllImport) ||
-            !r.flag(f.pointeeReadonly) || !r.u8(acc) || !r.flag(f.threadLocal) ||
-            !r.flag(f.tlsOnDemand) || !r.flag(f.referenceStorage) || !r.flag(f.sharedExternalSymbolVerified) ||
-            !r.flag(f.hasConstantValue))
+            !r.flag(f.pointeeReadonly) || !r.u8(acc) || !r.flag(f.threadLocal) || !r.flag(f.tlsOnDemand) ||
+            !r.flag(f.referenceStorage) || !r.flag(f.sharedExternalSymbolVerified) || !r.flag(f.hasConstantValue))
+        {
             return false;
+        }
         if (f.hasConstantValue)
         {
             std::uint64_t dblBits = 0;
-            if (!r.u8(f.constantKind) || !r.u64(f.constantIntegerBits) || !r.u64(dblBits) ||
-                !r.flag(f.constantBoolean))
+            if (!r.u8(f.constantKind) || !r.u64(f.constantIntegerBits) || !r.u64(dblBits) || !r.flag(f.constantBoolean))
+            {
                 return false;
+            }
             std::memcpy(&f.constantFloating, &dblBits, sizeof(f.constantFloating));
         }
         f.projectOrdinal = static_cast<std::size_t>(ord);
         f.accessibility = static_cast<ClassMemberAccessibility>(acc);
     }
 
-    if (r.rem() != 0) return false;
+    if (r.rem() != 0)
+    {
+        return false;
+    }
     out = std::move(b);
     return true;
 }
@@ -568,7 +775,10 @@ public:
     {
         std::lock_guard lock(mutex_);
         const auto it = entries_.find(key);
-        if (it == entries_.end()) return false;
+        if (it == entries_.end())
+        {
+            return false;
+        }
         out = it->second;
         return true;
     }
@@ -576,7 +786,10 @@ public:
     void put(std::string key, CppMemberProjectionBundle bundle)
     {
         std::lock_guard lock(mutex_);
-        if (entries_.size() >= 16) entries_.clear();
+        if (entries_.size() >= 16)
+        {
+            entries_.clear();
+        }
         entries_.insert_or_assign(std::move(key), std::move(bundle));
     }
 
@@ -584,7 +797,10 @@ public:
     {
         std::lock_guard lock(mutex_);
         const auto it = functionEntries_.find(key);
-        if (it == functionEntries_.end()) return false;
+        if (it == functionEntries_.end())
+        {
+            return false;
+        }
         out = it->second;
         return true;
     }
@@ -592,7 +808,10 @@ public:
     void putFunctions(std::string key, CppFunctionProjectionBundle bundle)
     {
         std::lock_guard lock(mutex_);
-        if (functionEntries_.size() >= 16) functionEntries_.clear();
+        if (functionEntries_.size() >= 16)
+        {
+            functionEntries_.clear();
+        }
         functionEntries_.insert_or_assign(std::move(key), std::move(bundle));
     }
 
@@ -600,7 +819,10 @@ public:
     {
         std::lock_guard lock(mutex_);
         const auto it = globalEntries_.find(key);
-        if (it == globalEntries_.end()) return false;
+        if (it == globalEntries_.end())
+        {
+            return false;
+        }
         out = it->second;
         return true;
     }
@@ -608,7 +830,10 @@ public:
     void putGlobals(std::string key, CppGlobalProjectionBundle bundle)
     {
         std::lock_guard lock(mutex_);
-        if (globalEntries_.size() >= 16) globalEntries_.clear();
+        if (globalEntries_.size() >= 16)
+        {
+            globalEntries_.clear();
+        }
         globalEntries_.insert_or_assign(std::move(key), std::move(bundle));
     }
 
@@ -616,7 +841,10 @@ public:
     {
         std::lock_guard lock(mutex_);
         const auto it = libraryEntries_.find(key);
-        if (it == libraryEntries_.end()) return false;
+        if (it == libraryEntries_.end())
+        {
+            return false;
+        }
         out = it->second;
         return true;
     }
@@ -624,7 +852,10 @@ public:
     void putLibrary(std::string key, CppLibraryMemberProjectionEntry entry)
     {
         std::lock_guard lock(mutex_);
-        if (libraryEntries_.size() >= 64) libraryEntries_.clear();
+        if (libraryEntries_.size() >= 64)
+        {
+            libraryEntries_.clear();
+        }
         libraryEntries_.insert_or_assign(std::move(key), std::move(entry));
     }
 
@@ -663,21 +894,30 @@ void pushImportedTypeDescriptor(std::vector<std::uint8_t>& bytes, const CppImpor
         pushU64(bytes, t.objectLayout->sizeBytes);
         pushU64(bytes, t.objectLayout->alignmentBytes);
     }
-    else pushU8(bytes, 0);
+    else
+    {
+        pushU8(bytes, 0);
+    }
     if (t.memberAccessLayout)
     {
         pushU8(bytes, 1);
         pushU64(bytes, t.memberAccessLayout->sizeBytes);
         pushU64(bytes, t.memberAccessLayout->alignmentBytes);
     }
-    else pushU8(bytes, 0);
+    else
+    {
+        pushU8(bytes, 0);
+    }
     if (t.enumBase)
     {
         pushU8(bytes, 1);
         pushU32(bytes, static_cast<std::uint32_t>(t.enumBase->token));
         pushStr(bytes, t.enumBase->name);
     }
-    else pushU8(bytes, 0);
+    else
+    {
+        pushU8(bytes, 0);
+    }
     pushStrVec(bytes, t.cppInterfaceMethods);
     pushStrVec(bytes, t.cppInterfacePureMethods);
     pushStrVec(bytes, t.cppInterfacePureOverloads);
@@ -689,8 +929,8 @@ std::vector<std::uint8_t> serializeLibraryEntry(const std::string& keyHex, const
 {
     const auto bundleBytes = serializeBundle(keyHex, e.bundle);
     std::vector<std::uint8_t> body;
-    body.reserve(bundleBytes.size() + e.referencedTypeDigests.size() * 96 +
-                 e.sharedRecordPeers.size() * 64 + e.ownedTypeKeys.size() * 48 + 32);
+    body.reserve(bundleBytes.size() + e.referencedTypeDigests.size() * 96 + e.sharedRecordPeers.size() * 64 +
+                 e.ownedTypeKeys.size() * 48 + 32);
     pushU32(body, static_cast<std::uint32_t>(e.sharedRecordPeers.size()));
     for (const auto& p : e.sharedRecordPeers)
     {
@@ -720,8 +960,7 @@ std::vector<std::uint8_t> serializeLibraryEntry(const std::string& keyHex, const
     return out;
 }
 
-bool deserializeLibraryEntry(std::span<const std::uint8_t> data,
-                             std::string_view expectedKeyHex,
+bool deserializeLibraryEntry(std::span<const std::uint8_t> data, std::string_view expectedKeyHex,
                              CppLibraryMemberProjectionEntry& out)
 {
     BinaryReader r(data.data(), data.size());
@@ -729,54 +968,107 @@ bool deserializeLibraryEntry(std::span<const std::uint8_t> data,
     std::uint32_t schema = 0;
     std::string storedKey;
     basic::Sha256Digest storedHash{};
-    if (!r.bytes(magic, 8) || std::memcmp(magic, kLibProjMagic, 8) != 0) return false;
-    if (!r.u32(schema) || schema != kLibProjSchema) return false;
-    if (!r.str(storedKey) || storedKey != expectedKeyHex) return false;
-    if (!r.bytes(storedHash.data(), storedHash.size())) return false;
+    if (!r.bytes(magic, 8) || std::memcmp(magic, kLibProjMagic, 8) != 0)
+    {
+        return false;
+    }
+    if (!r.u32(schema) || schema != kLibProjSchema)
+    {
+        return false;
+    }
+    if (!r.str(storedKey) || storedKey != expectedKeyHex)
+    {
+        return false;
+    }
+    if (!r.bytes(storedHash.data(), storedHash.size()))
+    {
+        return false;
+    }
     const std::size_t bodyOffset = data.size() - r.rem();
-    if (basic::sha256(data.subspan(bodyOffset)) != storedHash) return false;
+    if (basic::sha256(data.subspan(bodyOffset)) != storedHash)
+    {
+        return false;
+    }
 
     CppLibraryMemberProjectionEntry entry;
     std::uint32_t peerCount = 0, depCount = 0, bundleSize = 0;
-    if (!r.u32(peerCount) || peerCount > r.rem()) return false;
+    if (!r.u32(peerCount) || peerCount > r.rem())
+    {
+        return false;
+    }
     entry.sharedRecordPeers.resize(peerCount);
     for (std::uint32_t i = 0; i < peerCount; ++i)
     {
         auto& p = entry.sharedRecordPeers[i];
         std::uint64_t pProj = 0, pRef = 0;
         if (!r.u64(pProj) || !r.u64(pRef) || !r.str(p.qualifiedName) || !r.u64(p.digest))
+        {
             return false;
+        }
         p.peerProjectOrdinal = static_cast<std::size_t>(pProj);
         p.peerReferenceIndex = static_cast<std::size_t>(pRef);
     }
-    if (!r.strVec(entry.ownedTypeKeys)) return false;
-    if (!r.u32(depCount) || depCount > r.rem()) return false;
+    if (!r.strVec(entry.ownedTypeKeys))
+    {
+        return false;
+    }
+    if (!r.u32(depCount) || depCount > r.rem())
+    {
+        return false;
+    }
     entry.referencedTypeDigests.resize(depCount);
     for (std::uint32_t i = 0; i < depCount; ++i)
+    {
         if (!r.str(entry.referencedTypeDigests[i].first) || !r.str(entry.referencedTypeDigests[i].second))
+        {
             return false;
-    if (!r.u32(bundleSize) || r.rem() != bundleSize) return false;
+        }
+    }
+    if (!r.u32(bundleSize) || r.rem() != bundleSize)
+    {
+        return false;
+    }
     const std::size_t bundleOffset = data.size() - r.rem();
     if (!deserializeBundle(data.subspan(bundleOffset, bundleSize), expectedKeyHex, entry.bundle))
+    {
         return false;
+    }
     out = std::move(entry);
     return true;
 }
 
 void collectTypeKeyReferences(std::string_view key, std::set<std::string>& out)
 {
-    if (key.empty()) return;
-    if (key.starts_with("type:")) key.remove_prefix(5);
-    while (!key.empty() && (key.back() == '*' || key.back() == '&')) key.remove_suffix(1);
-    while (key.ends_with("[]")) key.remove_suffix(2);
+    if (key.empty())
+    {
+        return;
+    }
+    if (key.starts_with("type:"))
+    {
+        key.remove_prefix(5);
+    }
+    while (!key.empty() && (key.back() == '*' || key.back() == '&'))
+    {
+        key.remove_suffix(1);
+    }
+    while (key.ends_with("[]"))
+    {
+        key.remove_suffix(2);
+    }
     // Fixed array suffix like [4]
     while (!key.empty() && key.back() == ']')
     {
         const auto open = key.rfind('[');
-        if (open == std::string_view::npos) break;
+        if (open == std::string_view::npos)
+        {
+            break;
+        }
         key = key.substr(0, open);
     }
-    if (!key.empty()) out.emplace(key);
+    if (!key.empty())
+    {
+        out.emplace(key);
+    }
 }
 
 std::filesystem::path projectionFilePath(const CppMemberProjectionCacheKey& key)
@@ -800,28 +1092,52 @@ void pushAbiType(std::vector<std::uint8_t>& out, const interop::abi_plan::Type& 
     pushU64(out, t.widthOrCount);
     pushBool(out, t.packed);
     pushU32(out, static_cast<std::uint32_t>(t.elements.size()));
-    for (const auto& el : t.elements) pushAbiType(out, el);
+    for (const auto& el : t.elements)
+    {
+        pushAbiType(out, el);
+    }
 }
 
 bool readAbiType(BinaryReader& r, interop::abi_plan::Type& t, unsigned depth = 0)
 {
-    if (depth > 32) return false;
+    if (depth > 32)
+    {
+        return false;
+    }
     std::uint8_t kind = 0;
     std::uint32_t count = 0;
-    if (!r.u8(kind) || !r.u64(t.widthOrCount) || !r.flag(t.packed) || !r.u32(count)) return false;
+    if (!r.u8(kind) || !r.u64(t.widthOrCount) || !r.flag(t.packed) || !r.u32(count))
+    {
+        return false;
+    }
     t.kind = static_cast<interop::abi_plan::TypeKind>(kind);
-    if (count > r.rem()) return false;
+    if (count > r.rem())
+    {
+        return false;
+    }
     t.elements.resize(count);
     for (std::uint32_t i = 0; i < count; ++i)
-        if (!readAbiType(r, t.elements[i], depth + 1)) return false;
+    {
+        if (!readAbiType(r, t.elements[i], depth + 1))
+        {
+            return false;
+        }
+    }
     return true;
 }
 
 void pushAbiLogical(std::vector<std::uint8_t>& out, const interop::abi_plan::LogicalValue& v)
 {
     pushU8(out, static_cast<std::uint8_t>(v.passing));
-    if (v.coercion) { pushU8(out, 1); pushAbiType(out, *v.coercion); }
-    else pushU8(out, 0);
+    if (v.coercion)
+    {
+        pushU8(out, 1);
+        pushAbiType(out, *v.coercion);
+    }
+    else
+    {
+        pushU8(out, 0);
+    }
     pushU64(out, v.offset);
     pushU64(out, v.alignment);
     pushU64(out, v.firstPhysical);
@@ -831,34 +1147,54 @@ void pushAbiLogical(std::vector<std::uint8_t>& out, const interop::abi_plan::Log
     pushBool(out, v.signExtend);
     pushBool(out, v.zeroExtend);
     pushU32(out, static_cast<std::uint32_t>(v.expandedOffsets.size()));
-    for (const auto off : v.expandedOffsets) pushU64(out, off);
+    for (const auto off : v.expandedOffsets)
+    {
+        pushU64(out, off);
+    }
 }
 
 bool readAbiLogical(BinaryReader& r, interop::abi_plan::LogicalValue& v)
 {
     std::uint8_t passing = 0, hasCoercion = 0;
     std::uint32_t expCount = 0;
-    if (!r.u8(passing) || !r.u8(hasCoercion)) return false;
+    if (!r.u8(passing) || !r.u8(hasCoercion))
+    {
+        return false;
+    }
     v.passing = static_cast<interop::abi_plan::Passing>(passing);
     if (hasCoercion)
     {
         interop::abi_plan::Type t;
-        if (!readAbiType(r, t)) return false;
+        if (!readAbiType(r, t))
+        {
+            return false;
+        }
         v.coercion = std::move(t);
     }
     if (!r.u64(v.offset) || !r.u64(v.alignment) || !r.u64(v.firstPhysical) || !r.u64(v.physicalCount) ||
         !r.flag(v.flatten) || !r.flag(v.byValue) || !r.flag(v.signExtend) || !r.flag(v.zeroExtend) ||
         !r.u32(expCount) || expCount > r.rem() / 8 + 1)
+    {
         return false;
+    }
     v.expandedOffsets.resize(expCount);
     for (std::uint32_t i = 0; i < expCount; ++i)
-        if (!r.u64(v.expandedOffsets[i])) return false;
+    {
+        if (!r.u64(v.expandedOffsets[i]))
+        {
+            return false;
+        }
+    }
     return true;
 }
 
 void pushAbiPlan(std::vector<std::uint8_t>& out, const std::shared_ptr<const interop::abi_plan::Plan>& plan)
 {
-    if (!plan) { pushU8(out, 0); return; }
+    if (!plan)
+    {
+        pushU8(out, 0);
+        return;
+    }
     pushU8(out, 1);
     pushStr(out, plan->symbol);
     pushStr(out, plan->targetTriple);
@@ -870,13 +1206,23 @@ void pushAbiPlan(std::vector<std::uint8_t>& out, const std::shared_ptr<const int
     pushAbiType(out, plan->physicalReturn);
     pushAbiLogical(out, plan->logicalReturn);
     pushU32(out, static_cast<std::uint32_t>(plan->logicalParameters.size()));
-    for (const auto& lp : plan->logicalParameters) pushAbiLogical(out, lp);
+    for (const auto& lp : plan->logicalParameters)
+    {
+        pushAbiLogical(out, lp);
+    }
     pushU32(out, static_cast<std::uint32_t>(plan->physicalParameters.size()));
     for (const auto& pp : plan->physicalParameters)
     {
         pushAbiType(out, pp.type);
-        if (pp.pointee) { pushU8(out, 1); pushAbiType(out, *pp.pointee); }
-        else pushU8(out, 0);
+        if (pp.pointee)
+        {
+            pushU8(out, 1);
+            pushAbiType(out, *pp.pointee);
+        }
+        else
+        {
+            pushU8(out, 0);
+        }
         pushU64(out, pp.alignment);
         pushBool(out, pp.structureReturn);
         pushBool(out, pp.byValue);
@@ -891,37 +1237,65 @@ void pushAbiPlan(std::vector<std::uint8_t>& out, const std::shared_ptr<const int
 bool readAbiPlan(BinaryReader& r, std::shared_ptr<const interop::abi_plan::Plan>& out)
 {
     std::uint8_t has = 0;
-    if (!r.u8(has)) return false;
-    if (!has) { out.reset(); return true; }
+    if (!r.u8(has))
+    {
+        return false;
+    }
+    if (!has)
+    {
+        out.reset();
+        return true;
+    }
     auto plan = std::make_shared<interop::abi_plan::Plan>();
     std::uint32_t cc = 0, lpCount = 0, ppCount = 0;
-    if (!r.str(plan->symbol) || !r.str(plan->targetTriple) || !r.str(plan->dataLayout) ||
-        !r.u32(cc) || !r.flag(plan->variadic) || !r.flag(plan->returnSignExtend) ||
-        !r.flag(plan->returnZeroExtend) || !readAbiType(r, plan->physicalReturn) ||
-        !readAbiLogical(r, plan->logicalReturn) || !r.u32(lpCount) || lpCount > r.rem())
+    if (!r.str(plan->symbol) || !r.str(plan->targetTriple) || !r.str(plan->dataLayout) || !r.u32(cc) ||
+        !r.flag(plan->variadic) || !r.flag(plan->returnSignExtend) || !r.flag(plan->returnZeroExtend) ||
+        !readAbiType(r, plan->physicalReturn) || !readAbiLogical(r, plan->logicalReturn) || !r.u32(lpCount) ||
+        lpCount > r.rem())
+    {
         return false;
+    }
     plan->callingConvention = cc;
     plan->logicalParameters.resize(lpCount);
     for (std::uint32_t i = 0; i < lpCount; ++i)
-        if (!readAbiLogical(r, plan->logicalParameters[i])) return false;
-    if (!r.u32(ppCount) || ppCount > r.rem()) return false;
+    {
+        if (!readAbiLogical(r, plan->logicalParameters[i]))
+        {
+            return false;
+        }
+    }
+    if (!r.u32(ppCount) || ppCount > r.rem())
+    {
+        return false;
+    }
     plan->physicalParameters.resize(ppCount);
     for (std::uint32_t i = 0; i < ppCount; ++i)
     {
         auto& pp = plan->physicalParameters[i];
         std::uint8_t hasPointee = 0;
-        if (!readAbiType(r, pp.type) || !r.u8(hasPointee)) return false;
+        if (!readAbiType(r, pp.type) || !r.u8(hasPointee))
+        {
+            return false;
+        }
         if (hasPointee)
         {
             interop::abi_plan::Type pt;
-            if (!readAbiType(r, pt)) return false;
+            if (!readAbiType(r, pt))
+            {
+                return false;
+            }
             pp.pointee = std::move(pt);
         }
-        if (!r.u64(pp.alignment) || !r.flag(pp.structureReturn) || !r.flag(pp.byValue) ||
-            !r.flag(pp.signExtend) || !r.flag(pp.zeroExtend) || !r.flag(pp.inRegister) || !r.flag(pp.noAlias))
+        if (!r.u64(pp.alignment) || !r.flag(pp.structureReturn) || !r.flag(pp.byValue) || !r.flag(pp.signExtend) ||
+            !r.flag(pp.zeroExtend) || !r.flag(pp.inRegister) || !r.flag(pp.noAlias))
+        {
             return false;
+        }
     }
-    if (!r.u8Vec(plan->objectSizeAfter)) return false;
+    if (!r.u8Vec(plan->objectSizeAfter))
+    {
+        return false;
+    }
     out = std::move(plan);
     return true;
 }
@@ -949,7 +1323,10 @@ void pushCppType(std::vector<std::uint8_t>& out, const interop::CppType& t)
         pushBool(out, t.recordIdentity->specializationContext);
         pushOptStr(out, t.recordIdentity->clangUsr);
     }
-    else pushU8(out, 0);
+    else
+    {
+        pushU8(out, 0);
+    }
     if (t.enumIdentity)
     {
         pushU8(out, 1);
@@ -959,106 +1336,198 @@ void pushCppType(std::vector<std::uint8_t>& out, const interop::CppType& t)
         pushOptStr(out, t.enumIdentity->clangUsr);
         pushStrVec(out, t.enumIdentity->containingRecords);
     }
-    else pushU8(out, 0);
-    if (t.enumUnderlying) { pushU8(out, 1); pushCppType(out, *t.enumUnderlying); }
-    else pushU8(out, 0);
-    if (t.element) { pushU8(out, 1); pushCppType(out, *t.element); }
-    else pushU8(out, 0);
+    else
+    {
+        pushU8(out, 0);
+    }
+    if (t.enumUnderlying)
+    {
+        pushU8(out, 1);
+        pushCppType(out, *t.enumUnderlying);
+    }
+    else
+    {
+        pushU8(out, 0);
+    }
+    if (t.element)
+    {
+        pushU8(out, 1);
+        pushCppType(out, *t.element);
+    }
+    else
+    {
+        pushU8(out, 0);
+    }
     if (t.function)
     {
         pushU8(out, 1);
         pushCppType(out, t.function->returnType);
         pushU32(out, static_cast<std::uint32_t>(t.function->parameterTypes.size()));
-        for (const auto& p : t.function->parameterTypes) pushCppType(out, p);
+        for (const auto& p : t.function->parameterTypes)
+        {
+            pushCppType(out, p);
+        }
         pushStr(out, t.function->callingConvention);
         pushBool(out, t.function->variadic);
         pushBool(out, t.function->hasPrototype);
     }
-    else pushU8(out, 0);
+    else
+    {
+        pushU8(out, 0);
+    }
     pushBool(out, t.ieeeBinary64);
     pushBool(out, t.memberPointer);
-    if (t.bitIntWidth) { pushU8(out, 1); pushU32(out, *t.bitIntWidth); }
-    else pushU8(out, 0);
+    if (t.bitIntWidth)
+    {
+        pushU8(out, 1);
+        pushU32(out, *t.bitIntWidth);
+    }
+    else
+    {
+        pushU8(out, 0);
+    }
     if (t.transparentUnionMembers)
     {
         pushU8(out, 1);
         pushU32(out, static_cast<std::uint32_t>(t.transparentUnionMembers->size()));
-        for (const auto& m : *t.transparentUnionMembers) pushCppType(out, m);
+        for (const auto& m : *t.transparentUnionMembers)
+        {
+            pushCppType(out, m);
+        }
     }
-    else pushU8(out, 0);
+    else
+    {
+        pushU8(out, 0);
+    }
     pushBool(out, t.wideCharacter);
 }
 
 bool readCppType(BinaryReader& r, interop::CppType& t, unsigned depth = 0)
 {
-    if (depth > 32) return false;
-    std::uint8_t kind = 0, flag = 0;
-    if (!r.u8(kind) || !r.str(t.spelling) || !r.str(t.canonicalSpelling) ||
-        !r.str(t.unqualifiedCanonicalSpelling) || !r.flag(t.isConst) || !r.flag(t.isVolatile) ||
-        !r.flag(t.isRestrict) || !r.optU64(t.sizeBits) || !r.optU64(t.alignmentBits) ||
-        !r.optU64(t.arrayCount) || !r.flag(t.isIncompleteArray))
+    if (depth > 32)
+    {
         return false;
+    }
+    std::uint8_t kind = 0, flag = 0;
+    if (!r.u8(kind) || !r.str(t.spelling) || !r.str(t.canonicalSpelling) || !r.str(t.unqualifiedCanonicalSpelling) ||
+        !r.flag(t.isConst) || !r.flag(t.isVolatile) || !r.flag(t.isRestrict) || !r.optU64(t.sizeBits) ||
+        !r.optU64(t.alignmentBits) || !r.optU64(t.arrayCount) || !r.flag(t.isIncompleteArray))
+    {
+        return false;
+    }
     t.kind = static_cast<interop::CppTypeKind>(kind);
-    if (!r.u8(flag)) return false;
+    if (!r.u8(flag))
+    {
+        return false;
+    }
     if (flag)
     {
         interop::CppRecordTypeIdentity rid;
         if (!r.str(rid.name) || !r.strVec(rid.namespaceSegments) || !r.strVec(rid.containingRecords) ||
             !r.flag(rid.anonymousContext) || !r.flag(rid.specializationContext) || !r.optStr(rid.clangUsr))
+        {
             return false;
+        }
         t.recordIdentity = std::move(rid);
     }
-    if (!r.u8(flag)) return false;
+    if (!r.u8(flag))
+    {
+        return false;
+    }
     if (flag)
     {
         interop::CppEnumTypeIdentity eid;
-        if (!r.str(eid.name) || !r.str(eid.qualifiedName) || !r.flag(eid.anonymousContext) ||
-            !r.optStr(eid.clangUsr) || !r.strVec(eid.containingRecords))
+        if (!r.str(eid.name) || !r.str(eid.qualifiedName) || !r.flag(eid.anonymousContext) || !r.optStr(eid.clangUsr) ||
+            !r.strVec(eid.containingRecords))
+        {
             return false;
+        }
         t.enumIdentity = std::move(eid);
     }
-    if (!r.u8(flag)) return false;
+    if (!r.u8(flag))
+    {
+        return false;
+    }
     if (flag)
     {
         auto u = std::make_shared<interop::CppType>();
-        if (!readCppType(r, *u, depth + 1)) return false;
+        if (!readCppType(r, *u, depth + 1))
+        {
+            return false;
+        }
         t.enumUnderlying = std::move(u);
     }
-    if (!r.u8(flag)) return false;
+    if (!r.u8(flag))
+    {
+        return false;
+    }
     if (flag)
     {
         auto el = std::make_shared<interop::CppType>();
-        if (!readCppType(r, *el, depth + 1)) return false;
+        if (!readCppType(r, *el, depth + 1))
+        {
+            return false;
+        }
         t.element = std::move(el);
     }
-    if (!r.u8(flag)) return false;
+    if (!r.u8(flag))
+    {
+        return false;
+    }
     if (flag)
     {
         auto fn = std::make_shared<interop::CppFunctionType>();
         std::uint32_t pCount = 0;
-        if (!readCppType(r, fn->returnType, depth + 1) || !r.u32(pCount) || pCount > r.rem()) return false;
+        if (!readCppType(r, fn->returnType, depth + 1) || !r.u32(pCount) || pCount > r.rem())
+        {
+            return false;
+        }
         fn->parameterTypes.resize(pCount);
         for (std::uint32_t i = 0; i < pCount; ++i)
-            if (!readCppType(r, fn->parameterTypes[i], depth + 1)) return false;
+        {
+            if (!readCppType(r, fn->parameterTypes[i], depth + 1))
+            {
+                return false;
+            }
+        }
         if (!r.str(fn->callingConvention) || !r.flag(fn->variadic) || !r.flag(fn->hasPrototype))
+        {
             return false;
+        }
         t.function = std::move(fn);
     }
-    if (!r.flag(t.ieeeBinary64) || !r.flag(t.memberPointer) || !r.u8(flag)) return false;
+    if (!r.flag(t.ieeeBinary64) || !r.flag(t.memberPointer) || !r.u8(flag))
+    {
+        return false;
+    }
     if (flag)
     {
         std::uint32_t w = 0;
-        if (!r.u32(w)) return false;
+        if (!r.u32(w))
+        {
+            return false;
+        }
         t.bitIntWidth = w;
     }
-    if (!r.u8(flag)) return false;
+    if (!r.u8(flag))
+    {
+        return false;
+    }
     if (flag)
     {
         std::uint32_t mCount = 0;
-        if (!r.u32(mCount) || mCount > r.rem()) return false;
+        if (!r.u32(mCount) || mCount > r.rem())
+        {
+            return false;
+        }
         auto members = std::make_shared<std::vector<interop::CppType>>(mCount);
         for (std::uint32_t i = 0; i < mCount; ++i)
-            if (!readCppType(r, (*members)[i], depth + 1)) return false;
+        {
+            if (!readCppType(r, (*members)[i], depth + 1))
+            {
+                return false;
+            }
+        }
         t.transparentUnionMembers = std::move(members);
     }
     return r.flag(t.wideCharacter);
@@ -1066,7 +1535,11 @@ bool readCppType(BinaryReader& r, interop::CppType& t, unsigned depth = 0)
 
 void pushSourcePoint(std::vector<std::uint8_t>& out, const std::optional<interop::CppSourcePoint>& pt)
 {
-    if (!pt) { pushU8(out, 0); return; }
+    if (!pt)
+    {
+        pushU8(out, 0);
+        return;
+    }
     pushU8(out, 1);
     pushStr(out, pathToUtf8(pt->file));
     pushU32(out, pt->line);
@@ -1076,11 +1549,21 @@ void pushSourcePoint(std::vector<std::uint8_t>& out, const std::optional<interop
 bool readSourcePoint(BinaryReader& r, std::optional<interop::CppSourcePoint>& pt)
 {
     std::uint8_t has = 0;
-    if (!r.u8(has)) return false;
-    if (!has) { pt.reset(); return true; }
+    if (!r.u8(has))
+    {
+        return false;
+    }
+    if (!has)
+    {
+        pt.reset();
+        return true;
+    }
     std::string file;
     std::uint32_t line = 0, col = 0;
-    if (!r.str(file) || !r.u32(line) || !r.u32(col)) return false;
+    if (!r.str(file) || !r.u32(line) || !r.u32(col))
+    {
+        return false;
+    }
     pt = interop::CppSourcePoint{pathFromUtf8(file), line, col};
     return true;
 }
@@ -1105,8 +1588,15 @@ void pushCppFunctionDecl(std::vector<std::uint8_t>& out, const interop::CppFunct
         pushBool(out, p.hasDefaultArgument);
         pushBool(out, p.cMacroReference);
         pushBool(out, p.nonNull);
-        if (p.objectSizeMode) { pushU8(out, 1); pushU8(out, *p.objectSizeMode); }
-        else pushU8(out, 0);
+        if (p.objectSizeMode)
+        {
+            pushU8(out, 1);
+            pushU8(out, *p.objectSizeMode);
+        }
+        else
+        {
+            pushU8(out, 0);
+        }
         pushBool(out, p.objectSizeDynamic);
         pushU8(out, static_cast<std::uint8_t>(p.defaultArgumentKind));
         pushU64(out, p.defaultArgumentBits);
@@ -1141,37 +1631,44 @@ bool readCppFunctionDecl(BinaryReader& r, interop::CppFunctionDeclaration& fn)
     std::uint32_t pCount = 0;
     if (!r.str(fn.name) || !r.str(fn.qualifiedName) || !r.str(fn.canonicalFunctionType) ||
         !r.str(fn.callingConvention) || !r.u8(linkage) || !r.str(fn.returnTypeSpelling) ||
-        !r.str(fn.canonicalReturnTypeSpelling) || !readCppType(r, fn.returnType) ||
-        !r.u32(pCount) || pCount > r.rem())
+        !r.str(fn.canonicalReturnTypeSpelling) || !readCppType(r, fn.returnType) || !r.u32(pCount) || pCount > r.rem())
+    {
         return false;
+    }
     fn.languageLinkage = static_cast<interop::CppLanguageLinkage>(linkage);
     fn.parameters.resize(pCount);
     for (std::uint32_t i = 0; i < pCount; ++i)
     {
         auto& p = fn.parameters[i];
         std::uint8_t hasOsm = 0, osm = 0, defKind = 0;
-        if (!r.str(p.name) || !r.str(p.typeSpelling) || !r.str(p.canonicalTypeSpelling) ||
-            !readCppType(r, p.type) || !r.flag(p.hasDefaultArgument) || !r.flag(p.cMacroReference) ||
-            !r.flag(p.nonNull) || !r.u8(hasOsm))
+        if (!r.str(p.name) || !r.str(p.typeSpelling) || !r.str(p.canonicalTypeSpelling) || !readCppType(r, p.type) ||
+            !r.flag(p.hasDefaultArgument) || !r.flag(p.cMacroReference) || !r.flag(p.nonNull) || !r.u8(hasOsm))
+        {
             return false;
+        }
         if (hasOsm)
         {
-            if (!r.u8(osm)) return false;
+            if (!r.u8(osm))
+            {
+                return false;
+            }
             p.objectSizeMode = osm;
         }
         if (!r.flag(p.objectSizeDynamic) || !r.u8(defKind) || !r.u64(p.defaultArgumentBits) ||
             !r.flag(p.cppByValueRecord))
+        {
             return false;
+        }
         p.defaultArgumentKind = static_cast<interop::CppDefaultArgumentKind>(defKind);
     }
-    return r.flag(fn.variadic) && r.flag(fn.externalLinkage) && r.flag(fn.isNonThrowing) &&
-        r.flag(fn.dllImport) && r.flag(fn.returnsTwice) && r.optStr(fn.externalSymbol) &&
-        readSourcePoint(r, fn.location) && r.strVec(fn.alternateQualifiedNames) && r.optStr(fn.clangUsr) &&
-        r.flag(fn.hasPrototype) && r.flag(fn.isCStaticInlineDefinition) && r.flag(fn.cppInternalDefinition) &&
-        r.flag(fn.templateSpecialization) && r.str(fn.cMacroWrapper) && readAbiPlan(r, fn.abiPlan) &&
-        r.flag(fn.isDeleted) && r.flag(fn.cppFactoryResult) && r.flag(fn.cppMemberTemplate) &&
-        r.optStr(fn.cppMemberTemplateOwnerUsr) && r.optStr(fn.cppByValueDirectSymbol) &&
-        r.flag(fn.cppByValueDirectDllImport);
+    return r.flag(fn.variadic) && r.flag(fn.externalLinkage) && r.flag(fn.isNonThrowing) && r.flag(fn.dllImport) &&
+           r.flag(fn.returnsTwice) && r.optStr(fn.externalSymbol) && readSourcePoint(r, fn.location) &&
+           r.strVec(fn.alternateQualifiedNames) && r.optStr(fn.clangUsr) && r.flag(fn.hasPrototype) &&
+           r.flag(fn.isCStaticInlineDefinition) && r.flag(fn.cppInternalDefinition) &&
+           r.flag(fn.templateSpecialization) && r.str(fn.cMacroWrapper) && readAbiPlan(r, fn.abiPlan) &&
+           r.flag(fn.isDeleted) && r.flag(fn.cppFactoryResult) && r.flag(fn.cppMemberTemplate) &&
+           r.optStr(fn.cppMemberTemplateOwnerUsr) && r.optStr(fn.cppByValueDirectSymbol) &&
+           r.flag(fn.cppByValueDirectDllImport);
 }
 
 void pushMethodParameter(std::vector<std::uint8_t>& out, const MethodParameterSymbol& p)
@@ -1190,8 +1687,15 @@ void pushMethodParameter(std::vector<std::uint8_t>& out, const MethodParameterSy
     pushBool(out, p.isParameterPack);
     pushStr(out, p.parameterPackElementTypeKey);
     pushStr(out, p.ffiLengthParameterName);
-    if (p.ffiLengthParameterOrdinal) { pushU8(out, 1); pushU64(out, *p.ffiLengthParameterOrdinal); }
-    else pushU8(out, 0);
+    if (p.ffiLengthParameterOrdinal)
+    {
+        pushU8(out, 1);
+        pushU64(out, *p.ffiLengthParameterOrdinal);
+    }
+    else
+    {
+        pushU8(out, 0);
+    }
     pushBool(out, p.ffiCallback);
     pushBool(out, p.ffiCallbackMayEscape);
     pushBool(out, p.pointerPointeeVolatile);
@@ -1214,22 +1718,27 @@ bool readMethodParameter(BinaryReader& r, MethodParameterSymbol& p)
     if (!r.str(p.name) || !r.u8(pk) || !r.str(p.pointeeTypeKey) || !r.str(p.typeKey) ||
         !r.flag(p.pointerPointeeReadonly) || !r.flag(p.pointerNullable) || !r.flag(p.pointerHasProvenance) ||
         !r.u64(align) || !r.u32(p.pointerAddressSpace) || !r.u8(own) || !r.str(p.lifetimeName) ||
-        !r.flag(p.isParameterPack) || !r.str(p.parameterPackElementTypeKey) ||
-        !r.str(p.ffiLengthParameterName) || !r.u8(hasLen))
+        !r.flag(p.isParameterPack) || !r.str(p.parameterPackElementTypeKey) || !r.str(p.ffiLengthParameterName) ||
+        !r.u8(hasLen))
+    {
         return false;
+    }
     p.passKind = static_cast<ParameterPassKind>(pk);
     p.pointerKnownAlignment = static_cast<std::size_t>(align);
     p.ownership = static_cast<sema::OwnershipKind>(own);
     if (hasLen)
     {
-        if (!r.u64(lenOrd)) return false;
+        if (!r.u64(lenOrd))
+        {
+            return false;
+        }
         p.ffiLengthParameterOrdinal = static_cast<std::size_t>(lenOrd);
     }
     return r.flag(p.ffiCallback) && r.flag(p.ffiCallbackMayEscape) && r.flag(p.pointerPointeeVolatile) &&
-        r.flag(p.cppRvalueReference) && r.flag(p.cppImplicitObject) && r.flag(p.cppPointerPointeeAtomic) &&
-        r.flag(p.cppPointerPointeeWideCharacter) && r.u8(p.pointerLevelQualifiers) &&
-        r.strVec(p.cppTransparentUnionAlternatives) && r.flag(p.cppConstReference) &&
-        r.flag(p.cppByValueRecord) && r.str(p.cppRetainedUntil) && r.flag(p.cppTransfer);
+           r.flag(p.cppRvalueReference) && r.flag(p.cppImplicitObject) && r.flag(p.cppPointerPointeeAtomic) &&
+           r.flag(p.cppPointerPointeeWideCharacter) && r.u8(p.pointerLevelQualifiers) &&
+           r.strVec(p.cppTransparentUnionAlternatives) && r.flag(p.cppConstReference) && r.flag(p.cppByValueRecord) &&
+           r.str(p.cppRetainedUntil) && r.flag(p.cppTransfer);
 }
 
 void pushNamespaceFunction(std::vector<std::uint8_t>& out, const NamespaceFunctionSymbol& fn)
@@ -1245,7 +1754,10 @@ void pushNamespaceFunction(std::vector<std::uint8_t>& out, const NamespaceFuncti
     pushStr(out, fn.declaredErrorTypeKey);
     pushU8(out, static_cast<std::uint8_t>(fn.declaredOwnership));
     pushU32(out, static_cast<std::uint32_t>(fn.parameters.size()));
-    for (const auto& p : fn.parameters) pushMethodParameter(out, p);
+    for (const auto& p : fn.parameters)
+    {
+        pushMethodParameter(out, p);
+    }
     pushStr(out, fn.signatureKey);
     pushStr(out, fn.callableIdentityKey);
     pushStr(out, fn.mangledName);
@@ -1253,10 +1765,20 @@ void pushNamespaceFunction(std::vector<std::uint8_t>& out, const NamespaceFuncti
     pushOptStr(out, fn.cppClangUsr);
     pushStrVec(out, fn.cppAlternateNamespaces);
     pushStr(out, fn.cppCallingConvention);
-    if (fn.cppReturnType) { pushU8(out, 1); pushCppType(out, *fn.cppReturnType); }
-    else pushU8(out, 0);
+    if (fn.cppReturnType)
+    {
+        pushU8(out, 1);
+        pushCppType(out, *fn.cppReturnType);
+    }
+    else
+    {
+        pushU8(out, 0);
+    }
     pushU32(out, static_cast<std::uint32_t>(fn.cppParameterTypes.size()));
-    for (const auto& pt : fn.cppParameterTypes) pushCppType(out, pt);
+    for (const auto& pt : fn.cppParameterTypes)
+    {
+        pushCppType(out, pt);
+    }
     pushU8Vec(out, fn.cppObjectSizeModes);
     pushBool(out, fn.cppDllImport);
     pushStr(out, fn.cppDeclarationSpelling);
@@ -1267,9 +1789,16 @@ void pushNamespaceFunction(std::vector<std::uint8_t>& out, const NamespaceFuncti
     pushStr(out, fn.returnLifetimeName);
     pushStrVec(out, fn.lifetimeParameters);
     pushU32(out, static_cast<std::uint32_t>(fn.lifetimeOutlivesConstraints.size()));
-    for (const auto& [a, b] : fn.lifetimeOutlivesConstraints) { pushStr(out, a); pushStr(out, b); }
+    for (const auto& [a, b] : fn.lifetimeOutlivesConstraints)
+    {
+        pushStr(out, a);
+        pushStr(out, b);
+    }
     pushU32(out, static_cast<std::uint32_t>(fn.parameterEscapeSummary.size()));
-    for (const auto e : fn.parameterEscapeSummary) pushU8(out, static_cast<std::uint8_t>(e));
+    for (const auto e : fn.parameterEscapeSummary)
+    {
+        pushU8(out, static_cast<std::uint8_t>(e));
+    }
     pushU32(out, fn.effects.bits());
     pushBool(out, fn.isVariadic);
     pushU8(out, static_cast<std::uint8_t>(fn.inliningPolicy));
@@ -1299,55 +1828,89 @@ bool readNamespaceFunction(BinaryReader& r, NamespaceFunctionSymbol& fn)
     std::uint64_t projOrd = 0, srcOrd = 0;
     std::uint32_t pCount = 0, cppPCount = 0, ltCount = 0, escCount = 0, effBits = 0, opTok = 0;
     if (!r.u8(acc) || !r.u64(projOrd) || !r.u64(srcOrd) || !r.str(fn.sourcePath) || !r.str(fn.moduleName) ||
-        !r.str(fn.namespaceName) || !r.str(fn.name) || !r.str(fn.declaredTypeKey) ||
-        !r.str(fn.declaredErrorTypeKey) || !r.u8(own) || !r.u32(pCount) || pCount > r.rem())
+        !r.str(fn.namespaceName) || !r.str(fn.name) || !r.str(fn.declaredTypeKey) || !r.str(fn.declaredErrorTypeKey) ||
+        !r.u8(own) || !r.u32(pCount) || pCount > r.rem())
+    {
         return false;
+    }
     fn.accessibility = static_cast<NamespaceFunctionAccessibility>(acc);
     fn.projectOrdinal = static_cast<std::size_t>(projOrd);
     fn.sourceOrdinal = static_cast<std::size_t>(srcOrd);
     fn.declaredOwnership = static_cast<sema::OwnershipKind>(own);
     fn.parameters.resize(pCount);
     for (std::uint32_t i = 0; i < pCount; ++i)
-        if (!readMethodParameter(r, fn.parameters[i])) return false;
+    {
+        if (!readMethodParameter(r, fn.parameters[i]))
+        {
+            return false;
+        }
+    }
     if (!r.str(fn.signatureKey) || !r.str(fn.callableIdentityKey) || !r.str(fn.mangledName) ||
         !r.str(fn.cppCanonicalIdentity) || !r.optStr(fn.cppClangUsr) || !r.strVec(fn.cppAlternateNamespaces) ||
         !r.str(fn.cppCallingConvention) || !r.u8(hasRet))
+    {
         return false;
+    }
     if (hasRet)
     {
         interop::CppType rt;
-        if (!readCppType(r, rt)) return false;
+        if (!readCppType(r, rt))
+        {
+            return false;
+        }
         fn.cppReturnType = std::move(rt);
     }
-    if (!r.u32(cppPCount) || cppPCount > r.rem()) return false;
+    if (!r.u32(cppPCount) || cppPCount > r.rem())
+    {
+        return false;
+    }
     fn.cppParameterTypes.resize(cppPCount);
     for (std::uint32_t i = 0; i < cppPCount; ++i)
-        if (!readCppType(r, fn.cppParameterTypes[i])) return false;
+    {
+        if (!readCppType(r, fn.cppParameterTypes[i]))
+        {
+            return false;
+        }
+    }
     if (!r.u8Vec(fn.cppObjectSizeModes) || !r.flag(fn.cppDllImport) || !r.str(fn.cppDeclarationSpelling) ||
         !readSourcePoint(r, fn.cppLocation) || !r.flag(fn.cppTemplateSpecialization) || !r.str(fn.cppMacroWrapper) ||
         !r.flag(fn.isReferenceReturn) || !r.str(fn.returnLifetimeName) || !r.strVec(fn.lifetimeParameters) ||
         !r.u32(ltCount) || ltCount > r.rem())
+    {
         return false;
+    }
     fn.lifetimeOutlivesConstraints.resize(ltCount);
     for (std::uint32_t i = 0; i < ltCount; ++i)
+    {
         if (!r.str(fn.lifetimeOutlivesConstraints[i].first) || !r.str(fn.lifetimeOutlivesConstraints[i].second))
+        {
             return false;
-    if (!r.u32(escCount) || escCount > r.rem()) return false;
+        }
+    }
+    if (!r.u32(escCount) || escCount > r.rem())
+    {
+        return false;
+    }
     fn.parameterEscapeSummary.resize(escCount);
     for (std::uint32_t i = 0; i < escCount; ++i)
     {
         std::uint8_t e = 0;
-        if (!r.u8(e)) return false;
+        if (!r.u8(e))
+        {
+            return false;
+        }
         fn.parameterEscapeSummary[i] = static_cast<language::EscapeClass>(e);
     }
-    if (!r.u32(effBits) || !r.flag(fn.isVariadic) || !r.u8(inl) || !r.flag(fn.isExternC) ||
-        !r.flag(fn.isExportedC) || !r.flag(fn.isPrecompiled) || !r.flag(fn.isExtension) ||
-        !r.flag(fn.isStaticExtension) || !r.flag(fn.cppMemberTemplate) ||
-        !r.optStr(fn.cppMemberTemplateOwnerUsr) || !r.u32(opTok) || !r.str(fn.cppDllRuntimeIdentity) ||
-        !r.optBool(fn.cppMicrosoftVolatileSemantics) || !readAbiPlan(r, fn.cppAbiPlan) ||
-        !r.flag(fn.cppDeleted) || !r.flag(fn.cppInaccessibleAssignment) || !r.str(fn.cppOwnedRelease) || !r.flag(fn.cppFactoryConstruction) ||
-        !r.str(fn.cppByValueDirectSymbol) || !r.flag(fn.cppByValueDirectDllImport) || !r.flag(fn.cppByValueDirect))
+    if (!r.u32(effBits) || !r.flag(fn.isVariadic) || !r.u8(inl) || !r.flag(fn.isExternC) || !r.flag(fn.isExportedC) ||
+        !r.flag(fn.isPrecompiled) || !r.flag(fn.isExtension) || !r.flag(fn.isStaticExtension) ||
+        !r.flag(fn.cppMemberTemplate) || !r.optStr(fn.cppMemberTemplateOwnerUsr) || !r.u32(opTok) ||
+        !r.str(fn.cppDllRuntimeIdentity) || !r.optBool(fn.cppMicrosoftVolatileSemantics) ||
+        !readAbiPlan(r, fn.cppAbiPlan) || !r.flag(fn.cppDeleted) || !r.flag(fn.cppInaccessibleAssignment) ||
+        !r.str(fn.cppOwnedRelease) || !r.flag(fn.cppFactoryConstruction) || !r.str(fn.cppByValueDirectSymbol) ||
+        !r.flag(fn.cppByValueDirectDllImport) || !r.flag(fn.cppByValueDirect))
+    {
         return false;
+    }
     fn.effects = sema::EffectSet(static_cast<sema::Effect>(effBits));
     fn.inliningPolicy = static_cast<InliningPolicy>(inl);
     fn.operatorToken = static_cast<lexer::TokenKind>(opTok);
@@ -1359,7 +1922,10 @@ std::vector<std::uint8_t> serializeFunctionBundle(const std::string& keyHex, con
     std::vector<std::uint8_t> body;
     body.reserve(1024 + b.functions.size() * 256 + b.deferredTemplates.size() * 256);
     pushU32(body, static_cast<std::uint32_t>(b.functions.size()));
-    for (const auto& fn : b.functions) pushNamespaceFunction(body, fn);
+    for (const auto& fn : b.functions)
+    {
+        pushNamespaceFunction(body, fn);
+    }
     pushU32(body, static_cast<std::uint32_t>(b.deferredTemplates.size()));
     for (const auto& t : b.deferredTemplates)
     {
@@ -1391,8 +1957,7 @@ std::vector<std::uint8_t> serializeFunctionBundle(const std::string& keyHex, con
     return out;
 }
 
-bool deserializeFunctionBundle(std::span<const std::uint8_t> data,
-                               std::string_view expectedKeyHex,
+bool deserializeFunctionBundle(std::span<const std::uint8_t> data, std::string_view expectedKeyHex,
                                CppFunctionProjectionBundle& out)
 {
     BinaryReader r(data.data(), data.size());
@@ -1400,20 +1965,46 @@ bool deserializeFunctionBundle(std::span<const std::uint8_t> data,
     std::uint32_t schema = 0;
     std::string storedKey;
     basic::Sha256Digest storedHash{};
-    if (!r.bytes(magic, 8) || std::memcmp(magic, kFuncProjMagic, 8) != 0) return false;
-    if (!r.u32(schema) || schema != kProjSchema) return false;
-    if (!r.str(storedKey) || storedKey != expectedKeyHex) return false;
-    if (!r.bytes(storedHash.data(), storedHash.size())) return false;
+    if (!r.bytes(magic, 8) || std::memcmp(magic, kFuncProjMagic, 8) != 0)
+    {
+        return false;
+    }
+    if (!r.u32(schema) || schema != kProjSchema)
+    {
+        return false;
+    }
+    if (!r.str(storedKey) || storedKey != expectedKeyHex)
+    {
+        return false;
+    }
+    if (!r.bytes(storedHash.data(), storedHash.size()))
+    {
+        return false;
+    }
     const std::size_t bodyOffset = data.size() - r.rem();
-    if (basic::sha256(data.subspan(bodyOffset)) != storedHash) return false;
+    if (basic::sha256(data.subspan(bodyOffset)) != storedHash)
+    {
+        return false;
+    }
 
     CppFunctionProjectionBundle b;
     std::uint32_t fnCount = 0, defCount = 0;
-    if (!r.u32(fnCount) || fnCount > r.rem()) return false;
+    if (!r.u32(fnCount) || fnCount > r.rem())
+    {
+        return false;
+    }
     b.functions.resize(fnCount);
     for (std::uint32_t i = 0; i < fnCount; ++i)
-        if (!readNamespaceFunction(r, b.functions[i])) return false;
-    if (!r.u32(defCount) || defCount > r.rem()) return false;
+    {
+        if (!readNamespaceFunction(r, b.functions[i]))
+        {
+            return false;
+        }
+    }
+    if (!r.u32(defCount) || defCount > r.rem())
+    {
+        return false;
+    }
     b.deferredTemplates.resize(defCount);
     for (std::uint32_t i = 0; i < defCount; ++i)
     {
@@ -1421,10 +2012,12 @@ bool deserializeFunctionBundle(std::span<const std::uint8_t> data,
         std::uint64_t cons = 0, declProj = 0, refIdx = 0;
         std::string declFile;
         std::uint32_t confCount = 0;
-        if (!r.str(t.demandSignature) || !r.flag(t.directCall) || !r.u64(cons) || !r.u64(declProj) ||
-            !r.u64(refIdx) || !r.str(declFile) || !readCppFunctionDecl(r, t.declaration) ||
-            !r.str(t.reason) || !r.u32(confCount) || confCount > r.rem())
+        if (!r.str(t.demandSignature) || !r.flag(t.directCall) || !r.u64(cons) || !r.u64(declProj) || !r.u64(refIdx) ||
+            !r.str(declFile) || !readCppFunctionDecl(r, t.declaration) || !r.str(t.reason) || !r.u32(confCount) ||
+            confCount > r.rem())
+        {
             return false;
+        }
         t.consumerProject = static_cast<std::size_t>(cons);
         t.declarationProject = static_cast<std::size_t>(declProj);
         t.referenceIndex = static_cast<std::size_t>(refIdx);
@@ -1436,13 +2029,18 @@ bool deserializeFunctionBundle(std::span<const std::uint8_t> data,
             std::uint64_t oProj = 0, oRef = 0;
             std::string oFile;
             if (!r.u64(oProj) || !r.u64(oRef) || !r.str(oFile) || !readCppFunctionDecl(r, o.declaration))
+            {
                 return false;
+            }
             o.declarationProject = static_cast<std::size_t>(oProj);
             o.referenceIndex = static_cast<std::size_t>(oRef);
             o.declarationProjectFile = pathFromUtf8(oFile);
         }
     }
-    if (r.rem() != 0) return false;
+    if (r.rem() != 0)
+    {
+        return false;
+    }
     out = std::move(b);
     return true;
 }
@@ -1471,9 +2069,15 @@ std::vector<std::uint8_t> serializeGlobalBundle(const std::string& keyHex, const
         pushStr(body, g.stringValue);
         pushBool(body, g.hasArrayInitializer);
         pushU32(body, static_cast<std::uint32_t>(g.arrayIntegerValues.size()));
-        for (const auto v : g.arrayIntegerValues) pushU64(body, v);
+        for (const auto v : g.arrayIntegerValues)
+        {
+            pushU64(body, v);
+        }
         pushU32(body, static_cast<std::uint32_t>(g.arrayFloatingValues.size()));
-        for (const auto v : g.arrayFloatingValues) pushDouble(body, v);
+        for (const auto v : g.arrayFloatingValues)
+        {
+            pushDouble(body, v);
+        }
         pushBool(body, g.isConst);
         pushBool(body, g.isPrecompiled);
         pushBool(body, g.isCppExternal);
@@ -1514,8 +2118,7 @@ std::vector<std::uint8_t> serializeGlobalBundle(const std::string& keyHex, const
     return out;
 }
 
-bool deserializeGlobalBundle(std::span<const std::uint8_t> data,
-                             std::string_view expectedKeyHex,
+bool deserializeGlobalBundle(std::span<const std::uint8_t> data, std::string_view expectedKeyHex,
                              CppGlobalProjectionBundle& out)
 {
     BinaryReader r(data.data(), data.size());
@@ -1523,16 +2126,34 @@ bool deserializeGlobalBundle(std::span<const std::uint8_t> data,
     std::uint32_t schema = 0;
     std::string storedKey;
     basic::Sha256Digest storedHash{};
-    if (!r.bytes(magic, 8) || std::memcmp(magic, kGlobProjMagic, 8) != 0) return false;
-    if (!r.u32(schema) || schema != kProjSchema) return false;
-    if (!r.str(storedKey) || storedKey != expectedKeyHex) return false;
-    if (!r.bytes(storedHash.data(), storedHash.size())) return false;
+    if (!r.bytes(magic, 8) || std::memcmp(magic, kGlobProjMagic, 8) != 0)
+    {
+        return false;
+    }
+    if (!r.u32(schema) || schema != kProjSchema)
+    {
+        return false;
+    }
+    if (!r.str(storedKey) || storedKey != expectedKeyHex)
+    {
+        return false;
+    }
+    if (!r.bytes(storedHash.data(), storedHash.size()))
+    {
+        return false;
+    }
     const std::size_t bodyOffset = data.size() - r.rem();
-    if (basic::sha256(data.subspan(bodyOffset)) != storedHash) return false;
+    if (basic::sha256(data.subspan(bodyOffset)) != storedHash)
+    {
+        return false;
+    }
 
     CppGlobalProjectionBundle b;
     std::uint32_t count = 0;
-    if (!r.u32(count) || count > r.rem()) return false;
+    if (!r.u32(count) || count > r.rem())
+    {
+        return false;
+    }
     b.globals.resize(count);
     for (std::uint32_t i = 0; i < count; ++i)
     {
@@ -1543,34 +2164,53 @@ bool deserializeGlobalBundle(std::span<const std::uint8_t> data,
         if (!r.u8(acc) || !r.u64(projOrd) || !r.u64(srcOrd) || !r.str(g.sourcePath) || !r.str(g.moduleName) ||
             !r.str(g.namespaceName) || !r.str(g.name) || !r.str(g.declaredTypeKey) || !r.str(g.identityKey) ||
             !r.str(g.storageName) || !r.u8(initKind) || !r.u64(g.integerValue) || !r.f64(g.floatingValue) ||
-            !r.flag(g.booleanValue) || !r.str(g.stringValue) || !r.flag(g.hasArrayInitializer) ||
-            !r.u32(arrIntCount) || arrIntCount > r.rem() / 8 + 1)
+            !r.flag(g.booleanValue) || !r.str(g.stringValue) || !r.flag(g.hasArrayInitializer) || !r.u32(arrIntCount) ||
+            arrIntCount > r.rem() / 8 + 1)
+        {
             return false;
+        }
         g.accessibility = static_cast<NamespaceFunctionAccessibility>(acc);
         g.projectOrdinal = static_cast<std::size_t>(projOrd);
         g.sourceOrdinal = static_cast<std::size_t>(srcOrd);
         g.initializerKind = static_cast<NamespaceStateInitializerKind>(initKind);
         g.arrayIntegerValues.resize(arrIntCount);
         for (std::uint32_t k = 0; k < arrIntCount; ++k)
-            if (!r.u64(g.arrayIntegerValues[k])) return false;
-        if (!r.u32(arrFltCount) || arrFltCount > r.rem() / 8 + 1) return false;
+        {
+            if (!r.u64(g.arrayIntegerValues[k]))
+            {
+                return false;
+            }
+        }
+        if (!r.u32(arrFltCount) || arrFltCount > r.rem() / 8 + 1)
+        {
+            return false;
+        }
         g.arrayFloatingValues.resize(arrFltCount);
         for (std::uint32_t k = 0; k < arrFltCount; ++k)
-            if (!r.f64(g.arrayFloatingValues[k])) return false;
+        {
+            if (!r.f64(g.arrayFloatingValues[k]))
+            {
+                return false;
+            }
+        }
         if (!r.flag(g.isConst) || !r.flag(g.isPrecompiled) || !r.flag(g.isCppExternal) ||
             !r.flag(g.isCppEnumConstant) || !r.flag(g.cppDllImport) || !r.flag(g.isVolatile) ||
             !r.flag(g.isCppReadonly) || !r.flag(g.cppPointerPointeeReadonly) || !r.str(g.cppImportError) ||
             !r.flag(g.cppPointerPointeeVolatile) || !r.optBool(g.cppMicrosoftVolatileSemantics) ||
-            !r.optU64(g.cppStorageSizeBits) || !r.optU64(g.cppDeclarationAlignmentBits) ||
-            !r.optStr(g.cppClangUsr) || !r.flag(g.cppCGlobal) || !r.flag(g.cppCInternalLinkage) ||
-            !r.str(g.cppCanonicalCType) || !r.str(g.cppTlsRuntimeIdentity) ||
-            !r.optStr(g.cppReconciledStateKey) || !r.flag(g.cppThreadLocal) || !r.flag(g.cppTlsOnDemand) ||
-            !r.flag(g.cppReferenceStorage) || !r.flag(g.cppAtomicStorage) ||
+            !r.optU64(g.cppStorageSizeBits) || !r.optU64(g.cppDeclarationAlignmentBits) || !r.optStr(g.cppClangUsr) ||
+            !r.flag(g.cppCGlobal) || !r.flag(g.cppCInternalLinkage) || !r.str(g.cppCanonicalCType) ||
+            !r.str(g.cppTlsRuntimeIdentity) || !r.optStr(g.cppReconciledStateKey) || !r.flag(g.cppThreadLocal) ||
+            !r.flag(g.cppTlsOnDemand) || !r.flag(g.cppReferenceStorage) || !r.flag(g.cppAtomicStorage) ||
             !r.flag(g.cppPointerPointeeAtomic) || !r.flag(g.cppMacroAccessor) || !r.flag(g.cppMacroValue) ||
             !r.flag(g.cppFromPrecompiledCatalog) || !r.u8(g.cppPointerLevelQualifiers))
+        {
             return false;
+        }
     }
-    if (r.rem() != 0) return false;
+    if (r.rem() != 0)
+    {
+        return false;
+    }
     out = std::move(b);
     return true;
 }
@@ -1579,7 +2219,10 @@ bool writeAtomicBinaryFile(const std::filesystem::path& path, std::span<const st
 {
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
-    if (ec) return false;
+    if (ec)
+    {
+        return false;
+    }
     const auto ord = gProjTempOrdinal.fetch_add(1, std::memory_order_relaxed);
 #ifdef _WIN32
     const auto pid = static_cast<std::uint64_t>(_getpid());
@@ -1590,7 +2233,10 @@ bool writeAtomicBinaryFile(const std::filesystem::path& path, std::span<const st
     tmpPath += ".tmp." + std::to_string(pid) + "." + std::to_string(ord);
     {
         std::ofstream stream(tmpPath, std::ios::binary | std::ios::trunc);
-        if (!stream) return false;
+        if (!stream)
+        {
+            return false;
+        }
         stream.write(reinterpret_cast<const char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
         stream.flush();
         if (!stream.good())
@@ -1608,14 +2254,19 @@ bool writeAtomicBinaryFile(const std::filesystem::path& path, std::span<const st
     }
 #else
     std::filesystem::rename(tmpPath, path, ec);
-    if (ec) { std::filesystem::remove(tmpPath, ec); return false; }
+    if (ec)
+    {
+        std::filesystem::remove(tmpPath, ec);
+        return false;
+    }
 #endif
     return true;
 }
 
 bool projectionRamEnabled() noexcept
 {
-    static const bool enabled = []() -> bool {
+    static const bool enabled = []() -> bool
+    {
 #ifdef _WIN32
         char* env = nullptr;
         std::size_t len = 0;
@@ -1630,7 +2281,8 @@ bool projectionRamEnabled() noexcept
         if (const char* env = std::getenv("NSC_CPP_RAM_CACHE"))
         {
             const std::string_view v(env);
-            if (v == "0" || v == "false" || v == "off" || v == "OFF") return false;
+            if (v == "0" || v == "false" || v == "off" || v == "OFF")
+                return false;
         }
 #endif
         return true;
@@ -1642,9 +2294,15 @@ bool readBinaryFile(const std::filesystem::path& path, std::vector<std::uint8_t>
 {
     out.clear();
     std::ifstream stream(path, std::ios::binary | std::ios::ate);
-    if (!stream) return false;
+    if (!stream)
+    {
+        return false;
+    }
     const auto sz = stream.tellg();
-    if (sz < 0) return false;
+    if (sz < 0)
+    {
+        return false;
+    }
     out.resize(static_cast<std::size_t>(sz));
     stream.seekg(0, std::ios::beg);
     if (!out.empty() && !stream.read(reinterpret_cast<char*>(out.data()), sz))
@@ -1654,13 +2312,11 @@ bool readBinaryFile(const std::filesystem::path& path, std::vector<std::uint8_t>
     }
     return true;
 }
-bool appendBaseProjectionKey(
-    const compilation::ProjectGraph& graph,
-    std::span<const interop::CppProjectSessions> sessions,
-    const ProjectNameLookup& nameLookup,
-    bool includeActiveSpecializations,
-    std::vector<std::uint8_t>& bytes,
-    std::filesystem::path& cppInteropRoot)
+
+bool appendBaseProjectionKey(const compilation::ProjectGraph& graph,
+                             std::span<const interop::CppProjectSessions> sessions, const ProjectNameLookup& nameLookup,
+                             bool includeActiveSpecializations, std::vector<std::uint8_t>& bytes,
+                             std::filesystem::path& cppInteropRoot)
 {
     // 1. Project graph structure (ordinals, names, project files).
     pushU32(bytes, static_cast<std::uint32_t>(graph.projects().size()));
@@ -1679,12 +2335,20 @@ bool appendBaseProjectionKey(
         pushU32(bytes, static_cast<std::uint32_t>(group.sessions.size()));
         for (const auto& session : group.sessions)
         {
-            if (!session) { pushU8(bytes, 0); continue; }
+            if (!session)
+            {
+                pushU8(bytes, 0);
+                continue;
+            }
             const auto id = session->cacheIdentity();
             if (!id || id->libraryDir.empty() || id->headersHash.empty())
+            {
                 return false; // Cache disabled or non-persistent session: bypass cleanly.
+            }
             if (cppInteropRoot.empty() && id->libraryDir.has_parent_path())
+            {
                 cppInteropRoot = id->libraryDir.parent_path();
+            }
             pushU8(bytes, 1);
             pushStr(bytes, id->compilerRelease);
             pushStr(bytes, id->clangVersion);
@@ -1693,13 +2357,22 @@ bool appendBaseProjectionKey(
             pushStr(bytes, id->optionsHash);
             pushStr(bytes, id->headersHash);
             if (includeActiveSpecializations)
+            {
                 pushStr(bytes, session->activeSpecializationDigest());
+            }
 
             auto layouts = session->nativeStructLayoutsSnapshot();
             std::sort(layouts.begin(), layouts.end(),
-                      [](const interop::CppNativeStructLayout& a, const interop::CppNativeStructLayout& b) {
-                          if (a.moduleName != b.moduleName) return a.moduleName < b.moduleName;
-                          if (a.namespaceSegments != b.namespaceSegments) return a.namespaceSegments < b.namespaceSegments;
+                      [](const interop::CppNativeStructLayout& a, const interop::CppNativeStructLayout& b)
+                      {
+                          if (a.moduleName != b.moduleName)
+                          {
+                              return a.moduleName < b.moduleName;
+                          }
+                          if (a.namespaceSegments != b.namespaceSegments)
+                          {
+                              return a.namespaceSegments < b.namespaceSegments;
+                          }
                           return a.name < b.name;
                       });
             pushU32(bytes, static_cast<std::uint32_t>(layouts.size()));
@@ -1711,7 +2384,10 @@ bool appendBaseProjectionKey(
                 pushU64(bytes, l.sizeBytes);
                 pushU64(bytes, l.alignmentBytes);
                 pushU32(bytes, static_cast<std::uint32_t>(l.fieldOffsets.size()));
-                for (const auto off : l.fieldOffsets) pushU64(bytes, off);
+                for (const auto off : l.fieldOffsets)
+                {
+                    pushU64(bytes, off);
+                }
                 pushU32(bytes, static_cast<std::uint32_t>(l.methodSymbols.size()));
                 for (const auto& [mName, pCount, mSym, fileId, offset] : l.methodSymbols)
                 {
@@ -1724,7 +2400,10 @@ bool appendBaseProjectionKey(
             }
         }
     }
-    if (cppInteropRoot.empty()) return false;
+    if (cppInteropRoot.empty())
+    {
+        return false;
+    }
 
     // 3. Exact C++ imported type table and named type identities visible to the providers.
     const auto importedTypes = nameLookup.cppImportedTypes();
@@ -1751,21 +2430,30 @@ bool appendBaseProjectionKey(
             pushU64(bytes, t.objectLayout->sizeBytes);
             pushU64(bytes, t.objectLayout->alignmentBytes);
         }
-        else pushU8(bytes, 0);
+        else
+        {
+            pushU8(bytes, 0);
+        }
         if (t.memberAccessLayout)
         {
             pushU8(bytes, 1);
             pushU64(bytes, t.memberAccessLayout->sizeBytes);
             pushU64(bytes, t.memberAccessLayout->alignmentBytes);
         }
-        else pushU8(bytes, 0);
+        else
+        {
+            pushU8(bytes, 0);
+        }
         if (t.enumBase)
         {
             pushU8(bytes, 1);
             pushU32(bytes, static_cast<std::uint32_t>(t.enumBase->token));
             pushStr(bytes, t.enumBase->name);
         }
-        else pushU8(bytes, 0);
+        else
+        {
+            pushU8(bytes, 0);
+        }
         pushStrVec(bytes, t.cppInterfaceMethods);
         pushStrVec(bytes, t.cppInterfacePureMethods);
         pushStrVec(bytes, t.cppInterfacePureOverloads);
@@ -1793,46 +2481,71 @@ bool appendBaseProjectionKey(
     return true;
 }
 
-void appendPrecompiledCatalogsKey(
-    std::span<const PrecompiledSyntaxModule> precompiledModules,
-    std::vector<std::uint8_t>& bytes)
+void appendPrecompiledCatalogsKey(std::span<const PrecompiledSyntaxModule> precompiledModules,
+                                  std::vector<std::uint8_t>& bytes)
 {
     std::uint32_t catalogCount = 0;
     for (const auto& mod : precompiledModules)
-        if (!mod.cppCTypeCatalog.empty()) ++catalogCount;
+    {
+        if (!mod.cppCTypeCatalog.empty())
+        {
+            ++catalogCount;
+        }
+    }
     pushU32(bytes, catalogCount);
     for (const auto& mod : precompiledModules)
     {
-        if (mod.cppCTypeCatalog.empty()) continue;
+        if (mod.cppCTypeCatalog.empty())
+        {
+            continue;
+        }
         pushStr(bytes, mod.moduleName);
         const auto h = basic::sha256(mod.cppCTypeCatalog);
         bytes.insert(bytes.end(), h.begin(), h.end());
     }
 }
 
-bool demandMatchesDeferredCandidate(const CppFunctionDemand& item,
-                                    const interop::CppDeferredFunctionCandidate& cand)
+bool demandMatchesDeferredCandidate(const CppFunctionDemand& item, const interop::CppDeferredFunctionCandidate& cand)
 {
     if (item.syntax != cand.syntax || item.projectOrdinal != cand.consumerProject ||
         item.directCall != cand.directCall ||
         std::find(item.visibleProjects.begin(), item.visibleProjects.end(), cand.declarationProject) ==
             item.visibleProjects.end())
+    {
         return false;
-    if (!cand.declaration) return false;
+    }
+    if (!cand.declaration)
+    {
+        return false;
+    }
     if (CppMemberProjectionCache::isCppOperatorDemandName(item.lookupName))
+    {
         return cand.declaration->name == item.lookupName;
+    }
     for (const auto& ns : item.lookupNamespaces)
     {
         std::string qualified;
         qualified.reserve(ns.size() + item.lookupName.size() + 4);
         for (const char c : ns)
         {
-            if (c == '.') qualified += "::";
-            else qualified.push_back(c);
+            if (c == '.')
+            {
+                qualified += "::";
+            }
+            else
+            {
+                qualified.push_back(c);
+            }
         }
-        if (!qualified.empty()) qualified += "::";
+        if (!qualified.empty())
+        {
+            qualified += "::";
+        }
         qualified += item.lookupName;
-        if (qualified == cand.declaration->qualifiedName) return true;
+        if (qualified == cand.declaration->qualifiedName)
+        {
+            return true;
+        }
     }
     return false;
 }
@@ -1840,8 +2553,8 @@ bool demandMatchesDeferredCandidate(const CppFunctionDemand& item,
 
 bool CppMemberProjectionCache::isCppOperatorDemandName(std::string_view name) noexcept
 {
-    return name.size() > 8 && name.starts_with("operator") &&
-        !std::isalnum(static_cast<unsigned char>(name[8])) && name[8] != '_';
+    return name.size() > 8 && name.starts_with("operator") && !std::isalnum(static_cast<unsigned char>(name[8])) &&
+           name[8] != '_';
 }
 
 std::string CppMemberProjectionCache::canonicalFunctionDemandSignature(const CppFunctionDemand& demand)
@@ -1853,9 +2566,17 @@ std::string CppMemberProjectionCache::canonicalFunctionDemandSignature(const Cpp
         sig += "D|";
         sig += std::to_string(demand.projectOrdinal);
         sig.push_back('|');
-        for (const auto p : demand.visibleProjects) { sig += std::to_string(p); sig.push_back(','); }
+        for (const auto p : demand.visibleProjects)
+        {
+            sig += std::to_string(p);
+            sig.push_back(',');
+        }
         sig.push_back('|');
-        for (const auto& ns : demand.lookupNamespaces) { sig += ns; sig.push_back('\x1e'); }
+        for (const auto& ns : demand.lookupNamespaces)
+        {
+            sig += ns;
+            sig.push_back('\x1e');
+        }
         sig.push_back('|');
         sig += demand.lookupName;
     }
@@ -1865,7 +2586,11 @@ std::string CppMemberProjectionCache::canonicalFunctionDemandSignature(const Cpp
         sig += "O|";
         sig += std::to_string(demand.projectOrdinal);
         sig.push_back('|');
-        for (const auto p : demand.visibleProjects) { sig += std::to_string(p); sig.push_back(','); }
+        for (const auto p : demand.visibleProjects)
+        {
+            sig += std::to_string(p);
+            sig.push_back(',');
+        }
         sig.push_back('|');
         sig += demand.lookupName;
     }
@@ -1875,9 +2600,17 @@ std::string CppMemberProjectionCache::canonicalFunctionDemandSignature(const Cpp
         sig += "N|";
         sig += std::to_string(demand.projectOrdinal);
         sig.push_back('|');
-        for (const auto p : demand.visibleProjects) { sig += std::to_string(p); sig.push_back(','); }
+        for (const auto p : demand.visibleProjects)
+        {
+            sig += std::to_string(p);
+            sig.push_back(',');
+        }
         sig.push_back('|');
-        for (const auto& ns : demand.lookupNamespaces) { sig += ns; sig.push_back('\x1e'); }
+        for (const auto& ns : demand.lookupNamespaces)
+        {
+            sig += ns;
+            sig.push_back('\x1e');
+        }
         sig.push_back('|');
         sig += demand.lookupName;
     }
@@ -1888,16 +2621,24 @@ std::string CppMemberProjectionCache::canonicalGlobalDemandSignature(const CppFu
 {
     std::string sig;
     sig.reserve(48 + demand.lookupName.size() + demand.lookupNamespaces.size() * 16);
-    for (const auto p : demand.visibleProjects) { sig += std::to_string(p); sig.push_back(','); }
+    for (const auto p : demand.visibleProjects)
+    {
+        sig += std::to_string(p);
+        sig.push_back(',');
+    }
     sig.push_back('|');
-    for (const auto& ns : demand.lookupNamespaces) { sig += ns; sig.push_back('\x1e'); }
+    for (const auto& ns : demand.lookupNamespaces)
+    {
+        sig += ns;
+        sig.push_back('\x1e');
+    }
     sig.push_back('|');
     sig += demand.lookupName;
     return sig;
 }
 
-std::unordered_map<std::string, std::string> CppMemberProjectionCache::computeImportedTypeDigests(
-    const ProjectNameLookup& nameLookup)
+std::unordered_map<std::string, std::string>
+CppMemberProjectionCache::computeImportedTypeDigests(const ProjectNameLookup& nameLookup)
 {
     std::unordered_map<std::string, std::string> map;
     const auto importedTypes = nameLookup.cppImportedTypes();
@@ -1913,17 +2654,20 @@ std::unordered_map<std::string, std::string> CppMemberProjectionCache::computeIm
     return map;
 }
 
-std::optional<CppLibraryMemberProjectionKey> CppMemberProjectionCache::computeLibraryKey(
-    const compilation::ProjectGraph& graph,
-    std::size_t projectOrdinal,
-    std::size_t referenceIndex,
-    const interop::CppInteropSession& session,
-    std::uint8_t activeProviderMask)
+std::optional<CppLibraryMemberProjectionKey>
+CppMemberProjectionCache::computeLibraryKey(const compilation::ProjectGraph& graph, std::size_t projectOrdinal,
+                                            std::size_t referenceIndex, const interop::CppInteropSession& session,
+                                            std::uint8_t activeProviderMask)
 {
-    if (activeProviderMask == 0) return std::nullopt;
+    if (activeProviderMask == 0)
+    {
+        return std::nullopt;
+    }
     const auto id = session.cacheIdentity();
     if (!id || id->libraryDir.empty() || id->headersHash.empty())
+    {
         return std::nullopt;
+    }
 
     std::vector<std::uint8_t> bytes;
     bytes.reserve(2048);
@@ -1950,9 +2694,16 @@ std::optional<CppLibraryMemberProjectionKey> CppMemberProjectionCache::computeLi
 
     auto layouts = session.nativeStructLayoutsSnapshot();
     std::sort(layouts.begin(), layouts.end(),
-              [](const interop::CppNativeStructLayout& a, const interop::CppNativeStructLayout& b) {
-                  if (a.moduleName != b.moduleName) return a.moduleName < b.moduleName;
-                  if (a.namespaceSegments != b.namespaceSegments) return a.namespaceSegments < b.namespaceSegments;
+              [](const interop::CppNativeStructLayout& a, const interop::CppNativeStructLayout& b)
+              {
+                  if (a.moduleName != b.moduleName)
+                  {
+                      return a.moduleName < b.moduleName;
+                  }
+                  if (a.namespaceSegments != b.namespaceSegments)
+                  {
+                      return a.namespaceSegments < b.namespaceSegments;
+                  }
                   return a.name < b.name;
               });
     pushU32(bytes, static_cast<std::uint32_t>(layouts.size()));
@@ -1964,7 +2715,10 @@ std::optional<CppLibraryMemberProjectionKey> CppMemberProjectionCache::computeLi
         pushU64(bytes, l.sizeBytes);
         pushU64(bytes, l.alignmentBytes);
         pushU32(bytes, static_cast<std::uint32_t>(l.fieldOffsets.size()));
-        for (const auto off : l.fieldOffsets) pushU64(bytes, off);
+        for (const auto off : l.fieldOffsets)
+        {
+            pushU64(bytes, off);
+        }
         pushU32(bytes, static_cast<std::uint32_t>(l.methodSymbols.size()));
         for (const auto& [mName, pCount, mSym, fileId, offset] : l.methodSymbols)
         {
@@ -1976,15 +2730,12 @@ std::optional<CppLibraryMemberProjectionKey> CppMemberProjectionCache::computeLi
         }
     }
 
-    return CppLibraryMemberProjectionKey{
-        id->libraryDir,
-        basic::sha256Hex(basic::sha256(bytes))};
+    return CppLibraryMemberProjectionKey{id->libraryDir, basic::sha256Hex(basic::sha256(bytes))};
 }
 
-bool CppMemberProjectionCache::lookupLibrary(
-    const CppLibraryMemberProjectionKey& key,
-    const std::unordered_map<std::string, std::string>& importedTypeDigests,
-    CppLibraryMemberProjectionEntry& out)
+bool CppMemberProjectionCache::lookupLibrary(const CppLibraryMemberProjectionKey& key,
+                                             const std::unordered_map<std::string, std::string>& importedTypeDigests,
+                                             CppLibraryMemberProjectionEntry& out)
 {
     CppLibraryMemberProjectionEntry candidate;
     bool loaded = false;
@@ -1999,7 +2750,9 @@ bool CppMemberProjectionCache::lookupLibrary(
         const auto path = libraryProjectionFilePath(key);
         std::error_code ec;
         if (!std::filesystem::is_regular_file(path, ec) || ec)
+        {
             return false;
+        }
         std::vector<std::uint8_t> bytes;
         if (!readBinaryFile(path, bytes) || !deserializeLibraryEntry(bytes, key.digestHex, candidate))
         {
@@ -2008,51 +2761,70 @@ bool CppMemberProjectionCache::lookupLibrary(
         }
         loaded = true;
     }
-    if (!loaded) return false;
+    if (!loaded)
+    {
+        return false;
+    }
 
     // Validate every owned and cross-library referenced C++ type still has the exact same semantic digest.
     for (const auto& [typeKey, expectedDigest] : candidate.referencedTypeDigests)
     {
         const auto it = importedTypeDigests.find(typeKey);
         if (it == importedTypeDigests.end() || it->second != expectedDigest)
+        {
             return false;
+        }
     }
 
     if (!fromRam && projectionRamEnabled())
+    {
         ProjectionRamStore::instance().putLibrary(key.digestHex, candidate);
+    }
     out = std::move(candidate);
     return true;
 }
 
-void CppMemberProjectionCache::storeLibrary(
-    const CppLibraryMemberProjectionKey& key,
-    const CppLibraryMemberProjectionEntry& entry)
+void CppMemberProjectionCache::storeLibrary(const CppLibraryMemberProjectionKey& key,
+                                            const CppLibraryMemberProjectionEntry& entry)
 {
     const auto path = libraryProjectionFilePath(key);
     const auto payload = serializeLibraryEntry(key.digestHex, entry);
-    if (!writeAtomicBinaryFile(path, payload)) return;
+    if (!writeAtomicBinaryFile(path, payload))
+    {
+        return;
+    }
     if (projectionRamEnabled())
+    {
         ProjectionRamStore::instance().putLibrary(key.digestHex, entry);
+    }
     basic::PhaseCounters::add("cpp.member-projection.library-store");
 }
 
 std::vector<std::pair<std::string, std::string>> CppMemberProjectionCache::collectReferencedTypeDigests(
-    const CppMemberProjectionBundle& bundle,
-    std::span<const std::string> ownedTypeKeys,
+    const CppMemberProjectionBundle& bundle, std::span<const std::string> ownedTypeKeys,
     const std::unordered_map<std::string, std::string>& importedTypeDigests)
 {
     std::set<std::string> refs;
-    for (const auto& k : ownedTypeKeys) refs.insert(k);
+    for (const auto& k : ownedTypeKeys)
+    {
+        refs.insert(k);
+    }
     for (const auto& m : bundle.lifetimeMethods)
     {
         refs.insert(m.ownerIdentityKey);
-        for (const auto& p : m.parameterTypeKeys) collectTypeKeyReferences(p, refs);
+        for (const auto& p : m.parameterTypeKeys)
+        {
+            collectTypeKeyReferences(p, refs);
+        }
     }
     for (const auto& m : bundle.instanceMethods)
     {
         refs.insert(m.ownerIdentityKey);
         collectTypeKeyReferences(m.returnTypeKey, refs);
-        for (const auto& p : m.parameterTypeKeys) collectTypeKeyReferences(p, refs);
+        for (const auto& p : m.parameterTypeKeys)
+        {
+            collectTypeKeyReferences(p, refs);
+        }
     }
     for (const auto& f : bundle.instanceFields)
     {
@@ -2063,7 +2835,10 @@ std::vector<std::pair<std::string, std::string>> CppMemberProjectionCache::colle
     {
         refs.insert(m.ownerIdentityKey);
         collectTypeKeyReferences(m.returnTypeKey, refs);
-        for (const auto& p : m.parameterTypeKeys) collectTypeKeyReferences(p, refs);
+        for (const auto& p : m.parameterTypeKeys)
+        {
+            collectTypeKeyReferences(p, refs);
+        }
     }
     for (const auto& f : bundle.staticFields)
     {
@@ -2075,18 +2850,22 @@ std::vector<std::pair<std::string, std::string>> CppMemberProjectionCache::colle
     for (const auto& k : refs)
     {
         if (const auto it = importedTypeDigests.find(k); it != importedTypeDigests.end())
+        {
             result.emplace_back(k, it->second);
+        }
     }
     return result;
 }
 
-std::optional<CppMemberProjectionCacheKey> CppMemberProjectionCache::computeKey(
-    const compilation::ProjectGraph& graph,
-    std::span<const interop::CppProjectSessions> sessions,
-    const ProjectNameLookup& nameLookup,
-    std::uint8_t activeProviderMask)
+std::optional<CppMemberProjectionCacheKey>
+CppMemberProjectionCache::computeKey(const compilation::ProjectGraph& graph,
+                                     std::span<const interop::CppProjectSessions> sessions,
+                                     const ProjectNameLookup& nameLookup, std::uint8_t activeProviderMask)
 {
-    if (sessions.empty() || activeProviderMask == 0) return std::nullopt;
+    if (sessions.empty() || activeProviderMask == 0)
+    {
+        return std::nullopt;
+    }
 
     std::filesystem::path cppInteropRoot;
     std::vector<std::uint8_t> bytes;
@@ -2095,15 +2874,14 @@ std::optional<CppMemberProjectionCacheKey> CppMemberProjectionCache::computeKey(
     pushStr(bytes, kCompilerReleaseVersion);
     pushU8(bytes, activeProviderMask);
     if (!appendBaseProjectionKey(graph, sessions, nameLookup, true, bytes, cppInteropRoot))
+    {
         return std::nullopt;
+    }
 
-    return CppMemberProjectionCacheKey{
-        cppInteropRoot / "_projections",
-        basic::sha256Hex(basic::sha256(bytes))};
+    return CppMemberProjectionCacheKey{cppInteropRoot / "_projections", basic::sha256Hex(basic::sha256(bytes))};
 }
 
-bool CppMemberProjectionCache::lookup(const CppMemberProjectionCacheKey& key,
-                                      CppMemberProjectionBundle& out)
+bool CppMemberProjectionCache::lookup(const CppMemberProjectionCacheKey& key, CppMemberProjectionBundle& out)
 {
     if (projectionRamEnabled())
     {
@@ -2131,61 +2909,70 @@ bool CppMemberProjectionCache::lookup(const CppMemberProjectionCacheKey& key,
     }
 
     if (projectionRamEnabled())
+    {
         ProjectionRamStore::instance().put(key.digestHex, out);
+    }
     basic::PhaseCounters::add("cpp.member-projection.disk-hit");
     return true;
 }
 
-void CppMemberProjectionCache::store(const CppMemberProjectionCacheKey& key,
-                                     const CppMemberProjectionBundle& bundle)
+void CppMemberProjectionCache::store(const CppMemberProjectionCacheKey& key, const CppMemberProjectionBundle& bundle)
 {
     const auto path = projectionFilePath(key);
     const auto payload = serializeBundle(key.digestHex, bundle);
-    if (!writeAtomicBinaryFile(path, payload)) return;
+    if (!writeAtomicBinaryFile(path, payload))
+    {
+        return;
+    }
 
     if (projectionRamEnabled())
+    {
         ProjectionRamStore::instance().put(key.digestHex, bundle);
+    }
     basic::PhaseCounters::add("cpp.member-projection.store");
 }
 
 std::optional<CppMemberProjectionCacheKey> CppMemberProjectionCache::computeFunctionsKey(
-    const compilation::ProjectGraph& graph,
-    std::span<const interop::CppProjectSessions> sessions,
-    const ProjectNameLookup& nameLookup,
-    std::span<const PrecompiledSyntaxModule> precompiledModules,
+    const compilation::ProjectGraph& graph, std::span<const interop::CppProjectSessions> sessions,
+    const ProjectNameLookup& nameLookup, std::span<const PrecompiledSyntaxModule> precompiledModules,
     std::span<const CppFunctionDemand> demands)
 {
-    if (sessions.empty()) return std::nullopt;
+    if (sessions.empty())
+    {
+        return std::nullopt;
+    }
     std::filesystem::path cppInteropRoot;
     std::vector<std::uint8_t> bytes;
     bytes.reserve(8192);
     pushStr(bytes, "NativeSharp.CppFunctionProjectionKey.v1");
     pushStr(bytes, kCompilerReleaseVersion);
     if (!appendBaseProjectionKey(graph, sessions, nameLookup, true, bytes, cppInteropRoot))
+    {
         return std::nullopt;
+    }
     appendPrecompiledCatalogsKey(precompiledModules, bytes);
 
     std::vector<std::string> uniqueSigs;
     uniqueSigs.reserve(demands.size());
     for (const auto& d : demands)
     {
-        if (d.lookupName.empty()) continue;
+        if (d.lookupName.empty())
+        {
+            continue;
+        }
         uniqueSigs.push_back(canonicalFunctionDemandSignature(d));
     }
     std::sort(uniqueSigs.begin(), uniqueSigs.end());
     uniqueSigs.erase(std::unique(uniqueSigs.begin(), uniqueSigs.end()), uniqueSigs.end());
     pushStrVec(bytes, uniqueSigs);
 
-    return CppMemberProjectionCacheKey{
-        cppInteropRoot / "_projections",
-        basic::sha256Hex(basic::sha256(bytes))};
+    return CppMemberProjectionCacheKey{cppInteropRoot / "_projections", basic::sha256Hex(basic::sha256(bytes))};
 }
 
-bool CppMemberProjectionCache::lookupFunctions(
-    const CppMemberProjectionCacheKey& key,
-    std::span<const CppFunctionDemand> demands,
-    std::vector<NamespaceFunctionSymbol>& outFunctions,
-    std::vector<interop::CppDeferredFunctionCandidate>& outDeferred)
+bool CppMemberProjectionCache::lookupFunctions(const CppMemberProjectionCacheKey& key,
+                                               std::span<const CppFunctionDemand> demands,
+                                               std::vector<NamespaceFunctionSymbol>& outFunctions,
+                                               std::vector<interop::CppDeferredFunctionCandidate>& outDeferred)
 {
     CppFunctionProjectionBundle bundle;
     bool hit = false;
@@ -2211,11 +2998,16 @@ bool CppMemberProjectionCache::lookupFunctions(
             return false;
         }
         if (projectionRamEnabled())
+        {
             ProjectionRamStore::instance().putFunctions(key.digestHex, bundle);
+        }
         basic::PhaseCounters::add("cpp.function-projection.disk-hit");
         hit = true;
     }
-    if (!hit) return false;
+    if (!hit)
+    {
+        return false;
+    }
 
     outFunctions = std::move(bundle.functions);
     outDeferred.clear();
@@ -2226,6 +3018,7 @@ bool CppMemberProjectionCache::lookupFunctions(
             const CppDeferredCandidateTemplate* tmpl = nullptr;
             std::shared_ptr<const interop::CppFunctionDeclaration> sharedDecl;
         };
+
         std::unordered_map<std::string_view, std::vector<SharedTemplate>> bySig;
         bySig.reserve(bundle.deferredTemplates.size() * 2 + 8);
         for (const auto& t : bundle.deferredTemplates)
@@ -2236,11 +3029,20 @@ bool CppMemberProjectionCache::lookupFunctions(
         std::unordered_set<std::string> emittedNonDirectSigs;
         for (const auto& d : demands)
         {
-            if (d.lookupName.empty() || !d.syntax) continue;
+            if (d.lookupName.empty() || !d.syntax)
+            {
+                continue;
+            }
             const std::string sig = canonicalFunctionDemandSignature(d);
-            if (!d.directCall && !emittedNonDirectSigs.insert(sig).second) continue;
+            if (!d.directCall && !emittedNonDirectSigs.insert(sig).second)
+            {
+                continue;
+            }
             const auto it = bySig.find(sig);
-            if (it == bySig.end()) continue;
+            if (it == bySig.end())
+            {
+                continue;
+            }
             for (const auto& entry : it->second)
             {
                 const auto& t = *entry.tmpl;
@@ -2253,11 +3055,10 @@ bool CppMemberProjectionCache::lookupFunctions(
     return true;
 }
 
-void CppMemberProjectionCache::storeFunctions(
-    const CppMemberProjectionCacheKey& key,
-    std::span<const CppFunctionDemand> demands,
-    std::span<const NamespaceFunctionSymbol> functions,
-    std::span<const interop::CppDeferredFunctionCandidate> deferred)
+void CppMemberProjectionCache::storeFunctions(const CppMemberProjectionCacheKey& key,
+                                              std::span<const CppFunctionDemand> demands,
+                                              std::span<const NamespaceFunctionSymbol> functions,
+                                              std::span<const interop::CppDeferredFunctionCandidate> deferred)
 {
     CppFunctionProjectionBundle bundle;
     bundle.functions.assign(functions.begin(), functions.end());
@@ -2267,14 +3068,22 @@ void CppMemberProjectionCache::storeFunctions(
         std::unordered_multimap<const ast::AstNode*, const CppFunctionDemand*> demandsBySyntax;
         demandsBySyntax.reserve(demands.size() * 2 + 16);
         for (const auto& d : demands)
+        {
             if (d.syntax && !d.lookupName.empty())
+            {
                 demandsBySyntax.emplace(d.syntax, &d);
+            }
+        }
 
-        std::set<std::tuple<std::string, std::size_t, std::size_t, std::string, std::string, std::string>> seenTemplates;
+        std::set<std::tuple<std::string, std::size_t, std::size_t, std::string, std::string, std::string>>
+            seenTemplates;
         bundle.deferredTemplates.reserve(deferred.size());
         for (const auto& cand : deferred)
         {
-            if (!cand.declaration || !cand.syntax) return;
+            if (!cand.declaration || !cand.syntax)
+            {
+                return;
+            }
             const CppFunctionDemand* matchedDemand = nullptr;
             const auto range = demandsBySyntax.equal_range(cand.syntax);
             for (auto it = range.first; it != range.second; ++it)
@@ -2285,12 +3094,18 @@ void CppMemberProjectionCache::storeFunctions(
                     break;
                 }
             }
-            if (!matchedDemand) return; // Safety fallback: do not persist unmapped deferred candidate.
+            if (!matchedDemand)
+            {
+                return; // Safety fallback: do not persist unmapped deferred candidate.
+            }
             const std::string sig = canonicalFunctionDemandSignature(*matchedDemand);
-            auto dedupKey = std::make_tuple(
-                sig, cand.declarationProject, cand.referenceIndex,
-                cand.declaration->qualifiedName, cand.declaration->canonicalFunctionType, cand.reason);
-            if (!seenTemplates.insert(std::move(dedupKey)).second) continue;
+            auto dedupKey =
+                std::make_tuple(sig, cand.declarationProject, cand.referenceIndex, cand.declaration->qualifiedName,
+                                cand.declaration->canonicalFunctionType, cand.reason);
+            if (!seenTemplates.insert(std::move(dedupKey)).second)
+            {
+                continue;
+            }
             bundle.deferredTemplates.push_back(CppDeferredCandidateTemplate{
                 sig, cand.directCall, cand.consumerProject, cand.declarationProject, cand.referenceIndex,
                 cand.declarationProjectFile, *cand.declaration, cand.reason, cand.conflictingOrigins});
@@ -2299,21 +3114,27 @@ void CppMemberProjectionCache::storeFunctions(
 
     const auto path = functionsProjectionFilePath(key);
     const auto payload = serializeFunctionBundle(key.digestHex, bundle);
-    if (!writeAtomicBinaryFile(path, payload)) return;
+    if (!writeAtomicBinaryFile(path, payload))
+    {
+        return;
+    }
 
     if (projectionRamEnabled())
+    {
         ProjectionRamStore::instance().putFunctions(key.digestHex, std::move(bundle));
+    }
     basic::PhaseCounters::add("cpp.function-projection.store");
 }
 
 std::optional<CppMemberProjectionCacheKey> CppMemberProjectionCache::computeGlobalsKey(
-    const compilation::ProjectGraph& graph,
-    std::span<const interop::CppProjectSessions> sessions,
-    const ProjectNameLookup& nameLookup,
-    std::span<const PrecompiledSyntaxModule> precompiledModules,
+    const compilation::ProjectGraph& graph, std::span<const interop::CppProjectSessions> sessions,
+    const ProjectNameLookup& nameLookup, std::span<const PrecompiledSyntaxModule> precompiledModules,
     std::span<const CppFunctionDemand> demands)
 {
-    if (sessions.empty()) return std::nullopt;
+    if (sessions.empty())
+    {
+        return std::nullopt;
+    }
     std::filesystem::path cppInteropRoot;
     std::vector<std::uint8_t> bytes;
     bytes.reserve(8192);
@@ -2322,28 +3143,30 @@ std::optional<CppMemberProjectionCacheKey> CppMemberProjectionCache::computeGlob
     // Globals/enumerators/object-macros do not depend on function-template specializations,
     // so excluding activeSpecializationDigest lets Round 1 and Round 2 share the exact same key.
     if (!appendBaseProjectionKey(graph, sessions, nameLookup, false, bytes, cppInteropRoot))
+    {
         return std::nullopt;
+    }
     appendPrecompiledCatalogsKey(precompiledModules, bytes);
 
     std::vector<std::string> uniqueSigs;
     uniqueSigs.reserve(demands.size());
     for (const auto& d : demands)
     {
-        if (d.lookupName.empty()) continue;
+        if (d.lookupName.empty())
+        {
+            continue;
+        }
         uniqueSigs.push_back(canonicalGlobalDemandSignature(d));
     }
     std::sort(uniqueSigs.begin(), uniqueSigs.end());
     uniqueSigs.erase(std::unique(uniqueSigs.begin(), uniqueSigs.end()), uniqueSigs.end());
     pushStrVec(bytes, uniqueSigs);
 
-    return CppMemberProjectionCacheKey{
-        cppInteropRoot / "_projections",
-        basic::sha256Hex(basic::sha256(bytes))};
+    return CppMemberProjectionCacheKey{cppInteropRoot / "_projections", basic::sha256Hex(basic::sha256(bytes))};
 }
 
-bool CppMemberProjectionCache::lookupGlobals(
-    const CppMemberProjectionCacheKey& key,
-    std::vector<NamespaceStateSymbol>& outGlobals)
+bool CppMemberProjectionCache::lookupGlobals(const CppMemberProjectionCacheKey& key,
+                                             std::vector<NamespaceStateSymbol>& outGlobals)
 {
     CppGlobalProjectionBundle bundle;
     if (projectionRamEnabled() && ProjectionRamStore::instance().findGlobals(key.digestHex, bundle))
@@ -2367,24 +3190,30 @@ bool CppMemberProjectionCache::lookupGlobals(
         return false;
     }
     if (projectionRamEnabled())
+    {
         ProjectionRamStore::instance().putGlobals(key.digestHex, bundle);
+    }
     outGlobals = std::move(bundle.globals);
     basic::PhaseCounters::add("cpp.global-projection.disk-hit");
     return true;
 }
 
-void CppMemberProjectionCache::storeGlobals(
-    const CppMemberProjectionCacheKey& key,
-    std::span<const NamespaceStateSymbol> globals)
+void CppMemberProjectionCache::storeGlobals(const CppMemberProjectionCacheKey& key,
+                                            std::span<const NamespaceStateSymbol> globals)
 {
     CppGlobalProjectionBundle bundle;
     bundle.globals.assign(globals.begin(), globals.end());
     const auto path = globalsProjectionFilePath(key);
     const auto payload = serializeGlobalBundle(key.digestHex, bundle);
-    if (!writeAtomicBinaryFile(path, payload)) return;
+    if (!writeAtomicBinaryFile(path, payload))
+    {
+        return;
+    }
 
     if (projectionRamEnabled())
+    {
         ProjectionRamStore::instance().putGlobals(key.digestHex, std::move(bundle));
+    }
     basic::PhaseCounters::add("cpp.global-projection.store");
 }
-}
+} // namespace nativesharp::frontend

@@ -2,5 +2,9 @@
 
 namespace nativesharp::language
 {
-enum class AliasKind { Transparent, Opaque };
-}
+enum class AliasKind
+{
+    Transparent,
+    Opaque
+};
+} // namespace nativesharp::language

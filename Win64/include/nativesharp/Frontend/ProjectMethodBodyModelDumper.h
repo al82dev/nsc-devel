@@ -11,10 +11,7 @@ namespace nativesharp::frontend
 class ProjectMethodBodyModelDumper final
 {
 public:
-    void dump(
-        const ProjectMethodBodyModel& model,
-        const ProjectMemberModel& memberModel,
-        const ProjectNameLookup& nameLookup,
-        std::ostream& output) const;
+    void dump(const ProjectMethodBodyModel& model, const ProjectMemberModel& memberModel,
+              const ProjectNameLookup& nameLookup, std::ostream& output) const;
 };
-}
+} // namespace nativesharp::frontend

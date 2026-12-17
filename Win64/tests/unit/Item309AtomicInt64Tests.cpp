@@ -21,10 +21,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -46,7 +43,7 @@ std::size_t count(std::string_view text, std::string_view needle)
     }
     return result;
 }
-}
+} // namespace
 
 int main()
 {
@@ -59,9 +56,8 @@ int main()
     std::filesystem::remove_all(root, ignored);
     std::filesystem::create_directories(root, ignored);
 
-    writeFile(root / "AtomicInt64.nsproj",
-        "<Project><PropertyGroup><Name>AtomicInt64Item309</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(root / "AtomicInt64.nsproj", "<Project><PropertyGroup><Name>AtomicInt64Item309</Name></PropertyGroup>"
+                                           "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", R"NS(
 using NativeSharp.Core.Threading;
 
@@ -131,33 +127,30 @@ public class Program
     const std::string project = (root / "AtomicInt64.nsproj").string();
     std::string output;
     std::string error;
-    const std::array<std::string_view, 3> dumpArguments = {
-        "--dump-project-oop-llvm", project, "-O0"};
+    const std::array<std::string_view, 3> dumpArguments = {"--dump-project-oop-llvm", project, "-O0"};
     const bool dumped = runDriver(dumpArguments, output, error) == ExitCode::Success;
     tests.expect(dumped, "AtomicInt64 boundary fixture emits O0 LLVM (" + error + ")");
     if (dumped)
     {
         writeFile(root / "AtomicInt64.ll", output);
         tests.expect(output.find("load atomic i64") != std::string::npos &&
-                output.find("store atomic i64") != std::string::npos,
-            "ordered load/store use native i64 atomic instructions");
+                         output.find("store atomic i64") != std::string::npos,
+                     "ordered load/store use native i64 atomic instructions");
         tests.expect(count(output, "atomicrmw add ptr") >= 3U,
-            "increment, decrement, and add use native atomicrmw add");
+                     "increment, decrement, and add use native atomicrmw add");
         tests.expect(output.find("atomicrmw xchg ptr") != std::string::npos,
-            "exchange uses a native i64 atomicrmw xchg");
-        tests.expect(output.find("cmpxchg ptr") != std::string::npos,
-            "compare-exchange uses native i64 cmpxchg");
-        tests.expect(count(output, "align 8") >= 7U,
-            "64-bit atomic instructions carry natural eight-byte alignment");
+                     "exchange uses a native i64 atomicrmw xchg");
+        tests.expect(output.find("cmpxchg ptr") != std::string::npos, "compare-exchange uses native i64 cmpxchg");
+        tests.expect(count(output, "align 8") >= 7U, "64-bit atomic instructions carry natural eight-byte alignment");
         tests.expect(output.find("__atomic_") == std::string::npos,
-            "Windows x64 AtomicInt64 requires no external libatomic helper");
+                     "Windows x64 AtomicInt64 requires no external libatomic helper");
         tests.expect(output.find("i32 9223372036854775807") == std::string::npos,
-            "64-bit boundary constants are never truncated to i32");
+                     "64-bit boundary constants are never truncated to i32");
     }
 
     const std::string executable = (root / "AtomicInt64.exe").string();
-    const std::array<std::string_view, 5> executableArguments = {
-        "-O0", "--emit-project-oop-exe", project, "-o", executable};
+    const std::array<std::string_view, 5> executableArguments = {"-O0", "--emit-project-oop-exe", project, "-o",
+                                                                 executable};
     output.clear();
     error.clear();
     const bool emitted = runDriver(executableArguments, output, error) == ExitCode::Success;
@@ -166,7 +159,7 @@ public class Program
     {
         const std::string command = "\"" + executable + "\"";
         tests.expect(std::system(command.c_str()) == 0,
-            "AtomicInt64 preserves full-width values and return contracts at runtime");
+                     "AtomicInt64 preserves full-width values and return contracts at runtime");
     }
 
     return tests.resultKeeping(root);

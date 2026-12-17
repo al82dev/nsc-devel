@@ -18,4 +18,4 @@ struct AsyncFunctionPlan final
     bool completesSynchronously = false;
     bool hasImplicitHeapAllocation = false;
 };
-}
+} // namespace nativesharp::language

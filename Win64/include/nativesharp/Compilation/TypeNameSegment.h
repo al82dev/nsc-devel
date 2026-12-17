@@ -12,4 +12,4 @@ struct TypeNameSegment final
 
     bool operator==(const TypeNameSegment&) const noexcept = default;
 };
-}
+} // namespace nativesharp::compilation

@@ -42,10 +42,8 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory)
 {
-    writeFile(
-        directory / "OwnershipTypes.nsproj",
-        "<Project><PropertyGroup><Name>OwnershipTypes</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / "OwnershipTypes.nsproj", "<Project><PropertyGroup><Name>OwnershipTypes</Name></PropertyGroup>"
+                                                   "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 std::optional<std::size_t> findTypeOrdinal(const ProjectNameLookup& lookup, std::string_view key)
@@ -60,11 +58,8 @@ std::optional<std::size_t> findTypeOrdinal(const ProjectNameLookup& lookup, std:
     return std::nullopt;
 }
 
-const ClassMemberSymbol* findMember(
-    const ProjectMemberModel& model,
-    std::size_t typeOrdinal,
-    std::string_view name,
-    std::string_view signature)
+const ClassMemberSymbol* findMember(const ProjectMemberModel& model, std::size_t typeOrdinal, std::string_view name,
+                                    std::string_view signature)
 {
     for (std::size_t ordinal : model.membersOfType(typeOrdinal))
     {
@@ -87,26 +82,23 @@ void testCanonicalQualifiedTypes(TestContext& tests)
     Type* borrowed = types.qualified(resource, OwnershipKind::Borrowed);
 
     tests.expect(owned != resource && borrowed != resource && owned != borrowed,
-        "owned and borrowed are distinct semantic type identities");
-    tests.expect(types.qualified(resource, OwnershipKind::Owned) == owned,
-        "owned type qualification is canonicalized");
+                 "owned and borrowed are distinct semantic type identities");
+    tests.expect(types.qualified(resource, OwnershipKind::Owned) == owned, "owned type qualification is canonicalized");
     tests.expect(types.qualified(owned, OwnershipKind::Owned) == owned,
-        "requalifying an owned type does not create a second canonical wrapper");
+                 "requalifying an owned type does not create a second canonical wrapper");
     tests.expect(types.qualified(borrowed, OwnershipKind::Owned) == owned,
-        "changing ownership reuses the canonical wrapper for the same underlying type");
+                 "changing ownership reuses the canonical wrapper for the same underlying type");
     tests.expect(types.qualified(owned, OwnershipKind::None) == resource,
-        "removing ownership returns the physical underlying type");
+                 "removing ownership returns the physical underlying type");
 
-    tests.expect(owned->ownership() == OwnershipKind::Owned &&
-            borrowed->ownership() == OwnershipKind::Borrowed,
-        "semantic ownership kind is retained explicitly");
+    tests.expect(owned->ownership() == OwnershipKind::Owned && borrowed->ownership() == OwnershipKind::Borrowed,
+                 "semantic ownership kind is retained explicitly");
     tests.expect(owned->unqualifiedType() == resource && borrowed->unqualifiedType() == resource,
-        "qualified types retain their physical underlying type");
+                 "qualified types retain their physical underlying type");
     tests.expect(owned->kind() == resource->kind() && owned->isComplete() == resource->isComplete(),
-        "qualified types delegate physical type properties to the underlying type");
-    tests.expect(owned->displayName() == "owned Resource" &&
-            borrowed->displayName() == "borrowed Resource",
-        "qualified type formatting is deterministic and pedagogical");
+                 "qualified types delegate physical type properties to the underlying type");
+    tests.expect(owned->displayName() == "owned Resource" && borrowed->displayName() == "borrowed Resource",
+                 "qualified type formatting is deterministic and pedagogical");
 }
 
 void testQualifiedFunctionSignatures(TestContext& tests)
@@ -124,22 +116,21 @@ void testQualifiedFunctionSignatures(TestContext& tests)
     Type* create = types.functionType(owned, {});
 
     tests.expect(consume != inspect,
-        "function semantic identity distinguishes owned from borrowed parameter contracts");
+                 "function semantic identity distinguishes owned from borrowed parameter contracts");
     tests.expect(consumeAgain == consume,
-        "function types with identical ownership-qualified signatures are canonicalized");
+                 "function types with identical ownership-qualified signatures are canonicalized");
     tests.expect(consume->displayName() == "(owned Resource) -> void",
-        "owned parameter appears in function type formatting");
+                 "owned parameter appears in function type formatting");
     tests.expect(inspect->displayName() == "(borrowed Resource) -> void",
-        "borrowed parameter appears in function type formatting");
+                 "borrowed parameter appears in function type formatting");
     tests.expect(create->displayName() == "() -> owned Resource",
-        "owned return contract appears in function type formatting");
+                 "owned return contract appears in function type formatting");
 
     Type* rawPointer = types.pointerTo(resource);
     Type* ownedPointer = types.qualified(rawPointer, OwnershipKind::Owned);
     tests.expect(types.pointerTo(resource) == rawPointer && types.pointerTo(resource) != ownedPointer,
-        "physical pointer interning never aliases an ownership-qualified wrapper");
+                 "physical pointer interning never aliases an ownership-qualified wrapper");
 }
-
 
 void testSourceToSemaOwnershipTypes(TestContext& tests)
 {
@@ -147,15 +138,13 @@ void testSourceToSemaOwnershipTypes(TestContext& tests)
     nativesharp::diagnostics::DiagnosticEngine diagnostics;
     nativesharp::ast::AstArena arena;
     TypeContext types;
-    const nativesharp::target::TargetDataLayout layout =
-        nativesharp::target::TargetDataLayout::WindowsX64();
+    const nativesharp::target::TargetDataLayout layout = nativesharp::target::TargetDataLayout::WindowsX64();
 
-    const nativesharp::FileId fileId = sources.addBuffer(
-        "stage50_2_sema.ns",
-        "struct Resource { int Value; } "
-        "owned Resource Create(); "
-        "void Consume(owned Resource value); "
-        "void Inspect(borrowed Resource value); ");
+    const nativesharp::FileId fileId =
+        sources.addBuffer("stage50_2_sema.ns", "struct Resource { int Value; } "
+                                               "owned Resource Create(); "
+                                               "void Consume(owned Resource value); "
+                                               "void Inspect(borrowed Resource value); ");
     const nativesharp::source::SourceFile* source = sources.getFile(fileId);
     tests.expect(source != nullptr, "source-to-sema fixture is registered");
     if (source == nullptr)
@@ -169,8 +158,7 @@ void testSourceToSemaOwnershipTypes(TestContext& tests)
     nativesharp::ast::AstNode* root = parser.parseCompilationUnit();
     nativesharp::sema::SemanticAnalyzer analyzer(types, layout, diagnostics);
     const bool ok = root != nullptr && analyzer.analyze(root);
-    tests.expect(ok && !diagnostics.hasErrors(),
-        "source ownership qualifiers survive parser-to-sema binding");
+    tests.expect(ok && !diagnostics.hasErrors(), "source ownership qualifiers survive parser-to-sema binding");
     if (!ok)
     {
         return;
@@ -181,37 +169,44 @@ void testSourceToSemaOwnershipTypes(TestContext& tests)
     const nativesharp::sema::Symbol* inspect = nullptr;
     for (const nativesharp::sema::Symbol* symbol : analyzer.globalSymbols())
     {
-        if (symbol->name() == "Create") create = symbol;
-        if (symbol->name() == "Consume") consume = symbol;
-        if (symbol->name() == "Inspect") inspect = symbol;
+        if (symbol->name() == "Create")
+        {
+            create = symbol;
+        }
+        if (symbol->name() == "Consume")
+        {
+            consume = symbol;
+        }
+        if (symbol->name() == "Inspect")
+        {
+            inspect = symbol;
+        }
     }
 
     tests.expect(create != nullptr && create->type()->returnType()->ownership() == OwnershipKind::Owned &&
-            create->type()->returnType()->displayName() == "owned Resource",
-        "owned return is represented in the semantic function type");
+                     create->type()->returnType()->displayName() == "owned Resource",
+                 "owned return is represented in the semantic function type");
     tests.expect(consume != nullptr && consume->type()->parameterTypes().size() == 1 &&
-            consume->type()->parameterTypes()[0]->ownership() == OwnershipKind::Owned,
-        "owned parameter is represented in the semantic function type");
+                     consume->type()->parameterTypes()[0]->ownership() == OwnershipKind::Owned,
+                 "owned parameter is represented in the semantic function type");
     tests.expect(inspect != nullptr && inspect->type()->parameterTypes().size() == 1 &&
-            inspect->type()->parameterTypes()[0]->ownership() == OwnershipKind::Borrowed,
-        "borrowed parameter is represented in the semantic function type");
+                     inspect->type()->parameterTypes()[0]->ownership() == OwnershipKind::Borrowed,
+                 "borrowed parameter is represented in the semantic function type");
 }
 
 void testProjectMemberOwnershipContracts(TestContext& tests, const std::filesystem::path& root)
 {
     const std::filesystem::path directory = root / "ProjectContracts";
     writeProject(directory);
-    writeFile(
-        directory / "Ownership.ns",
-        "namespace Stage50;\n"
-        "public class Resource { public int Value; }\n"
-        "public class Api {\n"
-        "  public static owned Resource Create() { }\n"
-        "  public static void Consume(owned Resource value) { }\n"
-        "  public static void Inspect(borrowed Resource value) { }\n"
-        "  public static void Route(owned Resource value) { }\n"
-        "  public static void Route(borrowed Resource value) { }\n"
-        "}\n");
+    writeFile(directory / "Ownership.ns", "namespace Stage50;\n"
+                                          "public class Resource { public int Value; }\n"
+                                          "public class Api {\n"
+                                          "  public static owned Resource Create() { }\n"
+                                          "  public static void Consume(owned Resource value) { }\n"
+                                          "  public static void Inspect(borrowed Resource value) { }\n"
+                                          "  public static void Route(owned Resource value) { }\n"
+                                          "  public static void Route(borrowed Resource value) { }\n"
+                                          "}\n");
 
     ProjectCompilation compilation;
     std::string error;
@@ -219,7 +214,7 @@ void testProjectMemberOwnershipContracts(TestContext& tests, const std::filesyst
     tests.expect(ok, "project member binding accepts ownership-qualified API contracts");
     tests.expect(error.empty(), "ownership project has no loader error");
     tests.expect(compilation.nameLookup() != nullptr && compilation.memberModel() != nullptr,
-        "ownership project exposes name lookup and member model");
+                 "ownership project exposes name lookup and member model");
     if (!ok || compilation.nameLookup() == nullptr || compilation.memberModel() == nullptr)
     {
         return;
@@ -236,47 +231,32 @@ void testProjectMemberOwnershipContracts(TestContext& tests, const std::filesyst
 
     const std::string resourceKey = "type:OwnershipTypes::Stage50.Resource";
     const ClassMemberSymbol* create = findMember(model, *apiOrdinal, "Create", "Create()");
-    const ClassMemberSymbol* consume = findMember(
-        model,
-        *apiOrdinal,
-        "Consume",
-        "Consume(owned " + resourceKey + ")");
-    const ClassMemberSymbol* inspect = findMember(
-        model,
-        *apiOrdinal,
-        "Inspect",
-        "Inspect(borrowed " + resourceKey + ")");
-    const ClassMemberSymbol* routeOwned = findMember(
-        model,
-        *apiOrdinal,
-        "Route",
-        "Route(owned " + resourceKey + ")");
-    const ClassMemberSymbol* routeBorrowed = findMember(
-        model,
-        *apiOrdinal,
-        "Route",
-        "Route(borrowed " + resourceKey + ")");
+    const ClassMemberSymbol* consume = findMember(model, *apiOrdinal, "Consume", "Consume(owned " + resourceKey + ")");
+    const ClassMemberSymbol* inspect =
+        findMember(model, *apiOrdinal, "Inspect", "Inspect(borrowed " + resourceKey + ")");
+    const ClassMemberSymbol* routeOwned = findMember(model, *apiOrdinal, "Route", "Route(owned " + resourceKey + ")");
+    const ClassMemberSymbol* routeBorrowed =
+        findMember(model, *apiOrdinal, "Route", "Route(borrowed " + resourceKey + ")");
 
     tests.expect(create != nullptr && create->declaredTypeKey == resourceKey &&
-            create->declaredOwnership == OwnershipKind::Owned,
-        "owned return keeps physical typeKey separate from ownership contract");
+                     create->declaredOwnership == OwnershipKind::Owned,
+                 "owned return keeps physical typeKey separate from ownership contract");
     tests.expect(consume != nullptr && consume->parameters.size() == 1 &&
-            consume->parameters[0].typeKey == resourceKey &&
-            consume->parameters[0].ownership == OwnershipKind::Owned,
-        "owned parameter keeps physical typeKey and semantic ownership separately");
+                     consume->parameters[0].typeKey == resourceKey &&
+                     consume->parameters[0].ownership == OwnershipKind::Owned,
+                 "owned parameter keeps physical typeKey and semantic ownership separately");
     tests.expect(inspect != nullptr && inspect->parameters.size() == 1 &&
-            inspect->parameters[0].typeKey == resourceKey &&
-            inspect->parameters[0].ownership == OwnershipKind::Borrowed,
-        "borrowed parameter keeps physical typeKey and semantic ownership separately");
+                     inspect->parameters[0].typeKey == resourceKey &&
+                     inspect->parameters[0].ownership == OwnershipKind::Borrowed,
+                 "borrowed parameter keeps physical typeKey and semantic ownership separately");
     tests.expect(routeOwned != nullptr && routeBorrowed != nullptr && routeOwned != routeBorrowed,
-        "ownership qualifier participates in method semantic signature identity");
+                 "ownership qualifier participates in method semantic signature identity");
 
     if (consume != nullptr && inspect != nullptr)
     {
-        tests.expect(
-            model.canonicalTypeKey(consume->parameters[0].typeSyntax, lookup) ==
-                model.canonicalTypeKey(inspect->parameters[0].typeSyntax, lookup),
-            "owned and borrowed share one physical canonical type key for ABI/layout purposes");
+        tests.expect(model.canonicalTypeKey(consume->parameters[0].typeSyntax, lookup) ==
+                         model.canonicalTypeKey(inspect->parameters[0].typeSyntax, lookup),
+                     "owned and borrowed share one physical canonical type key for ABI/layout purposes");
     }
 }
 
@@ -284,11 +264,9 @@ void testRawUnionRejectsOwnedField(TestContext& tests, const std::filesystem::pa
 {
     const std::filesystem::path directory = root / "RawUnionOwnedField";
     writeProject(directory);
-    writeFile(
-        directory / "Ownership.ns",
-        "namespace Stage50;\n"
-        "public class Payload { public int Value; }\n"
-        "public union Slot { public owned Payload Object; public int Code; }\n");
+    writeFile(directory / "Ownership.ns", "namespace Stage50;\n"
+                                          "public class Payload { public int Value; }\n"
+                                          "public union Slot { public owned Payload Object; public int Code; }\n");
 
     ProjectCompilation compilation;
     std::string error;
@@ -304,28 +282,22 @@ void testRawUnionRejectsOwnedField(TestContext& tests, const std::filesystem::pa
             break;
         }
     }
-    tests.expect(foundDiagnostic,
-        "raw union ownership rejection explains that no active-member discriminant exists");
+    tests.expect(foundDiagnostic, "raw union ownership rejection explains that no active-member discriminant exists");
 }
 
-void testRawUnionRejectsTransitivelyOwnedField(
-    TestContext& tests,
-    const std::filesystem::path& root)
+void testRawUnionRejectsTransitivelyOwnedField(TestContext& tests, const std::filesystem::path& root)
 {
     const std::filesystem::path directory = root / "RawUnionTransitivelyOwnedField";
     writeProject(directory);
-    writeFile(
-        directory / "Ownership.ns",
-        "namespace Stage50;\n"
-        "public class Payload { public int Value; }\n"
-        "public struct Wrapper { public owned Payload Object; }\n"
-        "public union Slot { public Wrapper Wrapped; public int Code; }\n");
+    writeFile(directory / "Ownership.ns", "namespace Stage50;\n"
+                                          "public class Payload { public int Value; }\n"
+                                          "public struct Wrapper { public owned Payload Object; }\n"
+                                          "public union Slot { public Wrapper Wrapped; public int Code; }\n");
 
     ProjectCompilation compilation;
     std::string error;
     const bool ok = compilation.compileProjectMembers(directory / "OwnershipTypes.nsproj", error);
-    tests.expect(!ok,
-        "raw union rejects ownership hidden inside a by-value struct alternative");
+    tests.expect(!ok, "raw union rejects ownership hidden inside a by-value struct alternative");
 
     bool foundDiagnostic = false;
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
@@ -336,13 +308,10 @@ void testRawUnionRejectsTransitivelyOwnedField(
             break;
         }
     }
-    tests.expect(foundDiagnostic,
-        "transitive raw-union diagnostic identifies nested owned storage");
+    tests.expect(foundDiagnostic, "transitive raw-union diagnostic identifies nested owned storage");
 }
 
-void testRawUnionRejectsTransitiveOwnershipShapes(
-    TestContext& tests,
-    const std::filesystem::path& root)
+void testRawUnionRejectsTransitiveOwnershipShapes(TestContext& tests, const std::filesystem::path& root)
 {
     struct Case final
     {
@@ -350,6 +319,7 @@ void testRawUnionRejectsTransitiveOwnershipShapes(
         const char* source;
         const char* expectation;
     };
+
     const Case cases[] = {
         {
             "AnonymousOwnedField",
@@ -416,8 +386,7 @@ void testRawUnionRejectsTransitiveOwnershipShapes(
 
         ProjectCompilation compilation;
         std::string error;
-        const bool ok = compilation.compileProjectMembers(
-            directory / "OwnershipTypes.nsproj", error);
+        const bool ok = compilation.compileProjectMembers(directory / "OwnershipTypes.nsproj", error);
         tests.expect(!ok, item.expectation);
         bool foundDiagnostic = false;
         for (const auto& diagnostic : compilation.diagnostics().diagnostics())
@@ -428,106 +397,83 @@ void testRawUnionRejectsTransitiveOwnershipShapes(
                 break;
             }
         }
-        tests.expect(foundDiagnostic,
-            std::string(item.name) + " produces the raw-union ownership diagnostic");
+        tests.expect(foundDiagnostic, std::string(item.name) + " produces the raw-union ownership diagnostic");
     }
 }
 
-void testExplicitLayoutRejectsOverlappingOwnedStorage(
-    TestContext& tests,
-    const std::filesystem::path& root)
+void testExplicitLayoutRejectsOverlappingOwnedStorage(TestContext& tests, const std::filesystem::path& root)
 {
     const std::filesystem::path directory = root / "ExplicitOverlapOwnedField";
     writeProject(directory);
-    writeFile(
-        directory / "Ownership.ns",
-        "namespace Stage50;\n"
-        "public class Payload { public int Value; }\n"
-        "public struct Overlap {\n"
-        "  public at(0) owned Payload Object;\n"
-        "  public at(0) long Bits;\n"
-        "}\n");
+    writeFile(directory / "Ownership.ns", "namespace Stage50;\n"
+                                          "public class Payload { public int Value; }\n"
+                                          "public struct Overlap {\n"
+                                          "  public at(0) owned Payload Object;\n"
+                                          "  public at(0) long Bits;\n"
+                                          "}\n");
 
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectObjectLayouts(
-        directory / "OwnershipTypes.nsproj", error);
-    tests.expect(!ok,
-        "explicit layout rejects overlap between owned storage and another field");
+    const bool ok = compilation.compileProjectObjectLayouts(directory / "OwnershipTypes.nsproj", error);
+    tests.expect(!ok, "explicit layout rejects overlap between owned storage and another field");
 
     bool foundDiagnostic = false;
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (diagnostic.message().find("explicit layout cannot overlap owning storage") !=
-            std::string::npos)
+        if (diagnostic.message().find("explicit layout cannot overlap owning storage") != std::string::npos)
         {
             foundDiagnostic = true;
             break;
         }
     }
-    tests.expect(foundDiagnostic,
-        "explicit-overlap diagnostic identifies missing active-member tracking");
+    tests.expect(foundDiagnostic, "explicit-overlap diagnostic identifies missing active-member tracking");
 }
 
-void testExplicitLayoutUsesExactOwnedRanges(
-    TestContext& tests,
-    const std::filesystem::path& root)
+void testExplicitLayoutUsesExactOwnedRanges(TestContext& tests, const std::filesystem::path& root)
 {
     const std::filesystem::path nested = root / "ExplicitNestedOwnedOverlap";
     writeProject(nested);
-    writeFile(
-        nested / "Ownership.ns",
-        "namespace Stage50;\n"
-        "public class Payload { public int Value; }\n"
-        "public struct Wrapper { public owned Payload Object; }\n"
-        "public struct Overlap {\n"
-        "  public at(0) Wrapper Wrapped;\n"
-        "  public at(0) long Bits;\n"
-        "}\n");
+    writeFile(nested / "Ownership.ns", "namespace Stage50;\n"
+                                       "public class Payload { public int Value; }\n"
+                                       "public struct Wrapper { public owned Payload Object; }\n"
+                                       "public struct Overlap {\n"
+                                       "  public at(0) Wrapper Wrapped;\n"
+                                       "  public at(0) long Bits;\n"
+                                       "}\n");
 
     ProjectCompilation nestedCompilation;
     std::string error;
-    const bool nestedOk = nestedCompilation.compileProjectObjectLayouts(
-        nested / "OwnershipTypes.nsproj", error);
-    tests.expect(!nestedOk,
-        "explicit layout rejects overlap with transitively owned inline storage");
+    const bool nestedOk = nestedCompilation.compileProjectObjectLayouts(nested / "OwnershipTypes.nsproj", error);
+    tests.expect(!nestedOk, "explicit layout rejects overlap with transitively owned inline storage");
 
     const std::filesystem::path disjoint = root / "ExplicitDisjointOwnedFields";
     writeProject(disjoint);
-    writeFile(
-        disjoint / "Ownership.ns",
-        "namespace Stage50;\n"
-        "public class Payload { public int Value; }\n"
-        "public struct Disjoint {\n"
-        "  public at(0) owned Payload Object;\n"
-        "  public at(8) long Bits;\n"
-        "}\n");
+    writeFile(disjoint / "Ownership.ns", "namespace Stage50;\n"
+                                         "public class Payload { public int Value; }\n"
+                                         "public struct Disjoint {\n"
+                                         "  public at(0) owned Payload Object;\n"
+                                         "  public at(8) long Bits;\n"
+                                         "}\n");
 
     ProjectCompilation disjointCompilation;
     error.clear();
-    const bool disjointOk = disjointCompilation.compileProjectObjectLayouts(
-        disjoint / "OwnershipTypes.nsproj", error);
-    tests.expect(disjointOk,
-        "explicit non-overlapping ABI layout may contain owned storage");
+    const bool disjointOk = disjointCompilation.compileProjectObjectLayouts(disjoint / "OwnershipTypes.nsproj", error);
+    tests.expect(disjointOk, "explicit non-overlapping ABI layout may contain owned storage");
 
     const std::filesystem::path scalar = root / "ExplicitScalarOverlap";
     writeProject(scalar);
-    writeFile(
-        scalar / "Ownership.ns",
-        "namespace Stage50;\n"
-        "public struct ScalarOverlay {\n"
-        "  public at(0) int Signed;\n"
-        "  public at(0) uint Unsigned;\n"
-        "}\n");
+    writeFile(scalar / "Ownership.ns", "namespace Stage50;\n"
+                                       "public struct ScalarOverlay {\n"
+                                       "  public at(0) int Signed;\n"
+                                       "  public at(0) uint Unsigned;\n"
+                                       "}\n");
 
     ProjectCompilation scalarCompilation;
     error.clear();
-    const bool scalarOk = scalarCompilation.compileProjectObjectLayouts(
-        scalar / "OwnershipTypes.nsproj", error);
-    tests.expect(scalarOk,
-        "explicit overlap remains legal when every overlapping field has trivial storage");
+    const bool scalarOk = scalarCompilation.compileProjectObjectLayouts(scalar / "OwnershipTypes.nsproj", error);
+    tests.expect(scalarOk, "explicit overlap remains legal when every overlapping field has trivial storage");
 }
-}
+} // namespace
 
 int main()
 {
@@ -536,8 +482,7 @@ int main()
     testQualifiedFunctionSignatures(tests);
     testSourceToSemaOwnershipTypes(tests);
 
-    const std::filesystem::path root =
-        std::filesystem::temp_directory_path() / "nativesharp_stage50_2_ownership_types";
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / "nativesharp_stage50_2_ownership_types";
     std::error_code error;
     std::filesystem::remove_all(root, error);
     testProjectMemberOwnershipContracts(tests, root);

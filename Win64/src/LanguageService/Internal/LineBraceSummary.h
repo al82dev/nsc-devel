@@ -10,4 +10,4 @@ struct LineBraceSummary final
     std::uint32_t closes = 0;
     bool beginsWithClose = false;
 };
-}
+} // namespace nativesharp::language_service

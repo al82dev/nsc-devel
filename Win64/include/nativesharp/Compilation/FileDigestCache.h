@@ -19,11 +19,8 @@ public:
     bool enabled() const noexcept;
 
     // Returns the digest and the size of `path`. Records the digest of a file hashed now.
-    bool digest(
-        const std::filesystem::path& path,
-        basic::Sha256Digest& digest,
-        std::uintmax_t& size,
-        std::string& error) const;
+    bool digest(const std::filesystem::path& path, basic::Sha256Digest& digest, std::uintmax_t& size,
+                std::string& error) const;
 
 private:
     std::filesystem::path root_;

@@ -11,4 +11,4 @@ struct DiagnosticLabel final
     SourceRange range;
     std::string message;
 };
-}
+} // namespace nativesharp::diagnostics

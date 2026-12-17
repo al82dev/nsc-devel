@@ -4,11 +4,8 @@
 
 namespace nativesharp::frontend
 {
-bool captureMemberSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error)
+bool captureMemberSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                           std::string& payload, std::string& error)
 {
     const ProjectMemberModel* const members = reference.memberModel();
     if (members == nullptr || !reference.diagnostics().diagnostics().empty())
@@ -18,4 +15,4 @@ bool captureMemberSnapshot(
     }
     return members->writePrecompiledSnapshotMembers(capture.index, payload, error);
 }
-}
+} // namespace nativesharp::frontend

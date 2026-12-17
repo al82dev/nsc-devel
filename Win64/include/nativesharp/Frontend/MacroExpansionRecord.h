@@ -20,4 +20,4 @@ struct MacroExpansionRecord final
     std::size_t definitionOffset = 0;
     std::size_t definitionLength = 0;
 };
-}
+} // namespace nativesharp::frontend

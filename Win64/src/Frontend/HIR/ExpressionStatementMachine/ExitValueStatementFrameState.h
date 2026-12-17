@@ -13,4 +13,4 @@ struct ExitValueStatementFrameState final
     std::string declaredTypeKey;
     sema::OwnershipKind declaredOwnership = sema::OwnershipKind::None;
 };
-}
+} // namespace nativesharp::frontend::internal

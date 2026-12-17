@@ -15,11 +15,12 @@ namespace
 {
 using ResultSlot = std::optional<ProjectCallableAnalysisResult>;
 
-std::string failureMessage(
-    std::string_view prefix,
-    const std::exception_ptr& failure)
+std::string failureMessage(std::string_view prefix, const std::exception_ptr& failure)
 {
-    if (failure == nullptr) return std::string(prefix);
+    if (failure == nullptr)
+    {
+        return std::string(prefix);
+    }
     try
     {
         std::rethrow_exception(failure);
@@ -36,24 +37,21 @@ std::string failureMessage(
 
 std::string wavePhaseName(std::size_t waveOrdinal, std::string_view suffix)
 {
-    return "method-bodies-wave-" + std::to_string(waveOrdinal) + "-" +
-        std::string(suffix);
+    return "method-bodies-wave-" + std::to_string(waveOrdinal) + "-" + std::string(suffix);
 }
 
-void emitTiming(
-    const ProjectCallableWaveScheduler::TimingSink& sink,
-    std::size_t waveOrdinal,
-    std::string_view suffix,
-    std::chrono::steady_clock::time_point started)
+void emitTiming(const ProjectCallableWaveScheduler::TimingSink& sink, std::size_t waveOrdinal, std::string_view suffix,
+                std::chrono::steady_clock::time_point started)
 {
-    if (!sink) return;
+    if (!sink)
+    {
+        return;
+    }
     sink(wavePhaseName(waveOrdinal, suffix),
-        std::chrono::duration_cast<std::chrono::nanoseconds>(
-            std::chrono::steady_clock::now() - started));
+         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - started));
 }
 
-bool cancellationRequested(
-    const ProjectCallableWaveScheduler::CancellationCheck& check)
+bool cancellationRequested(const ProjectCallableWaveScheduler::CancellationCheck& check)
 {
     return check && check();
 }
@@ -69,10 +67,8 @@ bool hasParallelWorkers(const driver::CompilationWorkerPool* pool) noexcept
     return pool != nullptr && pool->workerCount() > 1;
 }
 
-bool publishCompletedSlots(
-    std::vector<ResultSlot>& slots,
-    std::vector<ProjectCallableAnalysisResult>& results,
-    std::string& error)
+bool publishCompletedSlots(std::vector<ResultSlot>& slots, std::vector<ProjectCallableAnalysisResult>& results,
+                           std::string& error)
 {
     results.clear();
     for (const ResultSlot& slot : slots)
@@ -93,13 +89,10 @@ bool publishCompletedSlots(
     return true;
 }
 
-bool runSynchronousWave(
-    std::span<const std::size_t> callables,
-    std::size_t waveOrdinal,
-    const ProjectCallableWaveScheduler::Analyze& analyze,
-    const ProjectCallableWaveScheduler::CancellationCheck& cancellationCheck,
-    std::vector<ProjectCallableAnalysisResult>& results,
-    std::string& error)
+bool runSynchronousWave(std::span<const std::size_t> callables, std::size_t waveOrdinal,
+                        const ProjectCallableWaveScheduler::Analyze& analyze,
+                        const ProjectCallableWaveScheduler::CancellationCheck& cancellationCheck,
+                        std::vector<ProjectCallableAnalysisResult>& results, std::string& error)
 {
     std::vector<ResultSlot> slots(callables.size());
     try
@@ -136,18 +129,12 @@ bool runSynchronousWave(
     return publishCompletedSlots(slots, results, error);
 }
 
-bool waitForWave(
-    driver::CompilationWorkerPool& pool,
-    std::size_t waveOrdinal,
-    const ProjectCallableWaveScheduler::CancellationCheck& cancellationCheck,
-    const ProjectCallableWaveScheduler::TimingSink& timingSink,
-    std::vector<ResultSlot>& slots,
-    std::vector<ProjectCallableAnalysisResult>& results,
-    std::string& error)
+bool waitForWave(driver::CompilationWorkerPool& pool, std::size_t waveOrdinal,
+                 const ProjectCallableWaveScheduler::CancellationCheck& cancellationCheck,
+                 const ProjectCallableWaveScheduler::TimingSink& timingSink, std::vector<ResultSlot>& slots,
+                 std::vector<ProjectCallableAnalysisResult>& results, std::string& error)
 {
-    const auto started = timingSink
-        ? std::chrono::steady_clock::now()
-        : std::chrono::steady_clock::time_point{};
+    const auto started = timingSink ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
     std::exception_ptr failure;
     try
     {
@@ -187,24 +174,22 @@ std::exception_ptr cancelSubmittedTasks(driver::CompilationWorkerPool& pool) noe
     }
 }
 
-bool runParallelWave(
-    std::span<const std::size_t> callables,
-    std::size_t waveOrdinal,
-    driver::CompilationWorkerPool& pool,
-    const ProjectCallableWaveScheduler::Analyze& analyze,
-    const ProjectCallableWaveScheduler::CancellationCheck& cancellationCheck,
-    const ProjectCallableWaveScheduler::TimingSink& timingSink,
-    std::vector<ProjectCallableAnalysisResult>& results,
-    std::string& error)
+bool runParallelWave(std::span<const std::size_t> callables, std::size_t waveOrdinal,
+                     driver::CompilationWorkerPool& pool, const ProjectCallableWaveScheduler::Analyze& analyze,
+                     const ProjectCallableWaveScheduler::CancellationCheck& cancellationCheck,
+                     const ProjectCallableWaveScheduler::TimingSink& timingSink,
+                     std::vector<ProjectCallableAnalysisResult>& results, std::string& error)
 {
     std::vector<ResultSlot> slots(callables.size());
     try
     {
         for (std::size_t index = 0; index < callables.size(); ++index)
         {
-            pool.submit([&, index](std::size_t) {
-                slots[index].emplace(analyze(callables[index], waveOrdinal));
-            });
+            pool.submit(
+                [&, index](std::size_t)
+                {
+                    slots[index].emplace(analyze(callables[index], waveOrdinal));
+                });
         }
     }
     catch (...)
@@ -213,30 +198,26 @@ bool runParallelWave(
         const std::exception_ptr cleanupFailure = cancelSubmittedTasks(pool);
         error = failureMessage("callable analysis scheduling failed", schedulingFailure);
         if (cleanupFailure != nullptr)
-            error += "; " + failureMessage(
-                "callable analysis cleanup failed", cleanupFailure);
+        {
+            error += "; " + failureMessage("callable analysis cleanup failed", cleanupFailure);
+        }
         results.clear();
         return false;
     }
-    return waitForWave(
-        pool, waveOrdinal, cancellationCheck, timingSink, slots, results, error);
+    return waitForWave(pool, waveOrdinal, cancellationCheck, timingSink, slots, results, error);
 }
-}
+} // namespace
 
-ProjectCallableWaveScheduler::ProjectCallableWaveScheduler(
-    std::size_t workerCount) noexcept
+ProjectCallableWaveScheduler::ProjectCallableWaveScheduler(std::size_t workerCount) noexcept
     : ProjectCallableWaveScheduler(workerCount, nullptr)
 {
 }
 
-ProjectCallableWaveScheduler::ProjectCallableWaveScheduler(
-    std::size_t workerCount,
-    driver::CompilationWorkerPool* workerPool) noexcept
-    : workerCount_(std::max<std::size_t>(1, workerCount)),
-      pool_(workerPool)
+ProjectCallableWaveScheduler::ProjectCallableWaveScheduler(std::size_t workerCount,
+                                                           driver::CompilationWorkerPool* workerPool) noexcept
+    : workerCount_(std::max<std::size_t>(1, workerCount)), pool_(workerPool)
 {
-    if (pool_ == nullptr && workerCount_ > 1 &&
-        driver::currentCompilationWorkerIndex() == driver::kNoCompilationWorker)
+    if (pool_ == nullptr && workerCount_ > 1 && driver::currentCompilationWorkerIndex() == driver::kNoCompilationWorker)
     {
         try
         {
@@ -252,14 +233,10 @@ ProjectCallableWaveScheduler::ProjectCallableWaveScheduler(
 
 ProjectCallableWaveScheduler::~ProjectCallableWaveScheduler() = default;
 
-bool ProjectCallableWaveScheduler::run(
-    std::span<const std::size_t> callables,
-    std::size_t waveOrdinal,
-    const Analyze& analyze,
-    const CancellationCheck& cancellationCheck,
-    std::vector<ProjectCallableAnalysisResult>& results,
-    std::string& error,
-    const TimingSink& timingSink)
+bool ProjectCallableWaveScheduler::run(std::span<const std::size_t> callables, std::size_t waveOrdinal,
+                                       const Analyze& analyze, const CancellationCheck& cancellationCheck,
+                                       std::vector<ProjectCallableAnalysisResult>& results, std::string& error,
+                                       const TimingSink& timingSink)
 {
     error.clear();
     results.clear();
@@ -270,14 +247,10 @@ bool ProjectCallableWaveScheduler::run(
         return false;
     }
     bool succeeded = false;
-    const auto started = timingSink
-        ? std::chrono::steady_clock::now()
-        : std::chrono::steady_clock::time_point{};
+    const auto started = timingSink ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
     try
     {
-        succeeded = runExclusive(
-            callables, waveOrdinal, analyze, cancellationCheck,
-            results, error, timingSink);
+        succeeded = runExclusive(callables, waveOrdinal, analyze, cancellationCheck, results, error, timingSink);
     }
     catch (...)
     {
@@ -289,14 +262,10 @@ bool ProjectCallableWaveScheduler::run(
     return succeeded;
 }
 
-bool ProjectCallableWaveScheduler::runExclusive(
-    std::span<const std::size_t> callables,
-    std::size_t waveOrdinal,
-    const Analyze& analyze,
-    const CancellationCheck& cancellationCheck,
-    std::vector<ProjectCallableAnalysisResult>& results,
-    std::string& error,
-    const TimingSink& timingSink)
+bool ProjectCallableWaveScheduler::runExclusive(std::span<const std::size_t> callables, std::size_t waveOrdinal,
+                                                const Analyze& analyze, const CancellationCheck& cancellationCheck,
+                                                std::vector<ProjectCallableAnalysisResult>& results, std::string& error,
+                                                const TimingSink& timingSink)
 {
     if (!analyze)
     {
@@ -305,9 +274,7 @@ bool ProjectCallableWaveScheduler::runExclusive(
     }
     if (poolInitializationFailure_ != nullptr)
     {
-        error = failureMessage(
-            "callable analysis worker pool initialization failed",
-            poolInitializationFailure_);
+        error = failureMessage("callable analysis worker pool initialization failed", poolInitializationFailure_);
         return false;
     }
     if (cancellationRequested(cancellationCheck))
@@ -317,12 +284,11 @@ bool ProjectCallableWaveScheduler::runExclusive(
     }
     if (!hasParallelWorkers(pool_) || callables.size() < 2 ||
         driver::currentCompilationWorkerIndex() != driver::kNoCompilationWorker)
-        return runSynchronousWave(
-            callables, waveOrdinal, analyze, cancellationCheck, results, error);
+    {
+        return runSynchronousWave(callables, waveOrdinal, analyze, cancellationCheck, results, error);
+    }
 
-    return runParallelWave(
-        callables, waveOrdinal, *pool_, analyze,
-        cancellationCheck, timingSink, results, error);
+    return runParallelWave(callables, waveOrdinal, *pool_, analyze, cancellationCheck, timingSink, results, error);
 }
 
 std::size_t ProjectCallableWaveScheduler::requestedWorkerCount() const noexcept
@@ -335,10 +301,9 @@ std::size_t ProjectCallableWaveScheduler::effectiveWorkerCount() const noexcept
     return pool_ != nullptr ? pool_->workerCount() : 1;
 }
 
-bool ProjectCallableWaveScheduler::usesParallelWave(
-    std::size_t callableCount) const noexcept
+bool ProjectCallableWaveScheduler::usesParallelWave(std::size_t callableCount) const noexcept
 {
     return hasParallelWorkers(pool_) && callableCount >= 2 &&
-        driver::currentCompilationWorkerIndex() == driver::kNoCompilationWorker;
+           driver::currentCompilationWorkerIndex() == driver::kNoCompilationWorker;
 }
-}
+} // namespace nativesharp::frontend

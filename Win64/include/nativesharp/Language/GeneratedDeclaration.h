@@ -23,6 +23,9 @@ struct GeneratedDeclaration final
     bool isReadonly = false;
     std::string error;
 
-    bool valid() const noexcept { return error.empty(); }
+    bool valid() const noexcept
+    {
+        return error.empty();
+    }
 };
-}
+} // namespace nativesharp::language

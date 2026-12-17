@@ -14,4 +14,4 @@ struct TestResult
     std::chrono::microseconds duration{0};
     std::vector<std::string> failures;
 };
-}
+} // namespace nsc::test

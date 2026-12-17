@@ -14,10 +14,9 @@
 
 namespace nativesharp::frontend
 {
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapImplicitConversion(
-    std::unique_ptr<ProjectOopHirNode> value,
-    const ProjectImplicitConversion& conversion,
-    const ast::AstNode* syntax)
+std::unique_ptr<ProjectOopHirNode>
+ProjectOopHirModel::wrapImplicitConversion(std::unique_ptr<ProjectOopHirNode> value,
+                                           const ProjectImplicitConversion& conversion, const ast::AstNode* syntax)
 {
     // `never -> T` is a semantic coercion only. There is no source value to convert and no
     // destination value to materialize, so HIR preserves the divergent node itself. Parents use
@@ -27,8 +26,8 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapImplicitConversion(
         return value;
     }
     // L10: slicing a derived NativeSharp struct value to its base struct subobject at offset 0.
-    if (conversion.kind == ProjectConversionKind::CppPointerUpcast &&
-        !conversion.sourceTypeKey.ends_with('*') && !conversion.targetTypeKey.ends_with('*'))
+    if (conversion.kind == ProjectConversionKind::CppPointerUpcast && !conversion.sourceTypeKey.ends_with('*') &&
+        !conversion.targetTypeKey.ends_with('*'))
     {
         auto temporary = makeNode(ProjectOopHirNodeKind::TemporaryAddress, syntax, conversion.sourceTypeKey);
         temporary->elementTypeKey = conversion.sourceTypeKey;
@@ -93,8 +92,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapImplicitConversion(
          conversion.kind == ProjectConversionKind::UserDefinedExplicit) &&
         conversion.userDefinedMemberOrdinal.has_value())
     {
-        if (memberModel_ != nullptr &&
-            *conversion.userDefinedMemberOrdinal < memberModel_->members().size() &&
+        if (memberModel_ != nullptr && *conversion.userDefinedMemberOrdinal < memberModel_->members().size() &&
             memberModel_->members()[*conversion.userDefinedMemberOrdinal].kind == ClassMemberKind::Constructor)
         {
             // L11: C++ converting constructor (`half(float)` -> ValueConstruction).
@@ -102,29 +100,29 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapImplicitConversion(
             if (!ctor.parameters.empty())
             {
                 const MethodParameterSymbol& param = ctor.parameters[0];
-                const std::string& paramType = param.passKind == ParameterPassKind::Value
-                    ? param.typeKey : param.pointeeTypeKey;
+                const std::string& paramType =
+                    param.passKind == ParameterPassKind::Value ? param.typeKey : param.pointeeTypeKey;
                 if (value->typeKey != paramType && !paramType.empty())
                 {
                     ProjectImplicitConversion preConv =
                         ProjectTypeConversion::classifyImplicit(value->typeKey, paramType);
                     if (!preConv.exists() && value->typeKey == "string-literal" &&
                         param.passKind == ParameterPassKind::Value && param.pointerPointeeReadonly &&
-                        (paramType == "builtin:sbyte*" || paramType == "builtin:byte*" ||
-                         paramType == "builtin:char*"))
+                        (paramType == "builtin:sbyte*" || paramType == "builtin:byte*" || paramType == "builtin:char*"))
                     {
-                        preConv = ProjectImplicitConversion{
-                            ProjectConversionKind::StringLiteralToCharPointer, 5, value->typeKey, paramType,
-                            std::nullopt};
+                        preConv = ProjectImplicitConversion{ProjectConversionKind::StringLiteralToCharPointer, 5,
+                                                            value->typeKey, paramType, std::nullopt};
                     }
                     if (!preConv.exists() && ProjectTypeConversion::isNumeric(value->typeKey) &&
                         ProjectTypeConversion::isNumeric(paramType))
                     {
-                        preConv = ProjectImplicitConversion{
-                            ProjectConversionKind::Numeric, 3, value->typeKey, paramType, std::nullopt};
+                        preConv = ProjectImplicitConversion{ProjectConversionKind::Numeric, 3, value->typeKey,
+                                                            paramType, std::nullopt};
                     }
                     if (preConv.exists() && preConv.kind != ProjectConversionKind::Identity)
+                    {
                         value = wrapImplicitConversion(std::move(value), preConv, syntax);
+                    }
                 }
                 if (param.passKind == ParameterPassKind::In)
                 {
@@ -141,15 +139,14 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapImplicitConversion(
                     else if (value->kind == ProjectOopHirNodeKind::ParameterValue &&
                              value->parameterOrdinal.has_value())
                     {
-                        auto addr = makeNode(
-                            ProjectOopHirNodeKind::ParameterAddress, value->syntax, param.pointeeTypeKey);
+                        auto addr =
+                            makeNode(ProjectOopHirNodeKind::ParameterAddress, value->syntax, param.pointeeTypeKey);
                         addr->parameterOrdinal = value->parameterOrdinal;
                         auto ptr = makeNode(ProjectOopHirNodeKind::AddressValue, value->syntax, param.typeKey);
                         ptr->children.push_back(std::move(addr));
                         value = std::move(ptr);
                     }
-                    else if (value->kind == ProjectOopHirNodeKind::StaticFieldValue &&
-                             value->memberOrdinal.has_value())
+                    else if (value->kind == ProjectOopHirNodeKind::StaticFieldValue && value->memberOrdinal.has_value())
                     {
                         value->kind = ProjectOopHirNodeKind::StaticFieldAddress;
                         auto ptr = makeNode(ProjectOopHirNodeKind::AddressValue, value->syntax, param.typeKey);
@@ -164,8 +161,8 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapImplicitConversion(
                         ptr->children.push_back(std::move(value));
                         value = std::move(ptr);
                     }
-                    else if (value->kind == ProjectOopHirNodeKind::PointerLoad &&
-                             value->children.size() == 1 && value->children[0] != nullptr)
+                    else if (value->kind == ProjectOopHirNodeKind::PointerLoad && value->children.size() == 1 &&
+                             value->children[0] != nullptr)
                     {
                         value = std::move(value->children[0]);
                     }
@@ -204,12 +201,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapImplicitConversion(
                 const std::size_t separator = key.find_last_of(".:+");
                 return separator == std::string_view::npos ? key : key.substr(separator + 1U);
             };
-            const bool readOnly =
-                terminal(conversion.targetTypeKey).starts_with("ReadOnlySpan__g1__");
-            auto node = makeNode(
-                readOnly ? ProjectOopHirNodeKind::ReadOnlySpanFromArray
-                         : ProjectOopHirNodeKind::SpanFromArray,
-                syntax, conversion.targetTypeKey);
+            const bool readOnly = terminal(conversion.targetTypeKey).starts_with("ReadOnlySpan__g1__");
+            auto node =
+                makeNode(readOnly ? ProjectOopHirNodeKind::ReadOnlySpanFromArray : ProjectOopHirNodeKind::SpanFromArray,
+                         syntax, conversion.targetTypeKey);
             node->elementTypeKey = *element;
             node->children.push_back(std::move(value));
             auto zero = makeNode(ProjectOopHirNodeKind::IntegerConstant, syntax, "builtin:int");
@@ -220,11 +215,9 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapImplicitConversion(
     }
     // NS304-T11-F02: a native string view (`StringView`) reuses the StringViewFromString core
     // lowering (UTF-8 base+length). Two children signal the WHOLE string.
-    if (conversion.kind == ProjectConversionKind::View &&
-        conversion.sourceTypeKey == "builtin:string")
+    if (conversion.kind == ProjectConversionKind::View && conversion.sourceTypeKey == "builtin:string")
     {
-        auto node = makeNode(
-            ProjectOopHirNodeKind::StringViewFromString, syntax, conversion.targetTypeKey);
+        auto node = makeNode(ProjectOopHirNodeKind::StringViewFromString, syntax, conversion.targetTypeKey);
         node->elementTypeKey = "builtin:string";
         node->children.push_back(std::move(value));
         auto zero = makeNode(ProjectOopHirNodeKind::IntegerConstant, syntax, "builtin:int");
@@ -238,12 +231,11 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapImplicitConversion(
     return node;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapCallArgumentBorrow(
-    std::unique_ptr<ProjectOopHirNode> value,
-    const ast::AstNode* argumentSyntax,
-    std::size_t targetMemberOrdinal,
-    std::size_t targetParameterOrdinal,
-    bool& hasOwnedTemporary)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapCallArgumentBorrow(std::unique_ptr<ProjectOopHirNode> value,
+                                                                              const ast::AstNode* argumentSyntax,
+                                                                              std::size_t targetMemberOrdinal,
+                                                                              std::size_t targetParameterOrdinal,
+                                                                              bool& hasOwnedTemporary)
 {
     const MethodBorrowBinding* borrow = borrowBinding(argumentSyntax);
     if (borrow == nullptr || borrow->targetMemberOrdinal != targetMemberOrdinal ||
@@ -254,8 +246,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapCallArgumentBorrow(
 
     if (borrow->kind == MethodBorrowKind::FreshOwnedTemporaryToBorrowedParameter)
     {
-        return wrapFreshOwnedTemporaryBorrow(
-            std::move(value), argumentSyntax, hasOwnedTemporary);
+        return wrapFreshOwnedTemporaryBorrow(std::move(value), argumentSyntax, hasOwnedTemporary);
     }
 
     auto borrowed = makeNode(ProjectOopHirNodeKind::BorrowValue, argumentSyntax, value->typeKey);
@@ -268,10 +259,9 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapCallArgumentBorrow(
     return value;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapFreshOwnedTemporaryBorrow(
-    std::unique_ptr<ProjectOopHirNode> value,
-    const ast::AstNode* argumentSyntax,
-    bool& hasOwnedTemporary)
+std::unique_ptr<ProjectOopHirNode>
+ProjectOopHirModel::wrapFreshOwnedTemporaryBorrow(std::unique_ptr<ProjectOopHirNode> value,
+                                                  const ast::AstNode* argumentSyntax, bool& hasOwnedTemporary)
 {
     auto borrowed = makeNode(ProjectOopHirNodeKind::BorrowValue, argumentSyntax, value->typeKey);
     borrowed->borrowKind = MethodBorrowKind::FreshOwnedTemporaryToBorrowedParameter;
@@ -297,15 +287,16 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapFreshOwnedTemporaryBo
 //     `move`, un retorno owned) es de un slot oculto desde su evaluación hasta que empieza la llamada. Un
 //     argumento posterior que lanza, o una excepción que sale de la corrutina antes de la llamada, lo destruye
 //     por el cleanup del slot; la llamada limpia el slot justo antes de correr (booleanValue marca la entrega).
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapOwnedArgumentTransfer(
-    std::unique_ptr<ProjectOopHirNode> value,
-    const ast::AstNode* argumentSyntax,
-    bool ownedParameter,
-    bool& hasOwnedTemporary)
+std::unique_ptr<ProjectOopHirNode>
+ProjectOopHirModel::wrapOwnedArgumentTransfer(std::unique_ptr<ProjectOopHirNode> value,
+                                              const ast::AstNode* argumentSyntax, bool ownedParameter,
+                                              bool& hasOwnedTemporary)
 {
     if (!ownedParameter || value == nullptr || value->kind == ProjectOopHirNodeKind::OwnedTemporaryBorrow ||
         !ownedTransferType(value->typeKey))
+    {
         return value;
+    }
     auto temporary = makeNode(ProjectOopHirNodeKind::OwnedTemporaryBorrow, argumentSyntax, value->typeKey);
     temporary->localOrdinal = nextSyntheticLocalOrdinal_++;
     temporary->cleanupRegionOrdinal = nextSyntheticCleanupRegionOrdinal_++;
@@ -317,28 +308,33 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapOwnedArgumentTransfer
 
 bool ProjectOopHirModel::ownedValueParameter(const MethodParameterSymbol& parameter) noexcept
 {
-    return parameter.ownership == sema::OwnershipKind::Owned &&
-        parameter.passKind == ParameterPassKind::Value && !parameter.isParameterPack;
+    return parameter.ownership == sema::OwnershipKind::Owned && parameter.passKind == ParameterPassKind::Value &&
+           !parameter.isParameterPack;
 }
 
 bool ProjectOopHirModel::ownedTransferType(std::string_view typeKey) const
 {
-    if (nameLookup_ == nullptr || !typeKey.starts_with("type:")) return false;
+    if (nameLookup_ == nullptr || !typeKey.starts_with("type:"))
+    {
+        return false;
+    }
     const std::optional<std::size_t> ordinal = nameLookup_->typeOrdinalForIdentity(typeKey.substr(5));
     const NamedTypeDeclaration* type = ordinal.has_value() ? nameLookup_->typeForOrdinal(*ordinal) : nullptr;
     return type != nullptr &&
-        (type->kind == NamedTypeDeclarationKind::Class || type->kind == NamedTypeDeclarationKind::Interface);
+           (type->kind == NamedTypeDeclarationKind::Class || type->kind == NamedTypeDeclarationKind::Interface);
 }
 
-bool ProjectOopHirModel::constructionParameterOwned(
-    std::optional<std::size_t> constructorOrdinal, std::size_t parameterIndex) const
+bool ProjectOopHirModel::constructionParameterOwned(std::optional<std::size_t> constructorOrdinal,
+                                                    std::size_t parameterIndex) const
 {
     if (memberModel_ == nullptr || !constructorOrdinal.has_value() ||
         *constructorOrdinal >= memberModel_->members().size())
+    {
         return false;
+    }
     const ClassMemberSymbol& constructor = memberModel_->members()[*constructorOrdinal];
     return parameterIndex < constructor.parameters.size() &&
-        ownedValueParameter(constructor.parameters[parameterIndex]);
+           ownedValueParameter(constructor.parameters[parameterIndex]);
 }
 
 // EN: A delegate parameter is owned when its declaration says `owned` (a structural function type has none).
@@ -346,86 +342,116 @@ bool ProjectOopHirModel::constructionParameterOwned(
 //     tiene declaración).
 bool ProjectOopHirModel::delegateParameterOwned(std::size_t delegateTypeOrdinal, std::size_t index) const
 {
-    if (nameLookup_ == nullptr || delegateTypeOrdinal >= nameLookup_->namedTypes().size()) return false;
+    if (nameLookup_ == nullptr || delegateTypeOrdinal >= nameLookup_->namedTypes().size())
+    {
+        return false;
+    }
     const NamedTypeDeclaration& declaration = nameLookup_->namedTypes()[delegateTypeOrdinal];
-    if (declaration.kind != NamedTypeDeclarationKind::Delegate || declaration.syntax == nullptr) return false;
+    if (declaration.kind != NamedTypeDeclarationKind::Delegate || declaration.syntax == nullptr)
+    {
+        return false;
+    }
     std::size_t position = 0;
     for (const ast::AstNode* child : declaration.syntax->children())
     {
-        if (child == nullptr || child->kind() != ast::AstNodeKind::ParameterDeclaration) continue;
-        if (position++ != index) continue;
+        if (child == nullptr || child->kind() != ast::AstNodeKind::ParameterDeclaration)
+        {
+            continue;
+        }
+        if (position++ != index)
+        {
+            continue;
+        }
         const ast::TypeSyntax* type = child->typeSyntax();
         return type != nullptr && type->ownershipQualifier() == ast::OwnershipQualifierSyntaxKind::Owned;
     }
     return false;
 }
 
-void ProjectOopHirModel::convertForeignCondition(
-    std::unique_ptr<ProjectOopHirNode>& value, const ast::AstNode* syntax)
+void ProjectOopHirModel::convertForeignCondition(std::unique_ptr<ProjectOopHirNode>& value, const ast::AstNode* syntax)
 {
-    if (!value || value->typeKey == "builtin:bool") return;
+    if (!value || value->typeKey == "builtin:bool")
+    {
+        return;
+    }
     const auto* binding = expressionType(syntax);
-    if (!binding || (!binding->cppForeignCallResult && !binding->cppCOrigin)) return;
+    if (!binding || (!binding->cppForeignCallResult && !binding->cppCOrigin))
+    {
+        return;
+    }
     ProjectImplicitConversion conversion = classifyExpressionConversion(syntax, value->typeKey, "builtin:bool");
     if (!conversion.exists() && binding->cppCOrigin)
+    {
         conversion = classifyForeignCallNumericResult(nameLookup_, value->typeKey, "builtin:bool");
+    }
     if (conversion.exists() && conversion.kind != ProjectConversionKind::Identity)
+    {
         value = wrapImplicitConversion(std::move(value), conversion, syntax);
+    }
 }
 
-ProjectImplicitConversion ProjectOopHirModel::classifyExpressionConversion(
-    const ast::AstNode* syntax, std::string_view sourceTypeKey, std::string_view targetTypeKey) const
+ProjectImplicitConversion ProjectOopHirModel::classifyExpressionConversion(const ast::AstNode* syntax,
+                                                                           std::string_view sourceTypeKey,
+                                                                           std::string_view targetTypeKey) const
 {
     const auto* binding = expressionType(syntax);
     const auto element = ProjectMemberModel::flexibleArrayElementTypeKey(sourceTypeKey);
     if (binding && binding->cppFlexibleArrayMember && binding->cppFlexibleArrayDecaySafe && element &&
         targetTypeKey == *element + "*")
+    {
         return {ProjectConversionKind::CFlexibleArrayToPointer, 1, std::string(sourceTypeKey),
                 std::string(targetTypeKey), std::nullopt};
-    ProjectImplicitConversion conversion = classifyImplicit(sourceTypeKey, targetTypeKey,
-                            binding ? binding->integerConstant : std::nullopt);
+    }
+    ProjectImplicitConversion conversion =
+        classifyImplicit(sourceTypeKey, targetTypeKey, binding ? binding->integerConstant : std::nullopt);
     // L2: a read of C/C++ storage converts as a C/C++ call result does, as in the body model.
     if (!conversion.exists() && binding && (binding->cppForeignCallResult || binding->cppCOrigin))
+    {
         conversion = classifyForeignCallNumericResult(nameLookup_, sourceTypeKey, targetTypeKey);
+    }
     return conversion;
 }
 
-ProjectImplicitConversion ProjectOopHirModel::classifyImplicit(
-    std::string_view sourceTypeKey,
-    std::string_view targetTypeKey,
-    std::optional<ProjectIntegerConstant> integerConstant) const
+ProjectImplicitConversion
+ProjectOopHirModel::classifyImplicit(std::string_view sourceTypeKey, std::string_view targetTypeKey,
+                                     std::optional<ProjectIntegerConstant> integerConstant) const
 {
     if (inheritanceModel_ != nullptr)
     {
         ProjectImplicitConversion conversion =
-            ProjectConversionClassifier(*inheritanceModel_, interfaceModel_, memberModel_).classifyImplicit(
-                sourceTypeKey, targetTypeKey, integerConstant);
+            ProjectConversionClassifier(*inheritanceModel_, interfaceModel_, memberModel_)
+                .classifyImplicit(sourceTypeKey, targetTypeKey, integerConstant);
         // T19-039: C `_Complex` conversions, as in the body model. / Conversiones C `_Complex`, como en el cuerpo.
         if (!conversion.exists())
+        {
             if (auto complex = classifyCComplexConversion(inheritanceModel_, memberModel_, namespaceFunctionModel_,
                                                           sourceTypeKey, targetTypeKey, integerConstant))
+            {
                 conversion = std::move(*complex);
+            }
+        }
         // EN: L-078. A literal stored in a `const char*` place (the body model checked the readonly pointee) points at
         //     its static NUL-terminated bytes, as for an argument.
         // ES: L-078. Un literal guardado en un lugar `const char*` (el modelo de cuerpos comprobo el pointee readonly)
         //     apunta a sus bytes estaticos con NUL, como un argumento.
         if (!conversion.exists() && sourceTypeKey == "string-literal" &&
             (targetTypeKey == "builtin:sbyte*" || targetTypeKey == "builtin:byte*"))
-            conversion = ProjectImplicitConversion{ProjectConversionKind::StringLiteralToCharPointer, 5,
-                std::string(sourceTypeKey), std::string(targetTypeKey), std::nullopt};
+        {
+            conversion =
+                ProjectImplicitConversion{ProjectConversionKind::StringLiteralToCharPointer, 5,
+                                          std::string(sourceTypeKey), std::string(targetTypeKey), std::nullopt};
+        }
         return conversion;
     }
-    return ProjectTypeConversion::classifyImplicit(
-        sourceTypeKey, targetTypeKey, integerConstant, isReferenceType(targetTypeKey));
+    return ProjectTypeConversion::classifyImplicit(sourceTypeKey, targetTypeKey, integerConstant,
+                                                   isReferenceType(targetTypeKey));
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerConversionExpression(
-    const ast::AstNode* expression,
-    std::size_t memberOrdinal,
-    bool,
-    std::string& error,
-    const MethodExpressionTypeBinding*,
-    std::string_view resultType)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerConversionExpression(const ast::AstNode* expression,
+                                                                                 std::size_t memberOrdinal, bool,
+                                                                                 std::string& error,
+                                                                                 const MethodExpressionTypeBinding*,
+                                                                                 std::string_view resultType)
 {
     if (expression->kind() == ast::AstNodeKind::TypeTestExpression ||
         expression->kind() == ast::AstNodeKind::SafeCastExpression)
@@ -441,12 +467,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerConversionExpression
         {
             return nullptr;
         }
-        auto node = makeNode(
-            binding->kind == MethodRuntimeTypeOperationKind::TypeTest
-                ? ProjectOopHirNodeKind::RuntimeTypeTest
-                : ProjectOopHirNodeKind::SafeReferenceCast,
-            expression,
-            std::string(resultType));
+        auto node = makeNode(binding->kind == MethodRuntimeTypeOperationKind::TypeTest
+                                 ? ProjectOopHirNodeKind::RuntimeTypeTest
+                                 : ProjectOopHirNodeKind::SafeReferenceCast,
+                             expression, std::string(resultType));
         node->targetTypeOrdinal = binding->targetTypeOrdinal;
         node->targetIsInterface = binding->targetIsInterface;
         node->children.push_back(std::move(operand));
@@ -454,24 +478,21 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerConversionExpression
     }
 
     const MethodRuntimeTypeBinding* runtimeBinding = runtimeTypeBinding(expression);
-    if (runtimeBinding != nullptr &&
-        runtimeBinding->kind == MethodRuntimeTypeOperationKind::CheckedCast)
+    if (runtimeBinding != nullptr && runtimeBinding->kind == MethodRuntimeTypeOperationKind::CheckedCast)
     {
         auto operand = lowerExpression(expression->first(), memberOrdinal, false, error);
         if (operand == nullptr)
         {
             return nullptr;
         }
-        auto node = makeNode(
-            ProjectOopHirNodeKind::CheckedReferenceCast, expression, std::string(resultType));
+        auto node = makeNode(ProjectOopHirNodeKind::CheckedReferenceCast, expression, std::string(resultType));
         node->targetTypeOrdinal = runtimeBinding->targetTypeOrdinal;
         node->targetIsInterface = runtimeBinding->targetIsInterface;
         node->children.push_back(std::move(operand));
         return node;
     }
     const MethodCallBinding* conversionCall = callBinding(expression);
-    if (conversionCall != nullptr &&
-        conversionCall->resolution == MethodCallResolutionKind::Resolved &&
+    if (conversionCall != nullptr && conversionCall->resolution == MethodCallResolutionKind::Resolved &&
         conversionCall->selectedMemberOrdinal.has_value() && memberModel_ != nullptr &&
         *conversionCall->selectedMemberOrdinal < memberModel_->members().size() &&
         memberModel_->members()[*conversionCall->selectedMemberOrdinal].isUserConversion)
@@ -484,9 +505,8 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerConversionExpression
     {
         return nullptr;
     }
-    auto node = makeNode(
-        ProjectOopHirNodeKind::Conversion, expression, std::string(resultType));
+    auto node = makeNode(ProjectOopHirNodeKind::Conversion, expression, std::string(resultType));
     node->children.push_back(std::move(operand));
     return node;
 }
-}
+} // namespace nativesharp::frontend

@@ -2,5 +2,12 @@
 
 namespace nativesharp::language
 {
-enum class ImportKind { Module, Symbol, Trait, Extensions, RestrictedGlob };
-}
+enum class ImportKind
+{
+    Module,
+    Symbol,
+    Trait,
+    Extensions,
+    RestrictedGlob
+};
+} // namespace nativesharp::language

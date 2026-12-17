@@ -19,4 +19,4 @@ private:
     LLVMMetadataRef& slot_;
     LLVMMetadataRef previous_ = nullptr;
 };
-}
+} // namespace nativesharp::llvm_backend

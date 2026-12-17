@@ -11,4 +11,4 @@ struct HirCoreOperandCallPlan final
     std::size_t operandCount;
     ProjectOopHirNodeKind hirKind;
 };
-}
+} // namespace nativesharp::frontend

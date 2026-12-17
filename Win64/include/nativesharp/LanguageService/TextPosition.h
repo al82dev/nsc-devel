@@ -11,4 +11,4 @@ struct TextPosition final
 
     friend constexpr bool operator==(TextPosition, TextPosition) noexcept = default;
 };
-}
+} // namespace nativesharp::language_service

@@ -15,8 +15,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::interop::LibraryMetadata;
 using nativesharp::interop::LibraryMetadataCodec;
 using nativesharp::interop::LibraryMetadataMember;
@@ -29,10 +29,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -43,55 +40,43 @@ ExitCode runDriver(
     return result;
 }
 
-void writeConsumerProject(
-    const std::filesystem::path& directory,
-    const std::filesystem::path& library,
-    const std::filesystem::path& metadata,
-    std::string_view source)
+void writeConsumerProject(const std::filesystem::path& directory, const std::filesystem::path& library,
+                          const std::filesystem::path& metadata, std::string_view source)
 {
-    writeFile(
-        directory / "Consumer.nsproj",
-        "<Project><PropertyGroup><Name>Consumer</Name>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-        "<LibraryReference Include=\"" + library.generic_string() + "\" Metadata=\"" +
-        metadata.generic_string() + "\" /></ItemGroup></Project>");
+    writeFile(directory / "Consumer.nsproj", "<Project><PropertyGroup><Name>Consumer</Name>"
+                                             "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                                             "<LibraryReference Include=\"" +
+                                                 library.generic_string() + "\" Metadata=\"" +
+                                                 metadata.generic_string() + "\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-bool compileRejected(
-    const std::filesystem::path& directory,
-    const std::filesystem::path& library,
-    const std::filesystem::path& metadata,
-    std::string_view source,
-    std::string& diagnostic)
+bool compileRejected(const std::filesystem::path& directory, const std::filesystem::path& library,
+                     const std::filesystem::path& metadata, std::string_view source, std::string& diagnostic)
 {
     writeConsumerProject(directory, library, metadata, source);
     const std::string project = (directory / "Consumer.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--check-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--check-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
     return result != ExitCode::Success;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t01_named_arguments";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t01_named_arguments";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
 
     const std::filesystem::path producer = root / "producer";
-    writeFile(
-        producer / "NamedApi.nsproj",
-        "<Project><PropertyGroup><Name>NamedApi</Name>"
-        "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(producer / "NamedApi.nsproj", "<Project><PropertyGroup><Name>NamedApi</Name>"
+                                            "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
+                                            "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(producer / "Api.ns", R"NS(
 namespace NamedApi
 {
@@ -112,36 +97,29 @@ namespace NamedApi
 
     const std::string producerProject = (producer / "NamedApi.nsproj").string();
     const std::string producerLibrary = (producer / "NamedApi.lib").string();
-    const std::array<std::string_view, 5> producerArguments = {
-        "--emit-project-oop-lib", producerProject, "-O0", "-o", producerLibrary};
+    const std::array<std::string_view, 5> producerArguments = {"--emit-project-oop-lib", producerProject, "-O0", "-o",
+                                                               producerLibrary};
     std::string output;
     std::string error;
     const ExitCode producerResult = runDriver(producerArguments, output, error);
-    tests.expect(
-        producerResult == ExitCode::Success,
-        "named-argument producer emits an O0 library through NSLink (" + error + output + ")");
+    tests.expect(producerResult == ExitCode::Success,
+                 "named-argument producer emits an O0 library through NSLink (" + error + output + ")");
 
     const std::filesystem::path metadataPath = producer / "NamedApi.nsmeta";
     LibraryMetadata metadata;
     std::string metadataError;
-    const bool metadataRead =
-        LibraryMetadataCodec{}.read(metadataPath, metadata, metadataError);
-    const auto encode = std::ranges::find_if(
-        metadata.members,
-        [](const LibraryMetadataMember& member)
-        {
-            return member.name == "Encode" && member.parameters.size() == 3;
-        });
-    tests.expect(
-        metadataRead && encode != metadata.members.end() &&
-            encode->parameters[0].name == "first" &&
-            encode->parameters[1].name == "second" &&
-            encode->parameters[2].name == "third",
-        "NSMETA keeps public parameter names and declaration ordinals (" + metadataError + ")");
+    const bool metadataRead = LibraryMetadataCodec{}.read(metadataPath, metadata, metadataError);
+    const auto encode = std::ranges::find_if(metadata.members,
+                                             [](const LibraryMetadataMember& member)
+                                             {
+                                                 return member.name == "Encode" && member.parameters.size() == 3;
+                                             });
+    tests.expect(metadataRead && encode != metadata.members.end() && encode->parameters[0].name == "first" &&
+                     encode->parameters[1].name == "second" && encode->parameters[2].name == "third",
+                 "NSMETA keeps public parameter names and declaration ordinals (" + metadataError + ")");
 
     const std::filesystem::path consumer = root / "consumer";
-    writeConsumerProject(
-        consumer, producer / "NamedApi.lib", metadataPath, R"NS(
+    writeConsumerProject(consumer, producer / "NamedApi.lib", metadataPath, R"NS(
 using NamedApi;
 
 class Program
@@ -173,21 +151,18 @@ class Program
 )NS");
     const std::string consumerProject = (consumer / "Consumer.nsproj").string();
     const std::string consumerExecutable = (consumer / "Consumer.exe").string();
-    const std::array<std::string_view, 5> consumerArguments = {
-        "--emit-project-oop-exe", consumerProject, "-O0", "-o", consumerExecutable};
+    const std::array<std::string_view, 5> consumerArguments = {"--emit-project-oop-exe", consumerProject, "-O0", "-o",
+                                                               consumerExecutable};
     output.clear();
     error.clear();
     const ExitCode consumerResult = runDriver(consumerArguments, output, error);
-    tests.expect(
-        consumerResult == ExitCode::Success,
-        "precompiled consumer binds named arguments after overload formation (" +
-            error + output + ")");
+    tests.expect(consumerResult == ExitCode::Success,
+                 "precompiled consumer binds named arguments after overload formation (" + error + output + ")");
     if (consumerResult == ExitCode::Success)
     {
         const std::string command = "\"" + consumerExecutable + "\"";
-        tests.expect(
-            std::system(command.c_str()) == 42,
-            "O0 preserves source evaluation order while the callee receives ABI parameter order");
+        tests.expect(std::system(command.c_str()) == 42,
+                     "O0 preserves source evaluation order while the callee receives ABI parameter order");
     }
 
     std::string diagnostic;
@@ -195,18 +170,16 @@ class Program
         root / "duplicate", producer / "NamedApi.lib", metadataPath,
         R"NS(using NamedApi; class Program { public static int Main() { return Codec.Encode(first: 1, first: 2); } })NS",
         diagnostic);
-    tests.expect(
-        duplicateRejected && diagnostic.find("no overload") != std::string::npos,
-        "duplicate named arguments are rejected by overload binding (" + diagnostic + ")");
+    tests.expect(duplicateRejected && diagnostic.find("no overload") != std::string::npos,
+                 "duplicate named arguments are rejected by overload binding (" + diagnostic + ")");
 
     diagnostic.clear();
     const bool unknownRejected = compileRejected(
         root / "unknown", producer / "NamedApi.lib", metadataPath,
         R"NS(using NamedApi; class Program { public static int Main() { return Codec.Encode(renamed: 1); } })NS",
         diagnostic);
-    tests.expect(
-        unknownRejected && diagnostic.find("no overload") != std::string::npos,
-        "unknown or renamed public parameter names are rejected across NSMETA (" + diagnostic + ")");
+    tests.expect(unknownRejected && diagnostic.find("no overload") != std::string::npos,
+                 "unknown or renamed public parameter names are rejected across NSMETA (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

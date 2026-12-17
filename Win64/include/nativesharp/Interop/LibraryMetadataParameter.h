@@ -39,4 +39,4 @@ struct LibraryMetadataParameter final
     //     no lleva: kMetadataPointeeConst y kMetadataPointeeVolatile. Cero para cualquier otro tipo.
     std::uint8_t pointeeQualifiers = 0;
 };
-}
+} // namespace nativesharp::interop

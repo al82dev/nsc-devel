@@ -22,22 +22,14 @@ namespace nativesharp::language
 {
 std::string tupleIdentity(std::span<const TupleElement> elements);
 bool tupleNamesAffectIdentity() noexcept;
-bool tupleConversionExists(
-    std::span<const std::string> sourceTypes,
-    std::span<const std::string> targetTypes) noexcept;
+bool tupleConversionExists(std::span<const std::string> sourceTypes, std::span<const std::string> targetTypes) noexcept;
 
-std::optional<AggregateLayout> computeWindowsX64AggregateLayout(
-    std::span<const AggregateFieldLayout> fields) noexcept;
+std::optional<AggregateLayout> computeWindowsX64AggregateLayout(std::span<const AggregateFieldLayout> fields) noexcept;
 
 WindowsX64AggregateReturn classifyWindowsX64AggregateReturn(std::size_t size) noexcept;
 
-bool validateDeconstructionBindings(
-    std::span<const DeconstructionBinding> bindings,
-    std::string& error);
+bool validateDeconstructionBindings(std::span<const DeconstructionBinding> bindings, std::string& error);
 
 bool validatePromotedFields(std::span<const PromotedField> fields, std::string& error);
-bool validateAggregateSpread(
-    std::size_t sourceCount,
-    std::span<const std::string> explicitFields,
-    std::string& error);
-}
+bool validateAggregateSpread(std::size_t sourceCount, std::span<const std::string> explicitFields, std::string& error);
+} // namespace nativesharp::language

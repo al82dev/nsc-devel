@@ -29,11 +29,16 @@ constexpr std::string_view valueCategoryName(ValueCategory category) noexcept
 {
     switch (category)
     {
-        case ValueCategory::Place: return "place";
-        case ValueCategory::Value: return "value";
-        case ValueCategory::Temporary: return "temporary";
-        case ValueCategory::BorrowedValue: return "borrowed-value";
-        case ValueCategory::MovedFrom: return "moved-from";
+    case ValueCategory::Place:
+        return "place";
+    case ValueCategory::Value:
+        return "value";
+    case ValueCategory::Temporary:
+        return "temporary";
+    case ValueCategory::BorrowedValue:
+        return "borrowed-value";
+    case ValueCategory::MovedFrom:
+        return "moved-from";
     }
     return "value";
 }
@@ -49,4 +54,4 @@ struct ExpressionInfo
     ConstantValue constantValue;
     Symbol* symbol = nullptr;
 };
-}
+} // namespace nativesharp::sema

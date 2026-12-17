@@ -15,4 +15,4 @@ struct PortableSimdType final
     std::size_t laneCount = 0;
     bool mask = false;
 };
-}
+} // namespace nativesharp::language

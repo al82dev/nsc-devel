@@ -24,14 +24,23 @@ inline std::optional<CppAliasArrayType> cppAliasArrayType(const interop::CppType
     std::vector<std::uint64_t> dimensions;
     while (current->kind == interop::CppTypeKind::Array)
     {
-        if (current->isConst || current->isVolatile || !current->arrayCount ||
-            *current->arrayCount == 0 || !current->element) return std::nullopt;
+        if (current->isConst || current->isVolatile || !current->arrayCount || *current->arrayCount == 0 ||
+            !current->element)
+        {
+            return std::nullopt;
+        }
         dimensions.push_back(*current->arrayCount);
         current = current->element.get();
     }
-    if (dimensions.empty()) return std::nullopt;
+    if (dimensions.empty())
+    {
+        return std::nullopt;
+    }
     const auto element = cppAliasBuiltinType(*current);
-    if (!element) return std::nullopt;
+    if (!element)
+    {
+        return std::nullopt;
+    }
     return CppAliasArrayType{*element, std::move(dimensions)};
 }
-}
+} // namespace nativesharp::frontend

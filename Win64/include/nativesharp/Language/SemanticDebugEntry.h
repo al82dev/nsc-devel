@@ -24,4 +24,4 @@ struct SemanticDebugEntry final
     bool hasInlineSite = false;
     bool valueInvented = false;
 };
-}
+} // namespace nativesharp::language

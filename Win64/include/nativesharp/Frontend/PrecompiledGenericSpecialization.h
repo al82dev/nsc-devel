@@ -23,4 +23,4 @@ struct PrecompiledGenericSpecialization final
     // seeding the cache with a name that name lookup can never resolve.
     bool hasConcreteDeclaration = false;
 };
-}
+} // namespace nativesharp::frontend

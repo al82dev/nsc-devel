@@ -16,10 +16,9 @@ std::uint8_t tag(PrecompiledSnapshotReferenceKind kind) noexcept
 {
     return static_cast<std::uint8_t>(kind);
 }
-}
+} // namespace
 
-PrecompiledSnapshotWriter::PrecompiledSnapshotWriter(const PrecompiledSyntaxNodeIndex& index) noexcept
-    : index_(index)
+PrecompiledSnapshotWriter::PrecompiledSnapshotWriter(const PrecompiledSyntaxNodeIndex& index) noexcept : index_(index)
 {
 }
 
@@ -56,7 +55,10 @@ void PrecompiledSnapshotWriter::node(const ast::AstNode* node)
         return;
     }
     const std::optional<std::size_t> position = index_.indexOf(node);
-    if (!position.has_value()) failed_ = true;
+    if (!position.has_value())
+    {
+        failed_ = true;
+    }
     kind(tag(PrecompiledSnapshotReferenceKind::SyntaxNode));
     Writer::u64(bytes_, position.value_or(0));
 }
@@ -69,7 +71,10 @@ void PrecompiledSnapshotWriter::type(const ast::TypeSyntax* type)
         return;
     }
     const std::optional<std::size_t> position = index_.indexOf(type);
-    if (!position.has_value()) failed_ = true;
+    if (!position.has_value())
+    {
+        failed_ = true;
+    }
     kind(tag(PrecompiledSnapshotReferenceKind::TypeSyntax));
     Writer::u64(bytes_, position.value_or(0));
 }
@@ -80,9 +85,7 @@ void PrecompiledSnapshotWriter::typeKey(std::string_view key)
     Writer::string(bytes_, key);
 }
 
-void PrecompiledSnapshotWriter::memberSignature(
-    std::string_view declaringTypeKey,
-    std::string_view signatureKey)
+void PrecompiledSnapshotWriter::memberSignature(std::string_view declaringTypeKey, std::string_view signatureKey)
 {
     kind(tag(PrecompiledSnapshotReferenceKind::MemberSignature));
     Writer::string(bytes_, declaringTypeKey);
@@ -116,4 +119,4 @@ std::string PrecompiledSnapshotWriter::take()
 {
     return std::move(bytes_);
 }
-}
+} // namespace nativesharp::frontend

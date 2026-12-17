@@ -18,4 +18,4 @@ struct SemanticFreezeManifest final
     bool normativeSuitePassed = false;
     bool differentialConfigurationsDeterministic = false;
 };
-}
+} // namespace nativesharp::language

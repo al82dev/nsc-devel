@@ -14,4 +14,4 @@ enum class MethodScopeKind
     Catch,
     Using
 };
-}
+} // namespace nativesharp::frontend

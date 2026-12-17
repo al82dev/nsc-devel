@@ -16,31 +16,21 @@ namespace nativesharp::frontend
 class PrecompiledMemberIdentityIndex final
 {
 public:
-    explicit PrecompiledMemberIdentityIndex(
-        std::span<const PrecompiledMemberIdentity> identities,
-        bool includeWithoutPhysicalName = false);
+    explicit PrecompiledMemberIdentityIndex(std::span<const PrecompiledMemberIdentity> identities,
+                                            bool includeWithoutPhysicalName = false);
 
-    PrecompiledMemberIdentityMatch find(
-        ClassMemberKind kind,
-        std::string_view declaringTypeKey,
-        std::string_view name,
-        std::string_view signatureKey) const noexcept;
+    PrecompiledMemberIdentityMatch find(ClassMemberKind kind, std::string_view declaringTypeKey, std::string_view name,
+                                        std::string_view signatureKey) const noexcept;
 
-    PrecompiledMemberIdentityMatch findStructurally(
-        ClassMemberKind kind,
-        std::string_view declaringTypeKey,
-        std::string_view name,
-        std::string_view signatureKey) const;
+    PrecompiledMemberIdentityMatch findStructurally(ClassMemberKind kind, std::string_view declaringTypeKey,
+                                                    std::string_view name, std::string_view signatureKey) const;
 
     std::size_t indexedIdentityCount() const noexcept;
     std::size_t lookupCount() const noexcept;
 
 private:
-    static std::size_t keyHash(
-        ClassMemberKind kind,
-        std::string_view declaringTypeKey,
-        std::string_view name,
-        std::string_view signatureKey) noexcept;
+    static std::size_t keyHash(ClassMemberKind kind, std::string_view declaringTypeKey, std::string_view name,
+                               std::string_view signatureKey) noexcept;
 
     std::span<const PrecompiledMemberIdentity> identities_;
     bool includeWithoutPhysicalName_ = false;
@@ -48,4 +38,4 @@ private:
     std::size_t indexedIdentityCount_ = 0;
     mutable std::size_t lookupCount_ = 0;
 };
-}
+} // namespace nativesharp::frontend

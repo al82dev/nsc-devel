@@ -13,10 +13,7 @@ public:
     void dump(const ProjectNameLookup& lookup, std::ostream& output) const;
 
 private:
-    static void dumpNamespace(
-        const ProjectNameLookup& lookup,
-        const NamespaceSymbol& namespaceSymbol,
-        std::ostream& output,
-        int depth);
+    static void dumpNamespace(const ProjectNameLookup& lookup, const NamespaceSymbol& namespaceSymbol,
+                              std::ostream& output, int depth);
 };
-}
+} // namespace nativesharp::frontend

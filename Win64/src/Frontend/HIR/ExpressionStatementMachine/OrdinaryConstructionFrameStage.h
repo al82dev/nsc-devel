@@ -11,4 +11,4 @@ enum class OrdinaryConstructionFrameStage : std::uint8_t
     FieldInitializers,
     Ready,
 };
-}
+} // namespace nativesharp::frontend::internal

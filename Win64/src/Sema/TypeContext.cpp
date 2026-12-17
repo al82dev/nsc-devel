@@ -8,23 +8,10 @@ TypeContext::TypeContext()
 {
     builtins_.resize(static_cast<std::size_t>(TypeKind::StringLiteral) + 1, nullptr);
 
-    const TypeKind kinds[] = {
-        TypeKind::Error,
-        TypeKind::Void,
-        TypeKind::Bool,
-        TypeKind::Byte,
-        TypeKind::Char,
-        TypeKind::Short,
-        TypeKind::UShort,
-        TypeKind::Int,
-        TypeKind::UInt,
-        TypeKind::Long,
-        TypeKind::ULong,
-        TypeKind::NInt,
-        TypeKind::NUInt,
-        TypeKind::Float,
-        TypeKind::Double,
-        TypeKind::NullLiteral};
+    const TypeKind kinds[] = {TypeKind::Error, TypeKind::Void,  TypeKind::Bool,   TypeKind::Byte,
+                              TypeKind::Char,  TypeKind::Short, TypeKind::UShort, TypeKind::Int,
+                              TypeKind::UInt,  TypeKind::Long,  TypeKind::ULong,  TypeKind::NInt,
+                              TypeKind::NUInt, TypeKind::Float, TypeKind::Double, TypeKind::NullLiteral};
 
     for (TypeKind kind : kinds)
     {
@@ -67,8 +54,7 @@ Type* TypeContext::qualified(Type* type, OwnershipKind ownership)
 
     for (Type* candidate : ownedTypes_)
     {
-        if (candidate->isOwnershipQualified() &&
-            candidate->ownership() == ownership &&
+        if (candidate->isOwnershipQualified() && candidate->ownership() == ownership &&
             candidate->unqualifiedType() == base)
         {
             return candidate;
@@ -99,7 +85,8 @@ Type* TypeContext::arrayOf(Type* element, std::uint64_t count)
 {
     for (Type* type : ownedTypes_)
     {
-        if (!type->isOwnershipQualified() && type->kind() == TypeKind::Array && type->elementType() == element && type->count() == count)
+        if (!type->isOwnershipQualified() && type->kind() == TypeKind::Array && type->elementType() == element &&
+            type->count() == count)
         {
             return type;
         }
@@ -168,4 +155,4 @@ Type* TypeContext::create(TypeKind kind)
     ownedTypes_.push_back(type);
     return type;
 }
-}
+} // namespace nativesharp::sema

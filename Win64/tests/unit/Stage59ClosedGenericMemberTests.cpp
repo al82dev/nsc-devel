@@ -56,48 +56,34 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup>"
-            "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
 bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view text)
 {
-    return std::any_of(
-        compilation.diagnostics().diagnostics().begin(),
-        compilation.diagnostics().diagnostics().end(),
-        [text](const auto& diagnostic)
-        {
-            return diagnostic.message().find(text) != std::string::npos;
-        });
+    return std::any_of(compilation.diagnostics().diagnostics().begin(), compilation.diagnostics().diagnostics().end(),
+                       [text](const auto& diagnostic)
+                       {
+                           return diagnostic.message().find(text) != std::string::npos;
+                       });
 }
 
-bool compileCase(
-    const std::filesystem::path& root,
-    std::string_view caseName,
-    std::string_view source,
-    ProjectCompilation& compilation,
-    std::string& error)
+bool compileCase(const std::filesystem::path& root, std::string_view caseName, std::string_view source,
+                 ProjectCompilation& compilation, std::string& error)
 {
     const std::filesystem::path directory = root / std::string(caseName);
     writeProject(directory, caseName, source);
-    return compilation.compileProjectMethodBodies(
-        directory / (std::string(caseName) + ".nsproj"), error);
+    return compilation.compileProjectMethodBodies(directory / (std::string(caseName) + ".nsproj"), error);
 }
 
-void expectValid(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view caseName,
-    std::string_view source)
+void expectValid(TestContext& tests, const std::filesystem::path& root, std::string_view caseName,
+                 std::string_view source)
 {
     ProjectCompilation compilation;
     std::string error;
@@ -140,46 +126,43 @@ public class Ayuda
 
 std::string program(std::string_view body)
 {
-    return "namespace Id131\n{\n" + prefix() +
-        "\npublic class Program\n{\n    public static int Run()\n    {\n" +
-        std::string(body) + "\n    }\n}\n}\n";
+    return "namespace Id131\n{\n" + prefix() + "\npublic class Program\n{\n    public static int Run()\n    {\n" +
+           std::string(body) + "\n    }\n}\n}\n";
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::temp_directory_path() / "nsc_stage59_closed_generic";
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / "nsc_stage59_closed_generic";
     std::filesystem::remove_all(root);
 
     // -----------------------------------------------------------------------------------------
     // 1. LA FORMA QUE NO PARSEABA, en sus variantes.
     // -----------------------------------------------------------------------------------------
-    expectValid(tests, root, "llamada_estatica", program(
-        "        raii Caja<int> c = Caja<int>.Make(7);\n"
-        "        return c.Item;"));
+    expectValid(tests, root, "llamada_estatica",
+                program("        raii Caja<int> c = Caja<int>.Make(7);\n"
+                        "        return c.Item;"));
 
     // Al principio de una sentencia. Este es el caso 2: sin el arreglo, el parser lo leia como
     // una declaracion y pedia un nombre de variable.
-    expectValid(tests, root, "campo_estatico_como_sentencia", program(
-        "        Caja<int>.Cuenta = 5;\n"
-        "        return Caja<int>.Cuenta;"));
+    expectValid(tests, root, "campo_estatico_como_sentencia",
+                program("        Caja<int>.Cuenta = 5;\n"
+                        "        return Caja<int>.Cuenta;"));
 
-    expectValid(tests, root, "campo_estatico_en_expresion", program(
-        "        int total = Caja<int>.Cuenta + 1;\n"
-        "        return total;"));
+    expectValid(tests, root, "campo_estatico_en_expresion",
+                program("        int total = Caja<int>.Cuenta + 1;\n"
+                        "        return total;"));
 
     // Dos parametros de tipo: la coma dentro de la lista no puede confundirse con nada.
-    expectValid(tests, root, "dos_parametros_de_tipo", program(
-        "        return Par<int, int>.Aridad();"));
+    expectValid(tests, root, "dos_parametros_de_tipo", program("        return Par<int, int>.Aridad();"));
 
     // Anidado. El `>>` de cierre cuenta como DOS niveles, que es donde una implementacion
     // ingenua de la profundidad se rompe.
-    expectValid(tests, root, "generico_anidado", program(
-        "        raii Caja<int> dentro = Caja<int>.Make(3);\n"
-        "        raii Caja<Caja<int>> fuera = Caja<Caja<int>>.Make(dentro);\n"
-        "        return fuera.Item.Item;"));
+    expectValid(tests, root, "generico_anidado",
+                program("        raii Caja<int> dentro = Caja<int>.Make(3);\n"
+                        "        raii Caja<Caja<int>> fuera = Caja<Caja<int>>.Make(dentro);\n"
+                        "        return fuera.Item.Item;"));
 
     // Un argumento de tipo GENERICO en la llamada a un metodo generico. Aqui el `>>` cierra a
     // la vez el argumento (`Caja<int>`) y la lista del metodo; el predicado escaneaba el
@@ -188,41 +171,39 @@ int main()
     // A GENERIC type argument in a generic method call. The `>>` closes the argument
     // (`Caja<int>`) and the method list at once; the predicate scanned the argument as a
     // standalone type, judged it invalid and the call was read as comparisons.
-    expectValid(tests, root, "metodo_generico_con_argumento_generico", program(
-        "        raii Caja<int> dentro = Caja<int>.Make(5);\n"
-        "        if (Ayuda.Envolver<Caja<int>>(dentro).Item != 5) { return 1; }\n"
-        "        raii Par<int, long> par = new Par<int, long>();\n"
-        "        return Ayuda.Envolver<Par<int, long>>(par).First;"));
+    expectValid(tests, root, "metodo_generico_con_argumento_generico",
+                program("        raii Caja<int> dentro = Caja<int>.Make(5);\n"
+                        "        if (Ayuda.Envolver<Caja<int>>(dentro).Item != 5) { return 1; }\n"
+                        "        raii Par<int, long> par = new Par<int, long>();\n"
+                        "        return Ayuda.Envolver<Par<int, long>>(par).First;"));
 
     // El tipo cerrado como receptor de una llamada cuyo resultado se encadena.
-    expectValid(tests, root, "encadenado", program(
-        "        return Caja<int>.Make(9).Item;"));
+    expectValid(tests, root, "encadenado", program("        return Caja<int>.Make(9).Item;"));
 
     // -----------------------------------------------------------------------------------------
     // 2. LO QUE YA FUNCIONABA Y NO PUEDE ROMPERSE. Es la mitad importante: la desambiguacion
     //    entre "menor que" y "lista de argumentos de tipo" es exactamente donde un arreglo de
     //    esto se lleva por delante la aritmetica de comparaciones sin que nadie lo note.
     // -----------------------------------------------------------------------------------------
-    expectValid(tests, root, "metodo_generico_sigue_igual", program(
-        "        return Ayuda.Envolver<int>(7);"));
+    expectValid(tests, root, "metodo_generico_sigue_igual", program("        return Ayuda.Envolver<int>(7);"));
 
-    expectValid(tests, root, "dos_comparaciones_seguidas", program(
-        "        int a = 1; int b = 2; int c = 3; int d = 4;\n"
-        "        if (a < b || c > d) { return 1; }\n"
-        "        return 0;"));
+    expectValid(tests, root, "dos_comparaciones_seguidas",
+                program("        int a = 1; int b = 2; int c = 3; int d = 4;\n"
+                        "        if (a < b || c > d) { return 1; }\n"
+                        "        return 0;"));
 
     // La forma exacta que rompio la version anterior de `looksLikeGenericCallTypeArguments`
     // (ver el comentario de ese predicado): dos comparaciones con un parentesis de conversion
     // entremedias.
-    expectValid(tests, root, "comparaciones_con_conversion", program(
-        "        int wide = 5;\n"
-        "        if (wide < (int)Caja<int>.Cuenta || wide > (int)Caja<int>.Cuenta) { return 1; }\n"
-        "        return 0;"));
+    expectValid(tests, root, "comparaciones_con_conversion",
+                program("        int wide = 5;\n"
+                        "        if (wide < (int)Caja<int>.Cuenta || wide > (int)Caja<int>.Cuenta) { return 1; }\n"
+                        "        return 0;"));
 
-    expectValid(tests, root, "declaracion_de_local_generico", program(
-        "        raii Caja<int> c = new Caja<int>();\n"
-        "        c.Item = 4;\n"
-        "        return c.Item;"));
+    expectValid(tests, root, "declaracion_de_local_generico",
+                program("        raii Caja<int> c = new Caja<int>();\n"
+                        "        c.Item = 4;\n"
+                        "        return c.Item;"));
 
     // -----------------------------------------------------------------------------------------
     // 3. LA PROPIEDAD CENTRAL: el tipo cerrado se resuelve CERRADO.
@@ -237,13 +218,13 @@ int main()
     {
         ProjectCompilation compilation;
         std::string error;
-        const bool ok = compileCase(root, "el_tipo_cerrado_se_conserva", program(
-            "        Caja<string> mal = Caja<int>.Make(7);\n"
-            "        return 0;"), compilation, error);
+        const bool ok = compileCase(root, "el_tipo_cerrado_se_conserva",
+                                    program("        Caja<string> mal = Caja<int>.Make(7);\n"
+                                            "        return 0;"),
+                                    compilation, error);
         tests.expect(!ok, "Caja<int>.Make no se puede asignar a Caja<string>");
-        tests.expect(
-            !hasDiagnosticText(compilation, "expected expression"),
-            "y se rechaza por el TIPO, no porque el parser no supiera leerlo");
+        tests.expect(!hasDiagnosticText(compilation, "expected expression"),
+                     "y se rechaza por el TIPO, no porque el parser no supiera leerlo");
     }
 
     std::filesystem::remove_all(root);

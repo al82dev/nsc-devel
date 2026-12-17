@@ -56,21 +56,20 @@ int main()
     tests.expect(!SourceLocation().isValid(), "default SourceLocation is invalid");
     tests.expect(!SourceRange().isValid(), "default SourceRange is invalid");
 
-    const SourcePosition eofPosition = manager.getPosition(
-        SourceLocation(id, static_cast<std::uint32_t>(mixed.size())));
+    const SourcePosition eofPosition =
+        manager.getPosition(SourceLocation(id, static_cast<std::uint32_t>(mixed.size())));
     tests.expect(eofPosition.line == 4 && eofPosition.column == 6, "EOF position maps one column past final byte");
 
     const FileId trailingId = manager.addBuffer("trailing.ns", "one\n");
     const SourceFile* trailing = manager.getFile(trailingId);
-    tests.expect(
-        trailing != nullptr && trailing->lineCount() == 2,
-        "terminal newline creates a final empty logical line");
+    tests.expect(trailing != nullptr && trailing->lineCount() == 2,
+                 "terminal newline creates a final empty logical line");
     tests.expect(trailing != nullptr && trailing->lineText(2).empty(), "final logical line after newline is empty");
 
     const SourceRange crossFile(SourceLocation(id, 0), SourceLocation(trailingId, 1));
     tests.expect(!crossFile.isValid(), "SourceRange cannot cross files");
     tests.expect(manager.getText(SourceRange(SourceLocation(id, 10), SourceLocation(id, 9))).empty(),
-        "invalid reversed range produces no text");
+                 "invalid reversed range produces no text");
 
     const std::filesystem::path tempPath =
         std::filesystem::temp_directory_path() / "nativesharp_source_manager_stage07.ns";
@@ -86,7 +85,7 @@ int main()
         const SourceFile* loaded = manager.getFile(*loadedId);
         tests.expect(loaded != nullptr && loaded->lineCount() == 5, "disk-loaded CRLF source indexes lines correctly");
         tests.expect(manager.getPath(SourceLocation(*loadedId, 0)) == tempPath.string(),
-            "disk-loaded source preserves its path");
+                     "disk-loaded source preserves its path");
     }
     std::filesystem::remove(tempPath);
 
@@ -95,7 +94,7 @@ int main()
     const std::optional<FileId> missingId = manager.loadFile(missingPath, missingError);
     tests.expect(!missingId.has_value(), "missing source file is rejected");
     tests.expect(missingError.find("cannot open source file") != std::string::npos,
-        "missing source file reports a deterministic load error");
+                 "missing source file reports a deterministic load error");
 
     return tests.result();
 }

@@ -13,8 +13,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -24,23 +24,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -51,29 +44,24 @@ ExitCode runDriver(
     return result;
 }
 
-bool rejected(
-    const std::filesystem::path& directory,
-    std::string_view source,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejected(const std::filesystem::path& directory, std::string_view source, std::string_view expected,
+              std::string& diagnostic)
 {
     writeProject(directory, "Rejected", source);
     const std::string project = (directory / "Rejected.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--check-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--check-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
     return result != ExitCode::Success && diagnostic.find(expected) != std::string::npos;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t01_with_expressions";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t01_with_expressions";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
@@ -170,35 +158,28 @@ namespace WithExpressions
 
     const std::string project = (positive / "WithExpressions.nsproj").string();
     const std::string executable = (positive / "WithExpressions.exe").string();
-    const std::array<std::string_view, 5> emitArguments = {
-        "--emit-project-oop-exe", project, "-O0", "-o", executable};
+    const std::array<std::string_view, 5> emitArguments = {"--emit-project-oop-exe", project, "-O0", "-o", executable};
     std::string output;
     std::string error;
     const ExitCode emitted = runDriver(emitArguments, output, error);
-    tests.expect(
-        emitted == ExitCode::Success,
-        "O0 compiles POD, generic, readonly, private-in-scope and explicit Clone sources (" +
-            error + output + ")");
+    tests.expect(emitted == ExitCode::Success,
+                 "O0 compiles POD, generic, readonly, private-in-scope and explicit Clone sources (" + error + output +
+                     ")");
     if (emitted == ExitCode::Success)
     {
-        tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
-            "with evaluates source once, applies updates in text order, and preserves source");
+        tests.expect(std::system(("\"" + executable + "\"").c_str()) == 42,
+                     "with evaluates source once, applies updates in text order, and preserves source");
     }
 
-    const std::array<std::string_view, 3> hirArguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> hirArguments = {"--dump-project-oop-hir", project, "-O0"};
     output.clear();
     error.clear();
-    tests.expect(
-        runDriver(hirArguments, output, error) == ExitCode::Success &&
-            output.find("aggregate-spread") != std::string::npos,
-        "HIR exposes whole-value copy as aggregate-spread without a wrapper layout (" +
-            error + output + ")");
+    tests.expect(runDriver(hirArguments, output, error) == ExitCode::Success &&
+                     output.find("aggregate-spread") != std::string::npos,
+                 "HIR exposes whole-value copy as aggregate-spread without a wrapper layout (" + error + output + ")");
 
     std::string diagnostic;
-    tests.expect(
-        rejected(root / "private", R"NS(
+    tests.expect(rejected(root / "private", R"NS(
 struct Vault
 {
     private int Secret;
@@ -214,12 +195,12 @@ class Program
         return 0;
     }
 }
-)NS", "with member 'Secret' is not accessible", diagnostic),
-        "with cannot bypass private-field accessibility (" + diagnostic + ")");
+)NS",
+                          "with member 'Secret' is not accessible", diagnostic),
+                 "with cannot bypass private-field accessibility (" + diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "duplicate", R"NS(
+    tests.expect(rejected(root / "duplicate", R"NS(
 struct Pair { public int X; public int Y; }
 class Program
 {
@@ -230,12 +211,12 @@ class Program
         return 0;
     }
 }
-)NS", "assigned more than once", diagnostic),
-        "duplicate with updates are rejected deterministically (" + diagnostic + ")");
+)NS",
+                          "assigned more than once", diagnostic),
+                 "duplicate with updates are rejected deterministically (" + diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "owning", R"NS(
+    tests.expect(rejected(root / "owning", R"NS(
 struct Box { public owned string Text; }
 class Program
 {
@@ -246,13 +227,12 @@ class Program
         return 0;
     }
 }
-)NS", "explicit clone/copy strategy", diagnostic),
-        "move-only or owner-bearing values fail before an aliasing copy can be lowered (" +
-            diagnostic + ")");
+)NS",
+                          "explicit clone/copy strategy", diagnostic),
+                 "move-only or owner-bearing values fail before an aliasing copy can be lowered (" + diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "class", R"NS(
+    tests.expect(rejected(root / "class", R"NS(
 class Box { public int Value; }
 class Program
 {
@@ -263,8 +243,9 @@ class Program
         return 0;
     }
 }
-)NS", "requires a named struct value", diagnostic),
-        "reference identity is never copied implicitly by with (" + diagnostic + ")");
+)NS",
+                          "requires a named struct value", diagnostic),
+                 "reference identity is never copied implicitly by with (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

@@ -11,13 +11,12 @@
 namespace nativesharp::parser
 {
 using lexer::TokenKind;
-Parser::PatternAlternativeExpander::PatternAlternativeExpander(const Pattern& root)
-    : root_(root)
+
+Parser::PatternAlternativeExpander::PatternAlternativeExpander(const Pattern& root) : root_(root)
 {
 }
 
-Parser::Pattern Parser::PatternAlternativeExpander::copyWithoutChildren(
-    const Pattern& source)
+Parser::Pattern Parser::PatternAlternativeExpander::copyWithoutChildren(const Pattern& source)
 {
     Pattern copy;
     copy.kind = source.kind;
@@ -33,29 +32,24 @@ Parser::Pattern Parser::PatternAlternativeExpander::copyWithoutChildren(
     return copy;
 }
 
-Parser::PatternAlternativeExpander::Frame
-Parser::PatternAlternativeExpander::makeFrame(const Pattern& source)
+Parser::PatternAlternativeExpander::Frame Parser::PatternAlternativeExpander::makeFrame(const Pattern& source)
 {
     Frame frame;
     frame.source = &source;
     if (source.kind != PatternKind::Or)
+    {
         frame.alternatives.push_back(copyWithoutChildren(source));
+    }
     return frame;
 }
 
-void Parser::PatternAlternativeExpander::appendOrAlternatives(
-    Frame& frame,
-    std::vector<Pattern> alternatives)
+void Parser::PatternAlternativeExpander::appendOrAlternatives(Frame& frame, std::vector<Pattern> alternatives)
 {
-    frame.alternatives.insert(
-        frame.alternatives.end(),
-        std::make_move_iterator(alternatives.begin()),
-        std::make_move_iterator(alternatives.end()));
+    frame.alternatives.insert(frame.alternatives.end(), std::make_move_iterator(alternatives.begin()),
+                              std::make_move_iterator(alternatives.end()));
 }
 
-void Parser::PatternAlternativeExpander::appendChildAlternatives(
-    Frame& frame,
-    std::vector<Pattern> alternatives)
+void Parser::PatternAlternativeExpander::appendChildAlternatives(Frame& frame, std::vector<Pattern> alternatives)
 {
     if (frame.alternatives.empty() || alternatives.empty())
     {
@@ -81,14 +75,16 @@ void Parser::PatternAlternativeExpander::appendChildAlternatives(
     frame.alternatives = std::move(product);
 }
 
-void Parser::PatternAlternativeExpander::integrateCompletedChild(
-    Frame& frame,
-    std::vector<Pattern> alternatives)
+void Parser::PatternAlternativeExpander::integrateCompletedChild(Frame& frame, std::vector<Pattern> alternatives)
 {
     if (frame.source->kind == PatternKind::Or)
+    {
         appendOrAlternatives(frame, std::move(alternatives));
+    }
     else
+    {
         appendChildAlternatives(frame, std::move(alternatives));
+    }
 }
 
 std::vector<Parser::Pattern> Parser::PatternAlternativeExpander::run()
@@ -106,9 +102,12 @@ std::vector<Parser::Pattern> Parser::PatternAlternativeExpander::run()
         }
         std::vector<Pattern> completed = std::move(frame.alternatives);
         frames.pop_back();
-        if (frames.empty()) return completed;
+        if (frames.empty())
+        {
+            return completed;
+        }
         integrateCompletedChild(frames.back(), std::move(completed));
     }
     return {};
 }
-}
+} // namespace nativesharp::parser

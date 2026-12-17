@@ -15,4 +15,4 @@ struct TreeFrame
     std::size_t nextChild;
     bool entered;
 };
-}
+} // namespace nativesharp::dominance::internal

@@ -11,4 +11,4 @@ enum class ImplicitDefaultConstructorResolutionKind
     InaccessibleBaseConstructor,
     Invalid
 };
-}
+} // namespace nativesharp::frontend

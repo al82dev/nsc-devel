@@ -15,4 +15,4 @@ struct ResolvedOperatorInfo
     Type* resultType = nullptr;
     bool unary = false;
 };
-}
+} // namespace nativesharp::sema

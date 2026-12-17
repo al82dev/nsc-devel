@@ -5,10 +5,8 @@
 
 namespace nativesharp::linker
 {
-TemporaryFiles::TemporaryFiles(
-    std::filesystem::path directory,
-    std::filesystem::path object,
-    std::filesystem::path archive)
+TemporaryFiles::TemporaryFiles(std::filesystem::path directory, std::filesystem::path object,
+                               std::filesystem::path archive)
     : directory_(std::move(directory)), object_(std::move(object)), archive_(std::move(archive))
 {
 }
@@ -28,4 +26,4 @@ const std::filesystem::path& TemporaryFiles::archive() const noexcept
 {
     return archive_;
 }
-}
+} // namespace nativesharp::linker

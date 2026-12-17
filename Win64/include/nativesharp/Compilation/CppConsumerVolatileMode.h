@@ -9,4 +9,4 @@ enum class CppConsumerVolatileMode
     Microsoft,
     Iso
 };
-}
+} // namespace nativesharp::compilation

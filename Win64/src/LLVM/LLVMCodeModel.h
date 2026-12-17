@@ -12,4 +12,4 @@ enum LLVMCodeModel
     LLVMCodeModelMedium = 5,
     LLVMCodeModelLarge = 6
 };
-}
+} // namespace nativesharp::llvm_api

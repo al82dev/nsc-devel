@@ -9,4 +9,4 @@ struct SdkTypeMapping final
     std::string nativeName;
     std::string nativeSharpName;
 };
-}
+} // namespace nativesharp::compilation

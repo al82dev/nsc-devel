@@ -19,6 +19,7 @@
 namespace nativesharp::interop
 {
 class CppPathTokens;
+
 struct CppHeaderIndexValidation
 {
     std::optional<basic::Sha256Digest> expectedCompilerBuildHash;
@@ -84,16 +85,16 @@ public:
     CppHeaderIndexReader(CppHeaderIndexReader&& other) noexcept;
     CppHeaderIndexReader& operator=(CppHeaderIndexReader&& other) noexcept;
 
-    bool open(const std::filesystem::path& path,
-              const CppHeaderIndexValidation& validation,
-              std::string& error);
+    bool open(const std::filesystem::path& path, const CppHeaderIndexValidation& validation, std::string& error);
 
-    bool openFromBytes(std::vector<std::uint8_t> bytes,
-                       const CppHeaderIndexValidation& validation,
-                       std::string& error);
+    bool openFromBytes(std::vector<std::uint8_t> bytes, const CppHeaderIndexValidation& validation, std::string& error);
 
     void close() noexcept;
-    bool isOpen() const noexcept { return data_ != nullptr && size_ >= sizeof(CppHeaderIndexHeader); }
+
+    bool isOpen() const noexcept
+    {
+        return data_ != nullptr && size_ >= sizeof(CppHeaderIndexHeader);
+    }
 
     const CppHeaderIndexHeader* header() const noexcept;
     bool hasTemplatesOrInlineCode() const noexcept;
@@ -174,4 +175,4 @@ private:
     std::vector<std::pair<std::string, std::string>> localPathRoots_;
     std::vector<std::pair<std::string, std::string>> writerPathRoots_;
 };
-}
+} // namespace nativesharp::interop

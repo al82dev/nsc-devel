@@ -60,4 +60,4 @@ struct ObjectConstructionBinding final
     // HN1: a C++ record created on the heap; the expression is a pointer to it. / Creado en el heap.
     bool cppHeap = false;
 };
-}
+} // namespace nativesharp::frontend

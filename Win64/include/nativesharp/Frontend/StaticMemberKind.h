@@ -17,5 +17,12 @@ namespace nativesharp::frontend
 {
 class ProjectMethodBodyModel;
 
-enum class StaticMemberKind { Field, Method, Constructor, Destructor, Event };
-}
+enum class StaticMemberKind
+{
+    Field,
+    Method,
+    Constructor,
+    Destructor,
+    Event
+};
+} // namespace nativesharp::frontend

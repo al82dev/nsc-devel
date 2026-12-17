@@ -13,4 +13,4 @@ struct TraitContract final
     std::vector<TraitMethod> methods;
     bool declaresInstanceStorage = false;
 };
-}
+} // namespace nativesharp::language

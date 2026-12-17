@@ -22,4 +22,4 @@ struct ReleaseCandidateEvidence final
     bool longRunningStressPassed = false;
     bool packageFreeSamplesPassed = false;
 };
-}
+} // namespace nativesharp::language

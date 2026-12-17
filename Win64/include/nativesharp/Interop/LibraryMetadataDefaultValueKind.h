@@ -16,4 +16,4 @@ enum class LibraryMetadataDefaultValueKind : std::uint8_t
     // EN: ED1. A constant of the parameter's enum; the text is the constant's name, the enum is the parameter type.
     EnumConstant = 7
 };
-}
+} // namespace nativesharp::interop

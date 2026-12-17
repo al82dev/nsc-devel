@@ -14,4 +14,4 @@ struct AsyncCleanupAction final
     std::string name;
     std::optional<std::size_t> frameSlot;
 };
-}
+} // namespace nativesharp::language

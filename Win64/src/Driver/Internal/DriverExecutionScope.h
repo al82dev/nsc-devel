@@ -27,10 +27,10 @@ namespace nativesharp::driver
 {
 struct DriverExecutionScope final
 {
-    DriverExecutionScope(std::ostream &destination, std::ostream &diagnosticDestination);
+    DriverExecutionScope(std::ostream& destination, std::ostream& diagnosticDestination);
     ~DriverExecutionScope();
 
-    void writeProgress(const basic::CompilationEvent &event);
+    void writeProgress(const basic::CompilationEvent& event);
 #if 0  // INSTRUMENTATION CODE: file-backed generics breadcrumbs.
     bool openGenericsTrace(const std::filesystem::path& path);
     void writeDetailedProgress(const basic::CompilationEvent& event);
@@ -38,8 +38,8 @@ struct DriverExecutionScope final
     void recordPhase(std::string_view phase, std::chrono::nanoseconds elapsed);
     bool expired() const noexcept;
 
-    std::ostream &output;
-    std::ostream &error;
+    std::ostream& output;
+    std::ostream& error;
     std::chrono::steady_clock::time_point started;
     std::mutex progressMutex;
 #if 0  // INSTRUMENTATION CODE
@@ -74,5 +74,5 @@ struct DriverExecutionScope final
     std::size_t reportedSourceCount = 0;
 };
 
-extern thread_local DriverExecutionScope *activeExecutionScope;
+extern thread_local DriverExecutionScope* activeExecutionScope;
 } // namespace nativesharp::driver

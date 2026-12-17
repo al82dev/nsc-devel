@@ -25,15 +25,11 @@ using semantic_analyzer::isNegativeConstant;
 using semantic_analyzer::maskForWidth;
 using semantic_analyzer::signedFromBits;
 using semantic_analyzer::underlyingBinaryOperator;
-}
+} // namespace
 
-SemanticAnalyzer::SemanticAnalyzer(
-    TypeContext& types,
-    const target::TargetDataLayout& dataLayout,
-    diagnostics::DiagnosticEngine& diagnostics)
-    : types_(types),
-      dataLayout_(dataLayout),
-      diagnostics_(diagnostics)
+SemanticAnalyzer::SemanticAnalyzer(TypeContext& types, const target::TargetDataLayout& dataLayout,
+                                   diagnostics::DiagnosticEngine& diagnostics)
+    : types_(types), dataLayout_(dataLayout), diagnostics_(diagnostics)
 {
     globalScope_ = createScope(nullptr);
     currentScope_ = globalScope_;
@@ -90,10 +86,8 @@ bool SemanticAnalyzer::validateExecutableEntryPoint(ast::AstNode* compilationUni
     if (mainSymbol == nullptr || mainSymbol->kind() != SymbolKind::Function || !mainSymbol->isDefined())
     {
         const SourceRange range = compilationUnit == nullptr ? SourceRange() : compilationUnit->range();
-        report(
-            range,
-            diagnostics::DiagnosticId::MissingMain,
-            "executable compilation requires exactly one definition of int Main()");
+        report(range, diagnostics::DiagnosticId::MissingMain,
+               "executable compilation requires exactly one definition of int Main()");
         return false;
     }
 
@@ -110,11 +104,7 @@ std::span<Symbol* const> SemanticAnalyzer::globalSymbols() const noexcept
     return globalSymbols_;
 }
 
-Symbol* SemanticAnalyzer::createSymbol(
-    SymbolKind kind,
-    const ast::AstNode* declaration,
-    Type* type,
-    bool addToGlobals)
+Symbol* SemanticAnalyzer::createSymbol(SymbolKind kind, const ast::AstNode* declaration, Type* type, bool addToGlobals)
 {
     Symbol* symbol = new Symbol(kind, declaration->text(), type, declaration);
     ownedSymbols_.push_back(symbol);
@@ -137,10 +127,8 @@ bool SemanticAnalyzer::declareInCurrent(Symbol* symbol, SourceRange range)
 {
     if (Symbol* existing = currentScope_->lookupLocal(symbol->name()))
     {
-        report(
-            range,
-            diagnostics::DiagnosticId::DuplicateSymbol,
-            "duplicate declaration of '" + symbol->name() + "' in the same scope");
+        report(range, diagnostics::DiagnosticId::DuplicateSymbol,
+               "duplicate declaration of '" + symbol->name() + "' in the same scope");
         reportPreviousDeclaration(existing);
         return false;
     }
@@ -150,10 +138,8 @@ bool SemanticAnalyzer::declareInCurrent(Symbol* symbol, SourceRange range)
         Symbol* visible = scope->lookupLocal(symbol->name());
         if (visible != nullptr && (visible->kind() == SymbolKind::Struct || visible->kind() == SymbolKind::Enum))
         {
-            report(
-                range,
-                diagnostics::DiagnosticId::DuplicateSymbol,
-                "value name '" + symbol->name() + "' cannot shadow a visible type name");
+            report(range, diagnostics::DiagnosticId::DuplicateSymbol,
+                   "value name '" + symbol->name() + "' cannot shadow a visible type name");
             reportPreviousDeclaration(visible);
             return false;
         }
@@ -168,4 +154,4 @@ Symbol* SemanticAnalyzer::lookup(std::string_view name) const noexcept
     return currentScope_ == nullptr ? nullptr : currentScope_->lookup(name);
 }
 
-}
+} // namespace nativesharp::sema

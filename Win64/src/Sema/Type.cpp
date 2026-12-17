@@ -5,14 +5,12 @@
 
 namespace nativesharp::sema
 {
-Type::Type(TypeKind kind)
-    : kind_(kind)
+Type::Type(TypeKind kind) : kind_(kind)
 {
 }
 
 Type::Type(Type* unqualifiedType, OwnershipKind ownership)
-    : kind_(unqualifiedType != nullptr ? unqualifiedType->kind() : TypeKind::Error),
-      ownership_(ownership),
+    : kind_(unqualifiedType != nullptr ? unqualifiedType->kind() : TypeKind::Error), ownership_(ownership),
       unqualifiedType_(unqualifiedType != nullptr ? unqualifiedType->unqualifiedType() : nullptr)
 {
 }
@@ -21,11 +19,32 @@ TypeKind Type::kind() const noexcept
 {
     return unqualifiedType_ != nullptr ? unqualifiedType_->kind() : kind_;
 }
-OwnershipKind Type::ownership() const noexcept { return ownership_; }
-bool Type::isOwnershipQualified() const noexcept { return ownership_ != OwnershipKind::None; }
-Type* Type::unqualifiedType() noexcept { return unqualifiedType_ != nullptr ? unqualifiedType_ : this; }
-const Type* Type::unqualifiedType() const noexcept { return unqualifiedType_ != nullptr ? unqualifiedType_ : this; }
-const std::string& Type::name() const noexcept { return unqualifiedType_ != nullptr ? unqualifiedType_->name() : name_; }
+
+OwnershipKind Type::ownership() const noexcept
+{
+    return ownership_;
+}
+
+bool Type::isOwnershipQualified() const noexcept
+{
+    return ownership_ != OwnershipKind::None;
+}
+
+Type* Type::unqualifiedType() noexcept
+{
+    return unqualifiedType_ != nullptr ? unqualifiedType_ : this;
+}
+
+const Type* Type::unqualifiedType() const noexcept
+{
+    return unqualifiedType_ != nullptr ? unqualifiedType_ : this;
+}
+
+const std::string& Type::name() const noexcept
+{
+    return unqualifiedType_ != nullptr ? unqualifiedType_->name() : name_;
+}
+
 void Type::setName(std::string name)
 {
     if (unqualifiedType_ != nullptr)
@@ -35,7 +54,12 @@ void Type::setName(std::string name)
     }
     name_ = std::move(name);
 }
-Type* Type::elementType() const noexcept { return unqualifiedType_ != nullptr ? unqualifiedType_->elementType() : elementType_; }
+
+Type* Type::elementType() const noexcept
+{
+    return unqualifiedType_ != nullptr ? unqualifiedType_->elementType() : elementType_;
+}
+
 void Type::setElementType(Type* type) noexcept
 {
     if (unqualifiedType_ != nullptr)
@@ -45,7 +69,12 @@ void Type::setElementType(Type* type) noexcept
     }
     elementType_ = type;
 }
-std::uint64_t Type::count() const noexcept { return unqualifiedType_ != nullptr ? unqualifiedType_->count() : count_; }
+
+std::uint64_t Type::count() const noexcept
+{
+    return unqualifiedType_ != nullptr ? unqualifiedType_->count() : count_;
+}
+
 void Type::setCount(std::uint64_t count) noexcept
 {
     if (unqualifiedType_ != nullptr)
@@ -55,7 +84,12 @@ void Type::setCount(std::uint64_t count) noexcept
     }
     count_ = count;
 }
-Type* Type::returnType() const noexcept { return unqualifiedType_ != nullptr ? unqualifiedType_->returnType() : returnType_; }
+
+Type* Type::returnType() const noexcept
+{
+    return unqualifiedType_ != nullptr ? unqualifiedType_->returnType() : returnType_;
+}
+
 void Type::setReturnType(Type* type) noexcept
 {
     if (unqualifiedType_ != nullptr)
@@ -65,7 +99,12 @@ void Type::setReturnType(Type* type) noexcept
     }
     returnType_ = type;
 }
-const std::vector<Type*>& Type::parameterTypes() const noexcept { return unqualifiedType_ != nullptr ? unqualifiedType_->parameterTypes() : parameterTypes_; }
+
+const std::vector<Type*>& Type::parameterTypes() const noexcept
+{
+    return unqualifiedType_ != nullptr ? unqualifiedType_->parameterTypes() : parameterTypes_;
+}
+
 void Type::setParameterTypes(std::vector<Type*> types)
 {
     if (unqualifiedType_ != nullptr)
@@ -75,7 +114,12 @@ void Type::setParameterTypes(std::vector<Type*> types)
     }
     parameterTypes_ = std::move(types);
 }
-bool Type::isComplete() const noexcept { return unqualifiedType_ != nullptr ? unqualifiedType_->isComplete() : complete_; }
+
+bool Type::isComplete() const noexcept
+{
+    return unqualifiedType_ != nullptr ? unqualifiedType_->isComplete() : complete_;
+}
+
 void Type::setComplete(bool complete) noexcept
 {
     if (unqualifiedType_ != nullptr)
@@ -85,7 +129,12 @@ void Type::setComplete(bool complete) noexcept
     }
     complete_ = complete;
 }
-const ast::AstNode* Type::declaration() const noexcept { return unqualifiedType_ != nullptr ? unqualifiedType_->declaration() : declaration_; }
+
+const ast::AstNode* Type::declaration() const noexcept
+{
+    return unqualifiedType_ != nullptr ? unqualifiedType_->declaration() : declaration_;
+}
+
 void Type::setDeclaration(const ast::AstNode* declaration) noexcept
 {
     if (unqualifiedType_ != nullptr)
@@ -141,4 +190,4 @@ std::string Type::displayName() const
 
     return std::string(typeKindName(kind_));
 }
-}
+} // namespace nativesharp::sema

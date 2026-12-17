@@ -13,4 +13,4 @@ enum class CacheMissReason
     IncompletePublication, // Object present but its metadata was not fully published.
     Corruption,            // Metadata key or object digest mismatch; entry quarantined.
 };
-}
+} // namespace nativesharp::llvm_backend

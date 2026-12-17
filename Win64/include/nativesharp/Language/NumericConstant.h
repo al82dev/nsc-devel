@@ -10,4 +10,4 @@ struct NumericConstant final
     bool negative = false;
     bool floating = false;
 };
-}
+} // namespace nativesharp::language

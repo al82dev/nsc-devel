@@ -14,4 +14,4 @@ struct ViewSourceIdentity final
     std::size_t ordinal = 0;
     bool operator==(const ViewSourceIdentity&) const = default;
 };
-}
+} // namespace nativesharp::frontend

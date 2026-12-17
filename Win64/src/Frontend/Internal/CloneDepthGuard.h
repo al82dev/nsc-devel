@@ -10,4 +10,4 @@ struct CloneDepthGuard final
     explicit CloneDepthGuard(std::size_t& value);
     ~CloneDepthGuard();
 };
-}
+} // namespace nativesharp::frontend::internal

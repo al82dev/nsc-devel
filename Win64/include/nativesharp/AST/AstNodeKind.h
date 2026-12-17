@@ -204,4 +204,4 @@ enum class AstNodeKind
 };
 
 std::string_view astNodeKindName(AstNodeKind kind) noexcept;
-}
+} // namespace nativesharp::ast

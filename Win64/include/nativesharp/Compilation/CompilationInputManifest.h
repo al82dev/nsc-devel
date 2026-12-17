@@ -29,24 +29,19 @@ class ProjectCompilation;
 namespace nativesharp::driver
 {
 class CompilationWorkerPool;
-bool configurePrecompiledModules(
-    compilation::CompilationInputManifest& manifest,
-    frontend::ProjectCompilation& compilation,
-    std::string& error,
-    bool materializeDemandedSurface);
-std::string fingerprintFiles(
-    const compilation::CompilationInputManifest& manifest,
-    std::vector<std::filesystem::path> files);
-}
+bool configurePrecompiledModules(compilation::CompilationInputManifest& manifest,
+                                 frontend::ProjectCompilation& compilation, std::string& error,
+                                 bool materializeDemandedSurface);
+std::string fingerprintFiles(const compilation::CompilationInputManifest& manifest,
+                             std::vector<std::filesystem::path> files);
+} // namespace nativesharp::driver
 
 namespace nativesharp::compilation
 {
 class CompilationInputManifest final
 {
 public:
-    CompilationInputManifest(
-        ProjectGraph graph,
-        ProjectLoadOptions loadOptions);
+    CompilationInputManifest(ProjectGraph graph, ProjectLoadOptions loadOptions);
 
     const ProjectGraph& projectGraph() const noexcept;
     const std::filesystem::path& rootDirectory() const noexcept;
@@ -58,10 +53,7 @@ public:
     void addInputFile(std::filesystem::path path);
     void addProjectGraphInputs(const ProjectGraph& graph);
     void addIdentityField(std::string name, std::string value);
-    void addVerifiedInputDigest(
-        std::filesystem::path path,
-        std::string digest,
-        std::uintmax_t size);
+    void addVerifiedInputDigest(std::filesystem::path path, std::string digest, std::uintmax_t size);
     // Inputs that are neither sources nor loaded metadata are hashed through this cache.
     void setInputDigestCacheRoot(std::filesystem::path root);
     // EN: T17-011. Every C/C++ reference of the graph has its Clang session in the identity: its options, its
@@ -70,9 +62,7 @@ public:
     //     huella del preprocesado y el contenido de cada archivo que cargo Clang, asi que la identidad puede
     //     incluirlas.
     void setCppSessionInputsCaptured() noexcept;
-    bool calculateIdentity(
-        const LibraryMetadataRepository& metadataRepository,
-        std::string& error);
+    bool calculateIdentity(const LibraryMetadataRepository& metadataRepository, std::string& error);
     std::string_view identity() const noexcept;
     void setBundleProductKind(std::string productKind);
     std::string_view bundleProductKind() const noexcept;
@@ -89,39 +79,37 @@ public:
     std::string_view bundleResultOutput() const noexcept;
     void setBundleLookup(CompilationBundleLookup lookup);
     const CompilationBundleLookup& bundleLookup() const noexcept;
-    void setCppDependencySnapshot(
-        std::string optionsKey,
-        std::vector<CppSessionDependencyRecord> records)
+
+    void setCppDependencySnapshot(std::string optionsKey, std::vector<CppSessionDependencyRecord> records)
     {
         cppDepsOptionsKey_ = std::move(optionsKey);
         cppDepsRecords_ = std::move(records);
     }
-    std::string_view cppDepsOptionsKey() const noexcept { return cppDepsOptionsKey_; }
-    std::span<const CppSessionDependencyRecord> cppDepsRecords() const noexcept { return cppDepsRecords_; }
+
+    std::string_view cppDepsOptionsKey() const noexcept
+    {
+        return cppDepsOptionsKey_;
+    }
+
+    std::span<const CppSessionDependencyRecord> cppDepsRecords() const noexcept
+    {
+        return cppDepsRecords_;
+    }
 
 private:
     friend struct ManifestIdentity;
-    bool calculateIdentityWithPool(
-        const LibraryMetadataRepository& metadataRepository,
-        driver::CompilationWorkerPool* pool,
-        std::string& error);
-    friend bool driver::configurePrecompiledModules(
-        CompilationInputManifest& manifest,
-        frontend::ProjectCompilation& compilation,
-        std::string& error,
-        bool materializeDemandedSurface);
-    friend std::string driver::fingerprintFiles(
-        const CompilationInputManifest& manifest,
-        std::vector<std::filesystem::path> files);
+    bool calculateIdentityWithPool(const LibraryMetadataRepository& metadataRepository,
+                                   driver::CompilationWorkerPool* pool, std::string& error);
+    friend bool driver::configurePrecompiledModules(CompilationInputManifest& manifest,
+                                                    frontend::ProjectCompilation& compilation, std::string& error,
+                                                    bool materializeDemandedSurface);
+    friend std::string driver::fingerprintFiles(const CompilationInputManifest& manifest,
+                                                std::vector<std::filesystem::path> files);
 
     // Returns the exact source bytes used to calculate the manifest identity. The cache is
     // immutable after identity calculation, so syntax workers may query it concurrently.
-    std::optional<std::string> sourceBuffer(
-        const std::filesystem::path& path) const;
-    bool inputDigest(
-        const std::filesystem::path& path,
-        std::string& digest,
-        std::uintmax_t& size) const;
+    std::optional<std::string> sourceBuffer(const std::filesystem::path& path) const;
+    bool inputDigest(const std::filesystem::path& path, std::string& digest, std::uintmax_t& size) const;
     void collectGraphInputs(const ProjectGraph& graph);
     void canonicalizeInputOrder();
 
@@ -145,4 +133,4 @@ private:
     std::string cppDepsOptionsKey_;
     std::vector<CppSessionDependencyRecord> cppDepsRecords_;
 };
-}
+} // namespace nativesharp::compilation

@@ -27,23 +27,17 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view outputType = {})
+void writeProject(const std::filesystem::path& root, std::string_view name, std::string_view source,
+                  std::string_view outputType = {})
 {
     writeFile(root / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) + "</Name>" +
-        (outputType.empty() ? "" : "<OutputType>" + std::string(outputType) + "</OutputType>") +
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>" + std::string(name) + "</Name>" +
+                  (outputType.empty() ? "" : "<OutputType>" + std::string(outputType) + "</OutputType>") +
+                  "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", source);
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -54,13 +48,8 @@ nativesharp::ExitCode runDriver(
     return code;
 }
 
-void expectRejected(
-    nativesharp::tests::TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view diagnostic,
-    bool project)
+void expectRejected(nativesharp::tests::TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                    std::string_view source, std::string_view diagnostic, bool project)
 {
     std::string input;
     std::array<std::string_view, 2> arguments;
@@ -81,11 +70,11 @@ void expectRejected(
     std::string output;
     std::string error;
     tests.expect(runDriver(arguments, output, error) != nativesharp::ExitCode::Success,
-        std::string(name) + " is rejected");
+                 std::string(name) + " is rejected");
     tests.expect(error.find(diagnostic) != std::string::npos,
-        std::string(name) + " reports '" + std::string(diagnostic) + "' (" + error + ")");
+                 std::string(name) + " reports '" + std::string(diagnostic) + "' (" + error + ")");
 }
-}
+} // namespace
 
 int main()
 {
@@ -93,8 +82,7 @@ int main()
     using nativesharp::tests::TestContext;
 
     TestContext tests;
-    const auto root = std::filesystem::path(NSC_BINARY_DIR) /
-        "item331_variadic_c_declaration_tests";
+    const auto root = std::filesystem::path(NSC_BINARY_DIR) / "item331_variadic_c_declaration_tests";
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
     std::filesystem::create_directories(root, ignored);
@@ -109,7 +97,7 @@ int main()
                          tokens[0].kind() == nativesharp::lexer::TokenKind::Dot &&
                          tokens[1].kind() == nativesharp::lexer::TokenKind::Ellipsis &&
                          tokens[2].kind() == nativesharp::lexer::TokenKind::DotDot,
-            "ellipsis and the edition-3 range token both use maximal munch");
+                     "ellipsis and the edition-3 range token both use maximal munch");
     }
 
     const auto syntaxPath = root / "syntax.ns";
@@ -120,10 +108,9 @@ int main()
     std::string error;
     const bool syntaxAccepted = runDriver(syntaxArguments, output, error) == ExitCode::Success;
     tests.expect(syntaxAccepted, "terminal C ellipsis parses (" + error + ")");
-    tests.expect(syntaxAccepted &&
-                     output.find("FunctionDeclaration \"Printf\"") != std::string::npos &&
+    tests.expect(syntaxAccepted && output.find("FunctionDeclaration \"Printf\"") != std::string::npos &&
                      output.find("variadic=true") != std::string::npos,
-        "AST preserves variadic independently from fixed parameters");
+                 "AST preserves variadic independently from fixed parameters");
 
     const auto producer = root / "producer";
     writeProject(producer, "VariadicProducer", R"NS(
@@ -134,40 +121,37 @@ public class Native
         public int Printf(char* format, ...);
     }
 }
-)NS", "StaticLibrary");
+)NS",
+                 "StaticLibrary");
     const std::string producerProject = (producer / "VariadicProducer.nsproj").string();
 
-    const std::array<std::string_view, 2> memberArguments = {
-        "--dump-project-members", producerProject};
+    const std::array<std::string_view, 2> memberArguments = {"--dump-project-members", producerProject};
     output.clear();
     error.clear();
     const bool membersAccepted = runDriver(memberArguments, output, error) == ExitCode::Success;
     tests.expect(membersAccepted, "variadic imported C member is accepted (" + error + ")");
-    tests.expect(membersAccepted && output.find("signature=Printf(builtin:char*,...)") !=
-                         std::string::npos &&
+    tests.expect(membersAccepted && output.find("signature=Printf(builtin:char*,...)") != std::string::npos &&
                      output.find("variadic=true") != std::string::npos,
-        "member model makes ellipsis part of callable identity");
+                 "member model makes ellipsis part of callable identity");
 
-    const std::array<std::string_view, 2> hirArguments = {
-        "--dump-project-oop-hir", producerProject};
+    const std::array<std::string_view, 2> hirArguments = {"--dump-project-oop-hir", producerProject};
     output.clear();
     error.clear();
     const bool hirAccepted = runDriver(hirArguments, output, error) == ExitCode::Success;
     tests.expect(hirAccepted && output.find("Printf") != std::string::npos &&
                      output.find(" variadic") != std::string::npos,
-        "HIR preserves a body-less variadic import declaration (" + error + ")");
+                 "HIR preserves a body-less variadic import declaration (" + error + ")");
 
-    const std::array<std::string_view, 3> llvmArguments = {
-        "--dump-project-oop-llvm", producerProject, "-O0"};
+    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", producerProject, "-O0"};
     output.clear();
     error.clear();
     const bool llvmAccepted = runDriver(llvmArguments, output, error) == ExitCode::Success;
     tests.expect(llvmAccepted && output.find("declare i32 @Printf(ptr, ...)") != std::string::npos,
-        "LLVM declaration retains fixed parameters followed by varargs (" + error + ")");
+                 "LLVM declaration retains fixed parameters followed by varargs (" + error + ")");
 
     const std::string producerLibrary = (producer / "VariadicProducer.lib").string();
-    const std::array<std::string_view, 5> emitArguments = {
-        "-O0", "--emit-project-oop-lib", producerProject, "-o", producerLibrary};
+    const std::array<std::string_view, 5> emitArguments = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                           producerLibrary};
     output.clear();
     error.clear();
     const bool emitted = runDriver(emitArguments, output, error) == ExitCode::Success;
@@ -183,59 +167,58 @@ public class Native
     {
         for (const auto& member : metadata.members)
         {
-            foundVariadic = foundVariadic ||
-                (member.name == "Printf" &&
-                 (member.flags & nativesharp::interop::kMetadataMemberVariadic) != 0U);
+            foundVariadic = foundVariadic || (member.name == "Printf" &&
+                                              (member.flags & nativesharp::interop::kMetadataMemberVariadic) != 0U);
         }
     }
-    tests.expect(metadataRead && foundVariadic,
-        "metadata preserves the variadic member flag (" + metadataError + ")");
+    tests.expect(metadataRead && foundVariadic, "metadata preserves the variadic member flag (" + metadataError + ")");
 
     // The variadic flag must survive the round trip with varied reserved header bytes.
     nativesharp::interop::LibraryMetadata downlevel = metadata;
     metadataError.clear();
     nativesharp::interop::LibraryMetadata reread;
     bool rereadVariadic = false;
-    if (metadataRead && nativesharp::tests::metadataSurvivesReservedBytes(
-            codec, downlevel, 18U, producer / "content-sample-18.nsmeta", metadataError) &&
+    if (metadataRead &&
+        nativesharp::tests::metadataSurvivesReservedBytes(codec, downlevel, 18U, producer / "content-sample-18.nsmeta",
+                                                          metadataError) &&
         codec.read(producer / "content-sample-18.nsmeta", reread, metadataError))
     {
         for (const auto& member : reread.members)
+        {
             rereadVariadic = rereadVariadic || (member.name == "Printf" &&
-                (member.flags & nativesharp::interop::kMetadataMemberVariadic) != 0U);
+                                                (member.flags & nativesharp::interop::kMetadataMemberVariadic) != 0U);
+        }
     }
-    tests.expect(rereadVariadic,
-        "metadata keeps the variadic flag with varied reserved bytes (" + metadataError + ")");
+    tests.expect(rereadVariadic, "metadata keeps the variadic flag with varied reserved bytes (" + metadataError + ")");
 
     const auto consumer = root / "consumer";
     writeFile(consumer / "VariadicConsumer.nsproj",
-        "<Project><PropertyGroup><Name>VariadicConsumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + producerLibrary + "\" Metadata=\"" +
-        metadataPath.string() + "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>VariadicConsumer</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+              "<LibraryReference Include=\"" +
+                  producerLibrary + "\" Metadata=\"" + metadataPath.string() + "\" /></ItemGroup></Project>");
     writeFile(consumer / "Main.ns", "public class Program { public static int Main() { return 0; } }");
     const std::string consumerProject = (consumer / "VariadicConsumer.nsproj").string();
-    const std::array<std::string_view, 2> consumerArguments = {
-        "--dump-project-members", consumerProject};
+    const std::array<std::string_view, 2> consumerArguments = {"--dump-project-members", consumerProject};
     output.clear();
     error.clear();
     const bool consumerAccepted = runDriver(consumerArguments, output, error) == ExitCode::Success;
-    tests.expect(consumerAccepted && output.find("signature=Printf(builtin:char*,...)") !=
-                         std::string::npos &&
+    tests.expect(consumerAccepted && output.find("signature=Printf(builtin:char*,...)") != std::string::npos &&
                      output.find("variadic=true") != std::string::npos,
-        "LibraryReference reconstructs the variadic C declaration (" + error + ")");
+                 "LibraryReference reconstructs the variadic C declaration (" + error + ")");
 
-    expectRejected(tests, root, "NoFixed", "extern C { int Bad(...); }",
-        "requires at least one fixed parameter", false);
-    expectRejected(tests, root, "NotTerminal", "extern C { int Bad(int first, ..., int last); }",
-        "expected ')'", false);
+    expectRejected(tests, root, "NoFixed", "extern C { int Bad(...); }", "requires at least one fixed parameter",
+                   false);
+    expectRejected(tests, root, "NotTerminal", "extern C { int Bad(int first, ..., int last); }", "expected ')'",
+                   false);
     expectRejected(tests, root, "ConflictingImport", R"NS(
 public class Native
 {
     extern C from "same.dll" { public int Fn(int value, ...); }
     extern C from "same.dll" { public int Fn(int value); }
 }
-)NS", "conflicting declarations of imported C symbol", true);
+)NS",
+                   "conflicting declarations of imported C symbol", true);
 
     const auto callBoundary = root / "call-boundary";
     writeProject(callBoundary, "VariadicCallBoundary", R"NS(
@@ -249,13 +232,12 @@ public class Program
 }
 )NS");
     const std::string callProject = (callBoundary / "VariadicCallBoundary.nsproj").string();
-    const std::array<std::string_view, 2> callArguments = {
-        "--dump-project-oop-hir", callProject};
+    const std::array<std::string_view, 2> callArguments = {"--dump-project-oop-hir", callProject};
     output.clear();
     error.clear();
     tests.expect(runDriver(callArguments, output, error) == ExitCode::Success &&
                      output.find("static-call type=builtin:int") != std::string::npos,
-        "item 332 consumes the variadic declaration established by item 331 (" + error + ")");
+                 "item 332 consumes the variadic declaration established by item 331 (" + error + ")");
 
     return tests.resultKeeping(root);
 }

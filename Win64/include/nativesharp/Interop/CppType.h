@@ -11,8 +11,19 @@ namespace nativesharp::interop
 struct CppFunctionType;
 enum class CppTypeKind
 {
-    Void, Boolean, SignedInteger, UnsignedInteger, Floating,
-    Pointer, LValueReference, RValueReference, Array, Enumeration, Record, Function, Unsupported,
+    Void,
+    Boolean,
+    SignedInteger,
+    UnsignedInteger,
+    Floating,
+    Pointer,
+    LValueReference,
+    RValueReference,
+    Array,
+    Enumeration,
+    Record,
+    Function,
+    Unsupported,
     // Captured for analysis only; older metadata codecs deliberately reject this kind.
     Atomic,
     // A fixed Clang vector retains its lane type, count and physical layout.
@@ -72,7 +83,8 @@ struct CppType
     bool memberPointer = false;
     // EN: C3-02. The N of `_BitInt(N)` / `unsigned _BitInt(N)`; its carrier is the integer of `sizeBits`. Clang passes
     //     and returns it as an N-bit value whose upper register bits are undefined.
-    // ES: C3-02. El N de `_BitInt(N)`; su portador es el entero de `sizeBits`. Clang lo pasa y devuelve como un valor de
+    // ES: C3-02. El N de `_BitInt(N)`; su portador es el entero de `sizeBits`. Clang lo pasa y devuelve como un valor
+    // de
     //     N bits cuyos bits superiores del registro no estan definidos.
     std::optional<std::uint32_t> bitIntWidth;
     // EN: C3-06. The member types of a `__attribute__((transparent_union))` union, in declaration order: a parameter
@@ -105,10 +117,10 @@ struct CppFunctionType
 inline bool cppFunctionTypeCallable(const CppFunctionType& signature) noexcept
 {
     return signature.hasPrototype ||
-        // C3-08: also under sysv_abi, where a call sets AL as for a variadic one. / Tambien con sysv_abi, donde
-        //     una llamada fija AL como una variadica.
-        ((signature.callingConvention == "cdecl" || signature.callingConvention == "sysv_abi") &&
-         signature.parameterTypes.empty() && !signature.variadic);
+           // C3-08: also under sysv_abi, where a call sets AL as for a variadic one. / Tambien con sysv_abi, donde
+           //     una llamada fija AL como una variadica.
+           ((signature.callingConvention == "cdecl" || signature.callingConvention == "sysv_abi") &&
+            signature.parameterTypes.empty() && !signature.variadic);
 }
 
 // EN: T19-036. The NativeSharp.Core.Numerics carrier of each lane type and count: 128 bits (XMM) and 256 bits
@@ -147,14 +159,20 @@ inline const CppVectorCarrier* cppVectorCarrier(const CppType& type) noexcept
         {false, 32, 16, "NativeSharp.Core.Numerics.Int32x16"},
         {false, 64, 8, "NativeSharp.Core.Numerics.Int64x8"},
     };
-    if (type.kind != CppTypeKind::FixedVector || !type.element || !type.arrayCount) return nullptr;
+    if (type.kind != CppTypeKind::FixedVector || !type.element || !type.arrayCount)
+    {
+        return nullptr;
+    }
     const CppType& lane = *type.element;
     const bool floatingLane = lane.kind == CppTypeKind::Floating;
     const bool integerLane = lane.kind == CppTypeKind::SignedInteger;
     for (const auto& candidate : carriers)
     {
         if ((candidate.floating ? !floatingLane : !integerLane) || !lane.sizeBits ||
-            *lane.sizeBits != candidate.laneBits || *type.arrayCount != candidate.lanes) continue;
+            *lane.sizeBits != candidate.laneBits || *type.arrayCount != candidate.lanes)
+        {
+            continue;
+        }
         return &candidate;
     }
     return nullptr;
@@ -168,9 +186,15 @@ inline const CppVectorCarrier* cppVectorCarrier(const CppType& type) noexcept
 //     un solo nivel, el `const` del apuntado, como antes.
 inline bool cppPointeeReadonlyForNativeSharp(const CppType& pointer) noexcept
 {
-    if (pointer.kind != CppTypeKind::Pointer || !pointer.element) return false;
+    if (pointer.kind != CppTypeKind::Pointer || !pointer.element)
+    {
+        return false;
+    }
     const CppType* current = pointer.element.get();
-    while (current->kind == CppTypeKind::Pointer && current->element) current = current->element.get();
+    while (current->kind == CppTypeKind::Pointer && current->element)
+    {
+        current = current->element.get();
+    }
     return current->isConst;
 }
 
@@ -185,15 +209,26 @@ inline bool cppPointeeReadonlyForNativeSharp(const CppType& pointer) noexcept
 inline std::optional<CppType> cppPointerChainWithoutInnerConst(const CppType& pointer)
 {
     if (pointer.kind != CppTypeKind::Pointer || !pointer.element || pointer.element->kind != CppTypeKind::Pointer)
+    {
         return std::nullopt;
+    }
     bool changed = false;
     for (const CppType* level = pointer.element.get(); level; level = level->element.get())
     {
-        if (level->isVolatile || level->kind == CppTypeKind::Array) return std::nullopt;
+        if (level->isVolatile || level->kind == CppTypeKind::Array)
+        {
+            return std::nullopt;
+        }
         changed = changed || level->isConst;
-        if (level->kind != CppTypeKind::Pointer) break;
+        if (level->kind != CppTypeKind::Pointer)
+        {
+            break;
+        }
     }
-    if (!changed) return std::nullopt;
+    if (!changed)
+    {
+        return std::nullopt;
+    }
     CppType result = pointer;
     CppType* level = &result;
     while (level->kind == CppTypeKind::Pointer && level->element)
@@ -212,9 +247,15 @@ inline std::optional<CppType> cppPointerChainWithoutInnerConst(const CppType& po
 //     (`T volatile**`), como la marca de solo lectura del item 2.1: para un nivel, el `volatile` del apuntado.
 inline bool cppPointeeVolatileForNativeSharp(const CppType& pointer) noexcept
 {
-    if (pointer.kind != CppTypeKind::Pointer || !pointer.element) return false;
+    if (pointer.kind != CppTypeKind::Pointer || !pointer.element)
+    {
+        return false;
+    }
     const CppType* current = pointer.element.get();
-    while (current->kind == CppTypeKind::Pointer && current->element) current = current->element.get();
+    while (current->kind == CppTypeKind::Pointer && current->element)
+    {
+        current = current->element.get();
+    }
     return current->isVolatile;
 }
 
@@ -238,7 +279,9 @@ struct CppPointerChainQualifiers
 inline std::optional<CppPointerChainQualifiers> cppPointerChainQualifiers(const CppType& pointer)
 {
     if (pointer.kind != CppTypeKind::Pointer || !pointer.element || pointer.element->kind != CppTypeKind::Pointer)
+    {
         return std::nullopt;
+    }
     CppPointerChainQualifiers result{pointer, 0, false, false};
     CppType* level = &result.carrier;
     std::size_t ordinal = 0;
@@ -249,15 +292,27 @@ inline std::optional<CppPointerChainQualifiers> cppPointerChainQualifiers(const 
         {
             if (copy->isConst || copy->isVolatile)
             {
-                if (ordinal >= 3) return std::nullopt;
-                if (copy->isConst) result.levels |= static_cast<std::uint8_t>(1U << (2U * ordinal));
-                if (copy->isVolatile) result.levels |= static_cast<std::uint8_t>(1U << (2U * ordinal + 1U));
+                if (ordinal >= 3)
+                {
+                    return std::nullopt;
+                }
+                if (copy->isConst)
+                {
+                    result.levels |= static_cast<std::uint8_t>(1U << (2U * ordinal));
+                }
+                if (copy->isVolatile)
+                {
+                    result.levels |= static_cast<std::uint8_t>(1U << (2U * ordinal + 1U));
+                }
             }
             ++ordinal;
         }
         else
         {
-            if (copy->kind == CppTypeKind::Array || copy->kind == CppTypeKind::Function) return std::nullopt;
+            if (copy->kind == CppTypeKind::Array || copy->kind == CppTypeKind::Function)
+            {
+                return std::nullopt;
+            }
             result.baseConst = copy->isConst;
             result.baseVolatile = copy->isVolatile;
         }
@@ -285,7 +340,12 @@ inline bool cppPointerChainHasVolatile(const CppType& pointer) noexcept
 {
     for (const CppType* level = pointer.kind == CppTypeKind::Pointer ? pointer.element.get() : nullptr; level;
          level = level->kind == CppTypeKind::Pointer ? level->element.get() : nullptr)
-        if (level->isVolatile) return true;
+    {
+        if (level->isVolatile)
+        {
+            return true;
+        }
+    }
     return false;
 }
-}
+} // namespace nativesharp::interop

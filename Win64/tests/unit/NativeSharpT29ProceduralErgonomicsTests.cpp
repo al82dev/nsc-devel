@@ -21,10 +21,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -35,17 +32,15 @@ nativesharp::ExitCode runDriver(
     return code;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& project,
-    const std::filesystem::path& executable,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& project, const std::filesystem::path& executable,
+                   std::string& diagnostic)
 {
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
     for (const std::string_view level : {"-O0", "-O1", "-O2", "-O3"})
     {
-        const std::array<std::string_view, 5> arguments = {
-            level, "--emit-project-oop-exe", projectText, "-o", executableText};
+        const std::array<std::string_view, 5> arguments = {level, "--emit-project-oop-exe", projectText, "-o",
+                                                           executableText};
         std::string output;
         if (runDriver(arguments, output, diagnostic) != nativesharp::ExitCode::Success)
         {
@@ -63,20 +58,16 @@ bool compileAndRun(
     return true;
 }
 
-void writeProject(
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view references = {})
+void writeProject(const std::filesystem::path& root, std::string_view name, std::string_view source,
+                  std::string_view references = {})
 {
-    writeFile(root / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name></PropertyGroup><ItemGroup>"
-        "<Compile Include=\"**/*.ns\"/>" + std::string(references) +
-        "</ItemGroup></Project>");
+    writeFile(root / (std::string(name) + ".nsproj"), "<Project><PropertyGroup><Name>" + std::string(name) +
+                                                          "</Name></PropertyGroup><ItemGroup>"
+                                                          "<Compile Include=\"**/*.ns\"/>" +
+                                                          std::string(references) + "</ItemGroup></Project>");
     writeFile(root / "Main.ns", source);
 }
-}
+} // namespace
 
 int main()
 {
@@ -84,8 +75,7 @@ int main()
     using nativesharp::tests::TestContext;
 
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t29_procedural_ergonomics";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t29_procedural_ergonomics";
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
@@ -182,34 +172,29 @@ namespace T29
 )NS");
 
     std::string diagnostic;
-    const bool proceduralOk = compileAndRun(
-        procedural / "T29Procedural.nsproj", procedural / "T29Procedural.exe", diagnostic);
+    const bool proceduralOk =
+        compileAndRun(procedural / "T29Procedural.nsproj", procedural / "T29Procedural.exe", diagnostic);
     tests.expect(proceduralOk,
-        "free construction, recursive out, ordered for lists, and braceless if execute at O0-O3 (" +
-            diagnostic + ")");
+                 "free construction, recursive out, ordered for lists, and braceless if execute at O0-O3 (" +
+                     diagnostic + ")");
 
     const std::filesystem::path interpolation = root / "interpolation";
     const std::filesystem::path coreSource =
         std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core";
     const std::filesystem::path core3 = root / "NativeSharp.Core3";
     std::filesystem::create_directories(core3, filesystemError);
-    for (const std::filesystem::directory_entry& entry :
-         std::filesystem::directory_iterator(coreSource))
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(coreSource))
     {
         const std::string filename = entry.path().filename().string();
-        if (entry.is_regular_file() &&
-            (filename == "String.ns" || filename == "NumericLimits.ns"))
+        if (entry.is_regular_file() && (filename == "String.ns" || filename == "NumericLimits.ns"))
         {
-            std::filesystem::copy_file(
-                entry.path(),
-                core3 / entry.path().filename(),
-                std::filesystem::copy_options::overwrite_existing,
-                filesystemError);
+            std::filesystem::copy_file(entry.path(), core3 / entry.path().filename(),
+                                       std::filesystem::copy_options::overwrite_existing, filesystemError);
         }
     }
     writeFile(core3 / "NativeSharp.Core3.nsproj",
-        "<Project><PropertyGroup><Name>NativeSharpCore3</Name>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>NativeSharpCore3</Name>"
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
     const std::string coreProject = (core3 / "NativeSharp.Core3.nsproj").generic_string();
     writeProject(interpolation, "T29Interpolation", R"NS(
 using NativeSharp.Core;
@@ -249,16 +234,14 @@ public class Program
         return 0;
     }
 }
-)NS", "<ProjectReference Include=\"" + coreProject + "\"/>");
+)NS",
+                 "<ProjectReference Include=\"" + coreProject + "\"/>");
 
     diagnostic.clear();
-    const bool interpolationOk = compileAndRun(
-        interpolation / "T29Interpolation.nsproj",
-        interpolation / "T29Interpolation.exe",
-        diagnostic);
-    tests.expect(interpolationOk,
-        "runtime interpolation evaluates holes once in source order and formats at O0-O3 (" +
-            diagnostic + ")");
+    const bool interpolationOk =
+        compileAndRun(interpolation / "T29Interpolation.nsproj", interpolation / "T29Interpolation.exe", diagnostic);
+    tests.expect(interpolationOk, "runtime interpolation evaluates holes once in source order and formats at O0-O3 (" +
+                                      diagnostic + ")");
 
     const std::filesystem::path noHeapStatic = root / "noheap-static";
     writeProject(noHeapStatic, "T29NoHeapStatic", R"NS(
@@ -271,15 +254,13 @@ public class Program
     }
 }
 )NS");
-    const std::string noHeapStaticProject =
-        (noHeapStatic / "T29NoHeapStatic.nsproj").string();
-    const std::array<std::string_view, 3> noHeapStaticArguments = {
-        "--dump-project-oop-hir", noHeapStaticProject, "-O0"};
+    const std::string noHeapStaticProject = (noHeapStatic / "T29NoHeapStatic.nsproj").string();
+    const std::array<std::string_view, 3> noHeapStaticArguments = {"--dump-project-oop-hir", noHeapStaticProject,
+                                                                   "-O0"};
     std::string output;
     diagnostic.clear();
     tests.expect(runDriver(noHeapStaticArguments, output, diagnostic) == ExitCode::Success,
-        "fully static interpolation remains allocation-free in a noheap callable (" +
-            diagnostic + ")");
+                 "fully static interpolation remains allocation-free in a noheap callable (" + diagnostic + ")");
 
     const std::filesystem::path noHeapRuntime = root / "noheap-runtime";
     writeProject(noHeapRuntime, "T29NoHeapRuntime", R"NS(
@@ -292,17 +273,16 @@ public class Program
         return text.Length;
     }
 }
-)NS", "<ProjectReference Include=\"" + coreProject + "\"/>");
-    const std::string noHeapRuntimeProject =
-        (noHeapRuntime / "T29NoHeapRuntime.nsproj").string();
-    const std::array<std::string_view, 3> noHeapRuntimeArguments = {
-        "--dump-project-oop-hir", noHeapRuntimeProject, "-O0"};
+)NS",
+                 "<ProjectReference Include=\"" + coreProject + "\"/>");
+    const std::string noHeapRuntimeProject = (noHeapRuntime / "T29NoHeapRuntime.nsproj").string();
+    const std::array<std::string_view, 3> noHeapRuntimeArguments = {"--dump-project-oop-hir", noHeapRuntimeProject,
+                                                                    "-O0"};
     output.clear();
     diagnostic.clear();
     tests.expect(runDriver(noHeapRuntimeArguments, output, diagnostic) != ExitCode::Success &&
-            diagnostic.find("NS3030") != std::string::npos,
-        "runtime interpolation cannot hide allocation inside a noheap callable (" +
-            diagnostic + ")");
+                     diagnostic.find("NS3030") != std::string::npos,
+                 "runtime interpolation cannot hide allocation inside a noheap callable (" + diagnostic + ")");
 
     const std::filesystem::path invalidFormat = root / "invalid-format";
     writeProject(invalidFormat, "T29InvalidFormat", R"NS(
@@ -315,17 +295,14 @@ public class Program
     }
 }
 )NS");
-    const std::string invalidFormatProject =
-        (invalidFormat / "T29InvalidFormat.nsproj").string();
-    const std::array<std::string_view, 3> invalidFormatArguments = {
-        "--dump-project-method-bodies", invalidFormatProject, "-O0"};
+    const std::string invalidFormatProject = (invalidFormat / "T29InvalidFormat.nsproj").string();
+    const std::array<std::string_view, 3> invalidFormatArguments = {"--dump-project-method-bodies",
+                                                                    invalidFormatProject, "-O0"};
     output.clear();
     diagnostic.clear();
     tests.expect(runDriver(invalidFormatArguments, output, diagnostic) != ExitCode::Success &&
-            diagnostic.find("runtime interpolation format must be D or X") !=
-                std::string::npos,
-        "invalid runtime interpolation formats fail with a precise diagnostic (" +
-            diagnostic + ")");
+                     diagnostic.find("runtime interpolation format must be D or X") != std::string::npos,
+                 "invalid runtime interpolation formats fail with a precise diagnostic (" + diagnostic + ")");
 
     const std::filesystem::path declaration = root / "declaration";
     writeProject(declaration, "T29Declaration", R"NS(
@@ -339,14 +316,13 @@ public class Program
 }
 )NS");
     const std::string declarationProject = (declaration / "T29Declaration.nsproj").string();
-    const std::array<std::string_view, 3> declarationArguments = {
-        "--dump-project-method-bodies", declarationProject, "-O0"};
+    const std::array<std::string_view, 3> declarationArguments = {"--dump-project-method-bodies", declarationProject,
+                                                                  "-O0"};
     output.clear();
     diagnostic.clear();
     tests.expect(runDriver(declarationArguments, output, diagnostic) != ExitCode::Success &&
-            diagnostic.find("requires an explicit '{ ... }' block") != std::string::npos,
-        "a local declaration after if requires braces with a precise diagnostic (" +
-            diagnostic + ")");
+                     diagnostic.find("requires an explicit '{ ... }' block") != std::string::npos,
+                 "a local declaration after if requires braces with a precise diagnostic (" + diagnostic + ")");
 
     return tests.resultKeeping(root);
 }

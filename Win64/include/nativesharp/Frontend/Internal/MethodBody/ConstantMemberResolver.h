@@ -5,23 +5,16 @@
 class ConstantMemberResolver final : public ProjectConstantMemberResolver
 {
 public:
-    ConstantMemberResolver(
-        const ProjectMethodBodyModel& model,
-        std::size_t callableOrdinal) noexcept;
+    ConstantMemberResolver(const ProjectMethodBodyModel& model, std::size_t callableOrdinal) noexcept;
 
     std::optional<ProjectIntegerValue> resolveDirectInteger(const ast::AstNode* syntax) const override;
 
-    std::optional<std::size_t> resolveConstantMember(
-        const ast::AstNode* syntax,
-        std::optional<std::size_t> declaringTypeOrdinal) const override;
-    bool describeConstantMember(
-        std::size_t memberOrdinal,
-        bool& isEnumConstant,
-        std::int64_t& enumConstantValue,
-        std::string& enumUnderlyingTypeKey,
-        const ast::AstNode*& initializer,
-        std::string& declaredTypeKey,
-        std::optional<std::size_t>& declaringTypeOrdinal) const override;
+    std::optional<std::size_t> resolveConstantMember(const ast::AstNode* syntax,
+                                                     std::optional<std::size_t> declaringTypeOrdinal) const override;
+    bool describeConstantMember(std::size_t memberOrdinal, bool& isEnumConstant, std::int64_t& enumConstantValue,
+                                std::string& enumUnderlyingTypeKey, const ast::AstNode*& initializer,
+                                std::string& declaredTypeKey,
+                                std::optional<std::size_t>& declaringTypeOrdinal) const override;
     std::string resolveTypeKey(const ast::TypeSyntax* typeSyntax) const override;
 
 private:

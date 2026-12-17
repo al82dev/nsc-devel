@@ -15,4 +15,4 @@ struct StaticAssertConstant final
     double floatingValue = 0.0;
     bool booleanValue = false;
 };
-}
+} // namespace nativesharp::frontend::internal

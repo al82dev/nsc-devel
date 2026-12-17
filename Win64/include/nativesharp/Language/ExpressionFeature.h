@@ -12,4 +12,4 @@ enum class ExpressionFeature
     StaticInterpolation,
     WithExpressions
 };
-}
+} // namespace nativesharp::language

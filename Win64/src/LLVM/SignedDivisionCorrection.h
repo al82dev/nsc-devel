@@ -63,11 +63,6 @@ using namespace llvm_api;
 //
 // Devuelve el divisor QUE HAY QUE PASARLE a sdiv/srem. `width` es el ancho en bits del tipo del
 // operando; `integerType` su tipo LLVM.
-LLVMValueRef correctedSignedDivisor(
-    LLVMBuilderRef builder,
-    LLVMTypeRef integerType,
-    LLVMValueRef dividend,
-    LLVMValueRef divisor,
-    unsigned width,
-    std::string_view stem);
-}
+LLVMValueRef correctedSignedDivisor(LLVMBuilderRef builder, LLVMTypeRef integerType, LLVMValueRef dividend,
+                                    LLVMValueRef divisor, unsigned width, std::string_view stem);
+} // namespace nativesharp::llvm_backend

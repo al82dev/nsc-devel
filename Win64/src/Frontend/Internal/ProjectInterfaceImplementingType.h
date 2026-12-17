@@ -12,4 +12,4 @@ struct ProjectInterfaceImplementingType final
     std::size_t depth = 0;
     bool valueType = false;
 };
-}
+} // namespace nativesharp::frontend

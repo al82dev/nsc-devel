@@ -7,4 +7,4 @@ enum class MemberBodyBindingKind
     ThisReference,
     ThisMemberAccess
 };
-}
+} // namespace nativesharp::frontend

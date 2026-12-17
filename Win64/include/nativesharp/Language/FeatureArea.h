@@ -18,4 +18,4 @@ enum class FeatureArea
     Ffi,
     Numerics
 };
-}
+} // namespace nativesharp::language

@@ -13,8 +13,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -24,23 +24,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -51,29 +44,24 @@ ExitCode runDriver(
     return result;
 }
 
-bool rejected(
-    const std::filesystem::path& directory,
-    std::string_view source,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejected(const std::filesystem::path& directory, std::string_view source, std::string_view expected,
+              std::string& diagnostic)
 {
     writeProject(directory, "RejectedDeconstruction", source);
     const std::string project = (directory / "RejectedDeconstruction.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--check-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--check-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
     return result != ExitCode::Success && diagnostic.find(expected) != std::string::npos;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t02_deconstruction";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t02_deconstruction";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
@@ -163,25 +151,20 @@ namespace Deconstruction
 
     const std::string project = (root / "positive" / "Deconstruction.nsproj").string();
     const std::string executable = (root / "positive" / "Deconstruction.exe").string();
-    const std::array<std::string_view, 5> emitArguments = {
-        "--emit-project-oop-exe", project, "-O0", "-o", executable};
+    const std::array<std::string_view, 5> emitArguments = {"--emit-project-oop-exe", project, "-O0", "-o", executable};
     std::string output;
     std::string error;
     const ExitCode emitted = runDriver(emitArguments, output, error);
-    tests.expect(
-        emitted == ExitCode::Success,
-        "O0 compiles unit/unary, nested, nominal and ref-source deconstruction (" +
-            error + output + ")");
+    tests.expect(emitted == ExitCode::Success,
+                 "O0 compiles unit/unary, nested, nominal and ref-source deconstruction (" + error + output + ")");
     if (emitted == ExitCode::Success)
     {
-        tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
-            "deconstruction snapshots once and writes target leaves left-to-right");
+        tests.expect(std::system(("\"" + executable + "\"").c_str()) == 42,
+                     "deconstruction snapshots once and writes target leaves left-to-right");
     }
 
     std::string diagnostic;
-    tests.expect(
-        rejected(root / "nested_conversion", R"NS(
+    tests.expect(rejected(root / "nested_conversion", R"NS(
 class Program
 {
     public static int Main()
@@ -192,12 +175,12 @@ class Program
         return 0;
     }
 }
-)NS", "deconstruction element 1.0", diagnostic),
-        "a nested conversion failure identifies the exact leaf before lowering (" + diagnostic + ")");
+)NS",
+                          "deconstruction element 1.0", diagnostic),
+                 "a nested conversion failure identifies the exact leaf before lowering (" + diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "invalid_protocol", R"NS(
+    tests.expect(rejected(root / "invalid_protocol", R"NS(
 struct Bad
 {
     public (int, int) Deconstruct(int ignored) { return (20, 22); }
@@ -211,13 +194,12 @@ class Program
         return 0;
     }
 }
-)NS", "parameterless", diagnostic),
-        "the nominal protocol rejects a Deconstruct overload with the wrong signature (" +
-            diagnostic + ")");
+)NS",
+                          "parameterless", diagnostic),
+                 "the nominal protocol rejects a Deconstruct overload with the wrong signature (" + diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "ref_protocol", R"NS(
+    tests.expect(rejected(root / "ref_protocol", R"NS(
 struct Bad
 {
     public (int, int) Value;
@@ -232,12 +214,12 @@ class Program
         return 0;
     }
 }
-)NS", "returning a tuple by value", diagnostic),
-        "the nominal protocol rejects a ref-returning Deconstruct method (" + diagnostic + ")");
+)NS",
+                          "returning a tuple by value", diagnostic),
+                 "the nominal protocol rejects a ref-returning Deconstruct method (" + diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "move_only_temporary", R"NS(
+    tests.expect(rejected(root / "move_only_temporary", R"NS(
 struct Owner
 {
     public owned string Text;
@@ -256,8 +238,9 @@ class Program
         return answer;
     }
 }
-)NS", "hidden copy", diagnostic),
-        "a hidden temporary cannot copy a move-only nominal source (" + diagnostic + ")");
+)NS",
+                          "hidden copy", diagnostic),
+                 "a hidden temporary cannot copy a move-only nominal source (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

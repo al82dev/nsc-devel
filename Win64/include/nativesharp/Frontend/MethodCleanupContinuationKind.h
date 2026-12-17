@@ -47,4 +47,4 @@ enum class MethodCleanupContinuationKind
     Continue,
     Exception
 };
-}
+} // namespace nativesharp::frontend

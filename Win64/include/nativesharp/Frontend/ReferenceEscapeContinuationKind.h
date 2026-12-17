@@ -8,4 +8,4 @@ enum class ReferenceEscapeContinuationKind
     CallArguments,
     PointerPointee
 };
-}
+} // namespace nativesharp::frontend

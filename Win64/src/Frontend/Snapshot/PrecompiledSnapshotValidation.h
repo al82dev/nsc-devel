@@ -22,9 +22,7 @@ namespace nativesharp::frontend
 //     nodos, de tipos y el digest de clases del productor. Si falla, `reason` nombra la primera
 //     diferencia y la biblioteca va por la ruta de hoy (regla 0.4). Las identidades dentro de las
 //     secciones las comprueba cada modelo antes de instalar nada.
-bool validatePrecompiledSnapshot(
-    const compilation::PrecompiledSemanticSnapshot& snapshot,
-    std::span<const compilation::PrecompiledSnapshotDependency> loadedDependencies,
-    const PrecompiledSyntaxNodeIndex& apiIndex,
-    std::string& reason);
-}
+bool validatePrecompiledSnapshot(const compilation::PrecompiledSemanticSnapshot& snapshot,
+                                 std::span<const compilation::PrecompiledSnapshotDependency> loadedDependencies,
+                                 const PrecompiledSyntaxNodeIndex& apiIndex, std::string& reason);
+} // namespace nativesharp::frontend

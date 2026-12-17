@@ -22,4 +22,4 @@ void writeClassMemberSnapshot(PrecompiledSnapshotWriter& writer, const ClassMemb
 // EN: Reads a member written by writeClassMemberSnapshot; false when the bytes do not read.
 // ES: Lee un miembro escrito por writeClassMemberSnapshot; false si los bytes no se leen.
 bool readClassMemberSnapshot(PrecompiledSnapshotReader& reader, ClassMemberSymbol& member);
-}
+} // namespace nativesharp::frontend

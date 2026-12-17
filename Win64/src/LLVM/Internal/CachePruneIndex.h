@@ -48,11 +48,8 @@ public:
     // after `snapshot` was read. `walked` tells whether `kept` came from a folder walk (which
     // resets the reconciliation counter). Leaves the file alone when another prune rewrote it
     // after `snapshot` was read.
-    bool rewrite(
-        const CachePruneIndexSnapshot& snapshot,
-        std::span<const CachePruneIndexRecord> kept,
-        bool walked,
-        std::string& error) const;
+    bool rewrite(const CachePruneIndexSnapshot& snapshot, std::span<const CachePruneIndexRecord> kept, bool walked,
+                 std::string& error) const;
 
 private:
     bool appendLine(std::string_view line, std::string& error) const;
@@ -60,4 +57,4 @@ private:
     std::filesystem::path path_;
     std::filesystem::path lockPath_;
 };
-}
+} // namespace nativesharp::llvm_backend

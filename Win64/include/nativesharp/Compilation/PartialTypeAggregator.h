@@ -30,4 +30,4 @@ private:
     std::vector<MergedTypeDescriptor> types_;
     bool finalized_ = false;
 };
-}
+} // namespace nativesharp::compilation

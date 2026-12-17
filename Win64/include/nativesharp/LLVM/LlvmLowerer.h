@@ -34,4 +34,4 @@ private:
     std::unique_ptr<Implementation> implementation_;
     std::string error_;
 };
-}
+} // namespace nativesharp::llvm_backend

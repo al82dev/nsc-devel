@@ -17,4 +17,4 @@ struct FutureProtocol final
     bool singleConsumer = true;
     bool staticDispatch = true;
 };
-}
+} // namespace nativesharp::language

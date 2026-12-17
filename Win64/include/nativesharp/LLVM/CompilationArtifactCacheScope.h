@@ -16,4 +16,4 @@ public:
 private:
     const CompilationArtifactCache* previous_ = nullptr;
 };
-}
+} // namespace nativesharp::llvm_backend

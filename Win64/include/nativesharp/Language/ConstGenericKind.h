@@ -2,5 +2,11 @@
 
 namespace nativesharp::language
 {
-enum class ConstGenericKind { Integer, Boolean, Enumeration, Structural };
-}
+enum class ConstGenericKind
+{
+    Integer,
+    Boolean,
+    Enumeration,
+    Structural
+};
+} // namespace nativesharp::language

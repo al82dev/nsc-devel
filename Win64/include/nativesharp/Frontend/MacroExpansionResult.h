@@ -14,4 +14,4 @@ struct MacroExpansionResult final
     std::string error;
     std::vector<MacroExpansionRecord> expansions;
 };
-}
+} // namespace nativesharp::frontend

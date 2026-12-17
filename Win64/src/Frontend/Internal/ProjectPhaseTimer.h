@@ -11,11 +11,9 @@ namespace nativesharp::frontend::internal
 class ProjectPhaseTimer final
 {
 public:
-    ProjectPhaseTimer(
-        const std::function<void(std::string_view, std::chrono::nanoseconds)>& timingSink,
-        const std::function<void(const basic::CompilationEvent&)>& progressSink,
-        std::string_view& startedPhase,
-        std::string_view phase);
+    ProjectPhaseTimer(const std::function<void(std::string_view, std::chrono::nanoseconds)>& timingSink,
+                      const std::function<void(const basic::CompilationEvent&)>& progressSink,
+                      std::string_view& startedPhase, std::string_view phase);
 
     ~ProjectPhaseTimer();
 
@@ -25,4 +23,4 @@ private:
     std::string_view phase_;
     std::chrono::steady_clock::time_point started_;
 };
-}
+} // namespace nativesharp::frontend::internal

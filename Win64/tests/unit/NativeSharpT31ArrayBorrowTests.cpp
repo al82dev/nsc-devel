@@ -36,10 +36,7 @@ std::string readFile(const std::filesystem::path& path)
     return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -52,9 +49,11 @@ ExitCode runDriver(
 
 bool hasDiagnostic(const ProjectCompilation& compilation, std::string_view text)
 {
-    return std::ranges::any_of(
-        compilation.diagnostics().diagnostics(),
-        [text](const auto& diagnostic) { return diagnostic.message().find(text) != std::string::npos; });
+    return std::ranges::any_of(compilation.diagnostics().diagnostics(),
+                               [text](const auto& diagnostic)
+                               {
+                                   return diagnostic.message().find(text) != std::string::npos;
+                               });
 }
 
 std::string diagnosticText(const ProjectCompilation& compilation)
@@ -62,32 +61,30 @@ std::string diagnosticText(const ProjectCompilation& compilation)
     std::string result;
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (!result.empty()) result += " | ";
+        if (!result.empty())
+        {
+            result += " | ";
+        }
         result += diagnostic.message();
     }
     return result;
 }
 
-void expectRejected(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view diagnostic)
+void expectRejected(TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                    std::string_view source, std::string_view diagnostic)
 {
     const std::filesystem::path directory = root / std::string(name);
     writeFile(directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     ProjectCompilation compilation;
     std::string error;
-    const bool accepted = compilation.compileProjectMethodBodies(
-        directory / (std::string(name) + ".nsproj"), error);
+    const bool accepted = compilation.compileProjectMethodBodies(directory / (std::string(name) + ".nsproj"), error);
     tests.expect(!accepted && hasDiagnostic(compilation, diagnostic),
-        std::string(name) + " is rejected for the intended lifetime reason (" + error +
-        "; diagnostics: " + diagnosticText(compilation) + ")");
+                 std::string(name) + " is rejected for the intended lifetime reason (" + error +
+                     "; diagnostics: " + diagnosticText(compilation) + ")");
 }
 
 constexpr std::string_view kBorrowedPrelude = R"NS(
@@ -104,13 +101,12 @@ public borrowed struct BorrowedReference<T>
     public T Get() { return target; }
 }
 )NS";
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t31_array_borrow";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t31_array_borrow";
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
     std::filesystem::create_directories(root, ignored);
@@ -120,8 +116,8 @@ int main()
 
     const std::filesystem::path producer = root / "producer";
     writeFile(producer / "JaggedProducer.nsproj",
-        "<Project><PropertyGroup><Name>JaggedProducer</Name><OutputType>StaticLibrary</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>JaggedProducer</Name><OutputType>StaticLibrary</OutputType>"
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
     writeFile(producer / "Api.ns", R"NS(
 namespace JaggedApi
 {
@@ -136,43 +132,45 @@ namespace JaggedApi
 )NS");
     const std::string producerProject = (producer / "JaggedProducer.nsproj").string();
     const std::string producerLibrary = (producer / "JaggedProducer.lib").string();
-    const std::array<std::string_view, 5> producerArguments = {
-        "-O0", "--emit-project-oop-lib", producerProject, "-o", producerLibrary};
+    const std::array<std::string_view, 5> producerArguments = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                               producerLibrary};
     std::string output;
     std::string error;
     ProjectCompilation producerProbe;
     std::string producerProbeError;
-    const bool producerSemantics = producerProbe.compileProjectMethodBodies(
-        producer / "JaggedProducer.nsproj", producerProbeError);
+    const bool producerSemantics =
+        producerProbe.compileProjectMethodBodies(producer / "JaggedProducer.nsproj", producerProbeError);
     const ExitCode producerResult = runDriver(producerArguments, output, error);
     tests.expect(producerResult == ExitCode::Success,
-        "T31 producer emits jagged-array NSMETA and library at O0 (exit=" +
-        std::to_string(static_cast<int>(producerResult)) + "; semantic=" +
-        (producerSemantics ? "ok" : "failed") + "; " + producerProbeError + "; diagnostics: " +
-        diagnosticText(producerProbe) + "; " + error + output + ")");
+                 "T31 producer emits jagged-array NSMETA and library at O0 (exit=" +
+                     std::to_string(static_cast<int>(producerResult)) +
+                     "; semantic=" + (producerSemantics ? "ok" : "failed") + "; " + producerProbeError +
+                     "; diagnostics: " + diagnosticText(producerProbe) + "; " + error + output + ")");
 
     nativesharp::interop::LibraryMetadata metadata;
     nativesharp::interop::LibraryMetadataCodec codec;
     error.clear();
     const bool metadataRead = codec.read(producer / "JaggedProducer.nsmeta", metadata, error);
-    const auto sum = std::ranges::find_if(metadata.members, [](const auto& member) {
-        return member.name == "Sum";
-    });
+    const auto sum = std::ranges::find_if(metadata.members,
+                                          [](const auto& member)
+                                          {
+                                              return member.name == "Sum";
+                                          });
     tests.expect(metadataRead && sum != metadata.members.end() && sum->parameters.size() == 1 &&
-            sum->parameters[0].typeKey == "builtin:int[][]",
-        "NSMETA preserves the exact nested native-array parameter key across modules (" + error + ")");
+                     sum->parameters[0].typeKey == "builtin:int[][]",
+                 "NSMETA preserves the exact nested native-array parameter key across modules (" + error + ")");
 
     const std::filesystem::path consumer = root / "consumer";
     writeFile(consumer / "JaggedConsumer.nsproj",
-        "<Project><PropertyGroup><Name>JaggedConsumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + (producer / "JaggedProducer.lib").generic_string() +
-        "\" Metadata=\"" + (producer / "JaggedProducer.nsmeta").generic_string() +
-        "\"/></ItemGroup></Project>");
-    writeFile(consumer / "BorrowedReference.ns",
-        readFile(std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/BorrowedReference.ns"));
+              "<Project><PropertyGroup><Name>JaggedConsumer</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup><ItemGroup>"
+              "<LibraryReference Include=\"" +
+                  (producer / "JaggedProducer.lib").generic_string() + "\" Metadata=\"" +
+                  (producer / "JaggedProducer.nsmeta").generic_string() + "\"/></ItemGroup></Project>");
+    writeFile(consumer / "BorrowedReference.ns", readFile(std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) /
+                                                          "stdlib/NativeSharp.Core/BorrowedReference.ns"));
     writeFile(consumer / "Span.ns",
-        readFile(std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/Span.ns"));
+              readFile(std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/Span.ns"));
     writeFile(consumer / "Support.ns", R"NS(
 namespace NativeSharp.Core
 {
@@ -250,8 +248,8 @@ public class Program
     // result: a plain array does not destroy the class references in its slots.
     const std::string consumerProject = (consumer / "JaggedConsumer.nsproj").string();
     const std::string originalExecutable = (consumer / "JaggedConsumer.original.exe").string();
-    const std::array<std::string_view, 6> originalArguments = {
-        "-O0", "--emit-project-oop-exe", consumerProject, "-o", originalExecutable, "--no-artifact-cache"};
+    const std::array<std::string_view, 6> originalArguments = {"-O0", "--emit-project-oop-exe", consumerProject,
+                                                               "-o",  originalExecutable,       "--no-artifact-cache"};
     output.clear();
     error.clear();
     const bool originalEmitted = runDriver(originalArguments, output, error) == ExitCode::Success;
@@ -265,8 +263,8 @@ public class Program
 #endif
         const int originalResult = std::system(originalCommand.c_str());
         tests.expect(originalResult == 5,
-            "historical plain-array example reaches its old destruction expectation (exit=" +
-                std::to_string(originalResult) + ")");
+                     "historical plain-array example reaches its old destruction expectation (exit=" +
+                         std::to_string(originalResult) + ")");
     }
 
     // The remaining cleanup assertions require an array that owns its elements.
@@ -281,13 +279,14 @@ public class Program
     }
 
     const std::string executable = (consumer / "JaggedConsumer.exe").string();
-    const std::array<std::string_view, 5> consumerArguments = {
-        "-O0", "--emit-project-oop-exe", consumerProject, "-o", executable};
+    const std::array<std::string_view, 5> consumerArguments = {"-O0", "--emit-project-oop-exe", consumerProject, "-o",
+                                                               executable};
     output.clear();
     error.clear();
     const bool consumerEmitted = runDriver(consumerArguments, output, error) == ExitCode::Success;
     tests.expect(consumerEmitted,
-        "T31 consumer compiles and links jagged arrays, views and owning initializers at O0 (" + error + output + ")");
+                 "T31 consumer compiles and links jagged arrays, views and owning initializers at O0 (" + error +
+                     output + ")");
     if (consumerEmitted)
     {
 #if defined(NSC_TEST_CONSOLIDATED_HOST)
@@ -296,42 +295,40 @@ public class Program
         const std::string command = "cmd.exe /d /s /c \"\"" + executable + "\"\"";
 #endif
         const int executionResult = std::system(command.c_str());
-        tests.expect(executionResult == 0,
+        tests.expect(
+            executionResult == 0,
             "jagged destruction, slot clearing, owning initializer cleanup and borrows execute exactly once (exit=" +
                 std::to_string(executionResult) + ")");
     }
 
-    const std::array<std::string_view, 3> hirArguments = {
-        "--dump-project-oop-hir", consumerProject, "-O0"};
+    const std::array<std::string_view, 3> hirArguments = {"--dump-project-oop-hir", consumerProject, "-O0"};
     output.clear();
     error.clear();
     const bool hirDumped = runDriver(hirArguments, output, error) == ExitCode::Success;
     tests.expect(hirDumped && output.find("type=builtin:int[][]") != std::string::npos &&
-            output.find("array-allocation") != std::string::npos &&
-            output.find("integer-constant type=builtin:int value=4") != std::string::npos,
-        "HIR publishes nested array allocation and folds fixed Length without hidden storage (" + error + ")");
+                     output.find("array-allocation") != std::string::npos &&
+                     output.find("integer-constant type=builtin:int value=4") != std::string::npos,
+                 "HIR publishes nested array allocation and folds fixed Length without hidden storage (" + error + ")");
 
-    const std::array<std::string_view, 3> mirArguments = {
-        "--dump-project-oop-mir", consumerProject, "-O0"};
+    const std::array<std::string_view, 3> mirArguments = {"--dump-project-oop-mir", consumerProject, "-O0"};
     output.clear();
     error.clear();
     const bool mirDumped = runDriver(mirArguments, output, error) == ExitCode::Success;
     tests.expect(mirDumped && output.find("type=builtin:int[][]") != std::string::npos &&
-            output.find("array-allocate") != std::string::npos &&
-            output.find("deallocate") != std::string::npos,
-        "MIR exposes the real jagged representation and explicit destruction cost (" + error + ")");
+                     output.find("array-allocate") != std::string::npos &&
+                     output.find("deallocate") != std::string::npos,
+                 "MIR exposes the real jagged representation and explicit destruction cost (" + error + ")");
 
     const std::string debugObject = (consumer / "JaggedConsumer.debug.obj").string();
-    const std::array<std::string_view, 6> debugArguments = {
-        "-g", "-O0", "--emit-project-oop-obj", consumerProject, "-o", debugObject};
+    const std::array<std::string_view, 6> debugArguments = {"-g", "-O0",      "--emit-project-oop-obj", consumerProject,
+                                                            "-o", debugObject};
     output.clear();
     error.clear();
     const bool debugEmitted = runDriver(debugArguments, output, error) == ExitCode::Success;
     const std::string debugBytes = debugEmitted ? readFile(debugObject) : std::string{};
-    tests.expect(debugEmitted &&
-            debugBytes.find("builtin:int[][]") != std::string::npos &&
-            debugBytes.find("builtin:int[]") != std::string::npos,
-        "CodeView object preserves both jagged header type names (" + error + output + ")");
+    tests.expect(debugEmitted && debugBytes.find("builtin:int[][]") != std::string::npos &&
+                     debugBytes.find("builtin:int[]") != std::string::npos,
+                 "CodeView object preserves both jagged header type names (" + error + output + ")");
 
     expectRejected(tests, root, "BorrowEscape", std::string(kBorrowedPrelude) + R"NS(
 public class Case
@@ -342,7 +339,8 @@ public class Case
         return new BorrowedReference<Resource>(owner);
     }
 }
-)NS", "borrows from local 'owner' and cannot be returned");
+)NS",
+                   "borrows from local 'owner' and cannot be returned");
 
     expectRejected(tests, root, "BorrowOwnerMove", std::string(kBorrowedPrelude) + R"NS(
 public class Case
@@ -355,7 +353,8 @@ public class Case
         return view.Get().Value;
     }
 }
-)NS", "cannot move owner 'owner' while a borrowed local is alive");
+)NS",
+                   "cannot move owner 'owner' while a borrowed local is alive");
 
     expectRejected(tests, root, "BorrowReassignmentOwnerMove", std::string(kBorrowedPrelude) + R"NS(
 public class Case
@@ -370,14 +369,16 @@ public class Case
         return view.Get().Value;
     }
 }
-)NS", "view reassignment has a different local owner");
+)NS",
+                   "view reassignment has a different local owner");
 
     expectRejected(tests, root, "BorrowRetention", std::string(kBorrowedPrelude) + R"NS(
 public class Case
 {
     public BorrowedReference<Resource> retained;
 }
-)NS", "cannot have view type");
+)NS",
+                   "cannot have view type");
 
     expectRejected(tests, root, "ReadOnlyMutation", R"NS(
 public borrowed struct ReadOnlyArrayView
@@ -394,14 +395,15 @@ public class Case
         view[0] = 42;
     }
 }
-)NS", "has no accessible setter");
+)NS",
+                   "has no accessible setter");
 
-    const std::string borrowedSource = readFile(
-        std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/BorrowedReference.ns");
+    const std::string borrowedSource =
+        readFile(std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/BorrowedReference.ns");
     tests.expect(borrowedSource.find("public borrowed struct BorrowedReference<T>") != std::string::npos &&
-            borrowedSource.find("~BorrowedReference") == std::string::npos &&
-            borrowedSource.find("delete target") == std::string::npos,
-        "NativeSharp.Core publishes a one-reference non-owning relationship that never destroys its target");
+                     borrowedSource.find("~BorrowedReference") == std::string::npos &&
+                     borrowedSource.find("delete target") == std::string::npos,
+                 "NativeSharp.Core publishes a one-reference non-owning relationship that never destroys its target");
 
     std::filesystem::remove_all(root, ignored);
     return tests.result();

@@ -25,11 +25,17 @@ std::string environmentValue(const char* name)
 #if defined(_WIN32)
     char value[256]{};
     const DWORD length = GetEnvironmentVariableA(name, value, static_cast<DWORD>(sizeof(value)));
-    if (length == 0U || length >= sizeof(value)) return {};
+    if (length == 0U || length >= sizeof(value))
+    {
+        return {};
+    }
     return std::string(value, length);
 #else
     const char* value = std::getenv(name);
-    if (value == nullptr) return {};
+    if (value == nullptr)
+    {
+        return {};
+    }
     return std::string(value);
 #endif
 }
@@ -43,18 +49,34 @@ struct CheckSettings final
 
 const CheckSettings& settings()
 {
-    static const CheckSettings value = [] {
+    static const CheckSettings value = []
+    {
         CheckSettings parsed;
         const std::string requested = environmentValue("NSC_HEAP_CHECK");
-        if (requested == "phase" || requested == "1") parsed.level = HeapIntegrityCheck::Level::Phase;
-        else if (requested == "scope") parsed.level = HeapIntegrityCheck::Level::Scope;
-        else if (requested == "action") parsed.level = HeapIntegrityCheck::Level::Action;
-        else if (requested == "all") parsed.level = HeapIntegrityCheck::Level::All;
+        if (requested == "phase" || requested == "1")
+        {
+            parsed.level = HeapIntegrityCheck::Level::Phase;
+        }
+        else if (requested == "scope")
+        {
+            parsed.level = HeapIntegrityCheck::Level::Scope;
+        }
+        else if (requested == "action")
+        {
+            parsed.level = HeapIntegrityCheck::Level::Action;
+        }
+        else if (requested == "all")
+        {
+            parsed.level = HeapIntegrityCheck::Level::All;
+        }
         const std::string every = environmentValue("NSC_HEAP_CHECK_EVERY");
         if (!every.empty() && every.find_first_not_of("0123456789") == std::string::npos)
         {
             const auto parsedEvery = std::strtoull(every.c_str(), nullptr, 10);
-            if (parsedEvery > 0U) parsed.every = static_cast<std::uint64_t>(parsedEvery);
+            if (parsedEvery > 0U)
+            {
+                parsed.every = static_cast<std::uint64_t>(parsedEvery);
+            }
         }
         const std::string abortRequested = environmentValue("NSC_HEAP_CHECK_ABORT");
         parsed.abortOnFailure = !abortRequested.empty() && abortRequested != "0";
@@ -84,12 +106,18 @@ const char* crtHeapStatusName(int status)
 {
     switch (status)
     {
-    case _HEAPOK: return "_HEAPOK";
-    case _HEAPEMPTY: return "_HEAPEMPTY";
-    case _HEAPBADBEGIN: return "_HEAPBADBEGIN";
-    case _HEAPBADNODE: return "_HEAPBADNODE";
-    case _HEAPBADPTR: return "_HEAPBADPTR";
-    default: return "unknown";
+    case _HEAPOK:
+        return "_HEAPOK";
+    case _HEAPEMPTY:
+        return "_HEAPEMPTY";
+    case _HEAPBADBEGIN:
+        return "_HEAPBADBEGIN";
+    case _HEAPBADNODE:
+        return "_HEAPBADNODE";
+    case _HEAPBADPTR:
+        return "_HEAPBADPTR";
+    default:
+        return "unknown";
     }
 }
 
@@ -99,18 +127,30 @@ const char* crtHeapStatusName(int status)
 bool validateEveryProcessHeap(std::string& failure)
 {
     DWORD count = GetProcessHeaps(0, nullptr);
-    if (count == 0U) return true;
+    if (count == 0U)
+    {
+        return true;
+    }
     std::vector<HANDLE> heaps(static_cast<std::size_t>(count), nullptr);
     count = GetProcessHeaps(count, heaps.data());
-    if (count == 0U) return true;
-    if (static_cast<std::size_t>(count) < heaps.size()) heaps.resize(static_cast<std::size_t>(count));
+    if (count == 0U)
+    {
+        return true;
+    }
+    if (static_cast<std::size_t>(count) < heaps.size())
+    {
+        heaps.resize(static_cast<std::size_t>(count));
+    }
     for (std::size_t index = 0; index < heaps.size(); ++index)
     {
-        if (heaps[index] == nullptr) continue;
+        if (heaps[index] == nullptr)
+        {
+            continue;
+        }
         if (HeapValidate(heaps[index], 0, nullptr) == FALSE)
         {
-            failure = "HeapValidate failed on process heap " + std::to_string(index) + " of " +
-                std::to_string(heaps.size());
+            failure =
+                "HeapValidate failed on process heap " + std::to_string(index) + " of " + std::to_string(heaps.size());
             return false;
         }
     }
@@ -129,7 +169,10 @@ bool heapsAreConsistent(bool everyHeap, std::string& failure)
         failure = std::string("_heapchk returned ") + crtHeapStatusName(status);
         return false;
     }
-    if (everyHeap) return validateEveryProcessHeap(failure);
+    if (everyHeap)
+    {
+        return validateEveryProcessHeap(failure);
+    }
     return true;
 #else
     (void)everyHeap;
@@ -147,9 +190,9 @@ void reportFailure(std::string_view where, const std::string& failure)
     std::fprintf(stderr, "check point : %.*s\n", static_cast<int>(where.size()), where.data());
     std::fprintf(stderr, "status      : %s\n", failure.c_str());
     std::fprintf(stderr, "elapsed     : %llums\n",
-        static_cast<unsigned long long>(DiagnosticTrace::elapsedMilliseconds()));
+                 static_cast<unsigned long long>(DiagnosticTrace::elapsedMilliseconds()));
     std::fprintf(stderr, "working set : %lluMB\n",
-        static_cast<unsigned long long>(DiagnosticTrace::workingSetBytes() / 1024U / 1024U));
+                 static_cast<unsigned long long>(DiagnosticTrace::workingSetBytes() / 1024U / 1024U));
     const std::string stack = DiagnosticTrace::currentStack();
     std::fprintf(stderr, "open scopes : %s\n", stack.empty() ? "(none)" : stack.c_str());
     const std::vector<std::string> recent = DiagnosticTrace::recentLines();
@@ -160,7 +203,10 @@ void reportFailure(std::string_view where, const std::string& failure)
     else
     {
         std::fprintf(stderr, "recent trace (%zu lines, oldest first):\n", recent.size());
-        for (const std::string& line : recent) std::fprintf(stderr, "  %s\n", line.c_str());
+        for (const std::string& line : recent)
+        {
+            std::fprintf(stderr, "  %s\n", line.c_str());
+        }
     }
     std::fprintf(stderr, "========================================\n");
     std::fflush(stderr);
@@ -179,10 +225,16 @@ bool HeapIntegrityCheck::activeFor(Level required) noexcept
 
 bool HeapIntegrityCheck::verify(Level required, std::string_view where)
 {
-    if (!activeFor(required)) return true;
+    if (!activeFor(required))
+    {
+        return true;
+    }
     const std::uint64_t opportunity = gOpportunities.fetch_add(1U, std::memory_order_relaxed);
     const std::uint64_t every = settings().every;
-    if (every > 1U && opportunity % every != 0U) return true;
+    if (every > 1U && opportunity % every != 0U)
+    {
+        return true;
+    }
     return verifyNow(where);
 }
 
@@ -194,12 +246,17 @@ bool HeapIntegrityCheck::verifyNow(std::string_view where)
     if (heapsAreConsistent(everyHeap, failure))
     {
         if (DiagnosticTrace::enabled(DiagnosticTrace::Channel::Heap))
+        {
             DiagnosticTrace::write(DiagnosticTrace::Channel::Heap, std::string("ok ") + std::string(where));
+        }
         return true;
     }
     gFailures.fetch_add(1U, std::memory_order_relaxed);
     reportFailure(where, failure);
-    if (settings().abortOnFailure) std::abort();
+    if (settings().abortOnFailure)
+    {
+        std::abort();
+    }
     return false;
 }
 

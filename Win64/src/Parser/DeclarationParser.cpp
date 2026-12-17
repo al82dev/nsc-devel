@@ -40,7 +40,10 @@ ast::AstNode* Parser::parseCompilationUnit()
     }
 
     unit->setRange(join(start, current().range()));
-    if (sawGotoSyntax_) lowerGotoStatements(unit);
+    if (sawGotoSyntax_)
+    {
+        lowerGotoStatements(unit);
+    }
     return unit;
 }
 
@@ -78,8 +81,7 @@ ast::AstNode* Parser::parseNamespaceMember()
     {
         return parseImportDirective();
     }
-    if (at(TokenKind::KwExport) &&
-        peek().kind() == TokenKind::Identifier && peek().lexeme() == "import")
+    if (at(TokenKind::KwExport) && peek().kind() == TokenKind::Identifier && peek().lexeme() == "import")
     {
         consume();
         return parseImportDirective(true);
@@ -107,22 +109,24 @@ ast::AstNode* Parser::parseImportDirective(bool reexport)
     lexer::Token first = current();
     lexer::Token last = first;
     std::string target;
-    if (!parseExplicitImportTarget(kind, first, last, target)) return nullptr;
+    if (!parseExplicitImportTarget(kind, first, last, target))
+    {
+        return nullptr;
+    }
 
     std::string alias;
-    if (!parseExplicitImportAlias(alias, last)) return nullptr;
-    if ((kind == ExplicitImportKind::Extensions ||
-         kind == ExplicitImportKind::RestrictedGlob) && !alias.empty())
+    if (!parseExplicitImportAlias(alias, last))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidUsingTarget,
-            diagnostics::DiagnosticSeverity::Error,
-            tokenRangeFrom(beginIndex),
-            "extension and restricted-glob imports cannot declare an alias");
+        return nullptr;
+    }
+    if ((kind == ExplicitImportKind::Extensions || kind == ExplicitImportKind::RestrictedGlob) && !alias.empty())
+    {
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidUsingTarget, diagnostics::DiagnosticSeverity::Error,
+                            tokenRangeFrom(beginIndex),
+                            "extension and restricted-glob imports cannot declare an alias");
     }
     expect(TokenKind::Semicolon, "';'");
-    return makeExplicitImport(
-        beginIndex, reexport, kind, first, last, std::move(target), std::move(alias));
+    return makeExplicitImport(beginIndex, reexport, kind, first, last, std::move(target), std::move(alias));
 }
 
 Parser::ExplicitImportKind Parser::parseExplicitImportKind()
@@ -150,11 +154,8 @@ Parser::ExplicitImportKind Parser::parseExplicitImportKind()
     return ExplicitImportKind::Module;
 }
 
-bool Parser::parseExplicitImportTarget(
-    ExplicitImportKind& kind,
-    lexer::Token& first,
-    lexer::Token& last,
-    std::string& target)
+bool Parser::parseExplicitImportTarget(ExplicitImportKind& kind, lexer::Token& first, lexer::Token& last,
+                                       std::string& target)
 {
     if (!at(TokenKind::Identifier))
     {
@@ -185,7 +186,10 @@ bool Parser::parseExplicitImportTarget(
 
 bool Parser::parseExplicitImportAlias(std::string& alias, lexer::Token& last)
 {
-    if (!at(TokenKind::KwAs) && !atContextualKeyword("as")) return true;
+    if (!at(TokenKind::KwAs) && !atContextualKeyword("as"))
+    {
+        return true;
+    }
     consume();
     if (!at(TokenKind::Identifier))
     {
@@ -198,22 +202,16 @@ bool Parser::parseExplicitImportAlias(std::string& alias, lexer::Token& last)
     return true;
 }
 
-ast::AstNode* Parser::makeExplicitImport(
-    std::size_t beginIndex,
-    bool reexport,
-    ExplicitImportKind kind,
-    const lexer::Token& first,
-    const lexer::Token& last,
-    std::string target,
-    std::string alias)
+ast::AstNode* Parser::makeExplicitImport(std::size_t beginIndex, bool reexport, ExplicitImportKind kind,
+                                         const lexer::Token& first, const lexer::Token& last, std::string target,
+                                         std::string alias)
 {
     const SourceRange range = tokenRangeFrom(beginIndex);
-    const bool importsSingleName = kind == ExplicitImportKind::Symbol ||
-        kind == ExplicitImportKind::Trait || !alias.empty();
+    const bool importsSingleName =
+        kind == ExplicitImportKind::Symbol || kind == ExplicitImportKind::Trait || !alias.empty();
     if (!importsSingleName)
     {
-        ast::AstNode* node = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::UsingNamespaceDirective, range);
+        ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::UsingNamespaceDirective, range);
         node->setText(std::move(target));
         node->setIntegerValue(static_cast<std::uint64_t>(kind));
         node->setFlag(reexport);
@@ -224,12 +222,11 @@ ast::AstNode* Parser::makeExplicitImport(
         const std::size_t dot = target.rfind('.');
         alias = dot == std::string::npos ? target : target.substr(dot + 1);
     }
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::UsingAliasDirective, range);
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::UsingAliasDirective, range);
     node->setText(std::move(alias));
     node->setAuxiliaryText(target);
-    node->setTypeSyntax(arena_.make<ast::TypeSyntax>(
-        join(first.range(), last.range()), TokenKind::Identifier, std::move(target)));
+    node->setTypeSyntax(
+        arena_.make<ast::TypeSyntax>(join(first.range(), last.range()), TokenKind::Identifier, std::move(target)));
     node->setIntegerValue(static_cast<std::uint64_t>(kind));
     node->setFlag(reexport);
     return node;
@@ -240,25 +237,35 @@ ast::AstNode* Parser::parseExtensionDeclaration(TokenKind accessibility)
     const std::size_t beginIndex = index_;
     const SourceRange keywordRange = consume().range();
     TokenKind receiverPass = TokenKind::Invalid;
-    if (atContextualKeyword("ref")) receiverPass = consume().kind();
-    else if (at(TokenKind::KwIn)) receiverPass = consume().kind();
+    if (atContextualKeyword("ref"))
+    {
+        receiverPass = consume().kind();
+    }
+    else if (at(TokenKind::KwIn))
+    {
+        receiverPass = consume().kind();
+    }
 
     std::vector<std::string> receiverGenericArguments = scanExtensionGenericArguments();
-    for (const std::string& name : receiverGenericArguments) knownTypeNames_.insert(name);
+    for (const std::string& name : receiverGenericArguments)
+    {
+        knownTypeNames_.insert(name);
+    }
     ast::TypeSyntax* receiverType = parseType();
     if (receiverType == nullptr)
     {
         synchronizeGlobal();
         return nullptr;
     }
-    ast::AstNode* extension = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::ExtensionDeclaration, keywordRange);
+    ast::AstNode* extension = arena_.make<ast::AstNode>(ast::AstNodeKind::ExtensionDeclaration, keywordRange);
     extension->setTypeSyntax(receiverType);
-    extension->setAuxiliaryText(
-        receiverPass == TokenKind::Invalid ? "value" :
-        receiverPass == TokenKind::KwIn ? "in" : "ref");
+    extension->setAuxiliaryText(receiverPass == TokenKind::Invalid ? "value"
+                                : receiverPass == TokenKind::KwIn  ? "in"
+                                                                   : "ref");
     for (const std::string& name : receiverGenericArguments)
+    {
         extension->addGenericParameter(name);
+    }
     KnownGenericTypeScope genericTypeScope(knownTypeNames_, extension);
     parseGenericConstraintClauses(extension);
     if (!expect(TokenKind::LeftBrace, "'{' after extension receiver type"))
@@ -273,10 +280,12 @@ ast::AstNode* Parser::parseExtensionDeclaration(TokenKind accessibility)
     while (!at(TokenKind::RightBrace) && !at(TokenKind::EndOfFile))
     {
         const std::size_t before = index_;
-        addExtensionMember(
-            extension, parseGlobalDeclaration(), receiverType, receiverPass,
-            accessibility, receiverGenericArguments);
-        if (index_ == before) consume();
+        addExtensionMember(extension, parseGlobalDeclaration(), receiverType, receiverPass, accessibility,
+                           receiverGenericArguments);
+        if (index_ == before)
+        {
+            consume();
+        }
     }
     parsingExtensionBody_ = previousExtensionContext;
     expect(TokenKind::RightBrace, "'}' after extension block");
@@ -293,15 +302,17 @@ std::vector<std::string> Parser::scanExtensionGenericArguments() const
         {
             for (std::size_t inner = cursor + 1;
                  inner < tokens_.size() && tokens_[inner].kind() != TokenKind::Greater &&
-                 tokens_[inner].kind() != TokenKind::EndOfFile; ++inner)
+                 tokens_[inner].kind() != TokenKind::EndOfFile;
+                 ++inner)
             {
                 if (tokens_[inner].kind() == TokenKind::Identifier)
+                {
                     arguments.emplace_back(tokens_[inner].lexeme());
+                }
             }
             break;
         }
-        if (tokens_[cursor].kind() == TokenKind::LeftBrace ||
-            tokens_[cursor].kind() == TokenKind::Semicolon ||
+        if (tokens_[cursor].kind() == TokenKind::LeftBrace || tokens_[cursor].kind() == TokenKind::Semicolon ||
             tokens_[cursor].kind() == TokenKind::EndOfFile)
         {
             break;
@@ -310,37 +321,35 @@ std::vector<std::string> Parser::scanExtensionGenericArguments() const
     return arguments;
 }
 
-ast::AstNode* Parser::makeExtensionReceiver(
-    ast::TypeSyntax* receiverType,
-    TokenKind receiverPass)
+ast::AstNode* Parser::makeExtensionReceiver(ast::TypeSyntax* receiverType, TokenKind receiverPass)
 {
-    ast::AstNode* receiver = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::ParameterDeclaration, receiverType->range());
+    ast::AstNode* receiver = arena_.make<ast::AstNode>(ast::AstNodeKind::ParameterDeclaration, receiverType->range());
     receiver->setText("__nsc_extension_this");
     ast::TypeSyntax* parameterType = cloneDeclarationType(receiverType);
     if (receiverPass != TokenKind::Invalid)
     {
-        parameterType->addModifier(ast::TypeModifierSyntax{
-            ast::TypeModifierSyntaxKind::Pointer, nullptr, parameterType->range()});
+        parameterType->addModifier(
+            ast::TypeModifierSyntax{ast::TypeModifierSyntaxKind::Pointer, nullptr, parameterType->range()});
         receiver->setAuxiliaryText(receiverPass == TokenKind::KwIn ? "pass:in" : "pass:ref");
     }
     receiver->setTypeSyntax(parameterType);
     return receiver;
 }
 
-void Parser::addExtensionMember(
-    ast::AstNode* extension,
-    ast::AstNode* member,
-    ast::TypeSyntax* receiverType,
-    TokenKind receiverPass,
-    TokenKind accessibility,
-    const std::vector<std::string>& genericArguments)
+void Parser::addExtensionMember(ast::AstNode* extension, ast::AstNode* member, ast::TypeSyntax* receiverType,
+                                TokenKind receiverPass, TokenKind accessibility,
+                                const std::vector<std::string>& genericArguments)
 {
-    if (member == nullptr) return;
+    if (member == nullptr)
+    {
+        return;
+    }
     if (member->kind() == ast::AstNodeKind::FunctionDeclaration)
     {
         if (member->hasModifier(TokenKind::KwStatic))
+        {
             member->setAuxiliaryText("nsc-extension-static");
+        }
         else
         {
             member->prependChild(makeExtensionReceiver(receiverType, receiverPass));
@@ -351,7 +360,10 @@ void Parser::addExtensionMember(
             member->setTokenKind(accessibility);
             member->addModifier(accessibility);
         }
-        for (const std::string& name : genericArguments) member->addGenericParameter(name);
+        for (const std::string& name : genericArguments)
+        {
+            member->addGenericParameter(name);
+        }
         extension->addChild(member);
         return;
     }
@@ -366,29 +378,27 @@ void Parser::addExtensionMember(
         addExtensionPropertyAccessors(extension, member, receiverType, receiverPass);
         return;
     }
-    diagnostics_.report(
-        diagnostics::DiagnosticId::ExpectedDeclaration,
-        diagnostics::DiagnosticSeverity::Error,
-        member->range(),
-        "an extension block may contain only namespace-function declarations");
+    diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                        member->range(), "an extension block may contain only namespace-function declarations");
 }
 
-void Parser::addExtensionPropertyAccessors(
-    ast::AstNode* extension,
-    ast::AstNode* property,
-    ast::TypeSyntax* receiverType,
-    TokenKind receiverPass)
+void Parser::addExtensionPropertyAccessors(ast::AstNode* extension, ast::AstNode* property,
+                                           ast::TypeSyntax* receiverType, TokenKind receiverPass)
 {
     const std::string propertyName = property->text();
     for (ast::AstNode* accessor : property->children())
     {
         if (accessor == nullptr || accessor->kind() != ast::AstNodeKind::MethodDeclaration)
+        {
             continue;
+        }
         const bool isGetter = accessor->text() == "get_" + propertyName;
         const bool isSetter = accessor->text() == "set_" + propertyName;
-        if (!isGetter && !isSetter) continue;
-        ast::AstNode* function = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::FunctionDeclaration, accessor->range());
+        if (!isGetter && !isSetter)
+        {
+            continue;
+        }
+        ast::AstNode* function = arena_.make<ast::AstNode>(ast::AstNodeKind::FunctionDeclaration, accessor->range());
         function->setText(isGetter ? propertyName : accessor->text());
         function->setTypeSyntax(cloneDeclarationType(accessor->typeSyntax()));
         function->setReference(accessor->isReference());
@@ -396,7 +406,9 @@ void Parser::addExtensionPropertyAccessors(
         function->setTokenKind(accessor->tokenKind());
         function->prependChild(makeExtensionReceiver(receiverType, receiverPass));
         for (ast::AstNode* parameter : accessor->children())
+        {
             function->addChild(cloneDeclarationNode(parameter));
+        }
         function->setAuxiliaryText("nsc-extension");
         extension->addChild(function);
     }
@@ -416,9 +428,8 @@ ast::AstNode* Parser::parseNamespaceDeclaration()
         return nullptr;
     }
 
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::NamespaceDeclaration,
-        join(tokens_[beginIndex].range(), nameRange));
+    ast::AstNode* node =
+        arena_.make<ast::AstNode>(ast::AstNodeKind::NamespaceDeclaration, join(tokens_[beginIndex].range(), nameRange));
     node->setText(std::move(namespaceName));
 
     if (consumeIf(TokenKind::Semicolon))
@@ -489,13 +500,9 @@ ast::AstNode* Parser::parseUsingDirective()
 }
 
 // Parses a generic or non-generic type alias through the shared type grammar.
-ast::AstNode* Parser::parseUsingAliasDirective(
-    std::size_t beginIndex,
-    const lexer::Token& first)
+ast::AstNode* Parser::parseUsingAliasDirective(std::size_t beginIndex, const lexer::Token& first)
 {
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::UsingAliasDirective,
-        first.range());
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::UsingAliasDirective, first.range());
     node->setText(std::string(first.lexeme()));
     consume();
     // Item 276. An alias may bind type parameters exactly where a generic declaration does.
@@ -521,8 +528,8 @@ ast::AstNode* Parser::parseUsingAliasDirective(
     node->setTypeSyntax(target);
     knownTypeNames_.insert(std::string(first.lexeme()));
     if (node->genericParameters().empty() && target->modifiers().empty() &&
-        target->ownershipQualifier() == ast::OwnershipQualifierSyntaxKind::None &&
-        target->typeArguments().empty() && !lexer::isBuiltinTypeKeyword(target->baseTokenKind()))
+        target->ownershipQualifier() == ast::OwnershipQualifierSyntaxKind::None && target->typeArguments().empty() &&
+        !lexer::isBuiltinTypeKeyword(target->baseTokenKind()))
     {
         node->setAuxiliaryText(target->baseName());
     }
@@ -530,9 +537,7 @@ ast::AstNode* Parser::parseUsingAliasDirective(
 }
 
 // Parses a namespace import target and retains its qualified source spelling.
-ast::AstNode* Parser::parseUsingNamespaceDirective(
-    std::size_t beginIndex,
-    const lexer::Token& first)
+ast::AstNode* Parser::parseUsingNamespaceDirective(std::size_t beginIndex, const lexer::Token& first)
 {
     std::string target;
     SourceRange targetRange = first.range();
@@ -542,9 +547,8 @@ ast::AstNode* Parser::parseUsingNamespaceDirective(
         return nullptr;
     }
     expect(TokenKind::Semicolon, "';'");
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::UsingNamespaceDirective,
-        tokenRangeFrom(beginIndex));
+    ast::AstNode* node =
+        arena_.make<ast::AstNode>(ast::AstNodeKind::UsingNamespaceDirective, tokenRangeFrom(beginIndex));
     node->setText(std::move(target));
     return node;
 }
@@ -564,17 +568,19 @@ ast::AstNode* Parser::parseInterfaceDeclaration(bool isPartial, bool isTrait)
 
     const lexer::Token& name = consume();
     knownTypeNames_.insert(std::string(name.lexeme()));
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::InterfaceDeclaration, name.range());
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::InterfaceDeclaration, name.range());
     node->setText(std::string(name.lexeme()));
     node->setFlag(isPartial);
-    if (isTrait) node->setAuxiliaryText("nsc-trait");
+    if (isTrait)
+    {
+        node->setAuxiliaryText("nsc-trait");
+    }
     parseGenericParameterList(node);
     KnownGenericTypeScope genericTypeScope(knownTypeNames_, node);
     parseInterfaceBaseTypes(node);
     parseGenericConstraintClauses(node);
 
-    if (!expect(TokenKind::LeftBrace, "'{'") )
+    if (!expect(TokenKind::LeftBrace, "'{'"))
     {
         synchronizeGlobal();
         node->setRange(tokenRangeFrom(beginIndex));
@@ -589,16 +595,16 @@ ast::AstNode* Parser::parseInterfaceDeclaration(bool isPartial, bool isTrait)
 // Parses the optional comma-separated interface base list.
 void Parser::parseInterfaceBaseTypes(ast::AstNode* declaration)
 {
-    if (!consumeIf(TokenKind::Colon)) return;
+    if (!consumeIf(TokenKind::Colon))
+    {
+        return;
+    }
     do
     {
         if (!canStartTypeAt(index_))
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::ExpectedType,
-                diagnostics::DiagnosticSeverity::Error,
-                current().range(),
-                "expected base interface type after ':'/','");
+            diagnostics_.report(diagnostics::DiagnosticId::ExpectedType, diagnostics::DiagnosticSeverity::Error,
+                                current().range(), "expected base interface type after ':'/','");
             break;
         }
         ast::TypeSyntax* specification = parseType();
@@ -607,8 +613,7 @@ void Parser::parseInterfaceBaseTypes(ast::AstNode* declaration)
             declaration->setTypeSyntax(specification);
         }
         declaration->addTypeSyntax(specification);
-    }
-    while (consumeIf(TokenKind::Comma));
+    } while (consumeIf(TokenKind::Comma));
 }
 
 // Parses interface members and retains trait object-safety diagnostics and recovery progress.
@@ -617,22 +622,20 @@ void Parser::parseInterfaceBody(ast::AstNode* declaration, bool isTrait)
     while (!at(TokenKind::RightBrace) && !at(TokenKind::EndOfFile))
     {
         const std::size_t before = index_;
-        ast::AstNode* parsedMember = isTrait &&
-            ((atContextualKeyword("type") && peek().kind() == TokenKind::Identifier) ||
-             at(TokenKind::KwConst))
-            ? parseAssociatedItem(false)
-            : parseInterfaceMember(isTrait);
+        ast::AstNode* parsedMember =
+            isTrait &&
+                    ((atContextualKeyword("type") && peek().kind() == TokenKind::Identifier) || at(TokenKind::KwConst))
+                ? parseAssociatedItem(false)
+                : parseInterfaceMember(isTrait);
         if (ast::AstNode* member = parsedMember; member != nullptr)
         {
             if (isTrait && member->kind() == ast::AstNodeKind::MethodDeclaration &&
                 !member->genericParameters().empty())
             {
-                diagnostics_.report(
-                    diagnostics::DiagnosticId::ExpectedDeclaration,
-                    diagnostics::DiagnosticSeverity::Error,
-                    member->range(),
-                    "generic trait methods are not object-safe in the current T05 vertical; "
-                    "move the type parameter to the trait declaration");
+                diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                                    diagnostics::DiagnosticSeverity::Error, member->range(),
+                                    "generic trait methods are not object-safe in the current T05 vertical; "
+                                    "move the type parameter to the trait declaration");
             }
             declaration->addChild(member);
         }
@@ -647,8 +650,7 @@ ast::AstNode* Parser::parseTraitImplementationDeclaration()
 {
     const std::size_t beginIndex = index_;
     consume(); // contextual impl
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::ClassDeclaration, tokens_[beginIndex].range());
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::ClassDeclaration, tokens_[beginIndex].range());
     node->setAuxiliaryText("nsc-trait-impl");
     parseGenericParameterList(node);
     KnownGenericTypeScope genericTypeScope(knownTypeNames_, node);
@@ -668,9 +670,13 @@ ast::AstNode* Parser::parseTraitImplementationDeclaration()
         return node;
     }
     ast::TypeSyntax* target = parseType();
-    node->setSecond(target == nullptr ? nullptr : arena_.make<ast::AstNode>(
-        ast::AstNodeKind::IdentifierExpression, target->range()));
-    if (node->second() != nullptr) node->second()->setTypeSyntax(target);
+    node->setSecond(target == nullptr
+                        ? nullptr
+                        : arena_.make<ast::AstNode>(ast::AstNodeKind::IdentifierExpression, target->range()));
+    if (node->second() != nullptr)
+    {
+        node->second()->setTypeSyntax(target);
+    }
     validateTraitImplementationTarget(node, target);
     parseGenericConstraintClauses(node);
     if (!expect(TokenKind::LeftBrace, "'{' after impl target"))
@@ -685,21 +691,16 @@ ast::AstNode* Parser::parseTraitImplementationDeclaration()
     return node;
 }
 
-void Parser::validateTraitImplementationTarget(
-    ast::AstNode* declaration,
-    ast::TypeSyntax* target)
+void Parser::validateTraitImplementationTarget(ast::AstNode* declaration, ast::TypeSyntax* target)
 {
-    if (target == nullptr || target->baseTokenKind() != TokenKind::Identifier ||
-        target->isTuple() || target->isDynamicTrait() ||
-        target->ownershipQualifier() != ast::OwnershipQualifierSyntaxKind::None ||
+    if (target == nullptr || target->baseTokenKind() != TokenKind::Identifier || target->isTuple() ||
+        target->isDynamicTrait() || target->ownershipQualifier() != ast::OwnershipQualifierSyntaxKind::None ||
         !target->modifiers().empty() || target->baseName().find('.') != std::string::npos ||
         target->baseName().find(':') != std::string::npos)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidType,
-            diagnostics::DiagnosticSeverity::Error,
-            target == nullptr ? current().range() : target->range(),
-            "an impl target must be a direct unqualified class or struct type owned by this module");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error,
+                            target == nullptr ? current().range() : target->range(),
+                            "an impl target must be a direct unqualified class or struct type owned by this module");
         return;
     }
     declaration->setText(target->baseName());
@@ -711,28 +712,26 @@ void Parser::parseTraitImplementationBody(ast::AstNode* declaration)
     {
         const std::size_t before = index_;
         ast::AstNode* member =
-            ((atContextualKeyword("type") && peek().kind() == TokenKind::Identifier) ||
-             at(TokenKind::KwConst))
-            ? parseAssociatedItem(true)
-            : parseClassMember(declaration->text());
+            ((atContextualKeyword("type") && peek().kind() == TokenKind::Identifier) || at(TokenKind::KwConst))
+                ? parseAssociatedItem(true)
+                : parseClassMember(declaration->text());
         if (member != nullptr)
         {
-            const bool associated =
-                member->kind() == ast::AstNodeKind::AssociatedTypeDeclaration ||
-                member->kind() == ast::AstNodeKind::AssociatedConstantDeclaration;
-            const bool allowed = associated ||
-                member->kind() == ast::AstNodeKind::MethodDeclaration ||
-                member->kind() == ast::AstNodeKind::PropertyDeclaration ||
-                member->kind() == ast::AstNodeKind::IndexerDeclaration;
+            const bool associated = member->kind() == ast::AstNodeKind::AssociatedTypeDeclaration ||
+                                    member->kind() == ast::AstNodeKind::AssociatedConstantDeclaration;
+            const bool allowed = associated || member->kind() == ast::AstNodeKind::MethodDeclaration ||
+                                 member->kind() == ast::AstNodeKind::PropertyDeclaration ||
+                                 member->kind() == ast::AstNodeKind::IndexerDeclaration;
             if (!allowed)
             {
-                diagnostics_.report(
-                    diagnostics::DiagnosticId::ExpectedDeclaration,
-                    diagnostics::DiagnosticSeverity::Error,
-                    member->range(),
-                    "an impl block may contain only methods, properties, indexers, and operators");
+                diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                                    diagnostics::DiagnosticSeverity::Error, member->range(),
+                                    "an impl block may contain only methods, properties, indexers, and operators");
             }
-            else if (associated) declaration->addChild(member);
+            else if (associated)
+            {
+                declaration->addChild(member);
+            }
             else
             {
                 if (member->tokenKind() == TokenKind::Invalid)
@@ -742,16 +741,17 @@ void Parser::parseTraitImplementationBody(ast::AstNode* declaration)
                 }
                 if (member->tokenKind() != TokenKind::KwPublic)
                 {
-                    diagnostics_.report(
-                        diagnostics::DiagnosticId::ExpectedDeclaration,
-                        diagnostics::DiagnosticSeverity::Error,
-                        member->range(),
-                        "members of an impl block are public trait witnesses");
+                    diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                                        diagnostics::DiagnosticSeverity::Error, member->range(),
+                                        "members of an impl block are public trait witnesses");
                 }
                 declaration->addChild(member);
             }
         }
-        if (index_ == before) consume();
+        if (index_ == before)
+        {
+            consume();
+        }
     }
 }
 
@@ -760,8 +760,8 @@ ast::AstNode* Parser::parseDelegateDeclaration()
 {
     const std::size_t beginIndex = index_;
     consume(); // delegate
-    const bool isReferenceReturn = atContextualKeyword("ref") &&
-        (canStartTypeAt(index_ + 1U) || peek().kind() == TokenKind::LeftBracket);
+    const bool isReferenceReturn =
+        atContextualKeyword("ref") && (canStartTypeAt(index_ + 1U) || peek().kind() == TokenKind::LeftBracket);
     std::string returnLifetime;
     if (isReferenceReturn)
     {
@@ -770,15 +770,12 @@ ast::AstNode* Parser::parseDelegateDeclaration()
     }
     // A delegate's first type parameter is declared after its return type.
     const bool genericReturn = at(TokenKind::Identifier) && peek().kind() == TokenKind::Identifier &&
-        peek(2U).kind() == TokenKind::Less && peek(3U).kind() == TokenKind::Identifier &&
-        peek(3U).lexeme() == current().lexeme();
+                               peek(2U).kind() == TokenKind::Less && peek(3U).kind() == TokenKind::Identifier &&
+                               peek(3U).lexeme() == current().lexeme();
     if (!canStartTypeAt(index_) && !genericReturn)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedType,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "delegate declaration requires a return type");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedType, diagnostics::DiagnosticSeverity::Error,
+                            current().range(), "delegate declaration requires a return type");
         synchronizeGlobal();
         return nullptr;
     }
@@ -819,7 +816,10 @@ void Parser::parseDelegateParameters(ast::AstNode* declaration)
             {
                 declaration->addChild(parameter);
             }
-            if (!consumeIf(TokenKind::Comma)) break;
+            if (!consumeIf(TokenKind::Comma))
+            {
+                break;
+            }
         }
     }
     expect(TokenKind::RightParen, "')'");
@@ -827,53 +827,46 @@ void Parser::parseDelegateParameters(ast::AstNode* declaration)
 
 void Parser::parseVariantPayload(ParsedVariantCase& item, const lexer::Token& caseName)
 {
-    if (!consumeIf(TokenKind::LeftParen)) return;
+    if (!consumeIf(TokenKind::LeftParen))
+    {
+        return;
+    }
     item.payloadType = parseType();
     if (item.payloadType == nullptr)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedType,
-            diagnostics::DiagnosticSeverity::Error,
-            caseName.range(),
-            "variant payload requires a type");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedType, diagnostics::DiagnosticSeverity::Error,
+                            caseName.range(), "variant payload requires a type");
     }
     else
     {
-        if (item.payloadType->baseTokenKind() == TokenKind::KwVoid &&
-            item.payloadType->modifiers().empty())
+        if (item.payloadType->baseTokenKind() == TokenKind::KwVoid && item.payloadType->modifiers().empty())
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::InvalidType,
-                diagnostics::DiagnosticSeverity::Error,
-                item.payloadType->range(),
-                "a variant payload cannot have type void; omit the payload instead");
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error,
+                                item.payloadType->range(),
+                                "a variant payload cannot have type void; omit the payload instead");
         }
-        if (item.payloadType->ownershipQualifier() ==
-            ast::OwnershipQualifierSyntaxKind::Borrowed)
+        if (item.payloadType->ownershipQualifier() == ast::OwnershipQualifierSyntaxKind::Borrowed)
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::InvalidType,
-                diagnostics::DiagnosticSeverity::Error,
-                item.payloadType->range(),
-                "borrowed variant payloads are outside the NativeSharp storage contract; "
-                "wrap the borrow in a borrowed struct view");
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error,
+                                item.payloadType->range(),
+                                "borrowed variant payloads are outside the NativeSharp storage contract; "
+                                "wrap the borrow in a borrowed struct view");
         }
     }
     if (at(TokenKind::Comma))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "a variant case has one payload type; use a tuple type for multiple values");
-        while (!at(TokenKind::RightParen) && !at(TokenKind::EndOfFile)) consume();
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            current().range(),
+                            "a variant case has one payload type; use a tuple type for multiple values");
+        while (!at(TokenKind::RightParen) && !at(TokenKind::EndOfFile))
+        {
+            consume();
+        }
     }
     expect(TokenKind::RightParen, "')' after variant payload type");
 }
 
-void Parser::parseVariantCases(
-    std::vector<ParsedVariantCase>& cases,
-    std::unordered_set<std::string>& caseNames)
+void Parser::parseVariantCases(std::vector<ParsedVariantCase>& cases, std::unordered_set<std::string>& caseNames)
 {
     while (!at(TokenKind::RightBrace) && !at(TokenKind::EndOfFile))
     {
@@ -888,16 +881,18 @@ void Parser::parseVariantCases(
         const bool uniqueCase = caseNames.insert(item.name).second;
         if (!uniqueCase)
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::DuplicateSymbol,
-                diagnostics::DiagnosticSeverity::Error,
-                caseName.range(),
-                "duplicate variant case '" + item.name + "'");
+            diagnostics_.report(diagnostics::DiagnosticId::DuplicateSymbol, diagnostics::DiagnosticSeverity::Error,
+                                caseName.range(), "duplicate variant case '" + item.name + "'");
         }
         parseVariantPayload(item, caseName);
-        if (uniqueCase) cases.push_back(std::move(item));
+        if (uniqueCase)
+        {
+            cases.push_back(std::move(item));
+        }
         if (!consumeIf(TokenKind::Comma) && !at(TokenKind::RightBrace))
+        {
             expect(TokenKind::Comma, "',' between variant cases");
+        }
     }
 }
 
@@ -912,36 +907,25 @@ void Parser::validateVariantGeneratedNames(const std::vector<ParsedVariantCase>&
             if (!generatedNames.insert(generatedName).second)
             {
                 diagnostics_.report(
-                    diagnostics::DiagnosticId::ExpectedDeclaration,
-                    diagnostics::DiagnosticSeverity::Error,
-                    item.range,
-                    "variant case '" + item.name +
-                        "' collides with generated member '" + generatedName + "'");
+                    diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error, item.range,
+                    "variant case '" + item.name + "' collides with generated member '" + generatedName + "'");
             }
         }
     }
 }
 
-ast::TypeSyntax* Parser::makeVariantTagType(
-    SourceRange range,
-    TokenKind tagKind,
-    std::string_view tagTypeName)
+ast::TypeSyntax* Parser::makeVariantTagType(SourceRange range, TokenKind tagKind, std::string_view tagTypeName)
 {
-    return arena_.make<ast::TypeSyntax>(
-        range, tagKind, std::string(tagTypeName));
+    return arena_.make<ast::TypeSyntax>(range, tagKind, std::string(tagTypeName));
 }
 
-ast::TypeSyntax* Parser::makeVariantSelfType(
-    SourceRange range,
-    std::string_view variantName,
-    const ast::AstNode* declaration)
+ast::TypeSyntax* Parser::makeVariantSelfType(SourceRange range, std::string_view variantName,
+                                             const ast::AstNode* declaration)
 {
-    ast::TypeSyntax* type = arena_.make<ast::TypeSyntax>(
-        range, TokenKind::Identifier, std::string(variantName));
+    ast::TypeSyntax* type = arena_.make<ast::TypeSyntax>(range, TokenKind::Identifier, std::string(variantName));
     for (const std::string& parameter : declaration->genericParameters())
     {
-        type->addTypeArgument(arena_.make<ast::TypeSyntax>(
-            range, TokenKind::Identifier, parameter));
+        type->addTypeArgument(arena_.make<ast::TypeSyntax>(range, TokenKind::Identifier, parameter));
     }
     return type;
 }
@@ -953,8 +937,7 @@ ast::AstNode* Parser::makeVariantBlock(SourceRange range)
 
 ast::AstNode* Parser::makeVariantReturn(ast::AstNode* expression, SourceRange range)
 {
-    ast::AstNode* statement = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::ReturnStatement, range);
+    ast::AstNode* statement = arena_.make<ast::AstNode>(ast::AstNodeKind::ReturnStatement, range);
     statement->setFirst(expression);
     return statement;
 }
@@ -978,37 +961,38 @@ void Parser::markVariantPrivate(ast::AstNode* member)
     member->addModifier(TokenKind::KwPrivate);
 }
 
-void Parser::addVariantStorage(
-    ast::AstNode* declaration,
-    const std::vector<ParsedVariantCase>& cases,
-    SourceRange range,
-    TokenKind tagKind,
-    std::string_view tagTypeName,
-    std::string_view variantName,
-    std::string& payloadFieldName)
+void Parser::addVariantStorage(ast::AstNode* declaration, const std::vector<ParsedVariantCase>& cases,
+                               SourceRange range, TokenKind tagKind, std::string_view tagTypeName,
+                               std::string_view variantName, std::string& payloadFieldName)
 {
-    ast::AstNode* tagField = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::FieldDeclaration, range);
+    ast::AstNode* tagField = arena_.make<ast::AstNode>(ast::AstNodeKind::FieldDeclaration, range);
     tagField->setText("__nsc_variant_tag");
     tagField->setTypeSyntax(makeVariantTagType(range, tagKind, tagTypeName));
     tagField->setAuxiliaryText("variant-tag");
     markVariantPrivate(tagField);
     declaration->addChild(tagField);
-    const bool hasPayload = std::ranges::any_of(
-        cases, [](const ParsedVariantCase& item) { return item.payloadType != nullptr; });
+    const bool hasPayload = std::ranges::any_of(cases,
+                                                [](const ParsedVariantCase& item)
+                                                {
+                                                    return item.payloadType != nullptr;
+                                                });
     payloadFieldName = "__nsc_variant_payload";
-    if (!hasPayload) return;
+    if (!hasPayload)
+    {
+        return;
+    }
     const std::string payloadTypeName = "__nsc_variant_payload_" + std::string(variantName);
-    ast::AstNode* payloadDeclaration = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::StructDeclaration, range);
+    ast::AstNode* payloadDeclaration = arena_.make<ast::AstNode>(ast::AstNodeKind::StructDeclaration, range);
     payloadDeclaration->setText(payloadTypeName);
     payloadDeclaration->setAuxiliaryText("union,variant-payload");
     payloadDeclaration->setTokenKind(TokenKind::KwPrivate);
     for (const ParsedVariantCase& item : cases)
     {
-        if (item.payloadType == nullptr) continue;
-        ast::AstNode* field = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::FieldDeclaration, item.range);
+        if (item.payloadType == nullptr)
+        {
+            continue;
+        }
+        ast::AstNode* field = arena_.make<ast::AstNode>(ast::AstNodeKind::FieldDeclaration, item.range);
         field->setText("__nsc_case_" + item.name);
         field->setTypeSyntax(item.payloadType);
         field->setAuxiliaryText("variant-case-payload:" + item.name);
@@ -1016,166 +1000,141 @@ void Parser::addVariantStorage(
         payloadDeclaration->addChild(field);
     }
     declaration->addChild(payloadDeclaration);
-    ast::AstNode* payloadField = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::FieldDeclaration, range);
+    ast::AstNode* payloadField = arena_.make<ast::AstNode>(ast::AstNodeKind::FieldDeclaration, range);
     payloadField->setText(payloadFieldName);
-    payloadField->setTypeSyntax(arena_.make<ast::TypeSyntax>(
-        range, TokenKind::Identifier, payloadTypeName));
+    payloadField->setTypeSyntax(arena_.make<ast::TypeSyntax>(range, TokenKind::Identifier, payloadTypeName));
     payloadField->setAuxiliaryText("variant-payload-carrier");
     markVariantPrivate(payloadField);
     declaration->addChild(payloadField);
 }
 
-void Parser::addVariantFactory(
-    ast::AstNode* declaration,
-    const ParsedVariantCase& item,
-    std::size_t caseIndex,
-    SourceRange variantRange,
-    std::string_view variantName,
-    std::string_view payloadFieldName)
+void Parser::addVariantFactory(ast::AstNode* declaration, const ParsedVariantCase& item, std::size_t caseIndex,
+                               SourceRange variantRange, std::string_view variantName,
+                               std::string_view payloadFieldName)
 {
-    ast::AstNode* factory = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::MethodDeclaration, item.range);
+    ast::AstNode* factory = arena_.make<ast::AstNode>(ast::AstNodeKind::MethodDeclaration, item.range);
     factory->setText(item.name);
     factory->setTypeSyntax(makeVariantSelfType(variantRange, variantName, declaration));
-    factory->setAuxiliaryText(
-        "variant-case-factory:" + item.name + ":" + std::to_string(caseIndex));
+    factory->setAuxiliaryText("variant-case-factory:" + item.name + ":" + std::to_string(caseIndex));
     markVariantPublic(factory);
     factory->addModifier(TokenKind::KwStatic);
     if (item.payloadType != nullptr)
     {
-        ast::AstNode* parameter = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::ParameterDeclaration, item.range);
+        ast::AstNode* parameter = arena_.make<ast::AstNode>(ast::AstNodeKind::ParameterDeclaration, item.range);
         parameter->setText("value");
         parameter->setTypeSyntax(item.payloadType);
         factory->addChild(parameter);
     }
     ast::AstNode* body = makeVariantBlock(item.range);
-    ast::AstNode* defaultValue = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::DefaultValueExpression, item.range);
+    ast::AstNode* defaultValue = arena_.make<ast::AstNode>(ast::AstNodeKind::DefaultValueExpression, item.range);
     defaultValue->setTypeSyntax(makeVariantSelfType(variantRange, variantName, declaration));
-    body->addChild(makeVariableDeclaration(
-        makeVariantSelfType(variantRange, variantName, declaration),
-        "__nsc_variant_result", defaultValue, false));
+    body->addChild(makeVariableDeclaration(makeVariantSelfType(variantRange, variantName, declaration),
+                                           "__nsc_variant_result", defaultValue, false));
     body->addChild(makeExpressionStatement(makeAssignmentExpression(
-        makeMemberExpression(
-            makeIdentifierExpression(item.range, "__nsc_variant_result"),
-            "__nsc_variant_tag"),
+        makeMemberExpression(makeIdentifierExpression(item.range, "__nsc_variant_result"), "__nsc_variant_tag"),
         makeIntegerLiteralExpression(item.range, caseIndex))));
     if (item.payloadType != nullptr)
     {
-        ast::AstNode* payload = makeMemberExpression(
-            makeIdentifierExpression(item.range, "__nsc_variant_result"),
-            std::string(payloadFieldName));
+        ast::AstNode* payload = makeMemberExpression(makeIdentifierExpression(item.range, "__nsc_variant_result"),
+                                                     std::string(payloadFieldName));
         payload = makeMemberExpression(payload, "__nsc_case_" + item.name);
-        ast::AstNode* payloadValue = makeVariantMove(
-            makeIdentifierExpression(item.range, "value"), item.range);
+        ast::AstNode* payloadValue = makeVariantMove(makeIdentifierExpression(item.range, "value"), item.range);
         payloadValue->setAuxiliaryText("variant-payload-transfer");
         body->addChild(makeExpressionStatement(makeAssignmentExpression(payload, payloadValue)));
     }
-    ast::AstNode* resultMove = makeVariantMove(
-        makeIdentifierExpression(item.range, "__nsc_variant_result"), item.range);
+    ast::AstNode* resultMove =
+        makeVariantMove(makeIdentifierExpression(item.range, "__nsc_variant_result"), item.range);
     resultMove->setAuxiliaryText("variant-result-transfer");
     body->addChild(makeVariantReturn(resultMove, item.range));
     factory->setFirst(body);
     declaration->addChild(factory);
 }
 
-void Parser::addVariantTest(
-    ast::AstNode* declaration,
-    const ParsedVariantCase& item,
-    std::size_t caseIndex)
+void Parser::addVariantTest(ast::AstNode* declaration, const ParsedVariantCase& item, std::size_t caseIndex)
 {
-    ast::AstNode* method = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::MethodDeclaration, item.range);
+    ast::AstNode* method = arena_.make<ast::AstNode>(ast::AstNodeKind::MethodDeclaration, item.range);
     method->setText("Is" + item.name);
-    method->setTypeSyntax(arena_.make<ast::TypeSyntax>(
-        item.range, TokenKind::KwBool, "bool"));
-    method->setAuxiliaryText(
-        "variant-case-test:" + item.name + ":" + std::to_string(caseIndex));
+    method->setTypeSyntax(arena_.make<ast::TypeSyntax>(item.range, TokenKind::KwBool, "bool"));
+    method->setAuxiliaryText("variant-case-test:" + item.name + ":" + std::to_string(caseIndex));
     markVariantPublic(method);
     method->addModifier(TokenKind::KwReadonly);
     ast::AstNode* body = makeVariantBlock(item.range);
-    body->addChild(makeVariantReturn(makeBinaryExpression(
-        TokenKind::EqualEqual,
-        makeIdentifierExpression(item.range, "__nsc_variant_tag"),
-        makeIntegerLiteralExpression(item.range, caseIndex)), item.range));
+    body->addChild(makeVariantReturn(makeBinaryExpression(TokenKind::EqualEqual,
+                                                          makeIdentifierExpression(item.range, "__nsc_variant_tag"),
+                                                          makeIntegerLiteralExpression(item.range, caseIndex)),
+                                     item.range));
     method->setFirst(body);
     declaration->addChild(method);
 }
 
-void Parser::addVariantExtract(
-    ast::AstNode* declaration,
-    const ParsedVariantCase& item,
-    std::size_t caseIndex,
-    std::string_view payloadFieldName)
+void Parser::addVariantExtract(ast::AstNode* declaration, const ParsedVariantCase& item, std::size_t caseIndex,
+                               std::string_view payloadFieldName)
 {
-    if (item.payloadType == nullptr) return;
-    ast::AstNode* method = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::MethodDeclaration, item.range);
+    if (item.payloadType == nullptr)
+    {
+        return;
+    }
+    ast::AstNode* method = arena_.make<ast::AstNode>(ast::AstNodeKind::MethodDeclaration, item.range);
     method->setText("__nsc_variant_extract_" + item.name);
     method->setTypeSyntax(item.payloadType);
-    method->setAuxiliaryText(
-        "variant-case-extract:" + item.name + ":" + std::to_string(caseIndex));
+    method->setAuxiliaryText("variant-case-extract:" + item.name + ":" + std::to_string(caseIndex));
     markVariantPublic(method);
     ast::AstNode* body = makeVariantBlock(item.range);
-    ast::AstNode* payloadMove = makeVariantMove(makeMemberExpression(
-        makeIdentifierExpression(item.range, std::string(payloadFieldName)),
-        "__nsc_case_" + item.name), item.range);
+    ast::AstNode* payloadMove =
+        makeVariantMove(makeMemberExpression(makeIdentifierExpression(item.range, std::string(payloadFieldName)),
+                                             "__nsc_case_" + item.name),
+                        item.range);
     payloadMove->setAuxiliaryText("variant-payload-extract");
     body->addChild(makeVariantReturn(payloadMove, item.range));
     method->setFirst(body);
     declaration->addChild(method);
 }
 
-void Parser::addVariantCaseMembers(
-    ast::AstNode* declaration,
-    const ParsedVariantCase& item,
-    std::size_t caseIndex,
-    SourceRange variantRange,
-    std::string_view variantName,
-    std::string_view payloadFieldName)
+void Parser::addVariantCaseMembers(ast::AstNode* declaration, const ParsedVariantCase& item, std::size_t caseIndex,
+                                   SourceRange variantRange, std::string_view variantName,
+                                   std::string_view payloadFieldName)
 {
-    addVariantFactory(
-        declaration, item, caseIndex, variantRange, variantName, payloadFieldName);
+    addVariantFactory(declaration, item, caseIndex, variantRange, variantName, payloadFieldName);
     addVariantTest(declaration, item, caseIndex);
     addVariantExtract(declaration, item, caseIndex, payloadFieldName);
 }
 
-void Parser::addVariantTagMethod(
-    ast::AstNode* declaration,
-    SourceRange range,
-    TokenKind tagKind,
-    std::string_view tagTypeName)
+void Parser::addVariantTagMethod(ast::AstNode* declaration, SourceRange range, TokenKind tagKind,
+                                 std::string_view tagTypeName)
 {
-    ast::AstNode* method = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::MethodDeclaration, range);
+    ast::AstNode* method = arena_.make<ast::AstNode>(ast::AstNodeKind::MethodDeclaration, range);
     method->setText("CaseTag");
     method->setTypeSyntax(makeVariantTagType(range, tagKind, tagTypeName));
     method->setAuxiliaryText("variant-case-tag");
     markVariantPublic(method);
     method->addModifier(TokenKind::KwReadonly);
     ast::AstNode* body = makeVariantBlock(range);
-    body->addChild(makeVariantReturn(
-        makeIdentifierExpression(range, "__nsc_variant_tag"), range));
+    body->addChild(makeVariantReturn(makeIdentifierExpression(range, "__nsc_variant_tag"), range));
     method->setFirst(body);
     declaration->addChild(method);
 }
 
-void Parser::setVariantMetadata(
-    ast::AstNode* declaration,
-    const std::vector<ParsedVariantCase>& cases,
-    std::string_view tagTypeName)
+void Parser::setVariantMetadata(ast::AstNode* declaration, const std::vector<ParsedVariantCase>& cases,
+                                std::string_view tagTypeName)
 {
     const bool explicitCopy = declaration->auxiliaryText().find("copy") != std::string::npos;
     std::string metadata = "variant,move-only-value";
-    if (explicitCopy) metadata += ",copy";
+    if (explicitCopy)
+    {
+        metadata += ",copy";
+    }
     metadata += ",tag=" + std::string(tagTypeName) + ",cases=";
     for (std::size_t index = 0; index < cases.size(); ++index)
     {
-        if (index != 0) metadata += '|';
+        if (index != 0)
+        {
+            metadata += '|';
+        }
         metadata += cases[index].name;
-        if (cases[index].payloadType != nullptr) metadata += ":payload";
+        if (cases[index].payloadType != nullptr)
+        {
+            metadata += ":payload";
+        }
     }
     declaration->setAuxiliaryText(std::move(metadata));
 }
@@ -1193,8 +1152,7 @@ ast::AstNode* Parser::parseVariantDeclaration()
     const lexer::Token& name = consume();
     const std::string variantName(name.lexeme());
     knownTypeNames_.insert(variantName);
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::StructDeclaration, name.range());
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::StructDeclaration, name.range());
     node->setText(variantName);
     node->setAuxiliaryText("variant,move-only-value");
     parseGenericParameterList(node);
@@ -1212,27 +1170,23 @@ ast::AstNode* Parser::parseVariantDeclaration()
     expect(TokenKind::RightBrace, "'}' to close variant declaration");
     if (cases.empty())
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            node->range(),
-            "a variant must declare at least one case");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            node->range(), "a variant must declare at least one case");
         node->setRange(tokenRangeFrom(beginIndex));
         return node;
     }
     validateVariantGeneratedNames(cases);
-    const TokenKind tagKind = cases.size() <= 0x100U
-        ? TokenKind::KwByte
-        : cases.size() <= 0x10000U ? TokenKind::KwUShort : TokenKind::KwUInt;
-    const std::string tagTypeName = tagKind == TokenKind::KwByte
-        ? "byte" : tagKind == TokenKind::KwUShort ? "ushort" : "uint";
+    const TokenKind tagKind = cases.size() <= 0x100U     ? TokenKind::KwByte
+                              : cases.size() <= 0x10000U ? TokenKind::KwUShort
+                                                         : TokenKind::KwUInt;
+    const std::string tagTypeName = tagKind == TokenKind::KwByte     ? "byte"
+                                    : tagKind == TokenKind::KwUShort ? "ushort"
+                                                                     : "uint";
     std::string payloadFieldName;
-    addVariantStorage(
-        node, cases, name.range(), tagKind, tagTypeName, variantName, payloadFieldName);
+    addVariantStorage(node, cases, name.range(), tagKind, tagTypeName, variantName, payloadFieldName);
     for (std::size_t caseIndex = 0; caseIndex < cases.size(); ++caseIndex)
     {
-        addVariantCaseMembers(
-            node, cases[caseIndex], caseIndex, name.range(), variantName, payloadFieldName);
+        addVariantCaseMembers(node, cases[caseIndex], caseIndex, name.range(), variantName, payloadFieldName);
     }
     addVariantTagMethod(node, name.range(), tagKind, tagTypeName);
     setVariantMetadata(node, cases, tagTypeName);
@@ -1240,45 +1194,35 @@ ast::AstNode* Parser::parseVariantDeclaration()
     return node;
 }
 
-ast::TypeSyntax* Parser::makeOpaqueSelfType(
-    SourceRange range,
-    std::string_view typeName,
-    const ast::AstNode* declaration)
+ast::TypeSyntax* Parser::makeOpaqueSelfType(SourceRange range, std::string_view typeName,
+                                            const ast::AstNode* declaration)
 {
-    ast::TypeSyntax* type = arena_.make<ast::TypeSyntax>(
-        range, TokenKind::Identifier, std::string(typeName));
+    ast::TypeSyntax* type = arena_.make<ast::TypeSyntax>(range, TokenKind::Identifier, std::string(typeName));
     for (const std::string& parameter : declaration->genericParameters())
     {
-        type->addTypeArgument(arena_.make<ast::TypeSyntax>(
-            range, TokenKind::Identifier, parameter));
+        type->addTypeArgument(arena_.make<ast::TypeSyntax>(range, TokenKind::Identifier, parameter));
     }
     return type;
 }
 
 ast::AstNode* Parser::makeOpaqueReturn(ast::AstNode* expression)
 {
-    ast::AstNode* statement = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::ReturnStatement, expression->range());
+    ast::AstNode* statement = arena_.make<ast::AstNode>(ast::AstNodeKind::ReturnStatement, expression->range());
     statement->setFirst(expression);
     return statement;
 }
 
 ast::AstNode* Parser::makeOpaqueMove(ast::AstNode* expression)
 {
-    ast::AstNode* move = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::MoveExpression, expression->range());
+    ast::AstNode* move = arena_.make<ast::AstNode>(ast::AstNodeKind::MoveExpression, expression->range());
     move->setFirst(expression);
     return move;
 }
 
-void Parser::addOpaqueRepresentationField(
-    ast::AstNode* declaration,
-    SourceRange range,
-    ast::TypeSyntax* representation,
-    std::string_view representationField)
+void Parser::addOpaqueRepresentationField(ast::AstNode* declaration, SourceRange range, ast::TypeSyntax* representation,
+                                          std::string_view representationField)
 {
-    ast::AstNode* field = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::FieldDeclaration, range);
+    ast::AstNode* field = arena_.make<ast::AstNode>(ast::AstNodeKind::FieldDeclaration, range);
     field->setText(std::string(representationField));
     field->setTypeSyntax(representation);
     field->setAuxiliaryText("opaque-representation");
@@ -1293,37 +1237,27 @@ void Parser::markOpaqueInternal(ast::AstNode* member)
     member->addModifier(TokenKind::KwInternal);
 }
 
-void Parser::addOpaqueFromRepresentation(
-    ast::AstNode* declaration,
-    SourceRange range,
-    std::string_view typeName,
-    ast::TypeSyntax* representation,
-    std::string_view representationField,
-    bool explicitCopy)
+void Parser::addOpaqueFromRepresentation(ast::AstNode* declaration, SourceRange range, std::string_view typeName,
+                                         ast::TypeSyntax* representation, std::string_view representationField,
+                                         bool explicitCopy)
 {
-    ast::AstNode* method = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::MethodDeclaration, range);
+    ast::AstNode* method = arena_.make<ast::AstNode>(ast::AstNodeKind::MethodDeclaration, range);
     method->setText("FromRepresentation");
     method->setTypeSyntax(makeOpaqueSelfType(range, typeName, declaration));
     method->setAuxiliaryText("opaque-boundary:from");
     markOpaqueInternal(method);
     method->addModifier(TokenKind::KwStatic);
-    ast::AstNode* parameter = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::ParameterDeclaration, range);
+    ast::AstNode* parameter = arena_.make<ast::AstNode>(ast::AstNodeKind::ParameterDeclaration, range);
     parameter->setText("value");
     parameter->setTypeSyntax(representation);
     method->addChild(parameter);
     ast::AstNode* body = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, range);
-    ast::AstNode* defaultValue = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::DefaultValueExpression, range);
+    ast::AstNode* defaultValue = arena_.make<ast::AstNode>(ast::AstNodeKind::DefaultValueExpression, range);
     defaultValue->setTypeSyntax(makeOpaqueSelfType(range, typeName, declaration));
-    body->addChild(makeVariableDeclaration(
-        makeOpaqueSelfType(range, typeName, declaration),
-        "__nsc_opaque_result", defaultValue, false));
+    body->addChild(makeVariableDeclaration(makeOpaqueSelfType(range, typeName, declaration), "__nsc_opaque_result",
+                                           defaultValue, false));
     body->addChild(makeExpressionStatement(makeAssignmentExpression(
-        makeMemberExpression(
-            makeIdentifierExpression(range, "__nsc_opaque_result"),
-            std::string(representationField)),
+        makeMemberExpression(makeIdentifierExpression(range, "__nsc_opaque_result"), std::string(representationField)),
         makeIdentifierExpression(range, "value"))));
     ast::AstNode* result = makeIdentifierExpression(range, "__nsc_opaque_result");
     body->addChild(makeOpaqueReturn(explicitCopy ? result : makeOpaqueMove(result)));
@@ -1331,22 +1265,17 @@ void Parser::addOpaqueFromRepresentation(
     declaration->addChild(method);
 }
 
-void Parser::addOpaqueToRepresentation(
-    ast::AstNode* declaration,
-    SourceRange range,
-    ast::TypeSyntax* representation,
-    std::string_view representationField)
+void Parser::addOpaqueToRepresentation(ast::AstNode* declaration, SourceRange range, ast::TypeSyntax* representation,
+                                       std::string_view representationField)
 {
-    ast::AstNode* method = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::MethodDeclaration, range);
+    ast::AstNode* method = arena_.make<ast::AstNode>(ast::AstNodeKind::MethodDeclaration, range);
     method->setText("ToRepresentation");
     method->setTypeSyntax(representation);
     method->setAuxiliaryText("opaque-boundary:to");
     markOpaqueInternal(method);
     method->addModifier(TokenKind::KwReadonly);
     ast::AstNode* body = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, range);
-    body->addChild(makeOpaqueReturn(makeIdentifierExpression(
-        range, std::string(representationField))));
+    body->addChild(makeOpaqueReturn(makeIdentifierExpression(range, std::string(representationField))));
     method->setFirst(body);
     declaration->addChild(method);
 }
@@ -1357,11 +1286,8 @@ ast::AstNode* Parser::parseOpaqueTypeDeclaration(bool explicitCopy)
     consume();
     if (!(at(TokenKind::Identifier) && current().lexeme() == "type"))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "expected 'type' after 'opaque'");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            current().range(), "expected 'type' after 'opaque'");
         synchronizeGlobal();
         return nullptr;
     }
@@ -1375,12 +1301,9 @@ ast::AstNode* Parser::parseOpaqueTypeDeclaration(bool explicitCopy)
     const lexer::Token& name = consume();
     const std::string typeName(name.lexeme());
     knownTypeNames_.insert(typeName);
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::StructDeclaration, name.range());
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::StructDeclaration, name.range());
     node->setText(typeName);
-    node->setAuxiliaryText(explicitCopy
-        ? "opaque-type,move-only-value,copy"
-        : "opaque-type,move-only-value");
+    node->setAuxiliaryText(explicitCopy ? "opaque-type,move-only-value,copy" : "opaque-type,move-only-value");
     parseGenericParameterList(node);
     KnownGenericTypeScope genericTypeScope(knownTypeNames_, node);
     if (!expect(TokenKind::Equal, "'='"))
@@ -1391,11 +1314,8 @@ ast::AstNode* Parser::parseOpaqueTypeDeclaration(bool explicitCopy)
     }
     if (!canStartTypeAt(index_))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedType,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "opaque type requires a representation type after '='");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedType, diagnostics::DiagnosticSeverity::Error,
+                            current().range(), "opaque type requires a representation type after '='");
         synchronizeGlobal();
         node->setRange(tokenRangeFrom(beginIndex));
         return node;
@@ -1405,27 +1325,29 @@ ast::AstNode* Parser::parseOpaqueTypeDeclaration(bool explicitCopy)
     expect(TokenKind::Semicolon, "';'");
     constexpr std::string_view representationField = "__nsc_opaque_value";
     addOpaqueRepresentationField(node, name.range(), representation, representationField);
-    addOpaqueFromRepresentation(
-        node, name.range(), typeName, representation, representationField, explicitCopy);
+    addOpaqueFromRepresentation(node, name.range(), typeName, representation, representationField, explicitCopy);
     addOpaqueToRepresentation(node, name.range(), representation, representationField);
     node->setRange(tokenRangeFrom(beginIndex));
     return node;
 }
 
-void Parser::applyClassModifiers(
-    ast::AstNode* declaration,
-    bool isAbstract,
-    bool isSealed,
-    bool isStatic)
+void Parser::applyClassModifiers(ast::AstNode* declaration, bool isAbstract, bool isSealed, bool isStatic)
 {
-    if (isAbstract) declaration->addModifier(TokenKind::KwAbstract);
-    if (isSealed) declaration->addModifier(TokenKind::KwSealed);
-    if (isStatic) declaration->addModifier(TokenKind::KwStatic);
+    if (isAbstract)
+    {
+        declaration->addModifier(TokenKind::KwAbstract);
+    }
+    if (isSealed)
+    {
+        declaration->addModifier(TokenKind::KwSealed);
+    }
+    if (isStatic)
+    {
+        declaration->addModifier(TokenKind::KwStatic);
+    }
 }
 
-ast::AstNode* Parser::parsePromotedClassParameter(
-    ast::AstNode* declaration,
-    std::unordered_set<std::string>& names)
+ast::AstNode* Parser::parsePromotedClassParameter(ast::AstNode* declaration, std::unordered_set<std::string>& names)
 {
     TokenKind accessibility = TokenKind::Invalid;
     bool readonlyField = false;
@@ -1436,83 +1358,71 @@ ast::AstNode* Parser::parsePromotedClassParameter(
         {
             if (readonlyField)
             {
-                diagnostics_.report(
-                    diagnostics::DiagnosticId::ExpectedDeclaration,
-                    diagnostics::DiagnosticSeverity::Error,
-                    modifier.range(),
-                    "duplicate readonly modifier on promoted field");
+                diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                                    diagnostics::DiagnosticSeverity::Error, modifier.range(),
+                                    "duplicate readonly modifier on promoted field");
             }
             readonlyField = true;
             continue;
         }
         if (accessibility != TokenKind::Invalid)
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::ExpectedDeclaration,
-                diagnostics::DiagnosticSeverity::Error,
-                modifier.range(),
-                "conflicting accessibility modifiers on promoted field");
+            diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                                modifier.range(), "conflicting accessibility modifiers on promoted field");
         }
-        else accessibility = modifier.kind();
+        else
+        {
+            accessibility = modifier.kind();
+        }
     }
     ast::AstNode* parameter = parseParameter();
-    if (parameter == nullptr) return nullptr;
+    if (parameter == nullptr)
+    {
+        return nullptr;
+    }
     if (!names.insert(parameter->text()).second)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::DuplicateSymbol,
-            diagnostics::DiagnosticSeverity::Error,
-            parameter->range(),
-            "duplicate promoted field '" + parameter->text() + "'");
+        diagnostics_.report(diagnostics::DiagnosticId::DuplicateSymbol, diagnostics::DiagnosticSeverity::Error,
+                            parameter->range(), "duplicate promoted field '" + parameter->text() + "'");
     }
     if (!parameter->auxiliaryText().empty())
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            parameter->range(),
-            "a promoted parameter cannot be params, ref, out, or in");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            parameter->range(), "a promoted parameter cannot be params, ref, out, or in");
     }
-    const TokenKind fieldAccessibility = accessibility == TokenKind::Invalid
-        ? TokenKind::KwPrivate : accessibility;
-    ast::AstNode* field = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::FieldDeclaration, parameter->range());
+    const TokenKind fieldAccessibility = accessibility == TokenKind::Invalid ? TokenKind::KwPrivate : accessibility;
+    ast::AstNode* field = arena_.make<ast::AstNode>(ast::AstNodeKind::FieldDeclaration, parameter->range());
     field->setText(parameter->text());
     field->setTypeSyntax(parameter->typeSyntax());
     field->setAuxiliaryText("promoted-primary-field");
     field->setTokenKind(fieldAccessibility);
     field->addModifier(fieldAccessibility);
-    if (readonlyField) field->addModifier(TokenKind::KwReadonly);
+    if (readonlyField)
+    {
+        field->addModifier(TokenKind::KwReadonly);
+    }
     declaration->addChild(field);
     return parameter;
 }
 
-void Parser::addClassPrimaryConstructor(
-    ast::AstNode* declaration,
-    const lexer::Token& name,
-    std::string_view className,
-    const std::vector<ast::AstNode*>& parameters)
+void Parser::addClassPrimaryConstructor(ast::AstNode* declaration, const lexer::Token& name, std::string_view className,
+                                        const std::vector<ast::AstNode*>& parameters)
 {
     ast::AstNode* constructor = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::ConstructorDeclaration,
-        SourceRange(name.range().begin(), tokens_[index_ - 1].range().end()));
+        ast::AstNodeKind::ConstructorDeclaration, SourceRange(name.range().begin(), tokens_[index_ - 1].range().end()));
     constructor->setText(std::string(className));
     constructor->setAuxiliaryText("promoted-primary-constructor");
     constructor->setTokenKind(TokenKind::KwPublic);
     constructor->addModifier(TokenKind::KwPublic);
-    ast::AstNode* body = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::BlockStatement, constructor->range());
+    ast::AstNode* body = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, constructor->range());
     for (ast::AstNode* parameter : parameters)
     {
         constructor->addChild(parameter);
-        ast::AstNode* receiver = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::ThisExpression, parameter->range());
-        ast::AstNode* field = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::MemberExpression, parameter->range());
+        ast::AstNode* receiver = arena_.make<ast::AstNode>(ast::AstNodeKind::ThisExpression, parameter->range());
+        ast::AstNode* field = arena_.make<ast::AstNode>(ast::AstNodeKind::MemberExpression, parameter->range());
         field->setText(parameter->text());
         field->setFirst(receiver);
-        ast::AstNode* value = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::IdentifierExpression, parameter->range());
+        ast::AstNode* value = arena_.make<ast::AstNode>(ast::AstNodeKind::IdentifierExpression, parameter->range());
         value->setText(parameter->text());
         body->addChild(makeExpressionStatement(makeAssignmentExpression(field, value)));
     }
@@ -1520,12 +1430,13 @@ void Parser::addClassPrimaryConstructor(
     declaration->addChild(constructor);
 }
 
-void Parser::parseClassPrimaryConstructor(
-    ast::AstNode* declaration,
-    const lexer::Token& name,
-    std::string_view className)
+void Parser::parseClassPrimaryConstructor(ast::AstNode* declaration, const lexer::Token& name,
+                                          std::string_view className)
 {
-    if (!at(TokenKind::LeftParen)) return;
+    if (!at(TokenKind::LeftParen))
+    {
+        return;
+    }
     consume();
     std::vector<ast::AstNode*> parameters;
     std::unordered_set<std::string> names;
@@ -1534,8 +1445,13 @@ void Parser::parseClassPrimaryConstructor(
         while (true)
         {
             if (ast::AstNode* parameter = parsePromotedClassParameter(declaration, names))
+            {
                 parameters.push_back(parameter);
-            if (!consumeIf(TokenKind::Comma)) break;
+            }
+            if (!consumeIf(TokenKind::Comma))
+            {
+                break;
+            }
         }
     }
     expect(TokenKind::RightParen, "')'");
@@ -1548,14 +1464,14 @@ void Parser::parseClassPrimaryConstructor(
 
 void Parser::parseClassBaseTypes(ast::AstNode* declaration, bool isStatic)
 {
-    if (!consumeIf(TokenKind::Colon)) return;
+    if (!consumeIf(TokenKind::Colon))
+    {
+        return;
+    }
     if (isStatic)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "a static class cannot specify a base class or interfaces");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            current().range(), "a static class cannot specify a base class or interfaces");
     }
     bool first = true;
     do
@@ -1568,11 +1484,8 @@ void Parser::parseClassBaseTypes(ast::AstNode* declaration, bool isStatic)
         //     el mensaje de abajo queda para los tokens que no pueden empezar un tipo.
         if (!canStartTypeAt(index_) && !at(TokenKind::Identifier))
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::ExpectedType,
-                diagnostics::DiagnosticSeverity::Error,
-                current().range(),
-                "expected base class or interface type after ':'/','");
+            diagnostics_.report(diagnostics::DiagnosticId::ExpectedType, diagnostics::DiagnosticSeverity::Error,
+                                current().range(), "expected base class or interface type after ':'/','");
             break;
         }
         ast::TypeSyntax* specification = parseType();
@@ -1582,14 +1495,10 @@ void Parser::parseClassBaseTypes(ast::AstNode* declaration, bool isStatic)
             first = false;
         }
         declaration->addTypeSyntax(specification);
-    }
-    while (consumeIf(TokenKind::Comma));
+    } while (consumeIf(TokenKind::Comma));
 }
 
-void Parser::parseClassBody(
-    ast::AstNode* declaration,
-    std::string_view className,
-    bool isStatic)
+void Parser::parseClassBody(ast::AstNode* declaration, std::string_view className, bool isStatic)
 {
     // EN: Freeze P1: member `where` clauses may name this class's own generic parameters (not
     //     those of an enclosing type).
@@ -1609,39 +1518,39 @@ void Parser::parseClassBody(
             consume();
             member = parseAssociatedItem(true);
         }
-        else member = parseClassMember(className);
+        else
+        {
+            member = parseClassMember(className);
+        }
         if (member != nullptr)
         {
             const bool nestedType = member->kind() == ast::AstNodeKind::ClassDeclaration ||
-                member->kind() == ast::AstNodeKind::StructDeclaration ||
-                member->kind() == ast::AstNodeKind::InterfaceDeclaration ||
-                member->kind() == ast::AstNodeKind::EnumDeclaration ||
-                member->kind() == ast::AstNodeKind::DelegateDeclaration;
-            const bool staticMember = member->hasModifier(TokenKind::KwStatic) ||
-                (member->kind() == ast::AstNodeKind::FieldDeclaration &&
-                 member->hasModifier(TokenKind::KwConst)) ||
+                                    member->kind() == ast::AstNodeKind::StructDeclaration ||
+                                    member->kind() == ast::AstNodeKind::InterfaceDeclaration ||
+                                    member->kind() == ast::AstNodeKind::EnumDeclaration ||
+                                    member->kind() == ast::AstNodeKind::DelegateDeclaration;
+            const bool staticMember =
+                member->hasModifier(TokenKind::KwStatic) ||
+                (member->kind() == ast::AstNodeKind::FieldDeclaration && member->hasModifier(TokenKind::KwConst)) ||
                 member->kind() == ast::AstNodeKind::ExternCDeclaration;
             if (isStatic && !nestedType && !staticMember)
             {
-                diagnostics_.report(
-                    diagnostics::DiagnosticId::ExpectedDeclaration,
-                    diagnostics::DiagnosticSeverity::Error,
-                    member->range(),
-                    "a static class can contain only static members (nested types are allowed)");
+                diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                                    diagnostics::DiagnosticSeverity::Error, member->range(),
+                                    "a static class can contain only static members (nested types are allowed)");
             }
             declaration->addChild(member);
         }
-        if (index_ == before) consume();
+        if (index_ == before)
+        {
+            consume();
+        }
     }
     endLocalTypeHoisting(declaration);
     enclosingGenericParameters_ = std::move(outerParameters);
 }
 
-ast::AstNode* Parser::parseClassDeclaration(
-    bool isPartial,
-    bool isAbstract,
-    bool isSealed,
-    bool isStatic)
+ast::AstNode* Parser::parseClassDeclaration(bool isPartial, bool isAbstract, bool isSealed, bool isStatic)
 {
     const std::size_t beginIndex = index_;
     consume();
@@ -1654,8 +1563,7 @@ ast::AstNode* Parser::parseClassDeclaration(
     const lexer::Token& name = consume();
     const std::string className(name.lexeme());
     knownTypeNames_.insert(className);
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::ClassDeclaration, name.range());
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::ClassDeclaration, name.range());
     node->setText(className);
     node->setFlag(isPartial);
     parseGenericParameterList(node);
@@ -1664,7 +1572,7 @@ ast::AstNode* Parser::parseClassDeclaration(
     parseClassPrimaryConstructor(node, name, className);
     parseClassBaseTypes(node, isStatic);
     parseGenericConstraintClauses(node);
-    if (!expect(TokenKind::LeftBrace, "'{'") )
+    if (!expect(TokenKind::LeftBrace, "'{'"))
     {
         synchronizeGlobal();
         node->setRange(tokenRangeFrom(beginIndex));
@@ -1684,23 +1592,29 @@ void Parser::appendStructMarker(ast::AstNode* declaration, std::string_view mark
     declaration->setAuxiliaryText(std::move(markers));
 }
 
-void Parser::applyStructMarkers(
-    ast::AstNode* declaration,
-    StructLayoutForm form,
-    bool isBorrowedView,
-    bool isRecordStruct,
-    bool isCopyType)
+void Parser::applyStructMarkers(ast::AstNode* declaration, StructLayoutForm form, bool isBorrowedView,
+                                bool isRecordStruct, bool isCopyType)
 {
-    if (form == StructLayoutForm::Union) appendStructMarker(declaration, "union");
-    if (isBorrowedView) appendStructMarker(declaration, "borrowedview");
-    if (isRecordStruct) appendStructMarker(declaration, "record");
-    if (isCopyType) appendStructMarker(declaration, "copy");
+    if (form == StructLayoutForm::Union)
+    {
+        appendStructMarker(declaration, "union");
+    }
+    if (isBorrowedView)
+    {
+        appendStructMarker(declaration, "borrowedview");
+    }
+    if (isRecordStruct)
+    {
+        appendStructMarker(declaration, "record");
+    }
+    if (isCopyType)
+    {
+        appendStructMarker(declaration, "copy");
+    }
 }
 
-ast::AstNode* Parser::parsePromotedStructParameter(
-    ast::AstNode* declaration,
-    std::unordered_set<std::string>& names,
-    bool isRecordStruct)
+ast::AstNode* Parser::parsePromotedStructParameter(ast::AstNode* declaration, std::unordered_set<std::string>& names,
+                                                   bool isRecordStruct)
 {
     TokenKind accessibility = TokenKind::Invalid;
     bool readonlyField = false;
@@ -1710,68 +1624,76 @@ ast::AstNode* Parser::parsePromotedStructParameter(
         if (modifier.kind() == TokenKind::KwReadonly)
         {
             if (readonlyField)
-                diagnostics_.report(
-                    diagnostics::DiagnosticId::ExpectedDeclaration,
-                    diagnostics::DiagnosticSeverity::Error,
-                    modifier.range(), "duplicate readonly modifier on promoted field");
+            {
+                diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                                    diagnostics::DiagnosticSeverity::Error, modifier.range(),
+                                    "duplicate readonly modifier on promoted field");
+            }
             readonlyField = true;
         }
         else if (accessibility != TokenKind::Invalid)
-            diagnostics_.report(
-                diagnostics::DiagnosticId::ExpectedDeclaration,
-                diagnostics::DiagnosticSeverity::Error,
-                modifier.range(), "conflicting accessibility modifiers on promoted field");
-        else accessibility = modifier.kind();
+        {
+            diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                                modifier.range(), "conflicting accessibility modifiers on promoted field");
+        }
+        else
+        {
+            accessibility = modifier.kind();
+        }
     }
     ast::AstNode* parameter = parseParameter();
-    if (parameter == nullptr) return nullptr;
+    if (parameter == nullptr)
+    {
+        return nullptr;
+    }
     if (!names.insert(parameter->text()).second)
-        diagnostics_.report(
-            diagnostics::DiagnosticId::DuplicateSymbol,
-            diagnostics::DiagnosticSeverity::Error,
-            parameter->range(), "duplicate promoted field '" + parameter->text() + "'");
+    {
+        diagnostics_.report(diagnostics::DiagnosticId::DuplicateSymbol, diagnostics::DiagnosticSeverity::Error,
+                            parameter->range(), "duplicate promoted field '" + parameter->text() + "'");
+    }
     if (!parameter->auxiliaryText().empty())
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            parameter->range(), "a promoted parameter cannot be params, ref, out, or in");
+    {
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            parameter->range(), "a promoted parameter cannot be params, ref, out, or in");
+    }
     if (parameter->typeSyntax() != nullptr &&
         parameter->typeSyntax()->ownershipQualifier() != ast::OwnershipQualifierSyntaxKind::None)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            parameter->range(),
-            "owned and borrowed promoted parameters require the T13 ownership "
-            "and partial-drop contract; declare the field and constructor explicitly");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            parameter->range(),
+                            "owned and borrowed promoted parameters require the T13 ownership "
+                            "and partial-drop contract; declare the field and constructor explicitly");
     }
     const TokenKind fieldAccessibility = accessibility == TokenKind::Invalid
-        ? (isRecordStruct ? TokenKind::KwPublic : TokenKind::KwPrivate) : accessibility;
+                                             ? (isRecordStruct ? TokenKind::KwPublic : TokenKind::KwPrivate)
+                                             : accessibility;
     if (fieldAccessibility == TokenKind::KwProtected)
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            parameter->range(),
-            "a promoted struct field cannot be protected because structs are not inheritable");
-    ast::AstNode* field = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::FieldDeclaration, parameter->range());
+    {
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            parameter->range(),
+                            "a promoted struct field cannot be protected because structs are not inheritable");
+    }
+    ast::AstNode* field = arena_.make<ast::AstNode>(ast::AstNodeKind::FieldDeclaration, parameter->range());
     field->setText(parameter->text());
     field->setTypeSyntax(parameter->typeSyntax());
     field->setAuxiliaryText("promoted-primary-field");
     field->setTokenKind(fieldAccessibility);
     field->addModifier(fieldAccessibility);
-    if (readonlyField) field->addModifier(TokenKind::KwReadonly);
+    if (readonlyField)
+    {
+        field->addModifier(TokenKind::KwReadonly);
+    }
     declaration->addChild(field);
     return parameter;
 }
 
-void Parser::parseStructPrimaryConstructor(
-    ast::AstNode* declaration,
-    const lexer::Token& name,
-    std::string_view structName,
-    bool isRecordStruct)
+void Parser::parseStructPrimaryConstructor(ast::AstNode* declaration, const lexer::Token& name,
+                                           std::string_view structName, bool isRecordStruct)
 {
-    if (!at(TokenKind::LeftParen)) return;
+    if (!at(TokenKind::LeftParen))
+    {
+        return;
+    }
     consume();
     std::vector<ast::AstNode*> parameters;
     std::unordered_set<std::string> names;
@@ -1779,31 +1701,34 @@ void Parser::parseStructPrimaryConstructor(
     {
         while (true)
         {
-            if (ast::AstNode* parameter =
-                    parsePromotedStructParameter(declaration, names, isRecordStruct))
+            if (ast::AstNode* parameter = parsePromotedStructParameter(declaration, names, isRecordStruct))
+            {
                 parameters.push_back(parameter);
-            if (!consumeIf(TokenKind::Comma)) break;
+            }
+            if (!consumeIf(TokenKind::Comma))
+            {
+                break;
+            }
         }
     }
     expect(TokenKind::RightParen, "')'");
     addClassPrimaryConstructor(declaration, name, structName, parameters);
-    appendStructMarker(
-        declaration, "primary-fields=" + std::to_string(parameters.size()));
+    appendStructMarker(declaration, "primary-fields=" + std::to_string(parameters.size()));
 }
 
 void Parser::parseStructBaseTypes(ast::AstNode* declaration)
 {
-    if (!consumeIf(TokenKind::Colon)) return;
+    if (!consumeIf(TokenKind::Colon))
+    {
+        return;
+    }
     bool first = true;
     do
     {
         if (!canStartTypeAt(index_))
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::ExpectedType,
-                diagnostics::DiagnosticSeverity::Error,
-                current().range(),
-                "expected trait type after ':'/',' on struct declaration");
+            diagnostics_.report(diagnostics::DiagnosticId::ExpectedType, diagnostics::DiagnosticSeverity::Error,
+                                current().range(), "expected trait type after ':'/',' on struct declaration");
             break;
         }
         ast::TypeSyntax* specification = parseType();
@@ -1813,29 +1738,28 @@ void Parser::parseStructBaseTypes(ast::AstNode* declaration)
             first = false;
         }
         declaration->addTypeSyntax(specification);
-    }
-    while (consumeIf(TokenKind::Comma));
+    } while (consumeIf(TokenKind::Comma));
 }
 
-void Parser::parseRecordDerives(
-    ast::AstNode* declaration,
-    bool isRecordStruct,
-    bool& sawRecordDeriveClause)
+void Parser::parseRecordDerives(ast::AstNode* declaration, bool isRecordStruct, bool& sawRecordDeriveClause)
 {
-    if (!atContextualKeyword("derive") || peek().kind() != TokenKind::LeftParen) return;
+    if (!atContextualKeyword("derive") || peek().kind() != TokenKind::LeftParen)
+    {
+        return;
+    }
     const lexer::Token& deriveKeyword = consume();
     const bool duplicateClause = sawRecordDeriveClause;
     if (duplicateClause)
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            deriveKeyword.range(), "duplicate derive(...) clause on record struct");
+    {
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            deriveKeyword.range(), "duplicate derive(...) clause on record struct");
+    }
     sawRecordDeriveClause = true;
     if (!isRecordStruct)
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            deriveKeyword.range(), "derive(...) is valid only on a record struct");
+    {
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            deriveKeyword.range(), "derive(...) is valid only on a record struct");
+    }
     consume();
     std::unordered_set<std::string> derives;
     if (!at(TokenKind::RightParen))
@@ -1849,42 +1773,51 @@ void Parser::parseRecordDerives(
             }
             const lexer::Token& derive = consume();
             const std::string deriveName(derive.lexeme());
-            if (deriveName != "Equality" && deriveName != "Hash" &&
-                deriveName != "Print" && deriveName != "Clone")
-                diagnostics_.report(
-                    diagnostics::DiagnosticId::ExpectedDeclaration,
-                    diagnostics::DiagnosticSeverity::Error,
-                    derive.range(), "unknown record derive '" + deriveName +
-                        "'; expected Equality, Hash, Print, or Clone");
+            if (deriveName != "Equality" && deriveName != "Hash" && deriveName != "Print" && deriveName != "Clone")
+            {
+                diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                                    diagnostics::DiagnosticSeverity::Error, derive.range(),
+                                    "unknown record derive '" + deriveName +
+                                        "'; expected Equality, Hash, Print, or Clone");
+            }
             else if (!derives.insert(deriveName).second)
-                diagnostics_.report(
-                    diagnostics::DiagnosticId::ExpectedDeclaration,
-                    diagnostics::DiagnosticSeverity::Error,
-                    derive.range(), "duplicate record derive '" + deriveName + "'");
-            if (!consumeIf(TokenKind::Comma)) break;
+            {
+                diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                                    diagnostics::DiagnosticSeverity::Error, derive.range(),
+                                    "duplicate record derive '" + deriveName + "'");
+            }
+            if (!consumeIf(TokenKind::Comma))
+            {
+                break;
+            }
         }
     }
     expect(TokenKind::RightParen, "')'");
-    if (!isRecordStruct || duplicateClause || derives.empty()) return;
-    static constexpr std::array<std::string_view, 4> order = {
-        "Equality", "Hash", "Print", "Clone"};
+    if (!isRecordStruct || duplicateClause || derives.empty())
+    {
+        return;
+    }
+    static constexpr std::array<std::string_view, 4> order = {"Equality", "Hash", "Print", "Clone"};
     std::string marker = "derive=";
     bool first = true;
     for (const std::string_view derive : order)
     {
-        if (!derives.contains(std::string(derive))) continue;
-        if (!first) marker += '|';
+        if (!derives.contains(std::string(derive)))
+        {
+            continue;
+        }
+        if (!first)
+        {
+            marker += '|';
+        }
         marker += derive;
         first = false;
     }
     appendStructMarker(declaration, marker);
 }
 
-ast::AstNode* Parser::parseStructDeclaration(
-    StructLayoutForm form,
-    bool isBorrowedView,
-    bool isRecordStruct,
-    bool isCopyType)
+ast::AstNode* Parser::parseStructDeclaration(StructLayoutForm form, bool isBorrowedView, bool isRecordStruct,
+                                             bool isCopyType)
 {
     const std::size_t beginIndex = index_;
     consume();
@@ -1897,14 +1830,15 @@ ast::AstNode* Parser::parseStructDeclaration(
     const lexer::Token& name = consume();
     const std::string structName(name.lexeme());
     knownTypeNames_.insert(structName);
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::StructDeclaration, name.range());
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::StructDeclaration, name.range());
     node->setText(structName);
     applyStructMarkers(node, form, isBorrowedView, isRecordStruct, isCopyType);
     parseGenericParameterList(node);
     KnownGenericTypeScope genericTypeScope(knownTypeNames_, node);
     if (form == StructLayoutForm::Struct)
+    {
         parseStructPrimaryConstructor(node, name, structName, isRecordStruct);
+    }
     parseStructBaseTypes(node);
     bool sawRecordDeriveClause = false;
     parseRecordDerives(node, isRecordStruct, sawRecordDeriveClause);
@@ -1914,14 +1848,14 @@ ast::AstNode* Parser::parseStructDeclaration(
 }
 
 // Parses the shared struct/union body without changing value-type member restrictions.
-ast::AstNode* Parser::parseStructBody(
-    ast::AstNode* node,
-    std::string_view structName,
-    std::size_t beginIndex)
+ast::AstNode* Parser::parseStructBody(ast::AstNode* node, std::string_view structName, std::size_t beginIndex)
 {
-    if (node == nullptr) return nullptr;
+    if (node == nullptr)
+    {
+        return nullptr;
+    }
 
-    if (!expect(TokenKind::LeftBrace, "'{'") )
+    if (!expect(TokenKind::LeftBrace, "'{'"))
     {
         synchronizeGlobal();
         node->setRange(tokenRangeFrom(beginIndex));
@@ -1981,12 +1915,10 @@ ast::AstNode* Parser::parseStructBody(
                 const bool rawUnion = markers.find("union") != std::string_view::npos;
                 if (rawUnion)
                 {
-                    diagnostics_.report(
-                        diagnostics::DiagnosticId::ExpectedDeclaration,
-                        diagnostics::DiagnosticSeverity::Error,
-                        member->range(),
-                        "a raw union cannot declare a destructor because it has no active-member "
-                        "discriminant");
+                    diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                                        diagnostics::DiagnosticSeverity::Error, member->range(),
+                                        "a raw union cannot declare a destructor because it has no active-member "
+                                        "discriminant");
                 }
                 else
                 {
@@ -1994,27 +1926,21 @@ ast::AstNode* Parser::parseStructBody(
                 }
             }
             else if (member->kind() == ast::AstNodeKind::MethodDeclaration &&
-                     (member->hasModifier(TokenKind::KwVirtual) ||
-                      member->hasModifier(TokenKind::KwOverride) ||
-                      member->hasModifier(TokenKind::KwAbstract) ||
-                      member->hasModifier(TokenKind::KwSealed)))
+                     (member->hasModifier(TokenKind::KwVirtual) || member->hasModifier(TokenKind::KwOverride) ||
+                      member->hasModifier(TokenKind::KwAbstract) || member->hasModifier(TokenKind::KwSealed)))
             {
-                diagnostics_.report(
-                    diagnostics::DiagnosticId::ExpectedDeclaration,
-                    diagnostics::DiagnosticSeverity::Error,
-                    member->range(),
-                    "a struct method cannot be virtual, override, abstract or sealed: a value has "
-                    "no vtable pointer, and adding one would change the layout the struct crosses "
-                    "the C boundary with; use a class for polymorphism");
+                diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                                    diagnostics::DiagnosticSeverity::Error, member->range(),
+                                    "a struct method cannot be virtual, override, abstract or sealed: a value has "
+                                    "no vtable pointer, and adding one would change the layout the struct crosses "
+                                    "the C boundary with; use a class for polymorphism");
             }
             else if (member->tokenKind() == TokenKind::KwProtected)
             {
-                diagnostics_.report(
-                    diagnostics::DiagnosticId::ExpectedDeclaration,
-                    diagnostics::DiagnosticSeverity::Error,
-                    member->range(),
-                    "a struct member cannot be protected: structs are not inheritable, so there is "
-                    "no derived type for protected to mean anything to");
+                diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                                    diagnostics::DiagnosticSeverity::Error, member->range(),
+                                    "a struct member cannot be protected: structs are not inheritable, so there is "
+                                    "no derived type for protected to mean anything to");
             }
             else
             {
@@ -2087,9 +2013,7 @@ ast::AstNode* Parser::parseEnumDeclaration()
 
         const std::size_t memberBegin = index_;
         const lexer::Token& memberName = consume();
-        ast::AstNode* member = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::EnumMemberDeclaration,
-            memberName.range());
+        ast::AstNode* member = arena_.make<ast::AstNode>(ast::AstNodeKind::EnumMemberDeclaration, memberName.range());
         member->setText(std::string(memberName.lexeme()));
         if (consumeIf(TokenKind::Equal))
         {
@@ -2117,17 +2041,18 @@ ast::AstNode* Parser::parseExternCDeclaration()
     const bool isVectorCall = consumeIf(TokenKind::KwVectorCall);
     if (!isVectorCall && !atContextualKeyword("C"))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "expected 'C' after extern; extern namespace variables are not supported in "
-            "NativeSharp; declare exactly one namespace-state definition, or use 'extern C' "
-            "for a native function boundary");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            current().range(),
+                            "expected 'C' after extern; extern namespace variables are not supported in "
+                            "NativeSharp; declare exactly one namespace-state definition, or use 'extern C' "
+                            "for a native function boundary");
         synchronizeGlobal();
         return nullptr;
     }
-    if (!isVectorCall) consume();
+    if (!isVectorCall)
+    {
+        consume();
+    }
 
     if (at(TokenKind::KwDelegate))
     {
@@ -2135,7 +2060,10 @@ ast::AstNode* Parser::parseExternCDeclaration()
         if (delegate != nullptr)
         {
             delegate->addModifier(TokenKind::KwExtern);
-            if (isVectorCall) delegate->addModifier(TokenKind::KwVectorCall);
+            if (isVectorCall)
+            {
+                delegate->addModifier(TokenKind::KwVectorCall);
+            }
             delegate->setRange(tokenRangeFrom(beginIndex));
         }
         return delegate;
@@ -2143,21 +2071,22 @@ ast::AstNode* Parser::parseExternCDeclaration()
 
     if (isVectorCall)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "extern vectorcall currently declares a delegate type");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            current().range(), "extern vectorcall currently declares a delegate type");
         synchronizeGlobal();
         return nullptr;
     }
 
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::ExternCDeclaration,
-        tokenRangeFrom(beginIndex));
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::ExternCDeclaration, tokenRangeFrom(beginIndex));
 
-    if (consumeIf(TokenKind::LeftBrace)) parseExternCBlock(node);
-    else if (!parseExternCSingle(node)) return node;
+    if (consumeIf(TokenKind::LeftBrace))
+    {
+        parseExternCBlock(node);
+    }
+    else if (!parseExternCSingle(node))
+    {
+        return node;
+    }
 
     node->setRange(tokenRangeFrom(beginIndex));
     return node;
@@ -2168,8 +2097,7 @@ void Parser::parseExternCBlock(ast::AstNode* declaration)
     while (!at(TokenKind::RightBrace) && !at(TokenKind::EndOfFile))
     {
         const TokenKind accessibility =
-            (at(TokenKind::KwPublic) || at(TokenKind::KwInternal))
-                ? consume().kind() : TokenKind::Invalid;
+            (at(TokenKind::KwPublic) || at(TokenKind::KwInternal)) ? consume().kind() : TokenKind::Invalid;
         ast::TypeSyntax* returnType = parseType();
         if (!at(TokenKind::Identifier))
         {
@@ -2209,7 +2137,7 @@ ast::AstNode* Parser::parseFunctionOrGlobalVariable(bool deferBlockBody)
     const std::size_t beginIndex = index_;
     const bool isConst = consumeIf(TokenKind::KwConst);
     const bool isReferenceReturn = !isConst && atContextualKeyword("ref") &&
-        (canStartTypeAt(index_ + 1U) || peek().kind() == TokenKind::LeftBracket);
+                                   (canStartTypeAt(index_ + 1U) || peek().kind() == TokenKind::LeftBracket);
     std::string returnLifetime;
     if (isReferenceReturn)
     {
@@ -2218,7 +2146,9 @@ ast::AstNode* Parser::parseFunctionOrGlobalVariable(bool deferBlockBody)
     }
     ast::TypeSyntax* type = parseType();
     if (at(TokenKind::KwOperator) && parsingExtensionBody_)
+    {
         return parseExtensionOperatorFunction(type, beginIndex, isReferenceReturn);
+    }
     if (!at(TokenKind::Identifier))
     {
         expect(TokenKind::Identifier, "declaration name");
@@ -2227,36 +2157,29 @@ ast::AstNode* Parser::parseFunctionOrGlobalVariable(bool deferBlockBody)
     }
 
     const lexer::Token& name = consume();
-    return finishFunctionOrGlobalVariable(
-        beginIndex, type, name, isConst, isReferenceReturn,
-        std::move(returnLifetime), deferBlockBody);
+    return finishFunctionOrGlobalVariable(beginIndex, type, name, isConst, isReferenceReturn, std::move(returnLifetime),
+                                          deferBlockBody);
 }
 
 // Preserves the extension-operator marker, static contract, and reference return flag.
-ast::AstNode* Parser::parseExtensionOperatorFunction(
-    ast::TypeSyntax* type,
-    std::size_t beginIndex,
-    bool isReferenceReturn)
+ast::AstNode* Parser::parseExtensionOperatorFunction(ast::TypeSyntax* type, std::size_t beginIndex,
+                                                     bool isReferenceReturn)
 {
-    ast::AstNode* declaration =
-        parseOperatorTail(type, TokenKind::KwPublic, true, beginIndex);
-    if (declaration == nullptr) return nullptr;
+    ast::AstNode* declaration = parseOperatorTail(type, TokenKind::KwPublic, true, beginIndex);
+    if (declaration == nullptr)
+    {
+        return nullptr;
+    }
     declaration->addModifier(TokenKind::KwStatic);
-    declaration->setAuxiliaryText(
-        declaration->auxiliaryText() + "|nsc-extension-static");
+    declaration->setAuxiliaryText(declaration->auxiliaryText() + "|nsc-extension-static");
     declaration->setReference(isReferenceReturn);
     return declaration;
 }
 
 // Dispatches a named namespace declaration after its shared prefix has been consumed.
-ast::AstNode* Parser::finishFunctionOrGlobalVariable(
-    std::size_t beginIndex,
-    ast::TypeSyntax* type,
-    const lexer::Token& name,
-    bool isConst,
-    bool isReferenceReturn,
-    std::string returnLifetime,
-    bool deferBlockBody)
+ast::AstNode* Parser::finishFunctionOrGlobalVariable(std::size_t beginIndex, ast::TypeSyntax* type,
+                                                     const lexer::Token& name, bool isConst, bool isReferenceReturn,
+                                                     std::string returnLifetime, bool deferBlockBody)
 {
     if (!isConst && (at(TokenKind::LeftParen) || at(TokenKind::Less)))
     {
@@ -2271,23 +2194,18 @@ ast::AstNode* Parser::finishFunctionOrGlobalVariable(
     if (!isConst && parsingExtensionBody_ && at(TokenKind::LeftBrace))
     {
         // NS304-T08-F02: extension property (`type Name { get/set }`).
-        return parsePropertyTail(
-            type, name, TokenKind::Invalid, false, false, false, false, false, false,
-            beginIndex, false, false, isReferenceReturn);
+        return parsePropertyTail(type, name, TokenKind::Invalid, false, false, false, false, false, false, beginIndex,
+                                 false, false, isReferenceReturn);
     }
 
     if (isReferenceReturn)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            name.range(),
-            "ref return is valid only on a function, not a global variable");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            name.range(), "ref return is valid only on a function, not a global variable");
     }
 
-    ast::AstNode* global = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::GlobalVariableDeclaration,
-        tokenRangeFrom(beginIndex));
+    ast::AstNode* global =
+        arena_.make<ast::AstNode>(ast::AstNodeKind::GlobalVariableDeclaration, tokenRangeFrom(beginIndex));
     global->setTypeSyntax(type);
     global->setText(std::string(name.lexeme()));
     global->setFlag(isConst);
@@ -2299,15 +2217,12 @@ ast::AstNode* Parser::finishFunctionOrGlobalVariable(
     }
     else if (isConst)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedToken,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "const declaration requires an initializer");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                            current().range(), "const declaration requires an initializer");
     }
 
     expect(TokenKind::Semicolon, "';'");
     global->setRange(tokenRangeFrom(beginIndex));
     return global;
 }
-}
+} // namespace nativesharp::parser

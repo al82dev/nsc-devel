@@ -34,8 +34,8 @@ void DominanceDumper::dumpFunction(const DominanceFunction* function, std::ostre
 {
     if (function == nullptr || function->cfgFunction() == nullptr ||
         function->cfgFunction()->mirFunction() == nullptr ||
-        function->cfgFunction()->mirFunction()->symbol() == nullptr ||
-        function->dominatorTree() == nullptr || function->dominanceFrontier() == nullptr)
+        function->cfgFunction()->mirFunction()->symbol() == nullptr || function->dominatorTree() == nullptr ||
+        function->dominanceFrontier() == nullptr)
     {
         output << "function <invalid>\n";
         return;
@@ -46,8 +46,7 @@ void DominanceDumper::dumpFunction(const DominanceFunction* function, std::ostre
     const DominanceFrontier* frontier = function->dominanceFrontier();
 
     output << "function @" << cfgFunction->mirFunction()->symbol()->name() << '\n';
-    output << "  reachable: " << tree->nodes().size()
-           << " cfg-nodes: " << cfgFunction->nodes().size()
+    output << "  reachable: " << tree->nodes().size() << " cfg-nodes: " << cfgFunction->nodes().size()
            << " excluded-unreachable: " << (cfgFunction->nodes().size() - tree->nodes().size()) << '\n';
     output << "  root: ";
     dumpBlockRef(tree->root() == nullptr ? nullptr : tree->root()->cfgNode(), output);
@@ -67,23 +66,28 @@ void DominanceDumper::dumpFunction(const DominanceFunction* function, std::ostre
             output << ' ' << cfgNode->block()->name();
         }
         output << " idom=";
-        dumpBlockRef(node->immediateDominator() == nullptr ? nullptr :
-            node->immediateDominator()->cfgNode(), output);
-        output << " depth=" << node->depth()
-               << " interval=[" << node->preorderNumber() << ',' << node->postorderNumber() << "]";
+        dumpBlockRef(node->immediateDominator() == nullptr ? nullptr : node->immediateDominator()->cfgNode(), output);
+        output << " depth=" << node->depth() << " interval=[" << node->preorderNumber() << ','
+               << node->postorderNumber() << "]";
 
         output << " dom={";
         const std::vector<const cfg::CfgNode*> dominators = tree->dominators(cfgNode);
         for (std::size_t index = 0; index < dominators.size(); ++index)
         {
-            if (index != 0) { output << ' '; }
+            if (index != 0)
+            {
+                output << ' ';
+            }
             dumpBlockRef(dominators[index], output);
         }
         output << "} df={";
         const std::vector<const cfg::CfgNode*>& values = frontier->frontier(cfgNode);
         for (std::size_t index = 0; index < values.size(); ++index)
         {
-            if (index != 0) { output << ' '; }
+            if (index != 0)
+            {
+                output << ' ';
+            }
             dumpBlockRef(values[index], output);
         }
         output << "}\n";
@@ -103,6 +107,7 @@ void DominanceDumper::dumpTree(const DominatorTreeNode* root, std::ostream& outp
         const DominatorTreeNode* node;
         std::size_t depth;
     };
+
     std::vector<Frame> stack;
     stack.push_back({root, 0});
     while (!stack.empty())
@@ -138,4 +143,4 @@ void DominanceDumper::dumpIndent(std::size_t depth, std::ostream& output)
         output << "  ";
     }
 }
-}
+} // namespace nativesharp::dominance

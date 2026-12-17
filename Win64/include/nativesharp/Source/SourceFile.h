@@ -35,4 +35,4 @@ private:
     std::string buffer_;
     std::vector<std::uint32_t> lineStarts_;
 };
-}
+} // namespace nativesharp::source

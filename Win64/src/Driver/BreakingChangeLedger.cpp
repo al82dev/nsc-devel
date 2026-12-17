@@ -22,6 +22,7 @@ constexpr const char* kLedger =
     "change.001.diagnostics_migration=incompatible-runtime-or-native-abi;rebuild-with-current-compiler\n"
     "change.001.minimum_component_version=runtime-abi:1.1\n"
     "change.001.compatibility_tests=nsc.stage48_2.library-metadata;nsc.item393.compatibility-matrix\n";
+
 std::string withoutMetadataLabels(std::string text)
 {
     std::size_t position = 0;
@@ -32,7 +33,7 @@ std::string withoutMetadataLabels(std::string text)
     }
     return text;
 }
-}
+} // namespace
 
 std::string currentBreakingChangeLedger()
 {

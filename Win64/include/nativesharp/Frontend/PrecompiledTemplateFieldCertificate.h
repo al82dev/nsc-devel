@@ -11,4 +11,4 @@ struct PrecompiledTemplateFieldCertificate final
     std::string templateKey;
     std::string sourceText;
 };
-}
+} // namespace nativesharp::frontend

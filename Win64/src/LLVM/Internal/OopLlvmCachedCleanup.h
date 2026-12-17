@@ -41,4 +41,4 @@ struct CachedCleanup final
     LLVMBasicBlockRef next = nullptr;
     LLVMBasicBlockRef block = nullptr;
 };
-}
+} // namespace nativesharp::llvm_backend

@@ -52,10 +52,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool commandAvailable(std::string_view command)
@@ -71,23 +70,30 @@ bool commandAvailable(std::string_view command)
 // the identical helper's comment in Stage52_4OwnedCleanupRuntimeTests.cpp for why.
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
-bool runUnderWine(
-    const std::string& wine,
-    const std::filesystem::path& exePath,
-    const std::filesystem::path& logPath,
-    int& exitCode,
-    bool& crashed)
+bool runUnderWine(const std::string& wine, const std::filesystem::path& exePath, const std::filesystem::path& logPath,
+                  int& exitCode, bool& crashed)
 {
-    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >" + logPath.string() + " 2>&1";
     const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -97,8 +103,7 @@ bool runUnderWine(
     std::ostringstream logText;
     logText << logStream.rdbuf();
     const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
+    crashed = log.find("page fault") != std::string::npos || log.find("Unhandled exception") != std::string::npos;
     return true;
 }
 
@@ -140,20 +145,26 @@ class Program
     std::string error;
     const bool ok = mir.compileProjectOopMir(directory / "EnvironmentCore.nsproj", error);
     tests.expect(ok && error.empty(), "Environment core-operation fixture reaches OOP MIR");
-    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(), "Environment core-operation fixture lowers to LLVM");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "Environment core-operation fixture LLVM verifies clean");
 
     const std::string llvm = module->text();
     tests.expect(llvm.find("call i64 @__nativesharp_environment_tick_count64") != std::string::npos,
-        "TickCount64() lowers to a direct call to __nativesharp_environment_tick_count64");
+                 "TickCount64() lowers to a direct call to __nativesharp_environment_tick_count64");
     tests.expect(llvm.find("call i32 @__nativesharp_environment_processor_count") != std::string::npos,
-        "ProcessorCount() lowers to a direct call to __nativesharp_environment_processor_count");
+                 "ProcessorCount() lowers to a direct call to __nativesharp_environment_processor_count");
     // Note: this fixture's Run() never calls Exit() (a genuinely reachable call to
     // ExitProcess-that-never-returns would make the rest of the fixture unreachable and
     // pointless to test structurally) -- the Exit() lowering path itself is exercised for real
@@ -170,28 +181,37 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     const std::filesystem::path project =
         std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage53_2/Stage53_2Environment.nsproj";
     tests.expect(std::filesystem::exists(project),
-        "packaged Stage 53.2 Environment example project exists in the source tree");
-    if (!std::filesystem::exists(project)) return;
+                 "packaged Stage 53.2 Environment example project exists in the source tree");
+    if (!std::filesystem::exists(project))
+    {
+        return;
+    }
 
     // Structural: method-body ownership analysis + OOP MIR, independent of the Driver's own
     // pipeline, exactly like Stage53_1TimeTests.cpp's testPackagedExample.
     std::string error;
     ProjectCompilation bodies;
     tests.expect(bodies.compileProjectMethodBodies(project, error),
-        "packaged Stage 53.2 example passes method-body ownership analysis");
+                 "packaged Stage 53.2 example passes method-body ownership analysis");
     tests.expect(error.empty(), "packaged Stage 53.2 method-body analysis has no loader error");
 
     error.clear();
     ProjectCompilation mir;
     tests.expect(mir.compileProjectOopMir(project, error), "packaged Stage 53.2 example lowers to OOP MIR");
     tests.expect(error.empty(), "packaged Stage 53.2 MIR lowering has no loader/lowering error");
-    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(),
-        "packaged Stage 53.2 example lowers to LLVM (Environment.TickCount64/ProcessorCount/Exit)");
-    if (module == nullptr) return;
+                 "packaged Stage 53.2 example lowers to LLVM (Environment.TickCount64/ProcessorCount/Exit)");
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "packaged Stage 53.2 example LLVM verifies clean");
 
@@ -199,13 +219,16 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(
         nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError);
     tests.expect(target != nullptr && targetError.empty(), "Stage 53.2 example obtains Windows x64 target machine");
-    if (target == nullptr) return;
+    if (target == nullptr)
+    {
+        return;
+    }
     tests.expect(target->configureModuleForTarget(*module, targetError),
-        "Stage 53.2 example applies Windows x64 data layout");
+                 "Stage 53.2 example applies Windows x64 data layout");
 
     const auto object = root / "nativesharp_stage53_2_example.obj";
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Stage 53.2 example emits Windows x64 COFF");
+                 "Stage 53.2 example emits Windows x64 COFF");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "Stage 53.2 example object passes structural COFF verification");
     tests.expect(verifier.info().machine == 0x8664, "Stage 53.2 example object machine is AMD64 / 0x8664");
@@ -218,13 +241,13 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     // for the exact bug this avoids).
     const std::string projectText = project.string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode driverResult = driver.run(args, out, err);
-    tests.expect(driverResult == ExitCode::Success, "Stage 53.2 example: Driver emits a real Windows x64 PE executable");
+    tests.expect(driverResult == ExitCode::Success,
+                 "Stage 53.2 example: Driver emits a real Windows x64 PE executable");
     tests.expect(err.str().empty(), "Stage 53.2 example: no Driver diagnostics (" + err.str() + ")");
     tests.expect(std::filesystem::is_regular_file(exePath), "Stage 53.2 example: .exe file exists on disk");
 
@@ -232,7 +255,7 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     if (wine.empty())
     {
         tests.expect(true, "Wine not available in this environment -- Stage 53.2 real-execution check "
-            "skipped, all structural checks above still ran");
+                           "skipped, all structural checks above still ran");
         return;
     }
     int exitCode = 0;
@@ -241,11 +264,11 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     tests.expect(ran, "Wine could be invoked on the Stage 53.2 Environment executable");
     tests.expect(!crashed, "Stage 53.2 Environment executable does not crash under real execution");
     tests.expect(exitCode == 0,
-        "Stage 53.2 Environment executable returns exit code 0 (TickCount64/ProcessorCount checks "
-        "passed AND Environment.Exit(0) itself terminated the process correctly -- exit code 77 "
-        "would mean Exit fell through instead of terminating; see examples/project_stage53_2/Main.ns)");
+                 "Stage 53.2 Environment executable returns exit code 0 (TickCount64/ProcessorCount checks "
+                 "passed AND Environment.Exit(0) itself terminated the process correctly -- exit code 77 "
+                 "would mean Exit fell through instead of terminating; see examples/project_stage53_2/Main.ns)");
 }
-}
+} // namespace
 
 int main()
 {

@@ -25,9 +25,8 @@ void writeSnapshotOptional(PrecompiledSnapshotWriter& writer, const std::optiona
 std::optional<std::uint64_t> readSnapshotOptional(PrecompiledSnapshotReader& reader);
 void writeSnapshotTexts(PrecompiledSnapshotWriter& writer, const std::vector<std::string>& values);
 std::vector<std::string> readSnapshotTexts(PrecompiledSnapshotReader& reader);
-void writeSnapshotTextPairs(
-    PrecompiledSnapshotWriter& writer,
-    const std::vector<std::pair<std::string, std::string>>& values);
+void writeSnapshotTextPairs(PrecompiledSnapshotWriter& writer,
+                            const std::vector<std::pair<std::string, std::string>>& values);
 std::vector<std::pair<std::string, std::string>> readSnapshotTextPairs(PrecompiledSnapshotReader& reader);
 void writeSnapshotEscapes(PrecompiledSnapshotWriter& writer, const std::vector<language::EscapeClass>& values);
 std::vector<language::EscapeClass> readSnapshotEscapes(PrecompiledSnapshotReader& reader);
@@ -50,10 +49,8 @@ bool readSnapshotParameters(PrecompiledSnapshotReader& reader, std::vector<Metho
 //     entradas solo si alguno esta activo; una seccion sin el bloque los lee como false. La lectura falla si
 //     el numero difiere de los parametros ya leidos.
 bool anySnapshotParameterVolatile(const std::vector<MethodParameterSymbol>& parameters) noexcept;
-void writeSnapshotParameterVolatileFlags(
-    PrecompiledSnapshotWriter& writer,
-    const std::vector<MethodParameterSymbol>& parameters);
-bool readSnapshotParameterVolatileFlags(
-    PrecompiledSnapshotReader& reader,
-    std::vector<MethodParameterSymbol>& parameters);
-}
+void writeSnapshotParameterVolatileFlags(PrecompiledSnapshotWriter& writer,
+                                         const std::vector<MethodParameterSymbol>& parameters);
+bool readSnapshotParameterVolatileFlags(PrecompiledSnapshotReader& reader,
+                                        std::vector<MethodParameterSymbol>& parameters);
+} // namespace nativesharp::frontend

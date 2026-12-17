@@ -18,4 +18,4 @@ struct LibraryMetadataAssociatedItem final
     // Normalized typed integral/boolean bits for a constant default/definition. Zero otherwise.
     std::uint64_t valueBits = 0;
 };
-}
+} // namespace nativesharp::interop

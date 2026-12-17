@@ -85,10 +85,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool commandAvailable(std::string_view command)
@@ -103,9 +102,18 @@ bool commandAvailable(std::string_view command)
 // Same fallback order as every other Stage 52/53 real-execution test file in this repo.
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
@@ -142,17 +150,11 @@ std::string singleQuoteEscapeForShell(const std::string& value)
 // bytes this round's quoting-matrix test needs -- naive concatenation (like every prior round used,
 // safe there because none of those rounds ever passed arguments containing spaces/quotes) would
 // let the Linux shell itself mangle the very quoting/escaping this round exists to test.
-bool runUnderWineWithArgs(
-    const std::string& wine,
-    const std::filesystem::path& workingDirectory,
-    const std::filesystem::path& exePath,
-    const std::vector<std::string>& arguments,
-    const std::filesystem::path& logPath,
-    int& exitCode,
-    bool& crashed)
+bool runUnderWineWithArgs(const std::string& wine, const std::filesystem::path& workingDirectory,
+                          const std::filesystem::path& exePath, const std::vector<std::string>& arguments,
+                          const std::filesystem::path& logPath, int& exitCode, bool& crashed)
 {
-    std::string command = "cd " + workingDirectory.string() +
-        " && WINEDEBUG=-all " + wine + " " + exePath.string();
+    std::string command = "cd " + workingDirectory.string() + " && WINEDEBUG=-all " + wine + " " + exePath.string();
     for (const std::string& argument : arguments)
     {
         command += " " + singleQuoteEscapeForShell(argument);
@@ -160,7 +162,10 @@ bool runUnderWineWithArgs(
     command += " >" + logPath.string() + " 2>&1";
 
     const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -170,8 +175,7 @@ bool runUnderWineWithArgs(
     std::ostringstream logText;
     logText << logStream.rdbuf();
     const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
+    crashed = log.find("page fault") != std::string::npos || log.find("Unhandled exception") != std::string::npos;
     return true;
 }
 
@@ -211,23 +215,31 @@ class Program
     std::string error;
     ProjectCompilation mir;
     const bool ok = mir.compileProjectOopMir(directory / "CommandLineArgsCore.nsproj", error);
-    tests.expect(ok && error.empty(), "GetCommandLineArgCount/GetCommandLineArgs core-operation fixture reaches OOP MIR");
-    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    tests.expect(ok && error.empty(),
+                 "GetCommandLineArgCount/GetCommandLineArgs core-operation fixture reaches OOP MIR");
+    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
-    tests.expect(module != nullptr && lowerer.error().empty(), "GetCommandLineArgCount/GetCommandLineArgs fixture lowers to LLVM");
-    if (module == nullptr) return;
+    tests.expect(module != nullptr && lowerer.error().empty(),
+                 "GetCommandLineArgCount/GetCommandLineArgs fixture lowers to LLVM");
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "GetCommandLineArgCount/GetCommandLineArgs fixture LLVM verifies clean");
 
     const std::string llvm = module->text();
-    tests.expect(
-        llvm.find("call i32 @__nativesharp_environment_get_command_line_arg_count") != std::string::npos,
-        "Environment.GetCommandLineArgCount() lowers to a direct call to __nativesharp_environment_get_command_line_arg_count");
-    tests.expect(
-        llvm.find("call i32 @__nativesharp_environment_get_command_line_args") != std::string::npos,
-        "Environment.GetCommandLineArgs(...) lowers to a direct call to __nativesharp_environment_get_command_line_args");
+    tests.expect(llvm.find("call i32 @__nativesharp_environment_get_command_line_arg_count") != std::string::npos,
+                 "Environment.GetCommandLineArgCount() lowers to a direct call to "
+                 "__nativesharp_environment_get_command_line_arg_count");
+    tests.expect(llvm.find("call i32 @__nativesharp_environment_get_command_line_args") != std::string::npos,
+                 "Environment.GetCommandLineArgs(...) lowers to a direct call to "
+                 "__nativesharp_environment_get_command_line_args");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -236,52 +248,62 @@ class Program
 //    header comment for why not std::system()).
 // ---------------------------------------------------------------------------------------
 
-void testPackagedExampleAtOptimizationLevel(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    nativesharp::llvm_backend::LlvmOptimizationLevel level,
-    std::string_view levelFlag,
-    std::string_view levelLabel)
+void testPackagedExampleAtOptimizationLevel(TestContext& tests, const std::filesystem::path& root,
+                                            nativesharp::llvm_backend::LlvmOptimizationLevel level,
+                                            std::string_view levelFlag, std::string_view levelLabel)
 {
     const std::filesystem::path project =
         std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage53_5/Stage53_5CommandLineArgs.nsproj";
     tests.expect(std::filesystem::exists(project),
-        "packaged Stage 53.5 Command-line-arguments example project exists in the source tree");
-    if (!std::filesystem::exists(project)) return;
+                 "packaged Stage 53.5 Command-line-arguments example project exists in the source tree");
+    if (!std::filesystem::exists(project))
+    {
+        return;
+    }
 
     std::string error;
     ProjectCompilation bodies;
-    tests.expect(bodies.compileProjectMethodBodies(project, error),
-        std::string("packaged Stage 53.5 example (") + std::string(levelLabel) +
-            ") passes method-body ownership analysis");
+    tests.expect(bodies.compileProjectMethodBodies(project, error), std::string("packaged Stage 53.5 example (") +
+                                                                        std::string(levelLabel) +
+                                                                        ") passes method-body ownership analysis");
     tests.expect(error.empty(), "packaged Stage 53.5 method-body analysis has no loader error");
 
     error.clear();
     ProjectCompilation mir;
     tests.expect(mir.compileProjectOopMir(project, error),
-        std::string("packaged Stage 53.5 example (") + std::string(levelLabel) + ") lowers to OOP MIR");
+                 std::string("packaged Stage 53.5 example (") + std::string(levelLabel) + ") lowers to OOP MIR");
     tests.expect(error.empty(), "packaged Stage 53.5 MIR lowering has no loader/lowering error");
-    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(),
-        std::string("packaged Stage 53.5 example (") + std::string(levelLabel) + ") lowers to LLVM");
-    if (module == nullptr) return;
+                 std::string("packaged Stage 53.5 example (") + std::string(levelLabel) + ") lowers to LLVM");
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "packaged Stage 53.5 example LLVM verifies clean");
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(level, targetError);
-    tests.expect(target != nullptr && targetError.empty(),
-        std::string("Stage 53.5 example (") + std::string(levelLabel) + ") obtains Windows x64 target machine");
-    if (target == nullptr) return;
+    tests.expect(target != nullptr && targetError.empty(), std::string("Stage 53.5 example (") +
+                                                               std::string(levelLabel) +
+                                                               ") obtains Windows x64 target machine");
+    if (target == nullptr)
+    {
+        return;
+    }
     tests.expect(target->configureModuleForTarget(*module, targetError),
-        "Stage 53.5 example applies Windows x64 data layout");
+                 "Stage 53.5 example applies Windows x64 data layout");
 
     const auto object = root / (std::string("nativesharp_stage53_5_example_") + std::string(levelLabel) + ".obj");
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Stage 53.5 example emits Windows x64 COFF");
+                 "Stage 53.5 example emits Windows x64 COFF");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "Stage 53.5 example object passes structural COFF verification");
     tests.expect(verifier.info().machine == 0x8664, "Stage 53.5 example object machine is AMD64 / 0x8664");
@@ -289,19 +311,18 @@ void testPackagedExampleAtOptimizationLevel(
     const auto exePath = root / (std::string("Stage53_5CommandLineArgs_") + std::string(levelLabel) + ".exe");
     const std::string projectText = project.string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, levelFlag, "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, levelFlag, "-o", exeText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode driverResult = driver.run(args, out, err);
-    tests.expect(driverResult == ExitCode::Success,
-        std::string("Stage 53.5 example (") + std::string(levelLabel) +
-            "): Driver emits a real Windows x64 PE executable (" + err.str() + ")");
+    tests.expect(driverResult == ExitCode::Success, std::string("Stage 53.5 example (") + std::string(levelLabel) +
+                                                        "): Driver emits a real Windows x64 PE executable (" +
+                                                        err.str() + ")");
     tests.expect(err.str().empty(),
-        std::string("Stage 53.5 example (") + std::string(levelLabel) + "): no Driver diagnostics");
+                 std::string("Stage 53.5 example (") + std::string(levelLabel) + "): no Driver diagnostics");
     tests.expect(std::filesystem::is_regular_file(exePath),
-        std::string("Stage 53.5 example (") + std::string(levelLabel) + "): .exe file exists on disk");
+                 std::string("Stage 53.5 example (") + std::string(levelLabel) + "): .exe file exists on disk");
 
     // CommandLineToArgvW lives in SHELL32.dll, not KERNEL32.dll -- structural confirmation
     // (independent of Wine execution below) that the linked executable really pulled in a
@@ -310,15 +331,16 @@ void testPackagedExampleAtOptimizationLevel(
     // --emit-project-oop-exe, the same text `nsc` prints on the CLI) already lists every DLL the
     // real Windows executable link pulled in.
     tests.expect(out.str().find("SHELL32.dll") != std::string::npos,
-        std::string("Stage 53.5 example (") + std::string(levelLabel) +
-            ") Driver's imports summary lists SHELL32.dll (CommandLineToArgvW's real home, not "
-            "KERNEL32.dll)");
+                 std::string("Stage 53.5 example (") + std::string(levelLabel) +
+                     ") Driver's imports summary lists SHELL32.dll (CommandLineToArgvW's real home, not "
+                     "KERNEL32.dll)");
 
     const std::string wine = wineCommand();
     if (wine.empty())
     {
         tests.expect(true, std::string("Wine not available in this environment -- Stage 53.5 (") +
-            std::string(levelLabel) + ") real-execution check skipped, all structural checks above still ran");
+                               std::string(levelLabel) +
+                               ") real-execution check skipped, all structural checks above still ran");
         return;
     }
 
@@ -331,29 +353,25 @@ void testPackagedExampleAtOptimizationLevel(
     // examples/project_stage53_5/Main.ns's header comment for the rationale behind each case.
     // Passed byte-exact via fork()+execvp() (see runUnderWineWithArgs above), never through a
     // shell string.
-    const std::vector<std::string> quotingMatrix = {
-        "hello",
-        "hello world",
-        "",
-        "say \"hi\"",
-        "C:\\path\\",
-        "a\\b"};
+    const std::vector<std::string> quotingMatrix = {"hello", "hello world", "", "say \"hi\"", "C:\\path\\", "a\\b"};
 
     int exitCode = 0;
     bool crashed = false;
     const bool ran = runUnderWineWithArgs(
         wine, workingDirectory, exePath, quotingMatrix,
-        root / (std::string("Stage53_5CommandLineArgs_") + std::string(levelLabel) + ".log"),
-        exitCode, crashed);
-    tests.expect(ran, std::string("Wine could be invoked on the Stage 53.5 (") + std::string(levelLabel) + ") executable");
-    tests.expect(!crashed, std::string("Stage 53.5 (") + std::string(levelLabel) + ") executable does not crash under real execution");
+        root / (std::string("Stage53_5CommandLineArgs_") + std::string(levelLabel) + ".log"), exitCode, crashed);
+    tests.expect(ran,
+                 std::string("Wine could be invoked on the Stage 53.5 (") + std::string(levelLabel) + ") executable");
+    tests.expect(!crashed, std::string("Stage 53.5 (") + std::string(levelLabel) +
+                               ") executable does not crash under real execution");
     tests.expect(exitCode == 0,
-        std::string("Stage 53.5 (") + std::string(levelLabel) +
-            ") executable returns exit code 0 (all GetCommandLineArgCount/GetCommandLineArgs "
-            "quoting-matrix checks passed; see examples/project_stage53_5/Main.ns for the check "
-            "numbering, exit code " + std::to_string(exitCode) + " observed)");
+                 std::string("Stage 53.5 (") + std::string(levelLabel) +
+                     ") executable returns exit code 0 (all GetCommandLineArgCount/GetCommandLineArgs "
+                     "quoting-matrix checks passed; see examples/project_stage53_5/Main.ns for the check "
+                     "numbering, exit code " +
+                     std::to_string(exitCode) + " observed)");
 }
-}
+} // namespace
 
 int main()
 {
@@ -364,10 +382,10 @@ int main()
     std::filesystem::create_directories(root);
 
     testCommandLineArgsCoreOperationsLowerToRuntimeCalls(tests, root);
-    testPackagedExampleAtOptimizationLevel(
-        tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0", "O0");
-    testPackagedExampleAtOptimizationLevel(
-        tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, "-O2", "O2");
+    testPackagedExampleAtOptimizationLevel(tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0",
+                                           "O0");
+    testPackagedExampleAtOptimizationLevel(tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, "-O2",
+                                           "O2");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

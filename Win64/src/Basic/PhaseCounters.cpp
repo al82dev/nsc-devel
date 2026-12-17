@@ -19,8 +19,7 @@ namespace
 struct CounterRegistry final
 {
     std::shared_mutex mutex;
-    std::unordered_map<std::string, std::unique_ptr<std::atomic<std::uint64_t>>, TransparentStringHash,
-                       std::equal_to<>>
+    std::unordered_map<std::string, std::unique_ptr<std::atomic<std::uint64_t>>, TransparentStringHash, std::equal_to<>>
         counters;
 };
 
@@ -91,7 +90,10 @@ std::vector<PhaseCounters::Entry> PhaseCounters::snapshot()
         }
     }
     std::sort(entries.begin(), entries.end(),
-              [](const Entry& left, const Entry& right) { return left.first < right.first; });
+              [](const Entry& left, const Entry& right)
+              {
+                  return left.first < right.first;
+              });
     return entries;
 }
 } // namespace nativesharp::basic

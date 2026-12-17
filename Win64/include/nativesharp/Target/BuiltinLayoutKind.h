@@ -29,4 +29,4 @@ enum class BuiltinLayoutKind
     // Keep additions at the end: these ordinal identities are externally observed.
     Decimal
 };
-}
+} // namespace nativesharp::target

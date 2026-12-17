@@ -18,15 +18,12 @@ enum class StageInformation : std::uint32_t
 
 constexpr StageInformation operator|(StageInformation left, StageInformation right) noexcept
 {
-    return static_cast<StageInformation>(
-        static_cast<std::uint32_t>(left) | static_cast<std::uint32_t>(right));
+    return static_cast<StageInformation>(static_cast<std::uint32_t>(left) | static_cast<std::uint32_t>(right));
 }
 
-constexpr bool containsStageInformation(
-    StageInformation available,
-    StageInformation requested) noexcept
+constexpr bool containsStageInformation(StageInformation available, StageInformation requested) noexcept
 {
     return (static_cast<std::uint32_t>(available) & static_cast<std::uint32_t>(requested)) ==
-        static_cast<std::uint32_t>(requested);
+           static_cast<std::uint32_t>(requested);
 }
-}
+} // namespace nativesharp::frontend

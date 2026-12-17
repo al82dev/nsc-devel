@@ -48,4 +48,4 @@ enum class MethodOwnershipTransferKind
     MoveParameterToOwnedReturn,
     OwnedReturnForward
 };
-}
+} // namespace nativesharp::frontend

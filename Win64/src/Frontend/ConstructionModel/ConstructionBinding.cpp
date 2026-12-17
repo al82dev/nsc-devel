@@ -21,26 +21,34 @@ namespace
 {
 // EN: T19-006 (T17-003). The alternatives of a C++ constructor call: one note per listed candidate, or all.
 // ES: T19-006 (T17-003). Las alternativas de una llamada a un constructor C++: una nota por candidato listado.
-std::vector<std::string> cppConstructorCandidateNotes(
-    const ProjectMemberModel* members, const std::vector<ConstructorCandidateBinding>& evaluated,
-    std::optional<std::span<const std::size_t>> listed, bool explainRejection)
+std::vector<std::string> cppConstructorCandidateNotes(const ProjectMemberModel* members,
+                                                      const std::vector<ConstructorCandidateBinding>& evaluated,
+                                                      std::optional<std::span<const std::size_t>> listed,
+                                                      bool explainRejection)
 {
-    if (members == nullptr) return {};
+    if (members == nullptr)
+    {
+        return {};
+    }
     std::vector<std::size_t> all(evaluated.size());
-    for (std::size_t index = 0; index < all.size(); ++index) all[index] = index;
+    for (std::size_t index = 0; index < all.size(); ++index)
+    {
+        all[index] = index;
+    }
     return cppMemberCandidateNotes<ConstructorCandidateBinding>(
         members->members(), std::span<const ConstructorCandidateBinding>(evaluated),
         listed ? *listed : std::span<const std::size_t>(all), explainRejection,
-        [](const ConstructorCandidateBinding& candidate) { return candidate.memberOrdinal; });
+        [](const ConstructorCandidateBinding& candidate)
+        {
+            return candidate.memberOrdinal;
+        });
 }
-}
+} // namespace
 
-void ProjectConstructionModel::initializeConstructionAllocator(
-    const ProjectConstructionSite& site,
-    ObjectConstructionBinding& binding) const
+void ProjectConstructionModel::initializeConstructionAllocator(const ProjectConstructionSite& site,
+                                                               ObjectConstructionBinding& binding) const
 {
-    binding.allocatorSelection =
-        site.kind == ProjectConstructionSiteKind::Allocator;
+    binding.allocatorSelection = site.kind == ProjectConstructionSiteKind::Allocator;
     binding.allocatorTypeKey = site.allocatorTypeKey;
     binding.allocatorAllocateMemberOrdinal = site.allocatorAllocateMemberOrdinal;
     binding.allocatorDeallocateMemberOrdinal = site.allocatorDeallocateMemberOrdinal;
@@ -51,22 +59,20 @@ void ProjectConstructionModel::initializeConstructionAllocator(
     binding.cppHeap = site.cppHeap; // HN1
 }
 
-bool ProjectConstructionModel::initializeConstructionBinding(
-    const ProjectConstructionSite& site,
-    ObjectConstructionBinding& binding,
-    std::optional<std::size_t>& targetOrdinal,
-    bool& targetIsStruct,
-    diagnostics::DiagnosticEngine& diagnostics) const
+bool ProjectConstructionModel::initializeConstructionBinding(const ProjectConstructionSite& site,
+                                                             ObjectConstructionBinding& binding,
+                                                             std::optional<std::size_t>& targetOrdinal,
+                                                             bool& targetIsStruct,
+                                                             diagnostics::DiagnosticEngine& diagnostics) const
 {
     const ast::AstNode* expression = site.syntax;
 
     // NS304-T09-F07: `new()` target-typed llega sin TypeSyntax; el tipo ya está resuelto en
     // site.targetTypeOrdinal. Se permite avanzar solo en ese caso.
-    const bool targetTyped = expression != nullptr && expression->typeSyntax() == nullptr &&
-        expression->auxiliaryText() == "target-typed";
+    const bool targetTyped =
+        expression != nullptr && expression->typeSyntax() == nullptr && expression->auxiliaryText() == "target-typed";
     if (nameLookup_ == nullptr || memberModel_ == nullptr || inheritanceModel_ == nullptr ||
-        methodBodyModel_ == nullptr || expression == nullptr ||
-        (expression->typeSyntax() == nullptr && !targetTyped))
+        methodBodyModel_ == nullptr || expression == nullptr || (expression->typeSyntax() == nullptr && !targetTyped))
     {
         return false;
     }
@@ -74,8 +80,7 @@ bool ProjectConstructionModel::initializeConstructionBinding(
     if (!targetTyped && !expression->typeSyntax()->modifiers().empty())
     {
         diagnostics.report(
-            diagnostics::DiagnosticId::InvalidAllocationType,
-            diagnostics::DiagnosticSeverity::Error,
+            diagnostics::DiagnosticId::InvalidAllocationType, diagnostics::DiagnosticSeverity::Error,
             expression->typeSyntax()->range(),
             "object construction requires an unmodified class type; pointer construction is not object creation");
         return false;
@@ -88,19 +93,14 @@ bool ProjectConstructionModel::initializeConstructionBinding(
     // constructor runs (candidates, overload resolution, argument conversions), and none of that
     // depends on where the object lives.
     targetOrdinal = site.targetTypeOrdinal;
-    const bool targetIsClass = targetOrdinal.has_value() &&
-        *targetOrdinal < nameLookup_->namedTypes().size() &&
-        nameLookup_->namedTypes()[*targetOrdinal].kind == NamedTypeDeclarationKind::Class;
-    targetIsStruct = targetOrdinal.has_value() &&
-        *targetOrdinal < nameLookup_->namedTypes().size() &&
-        nameLookup_->namedTypes()[*targetOrdinal].kind == NamedTypeDeclarationKind::Struct;
+    const bool targetIsClass = targetOrdinal.has_value() && *targetOrdinal < nameLookup_->namedTypes().size() &&
+                               nameLookup_->namedTypes()[*targetOrdinal].kind == NamedTypeDeclarationKind::Class;
+    targetIsStruct = targetOrdinal.has_value() && *targetOrdinal < nameLookup_->namedTypes().size() &&
+                     nameLookup_->namedTypes()[*targetOrdinal].kind == NamedTypeDeclarationKind::Struct;
     if (!targetIsClass && !targetIsStruct)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidAllocationType,
-            diagnostics::DiagnosticSeverity::Error,
-            expression->range(),
-            "new T(args) requires T to resolve to a class or struct type");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidAllocationType, diagnostics::DiagnosticSeverity::Error,
+                           expression->range(), "new T(args) requires T to resolve to a class or struct type");
         return false;
     }
 
@@ -110,23 +110,19 @@ bool ProjectConstructionModel::initializeConstructionBinding(
     binding.targetTypeKey = site.targetTypeKey;
     if (nameLookup_->namedTypes()[*targetOrdinal].isAbstract)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidAllocationType,
-            diagnostics::DiagnosticSeverity::Error,
-            expression->range(),
-            "cannot instantiate abstract class '" +
-                nameLookup_->namedTypes()[*targetOrdinal].identity.key() + "'");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidAllocationType, diagnostics::DiagnosticSeverity::Error,
+                           expression->range(),
+                           "cannot instantiate abstract class '" +
+                               nameLookup_->namedTypes()[*targetOrdinal].identity.key() + "'");
         binding.resolution = ConstructionResolutionKind::InvalidTarget;
         return false;
     }
     if (nameLookup_->namedTypes()[*targetOrdinal].isStatic)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidAllocationType,
-            diagnostics::DiagnosticSeverity::Error,
-            expression->range(),
-            "cannot instantiate static class '" +
-                nameLookup_->namedTypes()[*targetOrdinal].identity.key() + "'");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidAllocationType, diagnostics::DiagnosticSeverity::Error,
+                           expression->range(),
+                           "cannot instantiate static class '" +
+                               nameLookup_->namedTypes()[*targetOrdinal].identity.key() + "'");
         binding.resolution = ConstructionResolutionKind::InvalidTarget;
         return false;
     }
@@ -134,12 +130,9 @@ bool ProjectConstructionModel::initializeConstructionBinding(
 }
 
 void ProjectConstructionModel::attachDemandResolver(
-    const ProjectNameLookup& nameLookup,
-    const ProjectMemberModel& memberModel,
-    const ProjectInheritanceModel& inheritanceModel,
-    const ProjectInterfaceModel& interfaceModel,
-    const ProjectMethodBodyModel& methodBodyModel,
-    const ProjectNamespaceFunctionModel& namespaceFunctionModel) noexcept
+    const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+    const ProjectInheritanceModel& inheritanceModel, const ProjectInterfaceModel& interfaceModel,
+    const ProjectMethodBodyModel& methodBodyModel, const ProjectNamespaceFunctionModel& namespaceFunctionModel) noexcept
 {
     nameLookup_ = &nameLookup;
     memberModel_ = &memberModel;
@@ -153,8 +146,8 @@ void ProjectConstructionModel::attachDemandResolver(
 //     scratch binding and a scratch diagnostic engine.
 // ES: Congelamiento (elemento 130a). La misma evaluacion y seleccion de candidatos que
 //     bindConstruction, sobre un binding y un motor de diagnosticos de descarte.
-std::optional<std::size_t> ProjectConstructionModel::previewConstructionConstructor(
-    const ProjectConstructionSite& site) const
+std::optional<std::size_t>
+ProjectConstructionModel::previewConstructionConstructor(const ProjectConstructionSite& site) const
 {
     diagnostics::DiagnosticEngine scratch(std::numeric_limits<std::size_t>::max());
     ObjectConstructionBinding binding;
@@ -163,31 +156,42 @@ std::optional<std::size_t> ProjectConstructionModel::previewConstructionConstruc
     std::optional<std::size_t> targetOrdinal;
     bool targetIsStruct = false;
     if (!initializeConstructionBinding(site, binding, targetOrdinal, targetIsStruct, scratch))
+    {
         return std::nullopt;
+    }
     const std::span<const std::size_t> constructors = memberModel_->constructorsOfType(*targetOrdinal);
-    if (constructors.empty()) return previewImplicitChainConstructor(*targetOrdinal);
+    if (constructors.empty())
+    {
+        return previewImplicitChainConstructor(*targetOrdinal);
+    }
     binding.explicitConstructorMemberOrdinals.assign(constructors.begin(), constructors.end());
     const bool trailingConstruction = site.syntax->auxiliaryText() == "trailing";
-    const std::size_t constructorArgumentCount =
-        site.syntax->children().size() - (trailingConstruction ? 1U : 0U);
+    const std::size_t constructorArgumentCount = site.syntax->children().size() - (trailingConstruction ? 1U : 0U);
     if (!site.argumentsTyped || site.argumentTypes.size() != constructorArgumentCount)
+    {
         return std::nullopt;
+    }
     bool anyAccessible = false;
     bool anyMatchingArity = false;
     bool accessibleMatchingArity = false;
-    evaluateConstructionCandidates(
-        binding, site.callableOrdinal, site.argumentTypes, constructorArgumentCount,
-        anyAccessible, anyMatchingArity, accessibleMatchingArity);
+    evaluateConstructionCandidates(binding, site.callableOrdinal, site.argumentTypes, constructorArgumentCount,
+                                   anyAccessible, anyMatchingArity, accessibleMatchingArity);
     return previewSelectedCandidate(binding.evaluatedCandidates);
 }
 
-std::optional<std::size_t> ProjectConstructionModel::previewSelectedCandidate(
-    const std::vector<ConstructorCandidateBinding>& candidates) const
+std::optional<std::size_t>
+ProjectConstructionModel::previewSelectedCandidate(const std::vector<ConstructorCandidateBinding>& candidates) const
 {
     const std::vector<std::size_t> viable = viableConstructorCandidates(candidates);
-    if (viable.empty()) return std::nullopt;
+    if (viable.empty())
+    {
+        return std::nullopt;
+    }
     const std::vector<std::size_t> nonDominated = nonDominatedConstructorCandidates(candidates, viable);
-    if (nonDominated.size() != 1 || !candidates[nonDominated.front()].accessible) return std::nullopt;
+    if (nonDominated.size() != 1 || !candidates[nonDominated.front()].accessible)
+    {
+        return std::nullopt;
+    }
     return candidates[nonDominated.front()].memberOrdinal;
 }
 
@@ -196,11 +200,12 @@ std::optional<std::size_t> ProjectConstructionModel::previewSelectedCandidate(
 // ES: Congelamiento (elemento 130a). Un tipo sin constructores explicitos encadena hacia la base mas
 //     cercana que los tiene; el default implicito corre alli su unico constructor invocable sin
 //     argumentos.
-std::optional<std::size_t> ProjectConstructionModel::previewImplicitChainConstructor(
-    std::size_t typeOrdinal) const
+std::optional<std::size_t> ProjectConstructionModel::previewImplicitChainConstructor(std::size_t typeOrdinal) const
 {
     if (memberModel_ == nullptr || inheritanceModel_ == nullptr || nameLookup_ == nullptr)
+    {
         return std::nullopt;
+    }
     std::optional<std::size_t> current = typeOrdinal;
     std::size_t steps = 0;
     while (current.has_value() && memberModel_->constructorsOfType(*current).empty() &&
@@ -209,7 +214,10 @@ std::optional<std::size_t> ProjectConstructionModel::previewImplicitChainConstru
         current = inheritanceModel_->baseTypeOrdinal(*current);
         ++steps;
     }
-    if (!current.has_value()) return std::nullopt;
+    if (!current.has_value())
+    {
+        return std::nullopt;
+    }
     std::optional<std::size_t> selected;
     for (const std::size_t constructorOrdinal : memberModel_->constructorsOfType(*current))
     {
@@ -221,21 +229,24 @@ std::optional<std::size_t> ProjectConstructionModel::previewImplicitChainConstru
         //     (bindExplicitBaseDefaultConstructor); la previsión elegía un constructor cuyos
         //     parámetros tienen todos valor predeterminado, que el enlace luego rechaza.
         const bool callableWithoutArguments = constructor.parameters.empty();
-        if (!callableWithoutArguments) continue;
-        if (selected.has_value()) return std::nullopt;
+        if (!callableWithoutArguments)
+        {
+            continue;
+        }
+        if (selected.has_value())
+        {
+            return std::nullopt;
+        }
         selected = constructorOrdinal;
     }
     return selected;
 }
 
-void ProjectConstructionModel::bindImplicitConstruction(
-    ObjectConstructionBinding& binding,
-    std::size_t targetOrdinal,
-    std::size_t callerMemberOrdinal,
-    std::span<const MethodExpressionTypeBinding> argumentTypes,
-    bool targetIsStruct,
-    const ast::AstNode* expression,
-    diagnostics::DiagnosticEngine& diagnostics) const
+void ProjectConstructionModel::bindImplicitConstruction(ObjectConstructionBinding& binding, std::size_t targetOrdinal,
+                                                        std::size_t callerMemberOrdinal,
+                                                        std::span<const MethodExpressionTypeBinding> argumentTypes,
+                                                        bool targetIsStruct, const ast::AstNode* expression,
+                                                        diagnostics::DiagnosticEngine& diagnostics) const
 {
     ConstructorCandidateBinding candidate;
     candidate.implicitDefault = true;
@@ -258,21 +269,17 @@ void ProjectConstructionModel::bindImplicitConstruction(
 
     if (!candidate.accessible)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidCall,
-            diagnostics::DiagnosticSeverity::Error,
-            expression->range(),
-            "implicit parameterless constructor is not accessible from this module");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidCall, diagnostics::DiagnosticSeverity::Error,
+                           expression->range(),
+                           "implicit parameterless constructor is not accessible from this module");
         binding.resolution = ConstructionResolutionKind::Inaccessible;
     }
     else if (!candidate.viable)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidArgumentCount,
-            diagnostics::DiagnosticSeverity::Error,
-            expression->range(),
-            std::string(targetIsStruct ? "struct" : "class") +
-                " has only an implicit parameterless constructor");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidArgumentCount, diagnostics::DiagnosticSeverity::Error,
+                           expression->range(),
+                           std::string(targetIsStruct ? "struct" : "class") +
+                               " has only an implicit parameterless constructor");
         binding.resolution = ConstructionResolutionKind::NoViableCandidate;
     }
     else if (targetIsStruct)
@@ -288,9 +295,9 @@ void ProjectConstructionModel::bindImplicitConstruction(
     }
     else
     {
-        const ImplicitDefaultConstructorBinding* implicit =
-            implicitDefaultConstructorBindingForType(targetOrdinal);
-        const bool implicitChainValid = implicit != nullptr &&
+        const ImplicitDefaultConstructorBinding* implicit = implicitDefaultConstructorBindingForType(targetOrdinal);
+        const bool implicitChainValid =
+            implicit != nullptr &&
             implicit->resolution != ImplicitDefaultConstructorResolutionKind::NoViableBaseConstructor &&
             implicit->resolution != ImplicitDefaultConstructorResolutionKind::InaccessibleBaseConstructor &&
             implicit->resolution != ImplicitDefaultConstructorResolutionKind::Invalid;
@@ -302,33 +309,27 @@ void ProjectConstructionModel::bindImplicitConstruction(
         {
             binding.resolution = ConstructionResolutionKind::ResolvedImplicitDefault;
             binding.selectedImplicitDefault = true;
-            binding.implicitDefaultBaseConstructorMemberOrdinal =
-                implicit->entryConstructorMemberOrdinal;
+            binding.implicitDefaultBaseConstructorMemberOrdinal = implicit->entryConstructorMemberOrdinal;
         }
     }
 }
 
 void ProjectConstructionModel::evaluateConstructionCandidates(
-    ObjectConstructionBinding& binding,
-    std::size_t callerMemberOrdinal,
-    std::span<const MethodExpressionTypeBinding> argumentTypes,
-    std::size_t constructorArgumentCount,
-    bool& anyAccessible,
-    bool& anyMatchingArity,
-    bool& accessibleMatchingArity) const
+    ObjectConstructionBinding& binding, std::size_t callerMemberOrdinal,
+    std::span<const MethodExpressionTypeBinding> argumentTypes, std::size_t constructorArgumentCount,
+    bool& anyAccessible, bool& anyMatchingArity, bool& accessibleMatchingArity) const
 {
     const ProjectConversionClassifier conversions(*inheritanceModel_, interfaceModel_, memberModel_);
     // EN: One evaluated candidate is appended per explicit constructor; reserving avoids moving
     //     the already evaluated candidates on every growth. Contents and order are unchanged.
     // ES: Se agrega un candidato evaluado por constructor explícito; reservar evita mover los
     //     candidatos ya evaluados en cada crecimiento. Contenido y orden no cambian.
-    binding.evaluatedCandidates.reserve(
-        binding.evaluatedCandidates.size() + binding.explicitConstructorMemberOrdinals.size());
+    binding.evaluatedCandidates.reserve(binding.evaluatedCandidates.size() +
+                                        binding.explicitConstructorMemberOrdinals.size());
     for (const std::size_t constructorOrdinal : binding.explicitConstructorMemberOrdinals)
     {
         const ClassMemberSymbol& constructor = memberModel_->members()[constructorOrdinal];
-        const bool accessible = constructorAccessible(
-            constructor, callerMemberOrdinal, false);
+        const bool accessible = constructorAccessible(constructor, callerMemberOrdinal, false);
         bool matchingArity = false;
         // NSC-LIMIT-010. PRIMERO LA FISICA, DESPUES EL CONTRATO, y en ese orden.
         //
@@ -339,19 +340,13 @@ void ProjectConstructionModel::evaluateConstructionCandidates(
         // un elemento por argumento --el diagnostico indexa por posicion-- pero solo tumba al
         // candidato cuando la fisica ya lo habia aceptado.
         ConstructorCandidateBinding candidate = evaluateConstructorCandidate(
-            constructor,
-            constructorOrdinal,
-            accessible,
-            std::span<ast::AstNode* const>(
-                binding.syntax->children().data(), constructorArgumentCount),
-            argumentTypes,
-            conversions,
-            matchingArity);
+            constructor, constructorOrdinal, accessible,
+            std::span<ast::AstNode* const>(binding.syntax->children().data(), constructorArgumentCount), argumentTypes,
+            conversions, matchingArity);
         rejectConstraintFailedCandidate(constructor, candidate);
         anyAccessible = anyAccessible || candidate.accessible;
         anyMatchingArity = anyMatchingArity || matchingArity;
-        accessibleMatchingArity = accessibleMatchingArity ||
-            (candidate.accessible && matchingArity);
+        accessibleMatchingArity = accessibleMatchingArity || (candidate.accessible && matchingArity);
         binding.evaluatedCandidates.push_back(std::move(candidate));
     }
 }
@@ -361,58 +356,61 @@ void ProjectConstructionModel::evaluateConstructionCandidates(
 //     error, not a fallback to the best accessible one. A NativeSharp constructor never reaches this: inaccessible
 //     ones are not evaluated.
 // Complexity: O(1). Effects: reports one diagnostic when the selection is inaccessible.
-bool ProjectConstructionModel::rejectInaccessibleSelection(
-    const ConstructorCandidateBinding& selected,
-    SourceRange range,
-    diagnostics::DiagnosticEngine& diagnostics) const
+bool ProjectConstructionModel::rejectInaccessibleSelection(const ConstructorCandidateBinding& selected,
+                                                           SourceRange range,
+                                                           diagnostics::DiagnosticEngine& diagnostics) const
 {
-    if (selected.accessible) return false;
+    if (selected.accessible)
+    {
+        return false;
+    }
     diagnostics.report(
-        diagnostics::DiagnosticId::InvalidCall,
-        diagnostics::DiagnosticSeverity::Error,
-        range,
+        diagnostics::DiagnosticId::InvalidCall, diagnostics::DiagnosticSeverity::Error, range,
         "the C++ constructor selected for these arguments is not accessible from this construction site");
     return true;
 }
 
-void ProjectConstructionModel::rejectConstraintFailedCandidate(
-    const ClassMemberSymbol& constructor,
-    ConstructorCandidateBinding& candidate) const
+void ProjectConstructionModel::rejectConstraintFailedCandidate(const ClassMemberSymbol& constructor,
+                                                               ConstructorCandidateBinding& candidate) const
 {
-    const ProjectGenericConstraintModel* constraints = methodBodyModel_ != nullptr
-        ? methodBodyModel_->genericConstraintModel() : nullptr;
+    const ProjectGenericConstraintModel* constraints =
+        methodBodyModel_ != nullptr ? methodBodyModel_->genericConstraintModel() : nullptr;
     if (!candidate.viable || constraints == nullptr ||
-        constraints->specializationSatisfiesConstraints(constructor.syntax)) return;
+        constraints->specializationSatisfiesConstraints(constructor.syntax))
+    {
+        return;
+    }
     candidate.viable = false;
     candidate.constraintRejected = true;
 }
 
 bool ProjectConstructionModel::reportConstraintRejectedCandidates(
-    const std::vector<ConstructorCandidateBinding>& candidates,
-    const ast::AstNode* site,
+    const std::vector<ConstructorCandidateBinding>& candidates, const ast::AstNode* site,
     diagnostics::DiagnosticEngine& diagnostics) const
 {
-    const ProjectGenericConstraintModel* constraints = methodBodyModel_ != nullptr
-        ? methodBodyModel_->genericConstraintModel() : nullptr;
-    if (constraints == nullptr) return false;
+    const ProjectGenericConstraintModel* constraints =
+        methodBodyModel_ != nullptr ? methodBodyModel_->genericConstraintModel() : nullptr;
+    if (constraints == nullptr)
+    {
+        return false;
+    }
     bool reported = false;
     for (const ConstructorCandidateBinding& candidate : candidates)
     {
-        if (!candidate.constraintRejected || !candidate.memberOrdinal.has_value()) continue;
-        constraints->reportSpecializationConstraintViolations(
-            memberModel_->members()[*candidate.memberOrdinal].syntax, site->range(), diagnostics);
+        if (!candidate.constraintRejected || !candidate.memberOrdinal.has_value())
+        {
+            continue;
+        }
+        constraints->reportSpecializationConstraintViolations(memberModel_->members()[*candidate.memberOrdinal].syntax,
+                                                              site->range(), diagnostics);
         reported = true;
     }
     return reported;
 }
 
 bool ProjectConstructionModel::resolveConstructionAccessibility(
-    ObjectConstructionBinding& binding,
-    std::span<const MethodExpressionTypeBinding> argumentTypes,
-    bool anyAccessible,
-    bool anyMatchingArity,
-    bool accessibleMatchingArity,
-    diagnostics::DiagnosticEngine& diagnostics) const
+    ObjectConstructionBinding& binding, std::span<const MethodExpressionTypeBinding> argumentTypes, bool anyAccessible,
+    bool anyMatchingArity, bool accessibleMatchingArity, diagnostics::DiagnosticEngine& diagnostics) const
 {
     // C6 "struct members": a struct ALWAYS has a parameterless construction available, whether or
     // not it declares constructors of its own. This is where a struct and a class genuinely
@@ -429,12 +427,10 @@ bool ProjectConstructionModel::resolveConstructionAccessibility(
     }
     if (!anyAccessible)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidCall,
-            diagnostics::DiagnosticSeverity::Error,
-            binding.syntax->range(),
-            std::string(binding.targetIsStruct ? "struct" : "class") +
-                " has constructors, but none are accessible from this construction site");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidCall, diagnostics::DiagnosticSeverity::Error,
+                           binding.syntax->range(),
+                           std::string(binding.targetIsStruct ? "struct" : "class") +
+                               " has constructors, but none are accessible from this construction site");
         binding.resolution = ConstructionResolutionKind::Inaccessible;
         return false;
     }
@@ -444,30 +440,25 @@ bool ProjectConstructionModel::resolveConstructionAccessibility(
     }
     if (anyMatchingArity)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidCall,
-            diagnostics::DiagnosticSeverity::Error,
-            binding.syntax->range(),
-            "matching constructor exists but is not accessible from this construction site");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidCall, diagnostics::DiagnosticSeverity::Error,
+                           binding.syntax->range(),
+                           "matching constructor exists but is not accessible from this construction site");
         binding.resolution = ConstructionResolutionKind::Inaccessible;
     }
     else
     {
         diagnostics.reportStructured(
-            diagnostics::DiagnosticId::InvalidArgumentCount,
-            diagnostics::DiagnosticSeverity::Error,
+            diagnostics::DiagnosticId::InvalidArgumentCount, diagnostics::DiagnosticSeverity::Error,
             binding.syntax->range(),
-            "no accessible constructor accepts " +
-                std::to_string(argumentTypes.size()) + " argument(s)",
-            {}, cppConstructorCandidateNotes(memberModel_, binding.evaluatedCandidates, std::nullopt, true));
+            "no accessible constructor accepts " + std::to_string(argumentTypes.size()) + " argument(s)", {},
+            cppConstructorCandidateNotes(memberModel_, binding.evaluatedCandidates, std::nullopt, true));
         binding.resolution = ConstructionResolutionKind::NoViableCandidate;
     }
     return false;
 }
 
-void ProjectConstructionModel::selectConstructionCandidate(
-    ObjectConstructionBinding& binding,
-    std::size_t selectedIndex) const
+void ProjectConstructionModel::selectConstructionCandidate(ObjectConstructionBinding& binding,
+                                                           std::size_t selectedIndex) const
 {
     const ConstructorCandidateBinding& selected = binding.evaluatedCandidates[selectedIndex];
     binding.resolution = ConstructionResolutionKind::ResolvedExplicit;
@@ -481,26 +472,21 @@ void ProjectConstructionModel::selectConstructionCandidate(
     const ClassMemberSymbol& selectedSymbol = memberModel_->members()[*selected.memberOrdinal];
     for (const std::size_t parameterOrdinal : selected.defaultedParameterOrdinals)
     {
-        binding.selectedDefaultArguments.push_back(
-            selectedSymbol.parameters[parameterOrdinal].defaultValueSyntax);
+        binding.selectedDefaultArguments.push_back(selectedSymbol.parameters[parameterOrdinal].defaultValueSyntax);
         binding.selectedDefaultArgumentParameterOrdinals.push_back(parameterOrdinal);
     }
     // NSC-LIMIT-010: las transferencias del candidato elegido viajan al binding final.
     binding.selectedOwnershipTransfers = selected.ownershipTransfers;
-    binding.selectedFullExpressionBorrowArgumentOrdinals =
-        selected.fullExpressionBorrowArgumentOrdinals;
+    binding.selectedFullExpressionBorrowArgumentOrdinals = selected.fullExpressionBorrowArgumentOrdinals;
     binding.selectedPlaceReferenceArgumentOrdinals = selected.placeReferenceArgumentOrdinals;
 }
 
-void ProjectConstructionModel::resolveConstructionCandidates(
-    ObjectConstructionBinding& binding,
-    std::span<const MethodExpressionTypeBinding> argumentTypes,
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectConstructionModel::resolveConstructionCandidates(ObjectConstructionBinding& binding,
+                                                             std::span<const MethodExpressionTypeBinding> argumentTypes,
+                                                             diagnostics::DiagnosticEngine& diagnostics)
 {
-    const std::vector<std::size_t> viable =
-        viableConstructorCandidates(binding.evaluatedCandidates);
-    if (viable.empty() &&
-        reportConstraintRejectedCandidates(binding.evaluatedCandidates, binding.syntax, diagnostics))
+    const std::vector<std::size_t> viable = viableConstructorCandidates(binding.evaluatedCandidates);
+    if (viable.empty() && reportConstraintRejectedCandidates(binding.evaluatedCandidates, binding.syntax, diagnostics))
     {
         binding.resolution = ConstructionResolutionKind::NoViableCandidate;
         constructions_.push_back(std::move(binding));
@@ -511,20 +497,17 @@ void ProjectConstructionModel::resolveConstructionCandidates(
         // NSC-LIMIT-010. Si el unico estorbo fue el contrato de propiedad, se dice cual y
         // donde en vez del generico. La explicacion la da explainOwnershipRejection, que la
         // comparten este camino y el de `this(...)`/`base(...)`.
-        if (explainOwnershipRejection(
-                binding.evaluatedCandidates, argumentTypes.size(), binding.syntax, binding.syntax,
-                diagnostics))
+        if (explainOwnershipRejection(binding.evaluatedCandidates, argumentTypes.size(), binding.syntax, binding.syntax,
+                                      diagnostics))
         {
             binding.resolution = ConstructionResolutionKind::NoViableCandidate;
             constructions_.push_back(std::move(binding));
             return;
         }
         diagnostics.reportStructured(
-            diagnostics::DiagnosticId::InvalidConversion,
-            diagnostics::DiagnosticSeverity::Error,
-            binding.syntax->range(),
-            "no viable constructor accepts the argument types",
-            {}, cppConstructorCandidateNotes(memberModel_, binding.evaluatedCandidates, std::nullopt, true));
+            diagnostics::DiagnosticId::InvalidConversion, diagnostics::DiagnosticSeverity::Error,
+            binding.syntax->range(), "no viable constructor accepts the argument types", {},
+            cppConstructorCandidateNotes(memberModel_, binding.evaluatedCandidates, std::nullopt, true));
         binding.resolution = ConstructionResolutionKind::NoViableCandidate;
         constructions_.push_back(std::move(binding));
         return;
@@ -534,28 +517,25 @@ void ProjectConstructionModel::resolveConstructionCandidates(
         nonDominatedConstructorCandidates(binding.evaluatedCandidates, viable);
     if (nonDominated.size() != 1)
     {
-        diagnostics.reportStructured(
-            diagnostics::DiagnosticId::InvalidCall,
-            diagnostics::DiagnosticSeverity::Error,
-            binding.syntax->range(),
-            "ambiguous constructor invocation",
-            {}, cppConstructorCandidateNotes(memberModel_, binding.evaluatedCandidates,
-                std::span<const std::size_t>(nonDominated), false));
+        diagnostics.reportStructured(diagnostics::DiagnosticId::InvalidCall, diagnostics::DiagnosticSeverity::Error,
+                                     binding.syntax->range(), "ambiguous constructor invocation", {},
+                                     cppConstructorCandidateNotes(memberModel_, binding.evaluatedCandidates,
+                                                                  std::span<const std::size_t>(nonDominated), false));
         binding.resolution = ConstructionResolutionKind::Ambiguous;
         constructions_.push_back(std::move(binding));
         return;
     }
 
-    if (rejectInaccessibleSelection(
-            binding.evaluatedCandidates[nonDominated.front()], binding.syntax->range(), diagnostics))
+    if (rejectInaccessibleSelection(binding.evaluatedCandidates[nonDominated.front()], binding.syntax->range(),
+                                    diagnostics))
     {
         binding.resolution = ConstructionResolutionKind::Inaccessible;
         constructions_.push_back(std::move(binding));
         return;
     }
     selectConstructionCandidate(binding, nonDominated.front());
-    rejectNewToOrdinaryConstructorParameters(
-        binding.evaluatedCandidates[nonDominated.front()], argumentTypes, diagnostics);
+    rejectNewToOrdinaryConstructorParameters(binding.evaluatedCandidates[nonDominated.front()], argumentTypes,
+                                             diagnostics);
     constructions_.push_back(std::move(binding));
 }
 
@@ -564,32 +544,37 @@ void ProjectConstructionModel::resolveConstructionCandidates(
 // ES: Congelamiento C-01 (elemento 115 del plan): un constructor que conserva un argumento lo recibe por
 //     un parámetro `owned`; `new C(new T())` hacia un parámetro sin `owned` deja al objeto interior sin dueño.
 void ProjectConstructionModel::rejectNewToOrdinaryConstructorParameters(
-    const ConstructorCandidateBinding& selected,
-    std::span<const MethodExpressionTypeBinding> argumentTypes,
+    const ConstructorCandidateBinding& selected, std::span<const MethodExpressionTypeBinding> argumentTypes,
     diagnostics::DiagnosticEngine& diagnostics) const
 {
     if (methodBodyModel_ == nullptr || !selected.memberOrdinal.has_value() ||
         *selected.memberOrdinal >= memberModel_->members().size())
+    {
         return;
+    }
     const ClassMemberSymbol& constructor = memberModel_->members()[*selected.memberOrdinal];
     for (std::size_t argumentOrdinal = 0;
-         argumentOrdinal < argumentTypes.size() &&
-         argumentOrdinal < selected.argumentParameterOrdinals.size(); ++argumentOrdinal)
+         argumentOrdinal < argumentTypes.size() && argumentOrdinal < selected.argumentParameterOrdinals.size();
+         ++argumentOrdinal)
     {
         const std::size_t parameterOrdinal = selected.argumentParameterOrdinals[argumentOrdinal];
-        if (parameterOrdinal >= constructor.parameters.size()) continue;
+        if (parameterOrdinal >= constructor.parameters.size())
+        {
+            continue;
+        }
         const MethodExpressionTypeBinding& argument = argumentTypes[argumentOrdinal];
-        if (methodBodyModel_->newReachesOrdinaryParameter(
-                constructor.parameters[parameterOrdinal], argument.syntax,
-                argument.ownershipFreshOwner, argument.ownershipTransfer, argument.typeKey))
-            methodBodyModel_->reportNewToOrdinaryParameter(
-                argument.syntax, constructor.parameters[parameterOrdinal], constructor.name, diagnostics);
+        if (methodBodyModel_->newReachesOrdinaryParameter(constructor.parameters[parameterOrdinal], argument.syntax,
+                                                          argument.ownershipFreshOwner, argument.ownershipTransfer,
+                                                          argument.typeKey))
+        {
+            methodBodyModel_->reportNewToOrdinaryParameter(argument.syntax, constructor.parameters[parameterOrdinal],
+                                                           constructor.name, diagnostics);
+        }
     }
 }
 
-void ProjectConstructionModel::bindConstruction(
-    const ProjectConstructionSite& site,
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectConstructionModel::bindConstruction(const ProjectConstructionSite& site,
+                                                diagnostics::DiagnosticEngine& diagnostics)
 {
     const ast::AstNode* expression = site.syntax;
     const std::size_t callerMemberOrdinal = site.callableOrdinal;
@@ -620,21 +605,18 @@ void ProjectConstructionModel::bindConstruction(
         resolveConstructionCandidates(binding, site.argumentTypes, diagnostics);
         return;
     }
-    if (!initializeConstructionBinding(
-            site, binding, targetOrdinal, targetIsStruct, diagnostics))
+    if (!initializeConstructionBinding(site, binding, targetOrdinal, targetIsStruct, diagnostics))
     {
         constructions_.push_back(std::move(binding));
         return;
     }
-    const std::span<const std::size_t> constructors =
-        memberModel_->constructorsOfType(*targetOrdinal);
+    const std::span<const std::size_t> constructors = memberModel_->constructorsOfType(*targetOrdinal);
     binding.explicitConstructorMemberOrdinals.assign(constructors.begin(), constructors.end());
 
     const std::vector<MethodExpressionTypeBinding>& argumentTypes = site.argumentTypes;
     // NS304-T13-F06: the trailing `trailing: capacity` child is not a constructor argument.
     const bool trailingConstruction = expression->auxiliaryText() == "trailing";
-    const std::size_t constructorArgumentCount =
-        expression->children().size() - (trailingConstruction ? 1U : 0U);
+    const std::size_t constructorArgumentCount = expression->children().size() - (trailingConstruction ? 1U : 0U);
     if (!site.argumentsTyped || argumentTypes.size() != constructorArgumentCount)
     {
         binding.resolution = ConstructionResolutionKind::NoViableCandidate;
@@ -644,65 +626,48 @@ void ProjectConstructionModel::bindConstruction(
 
     if (binding.explicitConstructorMemberOrdinals.empty())
     {
-        bindImplicitConstruction(
-            binding,
-            *targetOrdinal,
-            callerMemberOrdinal,
-            argumentTypes,
-            targetIsStruct,
-            expression,
-            diagnostics);
+        bindImplicitConstruction(binding, *targetOrdinal, callerMemberOrdinal, argumentTypes, targetIsStruct,
+                                 expression, diagnostics);
         constructions_.push_back(std::move(binding));
         return;
     }
     bool anyAccessible = false;
     bool anyMatchingArity = false;
     bool accessibleMatchingArity = false;
-    evaluateConstructionCandidates(
-        binding,
-        callerMemberOrdinal,
-        argumentTypes,
-        constructorArgumentCount,
-        anyAccessible,
-        anyMatchingArity,
-        accessibleMatchingArity);
-    if (!resolveConstructionAccessibility(
-            binding,
-            argumentTypes,
-            anyAccessible,
-            anyMatchingArity,
-            accessibleMatchingArity,
-            diagnostics))
+    evaluateConstructionCandidates(binding, callerMemberOrdinal, argumentTypes, constructorArgumentCount, anyAccessible,
+                                   anyMatchingArity, accessibleMatchingArity);
+    if (!resolveConstructionAccessibility(binding, argumentTypes, anyAccessible, anyMatchingArity,
+                                          accessibleMatchingArity, diagnostics))
     {
         constructions_.push_back(std::move(binding));
         return;
     }
     resolveConstructionCandidates(binding, argumentTypes, diagnostics);
-    requireConstructorErrorHandled(
-        constructions_.back().selectedConstructorMemberOrdinal, expression,
-        site.activeErrorHandlers, site.enclosingErrorTypeKey, diagnostics);
+    requireConstructorErrorHandled(constructions_.back().selectedConstructorMemberOrdinal, expression,
+                                   site.activeErrorHandlers, site.enclosingErrorTypeKey, diagnostics);
 }
 
-void ProjectConstructionModel::requireConstructorErrorHandled(
-    std::optional<std::size_t> constructorMemberOrdinal,
-    const ast::AstNode* site,
-    std::span<const std::string> handlers,
-    std::string_view enclosingErrorTypeKey,
-    diagnostics::DiagnosticEngine& diagnostics) const
+void ProjectConstructionModel::requireConstructorErrorHandled(std::optional<std::size_t> constructorMemberOrdinal,
+                                                              const ast::AstNode* site,
+                                                              std::span<const std::string> handlers,
+                                                              std::string_view enclosingErrorTypeKey,
+                                                              diagnostics::DiagnosticEngine& diagnostics) const
 {
     if (!constructorMemberOrdinal.has_value() || site == nullptr || memberModel_ == nullptr ||
         methodBodyModel_ == nullptr || *constructorMemberOrdinal >= memberModel_->members().size())
+    {
         return;
-    const std::string& errorTypeKey =
-        memberModel_->members()[*constructorMemberOrdinal].declaredErrorTypeKey;
+    }
+    const std::string& errorTypeKey = memberModel_->members()[*constructorMemberOrdinal].declaredErrorTypeKey;
     if (methodBodyModel_->declaredErrorIsCovered(errorTypeKey, handlers, enclosingErrorTypeKey))
+    {
         return;
-    diagnostics.report(
-        diagnostics::DiagnosticId::UnhandledDeclaredError,
-        diagnostics::DiagnosticSeverity::Error,
-        site->range(),
-        "constructor throws '" + errorTypeKey + "', which is neither caught here nor declared by "
-            "the enclosing callable; catch it or declare a compatible 'throws'");
+    }
+    diagnostics.report(diagnostics::DiagnosticId::UnhandledDeclaredError, diagnostics::DiagnosticSeverity::Error,
+                       site->range(),
+                       "constructor throws '" + errorTypeKey +
+                           "', which is neither caught here nor declared by "
+                           "the enclosing callable; catch it or declare a compatible 'throws'");
 }
 
-}
+} // namespace nativesharp::frontend

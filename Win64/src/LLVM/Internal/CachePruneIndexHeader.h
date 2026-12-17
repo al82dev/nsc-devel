@@ -15,4 +15,4 @@ struct CachePruneIndexHeader final
     // Lines appended since the last folder walk, before the ones that follow the records.
     std::uintmax_t linesSinceWalk = 0;
 };
-}
+} // namespace nativesharp::llvm_backend

@@ -86,8 +86,8 @@ bool writeMigrationBaseline(const std::filesystem::path& destination, std::strin
         std::filesystem::create_directories(parent, filesystemError);
         if (filesystemError)
         {
-            error = "cannot create migration baseline directory '" + parent.string() + "': " +
-                    filesystemError.message();
+            error =
+                "cannot create migration baseline directory '" + parent.string() + "': " + filesystemError.message();
             return false;
         }
     }
@@ -126,7 +126,10 @@ bool verifyMigrationBaseline(const std::filesystem::path& source, std::string& e
     std::vector<Field> expected;
     for (const Field& field : fields())
     {
-        if (field.first != "nsmeta") expected.push_back(field);
+        if (field.first != "nsmeta")
+        {
+            expected.push_back(field);
+        }
     }
     std::size_t lineNumber = 1U;
     for (std::size_t index = 0; index < expected.size(); ++index)
@@ -136,7 +139,10 @@ bool verifyMigrationBaseline(const std::filesystem::path& source, std::string& e
         {
             ++lineNumber;
             removeCarriageReturn(line);
-            if (line.starts_with("source_language=") || line.starts_with("nsmeta=")) continue;
+            if (line.starts_with("source_language=") || line.starts_with("nsmeta="))
+            {
+                continue;
+            }
             found = true;
             break;
         }
@@ -148,15 +154,18 @@ bool verifyMigrationBaseline(const std::filesystem::path& source, std::string& e
         const std::string expectedLine = expected[index].first + '=' + expected[index].second;
         if (line != expectedLine)
         {
-            error = "incompatible migration baseline field on line " + std::to_string(lineNumber) +
-                    ": found '" + line + "', expected '" + expectedLine + "'";
+            error = "incompatible migration baseline field on line " + std::to_string(lineNumber) + ": found '" + line +
+                    "', expected '" + expectedLine + "'";
             return false;
         }
     }
     while (std::getline(stream, line))
     {
         removeCarriageReturn(line);
-        if (line.starts_with("source_language=") || line.starts_with("nsmeta=")) continue;
+        if (line.starts_with("source_language=") || line.starts_with("nsmeta="))
+        {
+            continue;
+        }
         error = "unexpected migration baseline field '" + line + "'";
         return false;
     }

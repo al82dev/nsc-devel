@@ -12,4 +12,4 @@ namespace nativesharp::frontend
 ProjectCostReport exploreProjectCosts(std::span<const ProjectOopMirFunction> functions);
 std::string projectCostReportText(const ProjectCostReport& report);
 std::string projectCostReportJson(const ProjectCostReport& report);
-}
+} // namespace nativesharp::frontend

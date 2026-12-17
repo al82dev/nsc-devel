@@ -45,7 +45,8 @@ struct CppImportedInstanceField final
     // ES: Item 1.4. Presente cuando el campo C/C++ existe pero no se pudo importar; no es miembro, el motivo solo
     //     explica un uso posterior.
     std::optional<std::string> notImportedReason{};
-    std::uint8_t pointerLevelQualifiers = 0; // C1-02: intermediate pointer level qualifiers (Language/PointerLevelQualifiers.h).
+    std::uint8_t pointerLevelQualifiers =
+        0;                      // C1-02: intermediate pointer level qualifiers (Language/PointerLevelQualifiers.h).
     bool atomicStorage = false; // C3-04: a C `_Atomic T` field. / Un campo C `_Atomic T`.
     // C3-05: the Microsoft storage unit a volatile access uses (absent when it is the field window). / La
     //     unidad de Microsoft que usa un acceso volatile (ausente si es la ventana del campo).
@@ -53,4 +54,4 @@ struct CppImportedInstanceField final
     std::optional<std::uint64_t> volatileUnitBitOffset{};
     std::optional<std::uint64_t> volatileUnitBytes{};
 };
-}
+} // namespace nativesharp::frontend

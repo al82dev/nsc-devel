@@ -10,4 +10,4 @@ enum class MethodEscapeOriginKind
     CurrentFrameParameter,
     VariableLengthArray
 };
-}
+} // namespace nativesharp::frontend

@@ -19,4 +19,4 @@ struct CoffSection final
     std::uint32_t dataSize = 0;
     std::vector<CoffRelocation> relocations;
 };
-}
+} // namespace nativesharp::llvm_backend

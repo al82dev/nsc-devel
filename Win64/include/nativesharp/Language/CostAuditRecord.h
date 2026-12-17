@@ -17,4 +17,4 @@ struct CostAuditRecord final
     std::size_t assemblyOccurrences = 0;
     std::string approvedException;
 };
-}
+} // namespace nativesharp::language

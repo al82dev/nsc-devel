@@ -17,4 +17,4 @@ struct ThreadSafetyMetadata final
     bool unsafeSend = false;
     bool unsafeSync = false;
 };
-}
+} // namespace nativesharp::language

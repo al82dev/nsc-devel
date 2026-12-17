@@ -8,4 +8,4 @@ enum class LibraryApiChangeImpact
     SourceBreaking,
     AbiBreaking
 };
-}
+} // namespace nativesharp::interop

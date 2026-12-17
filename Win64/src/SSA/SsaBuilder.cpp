@@ -28,12 +28,12 @@
 
 namespace nativesharp::ssa
 {
-SsaBuilder::SsaBuilder(SsaArena& arena) : arena_(arena), outputArena_(&arena.mirArena()) {}
+SsaBuilder::SsaBuilder(SsaArena& arena) : arena_(arena), outputArena_(&arena.mirArena())
+{
+}
 
-SsaModule* SsaBuilder::build(
-    const mir::MirModule* sourceModule,
-    const cfg::CfgModule* cfgModule,
-    const dominance::DominanceModule* dominanceModule)
+SsaModule* SsaBuilder::build(const mir::MirModule* sourceModule, const cfg::CfgModule* cfgModule,
+                             const dominance::DominanceModule* dominanceModule)
 {
     error_.clear();
     resetFunctionState();
@@ -87,12 +87,7 @@ SsaModule* SsaBuilder::build(
             fail("SSA builder cannot find CFG/dominance information for defined MIR function");
             return nullptr;
         }
-        if (!buildFunction(
-                sourceFunction,
-                cfgFunction,
-                dominanceFunction,
-                outputModule,
-                ssaModule))
+        if (!buildFunction(sourceFunction, cfgFunction, dominanceFunction, outputModule, ssaModule))
         {
             return nullptr;
         }
@@ -101,8 +96,15 @@ SsaModule* SsaBuilder::build(
     return ssaModule;
 }
 
-bool SsaBuilder::succeeded() const noexcept { return error_.empty(); }
-const std::string& SsaBuilder::error() const noexcept { return error_; }
+bool SsaBuilder::succeeded() const noexcept
+{
+    return error_.empty();
+}
+
+const std::string& SsaBuilder::error() const noexcept
+{
+    return error_;
+}
 
 bool SsaBuilder::cloneGlobal(const mir::MirGlobal* sourceGlobal, mir::MirModule* outputModule)
 {
@@ -131,12 +133,9 @@ bool SsaBuilder::clonePrototype(const mir::MirFunction* sourceFunction, mir::Mir
     return true;
 }
 
-bool SsaBuilder::buildFunction(
-    const mir::MirFunction* sourceFunction,
-    const cfg::CfgFunction* cfgFunction,
-    const dominance::DominanceFunction* dominanceFunction,
-    mir::MirModule* outputModule,
-    SsaModule* ssaModule)
+bool SsaBuilder::buildFunction(const mir::MirFunction* sourceFunction, const cfg::CfgFunction* cfgFunction,
+                               const dominance::DominanceFunction* dominanceFunction, mir::MirModule* outputModule,
+                               SsaModule* ssaModule)
 {
     resetFunctionState();
     sourceFunction_ = sourceFunction;
@@ -152,11 +151,7 @@ bool SsaBuilder::buildFunction(
     outputFunction_ = outputArena_->makeFunction(sourceFunction_->symbol());
     outputFunction_->setDefined(true);
     outputModule->addFunction(outputFunction_);
-    ssaFunction_ = arena_.makeFunction(
-        sourceFunction_,
-        outputFunction_,
-        cfgFunction_,
-        dominanceFunction_);
+    ssaFunction_ = arena_.makeFunction(sourceFunction_, outputFunction_, cfgFunction_, dominanceFunction_);
     ssaModule->addFunction(ssaFunction_);
 
     for (sema::Symbol* local : sourceFunction_->locals())
@@ -164,8 +159,8 @@ bool SsaBuilder::buildFunction(
         outputFunction_->addLocal(local);
     }
 
-    if (!classifyVariables() || !createOutputBlocks() || !planPhiPlacement() ||
-        !materializePlannedPhis() || !renameFunction())
+    if (!classifyVariables() || !createOutputBlocks() || !planPhiPlacement() || !materializePlannedPhis() ||
+        !renameFunction())
     {
         return false;
     }
@@ -392,12 +387,9 @@ bool SsaBuilder::planValuePhis(const mir::MirValue* value)
     return placePhiSpecs(definitions, {nullptr, value, value->type()});
 }
 
-bool SsaBuilder::placePhiSpecs(
-    const std::vector<const cfg::CfgNode*>& definitionNodes,
-    PhiSpec spec)
+bool SsaBuilder::placePhiSpecs(const std::vector<const cfg::CfgNode*>& definitionNodes, PhiSpec spec)
 {
-    if (dominanceFunction_ == nullptr || dominanceFunction_->dominanceFrontier() == nullptr ||
-        spec.type == nullptr)
+    if (dominanceFunction_ == nullptr || dominanceFunction_->dominanceFrontier() == nullptr || spec.type == nullptr)
     {
         return fail("SSA PHI placement requires dominance frontier and variable type");
     }
@@ -440,7 +432,6 @@ bool SsaBuilder::placePhiSpecs(
     }
     return true;
 }
-
 
 bool SsaBuilder::materializePlannedPhis()
 {
@@ -637,17 +628,14 @@ bool SsaBuilder::cloneBlockInstructions(const mir::MirBlock* sourceBlock, Rename
     return true;
 }
 
-bool SsaBuilder::cloneInstruction(
-    const mir::MirInstruction* sourceInstruction,
-    RenameFrame& frame)
+bool SsaBuilder::cloneInstruction(const mir::MirInstruction* sourceInstruction, RenameFrame& frame)
 {
     if (sourceInstruction == nullptr)
     {
         return fail("SSA builder encountered null MIR instruction");
     }
 
-    if (sourceInstruction->opcode() == mir::MirOpcode::LoadSymbol &&
-        isPromotedSymbol(sourceInstruction->symbol()))
+    if (sourceInstruction->opcode() == mir::MirOpcode::LoadSymbol && isPromotedSymbol(sourceInstruction->symbol()))
     {
         if (sourceInstruction->result() == nullptr)
         {
@@ -662,8 +650,7 @@ bool SsaBuilder::cloneInstruction(
         return true;
     }
 
-    if (sourceInstruction->opcode() == mir::MirOpcode::StoreSymbol &&
-        isPromotedSymbol(sourceInstruction->symbol()))
+    if (sourceInstruction->opcode() == mir::MirOpcode::StoreSymbol && isPromotedSymbol(sourceInstruction->symbol()))
     {
         if (sourceInstruction->operands().size() != 1)
         {
@@ -678,8 +665,7 @@ bool SsaBuilder::cloneInstruction(
         return true;
     }
 
-    mir::MirBlock* outputBlock = ssaFunction_->findOutputBlock(
-        frame.node->cfgNode()->block());
+    mir::MirBlock* outputBlock = ssaFunction_->findOutputBlock(frame.node->cfgNode()->block());
     if (outputBlock == nullptr)
     {
         return fail("SSA instruction clone cannot find output block");
@@ -716,8 +702,7 @@ bool SsaBuilder::cloneInstruction(
 
         if (sourceInstruction->opcode() == mir::MirOpcode::Parameter)
         {
-            if (!sourceInstruction->hasImmediate() ||
-                sourceInstruction->immediate() >= outputParameters_.size())
+            if (!sourceInstruction->hasImmediate() || sourceInstruction->immediate() >= outputParameters_.size())
             {
                 return fail("SSA parameter clone has invalid positional index");
             }
@@ -727,25 +712,22 @@ bool SsaBuilder::cloneInstruction(
     return true;
 }
 
-mir::MirInstruction* SsaBuilder::cloneInstructionShell(
-    const mir::MirInstruction* sourceInstruction,
-    mir::MirBlock* outputBlock)
+mir::MirInstruction* SsaBuilder::cloneInstructionShell(const mir::MirInstruction* sourceInstruction,
+                                                       mir::MirBlock* outputBlock)
 {
     if (sourceInstruction == nullptr || outputBlock == nullptr)
     {
         fail("cannot clone invalid MIR instruction shell");
         return nullptr;
     }
-    if (sourceInstruction->opcode() == mir::MirOpcode::Phi ||
-        sourceInstruction->opcode() == mir::MirOpcode::Undef)
+    if (sourceInstruction->opcode() == mir::MirOpcode::Phi || sourceInstruction->opcode() == mir::MirOpcode::Undef)
     {
         fail("source MIR unexpectedly contains SSA-only opcode");
         return nullptr;
     }
 
-    mir::MirInstruction* outputInstruction = outputArena_->makeInstruction(
-        sourceInstruction->opcode(),
-        sourceInstruction->range());
+    mir::MirInstruction* outputInstruction =
+        outputArena_->makeInstruction(sourceInstruction->opcode(), sourceInstruction->range());
     outputInstruction->setSymbol(sourceInstruction->symbol());
     outputInstruction->setAuxiliaryType(sourceInstruction->auxiliaryType());
     if (sourceInstruction->hasConstant())
@@ -809,8 +791,7 @@ bool SsaBuilder::addPhiIncomingToSuccessors(const mir::MirBlock* sourceBlock)
             continue;
         }
         const auto phiFound = phiInstructions_.find(successor->block());
-        if (phiFound == phiInstructions_.end() ||
-            phiFound->second.size() != specFound->second.size())
+        if (phiFound == phiInstructions_.end() || phiFound->second.size() != specFound->second.size())
         {
             return fail("SSA PHI instruction/spec mapping is incomplete");
         }
@@ -818,9 +799,8 @@ bool SsaBuilder::addPhiIncomingToSuccessors(const mir::MirBlock* sourceBlock)
         for (std::size_t index = 0; index < specFound->second.size(); ++index)
         {
             const PhiSpec& spec = specFound->second[index];
-            mir::MirValue* value = spec.symbol != nullptr
-                ? currentSymbolValue(spec.symbol)
-                : currentVirtualValue(spec.sourceValue);
+            mir::MirValue* value =
+                spec.symbol != nullptr ? currentSymbolValue(spec.symbol) : currentVirtualValue(spec.sourceValue);
             if (value == nullptr)
             {
                 return fail("SSA PHI predecessor has no reaching definition");
@@ -882,10 +862,7 @@ mir::MirValue* SsaBuilder::makeResult(sema::Type* type)
     return outputArena_->makeValue(type);
 }
 
-void SsaBuilder::pushSymbol(
-    const sema::Symbol* symbol,
-    mir::MirValue* value,
-    RenameFrame* frame)
+void SsaBuilder::pushSymbol(const sema::Symbol* symbol, mir::MirValue* value, RenameFrame* frame)
 {
     symbolStacks_[symbol].push_back(value);
     if (frame != nullptr)
@@ -894,10 +871,7 @@ void SsaBuilder::pushSymbol(
     }
 }
 
-void SsaBuilder::pushValue(
-    const mir::MirValue* source,
-    mir::MirValue* value,
-    RenameFrame* frame)
+void SsaBuilder::pushValue(const mir::MirValue* source, mir::MirValue* value, RenameFrame* frame)
 {
     valueStacks_[source].push_back(value);
     if (frame != nullptr)
@@ -940,10 +914,7 @@ bool SsaBuilder::isMultiDefinedValue(const mir::MirValue* value) const noexcept
     return value != nullptr && multiDefinedValues_.contains(value);
 }
 
-bool SsaBuilder::addPhiIncomingOnce(
-    mir::MirInstruction* phi,
-    mir::MirBlock* predecessor,
-    mir::MirValue* value)
+bool SsaBuilder::addPhiIncomingOnce(mir::MirInstruction* phi, mir::MirBlock* predecessor, mir::MirValue* value)
 {
     if (phi == nullptr || phi->opcode() != mir::MirOpcode::Phi || predecessor == nullptr || value == nullptr)
     {
@@ -953,9 +924,8 @@ bool SsaBuilder::addPhiIncomingOnce(
     {
         if (incoming.block == predecessor)
         {
-            return incoming.value == value
-                ? true
-                : fail("same SSA PHI predecessor attempted to provide two different values");
+            return incoming.value == value ? true
+                                           : fail("same SSA PHI predecessor attempted to provide two different values");
         }
     }
     phi->addPhiIncoming(predecessor, value);
@@ -970,4 +940,4 @@ bool SsaBuilder::fail(std::string message)
     }
     return false;
 }
-}
+} // namespace nativesharp::ssa

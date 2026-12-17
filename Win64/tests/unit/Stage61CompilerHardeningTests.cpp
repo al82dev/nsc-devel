@@ -89,13 +89,22 @@ int main()
                  "frontend compilation accounts for every suppressed lexical diagnostic");
 
     std::ostringstream boundaryError;
-    const int success = driver::runWithCrashBoundary([]() { return 23; }, boundaryError);
+    const int success = driver::runWithCrashBoundary(
+        []()
+        {
+            return 23;
+        },
+        boundaryError);
     tests.expect(success == 23 && boundaryError.str().empty(), "crash boundary preserves successful return values");
 
     boundaryError.str({});
     boundaryError.clear();
     const int standardFailure = driver::runWithCrashBoundary(
-        []() -> int { throw std::runtime_error("stage61 synthetic failure"); }, boundaryError);
+        []() -> int
+        {
+            throw std::runtime_error("stage61 synthetic failure");
+        },
+        boundaryError);
     tests.expect(standardFailure == static_cast<int>(ExitCode::InternalError),
                  "standard exception becomes internal-error exit code 70");
     tests.expect(boundaryError.str().find("nsc: internal error: unhandled exception: stage61 synthetic failure") !=
@@ -104,14 +113,24 @@ int main()
 
     boundaryError.str({});
     boundaryError.clear();
-    const int allocationFailure = driver::runWithCrashBoundary([]() -> int { throw std::bad_alloc(); }, boundaryError);
+    const int allocationFailure = driver::runWithCrashBoundary(
+        []() -> int
+        {
+            throw std::bad_alloc();
+        },
+        boundaryError);
     tests.expect(allocationFailure == static_cast<int>(ExitCode::InternalError),
                  "allocation failure becomes internal-error exit code 70");
     tests.expect(boundaryError.str().find("out of memory") != std::string::npos, "allocation failure is named");
 
     boundaryError.str({});
     boundaryError.clear();
-    const int unknownFailure = driver::runWithCrashBoundary([]() -> int { throw 61; }, boundaryError);
+    const int unknownFailure = driver::runWithCrashBoundary(
+        []() -> int
+        {
+            throw 61;
+        },
+        boundaryError);
     tests.expect(unknownFailure == static_cast<int>(ExitCode::InternalError),
                  "unknown exception becomes internal-error exit code 70");
     tests.expect(boundaryError.str().find("unknown unhandled exception") != std::string::npos,
@@ -154,7 +173,10 @@ int main()
     std::size_t mappedClauseCount = 0;
     while (std::getline(rows, row))
     {
-        if (!row.empty() && row.back() == '\r') row.pop_back();
+        if (!row.empty() && row.back() == '\r')
+        {
+            row.pop_back();
+        }
         if (row.empty() || row.starts_with('#'))
         {
             continue;

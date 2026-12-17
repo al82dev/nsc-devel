@@ -26,6 +26,7 @@ class DiagnosticEngine;
 namespace nativesharp::frontend
 {
 class ProjectGenericModel;
+
 struct NamespaceFunctionReferenceBinding final
 {
     const ast::AstNode* callSyntax = nullptr;
@@ -39,4 +40,4 @@ struct NamespaceFunctionReferenceBinding final
     bool extension = false;
     const ast::AstNode* receiverSyntax = nullptr;
 };
-}
+} // namespace nativesharp::frontend

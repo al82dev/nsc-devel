@@ -33,10 +33,14 @@ constexpr std::string_view inliningPolicyName(InliningPolicy policy) noexcept
 {
     switch (policy)
     {
-    case InliningPolicy::Automatic: return "automatic";
-    case InliningPolicy::Preferred: return "inline";
-    case InliningPolicy::Required: return "forceinline";
-    case InliningPolicy::Forbidden: return "noinline";
+    case InliningPolicy::Automatic:
+        return "automatic";
+    case InliningPolicy::Preferred:
+        return "inline";
+    case InliningPolicy::Required:
+        return "forceinline";
+    case InliningPolicy::Forbidden:
+        return "noinline";
     }
     return "invalid";
 }
@@ -60,4 +64,4 @@ constexpr bool requiresOutOfLineCall(InliningPolicy policy) noexcept
 {
     return policy == InliningPolicy::Forbidden;
 }
-}
+} // namespace nativesharp::frontend

@@ -19,4 +19,4 @@ private:
     void dumpNode(const CfgNode* node, std::ostream& output) const;
     void dumpEdge(const CfgEdge* edge, std::ostream& output) const;
 };
-}
+} // namespace nativesharp::cfg

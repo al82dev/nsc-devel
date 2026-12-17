@@ -13,9 +13,9 @@ constexpr std::size_t kCoffHeaderSize = 20;
 std::uint16_t readU16(const std::array<unsigned char, kCoffHeaderSize>& bytes, std::size_t offset)
 {
     return static_cast<std::uint16_t>(bytes[offset]) |
-        static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
+           static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
 }
-}
+} // namespace
 
 bool CoffObjectVerifier::verify(const std::filesystem::path& path)
 {
@@ -68,4 +68,4 @@ const std::string& CoffObjectVerifier::error() const noexcept
 {
     return error_;
 }
-}
+} // namespace nativesharp::llvm_backend

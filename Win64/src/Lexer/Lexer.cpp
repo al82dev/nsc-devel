@@ -49,7 +49,7 @@ int hexValue(char value) noexcept
 
     return 10 + value - 'a';
 }
-}
+} // namespace
 
 namespace
 {
@@ -159,28 +159,23 @@ constexpr std::array<KeywordEntry, 97> keywords{{
     {"while", TokenKind::KwWhile},
 }};
 
-}
+} // namespace
 
 TokenKind keywordKind(std::string_view text) noexcept
 {
-    const auto iterator = std::lower_bound(
-        keywords.begin(), keywords.end(), text,
-        [](const KeywordEntry& entry, std::string_view value) { return entry.text < value; });
-    return iterator != keywords.end() && iterator->text == text
-        ? iterator->kind : TokenKind::Identifier;
+    const auto iterator = std::lower_bound(keywords.begin(), keywords.end(), text,
+                                           [](const KeywordEntry& entry, std::string_view value)
+                                           {
+                                               return entry.text < value;
+                                           });
+    return iterator != keywords.end() && iterator->text == text ? iterator->kind : TokenKind::Identifier;
 }
 
-Lexer::Lexer(
-    const source::SourceFile& sourceFile,
-    diagnostics::DiagnosticEngine& diagnostics) noexcept
-    : sourceFile_(sourceFile),
-      diagnostics_(diagnostics),
-      buffer_(sourceFile.buffer())
+Lexer::Lexer(const source::SourceFile& sourceFile, diagnostics::DiagnosticEngine& diagnostics) noexcept
+    : sourceFile_(sourceFile), diagnostics_(diagnostics), buffer_(sourceFile.buffer())
 {
-    if (buffer_.size() >= 3 &&
-        static_cast<unsigned char>(buffer_[0]) == 0xEF &&
-        static_cast<unsigned char>(buffer_[1]) == 0xBB &&
-        static_cast<unsigned char>(buffer_[2]) == 0xBF)
+    if (buffer_.size() >= 3 && static_cast<unsigned char>(buffer_[0]) == 0xEF &&
+        static_cast<unsigned char>(buffer_[1]) == 0xBB && static_cast<unsigned char>(buffer_[2]) == 0xBF)
     {
         offset_ = 3;
     }
@@ -265,9 +260,7 @@ Token Lexer::nextToken()
     else if (current() == '$' && peek() == '"')
     {
         // NS304-T10-F02: `$"""..."""` (tres o mas comillas) es un raw interpolated string.
-        token = peek(2) == '"' && peek(3) == '"'
-            ? lexRawInterpolatedString(begin)
-            : lexInterpolatedString(begin);
+        token = peek(2) == '"' && peek(3) == '"' ? lexRawInterpolatedString(begin) : lexInterpolatedString(begin);
     }
     else
     {
@@ -317,7 +310,10 @@ Token Lexer::lexAssemblyBodyToken()
     if (current() == '\r' || current() == '\n')
     {
         const char first = advance();
-        if (first == '\r' && current() == '\n') advance();
+        if (first == '\r' && current() == '\n')
+        {
+            advance();
+        }
         return Token(TokenKind::AssemblyNewLine, range(begin, offset_), text(begin, offset_));
     }
 
@@ -414,8 +410,14 @@ bool Lexer::atLineStart() const noexcept
     for (std::uint32_t index = offset_; index > 0; --index)
     {
         const char previous = buffer_[index - 1];
-        if (previous == '\n') return true;
-        if (previous != ' ' && previous != '\t') return false;
+        if (previous == '\n')
+        {
+            return true;
+        }
+        if (previous != ' ' && previous != '\t')
+        {
+            return false;
+        }
     }
     return true;
 }
@@ -435,11 +437,24 @@ std::optional<bool> Lexer::evaluateDirectiveCondition(std::string_view expressio
     // Shunting-yard over tokens: operands are booleans, operators !, ==, !=, &&, ||, parentheses.
     std::vector<std::string> output;
     std::vector<std::string> operators;
-    const auto precedence = [](const std::string& op) {
-        if (op == "!") return 4;
-        if (op == "==" || op == "!=") return 3;
-        if (op == "&&") return 2;
-        if (op == "||") return 1;
+    const auto precedence = [](const std::string& op)
+    {
+        if (op == "!")
+        {
+            return 4;
+        }
+        if (op == "==" || op == "!=")
+        {
+            return 3;
+        }
+        if (op == "&&")
+        {
+            return 2;
+        }
+        if (op == "||")
+        {
+            return 1;
+        }
         return 0;
     };
     bool expectOperand = true;
@@ -447,41 +462,89 @@ std::optional<bool> Lexer::evaluateDirectiveCondition(std::string_view expressio
     while (index < expression.size())
     {
         const char c = expression[index];
-        if (c == ' ' || c == '\t' || c == '\r') { ++index; continue; }
+        if (c == ' ' || c == '\t' || c == '\r')
+        {
+            ++index;
+            continue;
+        }
         if (std::isalpha(static_cast<unsigned char>(c)) || c == '_')
         {
             std::size_t end = index;
             while (end < expression.size() &&
-                   (std::isalnum(static_cast<unsigned char>(expression[end])) || expression[end] == '_')) ++end;
+                   (std::isalnum(static_cast<unsigned char>(expression[end])) || expression[end] == '_'))
+            {
+                ++end;
+            }
             const std::string name(expression.substr(index, end - index));
-            if (!expectOperand) return std::nullopt;
+            if (!expectOperand)
+            {
+                return std::nullopt;
+            }
             const bool value = name == "true" ||
-                (name != "false" && std::find(defines_.begin(), defines_.end(), name) != defines_.end());
+                               (name != "false" && std::find(defines_.begin(), defines_.end(), name) != defines_.end());
             output.push_back(value ? "1" : "0");
             expectOperand = false;
             index = end;
             continue;
         }
         std::string op;
-        if (c == '(' || c == ')' || c == '!') op = std::string(1, c);
+        if (c == '(' || c == ')' || c == '!')
+        {
+            op = std::string(1, c);
+        }
         if (index + 1 < expression.size())
         {
             const std::string two(expression.substr(index, 2));
-            if (two == "&&" || two == "||" || two == "==" || two == "!=") op = two;
+            if (two == "&&" || two == "||" || two == "==" || two == "!=")
+            {
+                op = two;
+            }
         }
-        if (op.empty()) return std::nullopt;
+        if (op.empty())
+        {
+            return std::nullopt;
+        }
         index += op.size();
-        if (op == "(") { if (!expectOperand) return std::nullopt; operators.push_back(op); continue; }
-        if (op == "!") { if (!expectOperand) return std::nullopt; operators.push_back(op); continue; }
+        if (op == "(")
+        {
+            if (!expectOperand)
+            {
+                return std::nullopt;
+            }
+            operators.push_back(op);
+            continue;
+        }
+        if (op == "!")
+        {
+            if (!expectOperand)
+            {
+                return std::nullopt;
+            }
+            operators.push_back(op);
+            continue;
+        }
         if (op == ")")
         {
-            if (expectOperand) return std::nullopt;
-            while (!operators.empty() && operators.back() != "(") { output.push_back(operators.back()); operators.pop_back(); }
-            if (operators.empty()) return std::nullopt;
+            if (expectOperand)
+            {
+                return std::nullopt;
+            }
+            while (!operators.empty() && operators.back() != "(")
+            {
+                output.push_back(operators.back());
+                operators.pop_back();
+            }
+            if (operators.empty())
+            {
+                return std::nullopt;
+            }
             operators.pop_back();
             continue;
         }
-        if (expectOperand) return std::nullopt;
+        if (expectOperand)
+        {
+            return std::nullopt;
+        }
         while (!operators.empty() && operators.back() != "(" && precedence(operators.back()) >= precedence(op))
         {
             output.push_back(operators.back());
@@ -490,26 +553,52 @@ std::optional<bool> Lexer::evaluateDirectiveCondition(std::string_view expressio
         operators.push_back(op);
         expectOperand = true;
     }
-    if (expectOperand) return std::nullopt;
+    if (expectOperand)
+    {
+        return std::nullopt;
+    }
     while (!operators.empty())
     {
-        if (operators.back() == "(") return std::nullopt;
+        if (operators.back() == "(")
+        {
+            return std::nullopt;
+        }
         output.push_back(operators.back());
         operators.pop_back();
     }
     std::vector<bool> stack;
     for (const auto& item : output)
     {
-        if (item == "1" || item == "0") { stack.push_back(item == "1"); continue; }
-        if (item == "!") { if (stack.empty()) return std::nullopt; stack.back() = !stack.back(); continue; }
-        if (stack.size() < 2) return std::nullopt;
+        if (item == "1" || item == "0")
+        {
+            stack.push_back(item == "1");
+            continue;
+        }
+        if (item == "!")
+        {
+            if (stack.empty())
+            {
+                return std::nullopt;
+            }
+            stack.back() = !stack.back();
+            continue;
+        }
+        if (stack.size() < 2)
+        {
+            return std::nullopt;
+        }
         const bool right = stack.back();
         stack.pop_back();
         const bool left = stack.back();
-        stack.back() = item == "&&" ? (left && right) : item == "||" ? (left || right) :
-            item == "==" ? (left == right) : (left != right);
+        stack.back() = item == "&&"   ? (left && right)
+                       : item == "||" ? (left || right)
+                       : item == "==" ? (left == right)
+                                      : (left != right);
     }
-    if (stack.size() != 1) return std::nullopt;
+    if (stack.size() != 1)
+    {
+        return std::nullopt;
+    }
     return stack.back();
 }
 
@@ -523,22 +612,42 @@ void Lexer::processDirectiveLine()
     {
         const std::uint32_t begin = offset_;
         std::uint32_t end = offset_;
-        while (end < buffer_.size() && buffer_[end] != '\n') ++end;
+        while (end < buffer_.size() && buffer_[end] != '\n')
+        {
+            ++end;
+        }
         std::string_view line = buffer_.substr(begin + 1, end - begin - 1);
-        if (const auto comment = line.find("//"); comment != std::string_view::npos) line = line.substr(0, comment);
-        while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.remove_prefix(1);
+        if (const auto comment = line.find("//"); comment != std::string_view::npos)
+        {
+            line = line.substr(0, comment);
+        }
+        while (!line.empty() && (line.front() == ' ' || line.front() == '\t'))
+        {
+            line.remove_prefix(1);
+        }
         while (!line.empty() && (line.back() == ' ' || line.back() == '\t' || line.back() == '\r'))
+        {
             line.remove_suffix(1);
+        }
         std::size_t nameEnd = 0;
-        while (nameEnd < line.size() && std::isalpha(static_cast<unsigned char>(line[nameEnd]))) ++nameEnd;
+        while (nameEnd < line.size() && std::isalpha(static_cast<unsigned char>(line[nameEnd])))
+        {
+            ++nameEnd;
+        }
         const std::string_view name = line.substr(0, nameEnd);
         std::string_view argument = line.substr(nameEnd);
-        while (!argument.empty() && (argument.front() == ' ' || argument.front() == '\t')) argument.remove_prefix(1);
+        while (!argument.empty() && (argument.front() == ' ' || argument.front() == '\t'))
+        {
+            argument.remove_prefix(1);
+        }
         offset_ = end;
-        const auto condition = [&]() -> bool {
+        const auto condition = [&]() -> bool
+        {
             const auto value = evaluateDirectiveCondition(argument);
             if (!value)
+            {
                 reportInvalid(begin, end, "malformed preprocessing condition '" + std::string(argument) + "'");
+            }
             return value.value_or(false);
         };
         if (name == "if")
@@ -550,7 +659,9 @@ void Lexer::processDirectiveLine()
         else if (name == "elif" || name == "else")
         {
             if (conditions_.empty() || conditions_.back().sawElse)
+            {
                 reportInvalid(begin, end, "#" + std::string(name) + " without a matching #if");
+            }
             else
             {
                 auto& frame = conditions_.back();
@@ -562,40 +673,69 @@ void Lexer::processDirectiveLine()
         }
         else if (name == "endif")
         {
-            if (conditions_.empty()) reportInvalid(begin, end, "#endif without a matching #if");
-            else conditions_.pop_back();
+            if (conditions_.empty())
+            {
+                reportInvalid(begin, end, "#endif without a matching #if");
+            }
+            else
+            {
+                conditions_.pop_back();
+            }
         }
         else if (name == "define" || name == "undef")
         {
             if (conditionActive())
             {
                 const std::string symbol(argument);
-                if (symbol.empty() || !(std::isalpha(static_cast<unsigned char>(symbol.front())) || symbol.front() == '_'))
+                if (symbol.empty() ||
+                    !(std::isalpha(static_cast<unsigned char>(symbol.front())) || symbol.front() == '_'))
+                {
                     reportInvalid(begin, end, "#" + std::string(name) + " requires a symbol");
+                }
                 else if (name == "define")
                 {
-                    if (std::find(defines_.begin(), defines_.end(), symbol) == defines_.end()) defines_.push_back(symbol);
+                    if (std::find(defines_.begin(), defines_.end(), symbol) == defines_.end())
+                    {
+                        defines_.push_back(symbol);
+                    }
                 }
-                else std::erase(defines_, symbol);
+                else
+                {
+                    std::erase(defines_, symbol);
+                }
             }
         }
         else if (conditionActive())
+        {
             reportInvalid(begin, end, "unknown preprocessing directive '#" + std::string(name) + "'");
-        if (conditionActive()) return;
+        }
+        if (conditionActive())
+        {
+            return;
+        }
         // Inactive region: skip lines until one that starts with `#`. / Region inactiva: salta lineas.
         while (offset_ < buffer_.size())
         {
             ++offset_;
             std::uint32_t first = offset_;
-            while (first < buffer_.size() && (buffer_[first] == ' ' || buffer_[first] == '\t')) ++first;
+            while (first < buffer_.size() && (buffer_[first] == ' ' || buffer_[first] == '\t'))
+            {
+                ++first;
+            }
             if (first < buffer_.size() && buffer_[first] == '#')
             {
                 offset_ = first;
                 break;
             }
-            while (offset_ < buffer_.size() && buffer_[offset_] != '\n') ++offset_;
+            while (offset_ < buffer_.size() && buffer_[offset_] != '\n')
+            {
+                ++offset_;
+            }
         }
-        if (offset_ >= buffer_.size()) return;
+        if (offset_ >= buffer_.size())
+        {
+            return;
+        }
     }
 }
 
@@ -663,11 +803,8 @@ bool Lexer::skipBlockComment()
         advance();
     }
 
-    diagnostics_.report(
-        diagnostics::DiagnosticId::UnterminatedBlockComment,
-        diagnostics::DiagnosticSeverity::Error,
-        range(begin, offset_),
-        "unterminated block comment");
+    diagnostics_.report(diagnostics::DiagnosticId::UnterminatedBlockComment, diagnostics::DiagnosticSeverity::Error,
+                        range(begin, offset_), "unterminated block comment");
     return false;
 }
 
@@ -702,11 +839,8 @@ Token Lexer::lexNumber(std::uint32_t begin)
     return lexIntegerNumber(begin, digitsBegin, base);
 }
 
-std::optional<Token> Lexer::lexPrefixedNumber(
-    std::uint32_t begin,
-    int& base,
-    std::uint32_t& digitsBegin,
-    bool& prefixed)
+std::optional<Token> Lexer::lexPrefixedNumber(std::uint32_t begin, int& base, std::uint32_t& digitsBegin,
+                                              bool& prefixed)
 {
     if (current() == '0' && (peek() == 'x' || peek() == 'X'))
     {
@@ -722,11 +856,8 @@ std::optional<Token> Lexer::lexPrefixedNumber(
 
         if (digitsBegin == offset_)
         {
-            reportInvalid(
-                begin,
-                offset_,
-                "hexadecimal literal requires at least one hexadecimal digit",
-                diagnostics::DiagnosticId::InvalidNumericLiteral);
+            reportInvalid(begin, offset_, "hexadecimal literal requires at least one hexadecimal digit",
+                          diagnostics::DiagnosticId::InvalidNumericLiteral);
             return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
         }
     }
@@ -744,11 +875,8 @@ std::optional<Token> Lexer::lexPrefixedNumber(
 
         if (digitsBegin == offset_)
         {
-            reportInvalid(
-                begin,
-                offset_,
-                "binary literal requires at least one binary digit",
-                diagnostics::DiagnosticId::InvalidNumericLiteral);
+            reportInvalid(begin, offset_, "binary literal requires at least one binary digit",
+                          diagnostics::DiagnosticId::InvalidNumericLiteral);
             return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
         }
     }
@@ -790,11 +918,8 @@ std::optional<Token> Lexer::lexDecimalNumber(std::uint32_t begin)
 
         if (exponentBegin == offset_)
         {
-            reportInvalid(
-                begin,
-                offset_,
-                "floating literal exponent requires decimal digits",
-                diagnostics::DiagnosticId::InvalidNumericLiteral);
+            reportInvalid(begin, offset_, "floating literal exponent requires decimal digits",
+                          diagnostics::DiagnosticId::InvalidNumericLiteral);
             return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
         }
     }
@@ -813,11 +938,8 @@ std::optional<Token> Lexer::lexDecimalNumber(std::uint32_t begin)
         const double value = std::strtod(lexeme.c_str(), &end);
         if (end == nullptr || static_cast<std::size_t>(end - lexeme.c_str()) == 0)
         {
-            reportInvalid(
-                begin,
-                offset_,
-                "invalid floating-point literal",
-                diagnostics::DiagnosticId::InvalidNumericLiteral);
+            reportInvalid(begin, offset_, "invalid floating-point literal",
+                          diagnostics::DiagnosticId::InvalidNumericLiteral);
             return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
         }
         return Token(TokenKind::FloatingLiteral, range(begin, offset_), text(begin, offset_), value);
@@ -836,8 +958,8 @@ Token Lexer::lexIntegerNumber(std::uint32_t begin, std::uint32_t digitsBegin, in
     }
 
     bool suffixValid = suffix.empty() || suffix == "u" || suffix == "U" || suffix == "l" || suffix == "L" ||
-        suffix == "ul" || suffix == "uL" || suffix == "Ul" || suffix == "UL" || suffix == "lu" ||
-        suffix == "lU" || suffix == "Lu" || suffix == "LU";
+                       suffix == "ul" || suffix == "uL" || suffix == "Ul" || suffix == "UL" || suffix == "lu" ||
+                       suffix == "lU" || suffix == "Lu" || suffix == "LU";
 
     if (!suffixValid || current() == 'u' || current() == 'U' || current() == 'l' || current() == 'L')
     {
@@ -845,11 +967,8 @@ Token Lexer::lexIntegerNumber(std::uint32_t begin, std::uint32_t digitsBegin, in
         {
             advance();
         }
-        reportInvalid(
-                begin,
-                offset_,
-                "invalid integer literal suffix",
-                diagnostics::DiagnosticId::InvalidNumericLiteral);
+        reportInvalid(begin, offset_, "invalid integer literal suffix",
+                      diagnostics::DiagnosticId::InvalidNumericLiteral);
         return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
     }
 
@@ -858,11 +977,8 @@ Token Lexer::lexIntegerNumber(std::uint32_t begin, std::uint32_t digitsBegin, in
     const auto result = std::from_chars(digits.data(), digits.data() + digits.size(), value, base);
     if (result.ec != std::errc() || result.ptr != digits.data() + digits.size())
     {
-        reportInvalid(
-                begin,
-                offset_,
-                "integer literal is not representable as an unsigned 64-bit value",
-                diagnostics::DiagnosticId::InvalidNumericLiteral);
+        reportInvalid(begin, offset_, "integer literal is not representable as an unsigned 64-bit value",
+                      diagnostics::DiagnosticId::InvalidNumericLiteral);
         return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
     }
 
@@ -903,11 +1019,9 @@ Token Lexer::lexCharacter(std::uint32_t begin)
 
     if (!valid)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidCharacterLiteral,
-            diagnostics::DiagnosticSeverity::Error,
-            range(begin, offset_),
-            "invalid character literal; exactly one ASCII char or supported escape is required");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidCharacterLiteral, diagnostics::DiagnosticSeverity::Error,
+                            range(begin, offset_),
+                            "invalid character literal; exactly one ASCII char or supported escape is required");
         return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
     }
 
@@ -919,7 +1033,10 @@ Token Lexer::lexUtf8String(std::uint32_t begin)
     advance(); // 'u'
     advance(); // '8'
     Token string = lexString(begin);
-    if (string.kind() == TokenKind::Invalid) return string;
+    if (string.kind() == TokenKind::Invalid)
+    {
+        return string;
+    }
     return Token(TokenKind::Utf8StringLiteral, string.range(), string.lexeme(), string.value());
 }
 
@@ -971,14 +1088,26 @@ Token Lexer::lexString(std::uint32_t begin)
         else if (raw >= 0xE0 && raw <= 0xEF)
         {
             continuationCount = 2;
-            if (raw == 0xE0) secondMinimum = 0xA0;
-            if (raw == 0xED) secondMaximum = 0x9F;
+            if (raw == 0xE0)
+            {
+                secondMinimum = 0xA0;
+            }
+            if (raw == 0xED)
+            {
+                secondMaximum = 0x9F;
+            }
         }
         else if (raw >= 0xF0 && raw <= 0xF4)
         {
             continuationCount = 3;
-            if (raw == 0xF0) secondMinimum = 0x90;
-            if (raw == 0xF4) secondMaximum = 0x8F;
+            if (raw == 0xF0)
+            {
+                secondMinimum = 0x90;
+            }
+            if (raw == 0xF4)
+            {
+                secondMaximum = 0x8F;
+            }
         }
         else
         {
@@ -1012,11 +1141,8 @@ Token Lexer::lexString(std::uint32_t begin)
 
     if (!valid)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidStringLiteral,
-            diagnostics::DiagnosticSeverity::Error,
-            range(begin, offset_),
-            "invalid or unterminated string literal");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidStringLiteral, diagnostics::DiagnosticSeverity::Error,
+                            range(begin, offset_), "invalid or unterminated string literal");
         return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
     }
 
@@ -1026,14 +1152,20 @@ Token Lexer::lexString(std::uint32_t begin)
 std::uint32_t Lexer::lexRawStringDelimiter()
 {
     std::uint32_t delimiterWidth = 0;
-    while (peek(delimiterWidth) == '"') ++delimiterWidth;
+    while (peek(delimiterWidth) == '"')
+    {
+        ++delimiterWidth;
+    }
     if (delimiterWidth == 6 && offset_ + delimiterWidth == buffer_.size())
     {
         // Six quotes at EOF are the empty triple-quoted spelling: the first
         // three open the literal and the remaining three close it.
         delimiterWidth = 3;
     }
-    for (std::uint32_t index = 0; index < delimiterWidth; ++index) advance();
+    for (std::uint32_t index = 0; index < delimiterWidth; ++index)
+    {
+        advance();
+    }
     return delimiterWidth;
 }
 
@@ -1042,7 +1174,10 @@ void Lexer::appendRawStringByte(std::string& decoded, bool& valid)
     const unsigned char raw = static_cast<unsigned char>(advance());
     if (raw < 0x20)
     {
-        if (raw != '\t' && raw != '\n' && raw != '\r') valid = false;
+        if (raw != '\t' && raw != '\n' && raw != '\r')
+        {
+            valid = false;
+        }
         decoded.push_back(static_cast<char>(raw));
         return;
     }
@@ -1061,14 +1196,26 @@ void Lexer::appendRawStringByte(std::string& decoded, bool& valid)
     else if (raw >= 0xE0 && raw <= 0xEF)
     {
         continuationCount = 2;
-        if (raw == 0xE0) secondMinimum = 0xA0;
-        if (raw == 0xED) secondMaximum = 0x9F;
+        if (raw == 0xE0)
+        {
+            secondMinimum = 0xA0;
+        }
+        if (raw == 0xED)
+        {
+            secondMaximum = 0x9F;
+        }
     }
     else if (raw >= 0xF0 && raw <= 0xF4)
     {
         continuationCount = 3;
-        if (raw == 0xF0) secondMinimum = 0x90;
-        if (raw == 0xF4) secondMaximum = 0x8F;
+        if (raw == 0xF0)
+        {
+            secondMinimum = 0x90;
+        }
+        if (raw == 0xF4)
+        {
+            secondMaximum = 0x8F;
+        }
     }
     else
     {
@@ -1104,32 +1251,32 @@ Token Lexer::lexRawString(std::uint32_t begin)
         if (current() == '"')
         {
             std::uint32_t quoteCount = 0;
-            while (peek(quoteCount) == '"') ++quoteCount;
+            while (peek(quoteCount) == '"')
+            {
+                ++quoteCount;
+            }
             if (quoteCount >= delimiterWidth)
             {
-                for (std::uint32_t index = 0; index < delimiterWidth; ++index) advance();
+                for (std::uint32_t index = 0; index < delimiterWidth; ++index)
+                {
+                    advance();
+                }
                 if (!valid)
                 {
-                    diagnostics_.report(
-                        diagnostics::DiagnosticId::InvalidStringLiteral,
-                        diagnostics::DiagnosticSeverity::Error,
-                        range(begin, offset_),
-                        "raw string literal contains an invalid control byte or UTF-8 sequence");
+                    diagnostics_.report(diagnostics::DiagnosticId::InvalidStringLiteral,
+                                        diagnostics::DiagnosticSeverity::Error, range(begin, offset_),
+                                        "raw string literal contains an invalid control byte or UTF-8 sequence");
                     return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
                 }
-                return Token(TokenKind::StringLiteral, range(begin, offset_), text(begin, offset_),
-                    std::move(decoded));
+                return Token(TokenKind::StringLiteral, range(begin, offset_), text(begin, offset_), std::move(decoded));
             }
         }
 
         appendRawStringByte(decoded, valid);
     }
 
-    diagnostics_.report(
-        diagnostics::DiagnosticId::InvalidStringLiteral,
-        diagnostics::DiagnosticSeverity::Error,
-        range(begin, offset_),
-        "invalid or unterminated raw string literal");
+    diagnostics_.report(diagnostics::DiagnosticId::InvalidStringLiteral, diagnostics::DiagnosticSeverity::Error,
+                        range(begin, offset_), "invalid or unterminated raw string literal");
     return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
 }
 
@@ -1150,17 +1297,20 @@ Token Lexer::lexInterpolatedString(std::uint32_t begin)
         {
             advance();
             if (unmatchedClosingBrace)
+            {
                 diagnostics_.report(diagnostics::DiagnosticId::InvalidStringLiteral,
-                    diagnostics::DiagnosticSeverity::Error, range(begin, offset_),
-                    "interpolated string literal contains an unmatched closing brace");
+                                    diagnostics::DiagnosticSeverity::Error, range(begin, offset_),
+                                    "interpolated string literal contains an unmatched closing brace");
+            }
             if (invalidLiteralBytes)
+            {
                 diagnostics_.report(diagnostics::DiagnosticId::InvalidStringLiteral,
-                    diagnostics::DiagnosticSeverity::Error, range(begin, offset_),
-                    "interpolated string literal contains an invalid control byte or UTF-8 sequence");
-            return valid
-                ? Token(TokenKind::InterpolatedStringLiteral, range(begin, offset_),
-                    text(begin, offset_), std::move(decoded))
-                : Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
+                                    diagnostics::DiagnosticSeverity::Error, range(begin, offset_),
+                                    "interpolated string literal contains an invalid control byte or UTF-8 sequence");
+            }
+            return valid ? Token(TokenKind::InterpolatedStringLiteral, range(begin, offset_), text(begin, offset_),
+                                 std::move(decoded))
+                         : Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
         }
         if (current() == '\\')
         {
@@ -1170,13 +1320,22 @@ Token Lexer::lexInterpolatedString(std::uint32_t begin)
             if (braceDepth != 0)
             {
                 decoded.push_back(advance());
-                if (!isAtEnd()) decoded.push_back(advance());
-                else valid = false;
+                if (!isAtEnd())
+                {
+                    decoded.push_back(advance());
+                }
+                else
+                {
+                    valid = false;
+                }
             }
             else
             {
                 advance();
-                if (!decodeEscape(decoded, begin)) valid = false;
+                if (!decodeEscape(decoded, begin))
+                {
+                    valid = false;
+                }
             }
             continue;
         }
@@ -1228,11 +1387,8 @@ Token Lexer::lexInterpolatedString(std::uint32_t begin)
         }
     }
     valid = false;
-    diagnostics_.report(
-        diagnostics::DiagnosticId::InvalidStringLiteral,
-        diagnostics::DiagnosticSeverity::Error,
-        range(begin, offset_),
-        "invalid or unterminated interpolated string literal");
+    diagnostics_.report(diagnostics::DiagnosticId::InvalidStringLiteral, diagnostics::DiagnosticSeverity::Error,
+                        range(begin, offset_), "invalid or unterminated interpolated string literal");
     return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
 }
 
@@ -1244,8 +1400,14 @@ Token Lexer::lexRawInterpolatedString(std::uint32_t begin)
     // decodificacion de escapes.
     advance(); // '$'
     std::uint32_t delimiterWidth = 0;
-    while (peek(delimiterWidth) == '"') ++delimiterWidth;
-    for (std::uint32_t index = 0; index < delimiterWidth; ++index) advance();
+    while (peek(delimiterWidth) == '"')
+    {
+        ++delimiterWidth;
+    }
+    for (std::uint32_t index = 0; index < delimiterWidth; ++index)
+    {
+        advance();
+    }
 
     std::string decoded;
     bool valid = true;
@@ -1257,28 +1419,28 @@ Token Lexer::lexRawInterpolatedString(std::uint32_t begin)
         if (current() == '"' && braceDepth == 0)
         {
             std::uint32_t quoteCount = 0;
-            while (peek(quoteCount) == '"') ++quoteCount;
+            while (peek(quoteCount) == '"')
+            {
+                ++quoteCount;
+            }
             if (quoteCount >= delimiterWidth)
             {
-                for (std::uint32_t index = 0; index < delimiterWidth; ++index) advance();
+                for (std::uint32_t index = 0; index < delimiterWidth; ++index)
+                {
+                    advance();
+                }
                 if (!valid)
                 {
                     diagnostics_.report(
-                        diagnostics::DiagnosticId::InvalidStringLiteral,
-                        diagnostics::DiagnosticSeverity::Error,
+                        diagnostics::DiagnosticId::InvalidStringLiteral, diagnostics::DiagnosticSeverity::Error,
                         range(begin, offset_),
-                        unmatchedClosingBrace
-                            ? "raw interpolated string literal contains an unmatched closing brace"
-                            : invalidEncoding
-                                ? "raw interpolated string literal contains an invalid UTF-8 sequence"
-                                : "raw interpolated string literal contains an invalid control byte");
+                        unmatchedClosingBrace ? "raw interpolated string literal contains an unmatched closing brace"
+                        : invalidEncoding     ? "raw interpolated string literal contains an invalid UTF-8 sequence"
+                                              : "raw interpolated string literal contains an invalid control byte");
                     return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
                 }
-                return Token(
-                    TokenKind::InterpolatedStringLiteral,
-                    range(begin, offset_),
-                    text(begin, offset_),
-                    std::move(decoded));
+                return Token(TokenKind::InterpolatedStringLiteral, range(begin, offset_), text(begin, offset_),
+                             std::move(decoded));
             }
         }
         if (current() == '{')
@@ -1308,7 +1470,10 @@ Token Lexer::lexRawInterpolatedString(std::uint32_t begin)
                 valid = false;
                 unmatchedClosingBrace = true;
             }
-            else --braceDepth;
+            else
+            {
+                --braceDepth;
+            }
             decoded.push_back(advance());
             continue;
         }
@@ -1324,14 +1489,14 @@ Token Lexer::lexRawInterpolatedString(std::uint32_t begin)
             continue;
         }
         const unsigned char raw = static_cast<unsigned char>(advance());
-        if (raw < 0x20 && raw != '\t' && raw != '\n' && raw != '\r') valid = false;
+        if (raw < 0x20 && raw != '\t' && raw != '\n' && raw != '\r')
+        {
+            valid = false;
+        }
         decoded.push_back(static_cast<char>(raw));
     }
-    diagnostics_.report(
-        diagnostics::DiagnosticId::InvalidStringLiteral,
-        diagnostics::DiagnosticSeverity::Error,
-        range(begin, offset_),
-        "invalid or unterminated raw interpolated string literal");
+    diagnostics_.report(diagnostics::DiagnosticId::InvalidStringLiteral, diagnostics::DiagnosticSeverity::Error,
+                        range(begin, offset_), "invalid or unterminated raw interpolated string literal");
     return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
 }
 
@@ -1339,50 +1504,62 @@ std::optional<Token> Lexer::lexPunctuation(std::uint32_t begin, char first)
 {
     switch (first)
     {
-        case '(':
-            return makeToken(TokenKind::LeftParen, begin);
-        case ')':
-            return makeToken(TokenKind::RightParen, begin);
-        case '{':
-            return makeToken(TokenKind::LeftBrace, begin);
-        case '}':
-            return makeToken(TokenKind::RightBrace, begin);
-        case '[':
-            return makeToken(TokenKind::LeftBracket, begin);
-        case ']':
-            return makeToken(TokenKind::RightBracket, begin);
-        case ';':
-            return makeToken(TokenKind::Semicolon, begin);
-        case ',':
-            return makeToken(TokenKind::Comma, begin);
-        case ':':
-            return makeToken(TokenKind::Colon, begin);
-        case '?':
-            if (match('?'))
+    case '(':
+        return makeToken(TokenKind::LeftParen, begin);
+    case ')':
+        return makeToken(TokenKind::RightParen, begin);
+    case '{':
+        return makeToken(TokenKind::LeftBrace, begin);
+    case '}':
+        return makeToken(TokenKind::RightBrace, begin);
+    case '[':
+        return makeToken(TokenKind::LeftBracket, begin);
+    case ']':
+        return makeToken(TokenKind::RightBracket, begin);
+    case ';':
+        return makeToken(TokenKind::Semicolon, begin);
+    case ',':
+        return makeToken(TokenKind::Comma, begin);
+    case ':':
+        return makeToken(TokenKind::Colon, begin);
+    case '?':
+        if (match('?'))
+        {
+            if (match('='))
             {
-                if (match('=')) return makeToken(TokenKind::QuestionQuestionEqual, begin);
-                return makeToken(TokenKind::QuestionQuestion, begin);
+                return makeToken(TokenKind::QuestionQuestionEqual, begin);
             }
-            if (match('.')) return makeToken(TokenKind::QuestionDot, begin);
-            if (match('[')) return makeToken(TokenKind::QuestionBracket, begin);
-            return makeToken(TokenKind::Question, begin);
-        case '.':
-            if (current() == '.' && peek() == '.')
+            return makeToken(TokenKind::QuestionQuestion, begin);
+        }
+        if (match('.'))
+        {
+            return makeToken(TokenKind::QuestionDot, begin);
+        }
+        if (match('['))
+        {
+            return makeToken(TokenKind::QuestionBracket, begin);
+        }
+        return makeToken(TokenKind::Question, begin);
+    case '.':
+        if (current() == '.' && peek() == '.')
+        {
+            advance();
+            advance();
+            return makeToken(TokenKind::Ellipsis, begin);
+        }
+        if (match('.'))
+        {
+            if (match('='))
             {
-                advance();
-                advance();
-                return makeToken(TokenKind::Ellipsis, begin);
+                return makeToken(TokenKind::DotDotEqual, begin);
             }
-            if (match('.'))
-            {
-                if (match('=')) return makeToken(TokenKind::DotDotEqual, begin);
-                return makeToken(TokenKind::DotDot, begin);
-            }
-            return makeToken(TokenKind::Dot, begin);
-        case '~':
-            return makeToken(TokenKind::Tilde, begin);
-        default:
-            return std::nullopt;
+            return makeToken(TokenKind::DotDot, begin);
+        }
+        return makeToken(TokenKind::Dot, begin);
+    case '~':
+        return makeToken(TokenKind::Tilde, begin);
+    default:
+        return std::nullopt;
     }
 }
 
@@ -1390,30 +1567,54 @@ std::optional<Token> Lexer::lexArithmeticOperator(std::uint32_t begin, char firs
 {
     switch (first)
     {
-        case '+':
-            if (match('+')) return makeToken(TokenKind::PlusPlus, begin);
-            if (match('=')) return makeToken(TokenKind::PlusEqual, begin);
-            return makeToken(TokenKind::Plus, begin);
+    case '+':
+        if (match('+'))
+        {
+            return makeToken(TokenKind::PlusPlus, begin);
+        }
+        if (match('='))
+        {
+            return makeToken(TokenKind::PlusEqual, begin);
+        }
+        return makeToken(TokenKind::Plus, begin);
 
-        case '-':
-            if (match('-')) return makeToken(TokenKind::MinusMinus, begin);
-            if (match('>')) return makeToken(TokenKind::Arrow, begin);
-            if (match('=')) return makeToken(TokenKind::MinusEqual, begin);
-            return makeToken(TokenKind::Minus, begin);
+    case '-':
+        if (match('-'))
+        {
+            return makeToken(TokenKind::MinusMinus, begin);
+        }
+        if (match('>'))
+        {
+            return makeToken(TokenKind::Arrow, begin);
+        }
+        if (match('='))
+        {
+            return makeToken(TokenKind::MinusEqual, begin);
+        }
+        return makeToken(TokenKind::Minus, begin);
 
-        case '*':
-            if (match('=')) return makeToken(TokenKind::StarEqual, begin);
-            return makeToken(TokenKind::Star, begin);
+    case '*':
+        if (match('='))
+        {
+            return makeToken(TokenKind::StarEqual, begin);
+        }
+        return makeToken(TokenKind::Star, begin);
 
-        case '/':
-            if (match('=')) return makeToken(TokenKind::SlashEqual, begin);
-            return makeToken(TokenKind::Slash, begin);
+    case '/':
+        if (match('='))
+        {
+            return makeToken(TokenKind::SlashEqual, begin);
+        }
+        return makeToken(TokenKind::Slash, begin);
 
-        case '%':
-            if (match('=')) return makeToken(TokenKind::PercentEqual, begin);
-            return makeToken(TokenKind::Percent, begin);
-        default:
-            return std::nullopt;
+    case '%':
+        if (match('='))
+        {
+            return makeToken(TokenKind::PercentEqual, begin);
+        }
+        return makeToken(TokenKind::Percent, begin);
+    default:
+        return std::nullopt;
     }
 }
 
@@ -1421,58 +1622,103 @@ std::optional<Token> Lexer::lexComparisonOperator(std::uint32_t begin, char firs
 {
     switch (first)
     {
-        case '=':
-            if (match('=')) return makeToken(TokenKind::EqualEqual, begin);
-            if (match('>')) return makeToken(TokenKind::FatArrow, begin);
-            return makeToken(TokenKind::Equal, begin);
+    case '=':
+        if (match('='))
+        {
+            return makeToken(TokenKind::EqualEqual, begin);
+        }
+        if (match('>'))
+        {
+            return makeToken(TokenKind::FatArrow, begin);
+        }
+        return makeToken(TokenKind::Equal, begin);
 
-        case '!':
-            if (match('=')) return makeToken(TokenKind::BangEqual, begin);
-            return makeToken(TokenKind::Bang, begin);
+    case '!':
+        if (match('='))
+        {
+            return makeToken(TokenKind::BangEqual, begin);
+        }
+        return makeToken(TokenKind::Bang, begin);
 
-        case '&':
-            if (match('&')) return makeToken(TokenKind::AmpAmp, begin);
-            if (match('=')) return makeToken(TokenKind::AmpEqual, begin);
-            return makeToken(TokenKind::Amp, begin);
+    case '&':
+        if (match('&'))
+        {
+            return makeToken(TokenKind::AmpAmp, begin);
+        }
+        if (match('='))
+        {
+            return makeToken(TokenKind::AmpEqual, begin);
+        }
+        return makeToken(TokenKind::Amp, begin);
 
-        case '|':
-            if (match('|')) return makeToken(TokenKind::PipePipe, begin);
-            if (match('=')) return makeToken(TokenKind::PipeEqual, begin);
-            return makeToken(TokenKind::Pipe, begin);
+    case '|':
+        if (match('|'))
+        {
+            return makeToken(TokenKind::PipePipe, begin);
+        }
+        if (match('='))
+        {
+            return makeToken(TokenKind::PipeEqual, begin);
+        }
+        return makeToken(TokenKind::Pipe, begin);
 
-        case '^':
-            if (match('=')) return makeToken(TokenKind::CaretEqual, begin);
-            return makeToken(TokenKind::Caret, begin);
+    case '^':
+        if (match('='))
+        {
+            return makeToken(TokenKind::CaretEqual, begin);
+        }
+        return makeToken(TokenKind::Caret, begin);
 
-        case '<':
-            if (match('<'))
+    case '<':
+        if (match('<'))
+        {
+            if (match('='))
             {
-                if (match('=')) return makeToken(TokenKind::LessLessEqual, begin);
-                return makeToken(TokenKind::LessLess, begin);
+                return makeToken(TokenKind::LessLessEqual, begin);
             }
-            if (match('=')) return makeToken(TokenKind::LessEqual, begin);
-            return makeToken(TokenKind::Less, begin);
+            return makeToken(TokenKind::LessLess, begin);
+        }
+        if (match('='))
+        {
+            return makeToken(TokenKind::LessEqual, begin);
+        }
+        return makeToken(TokenKind::Less, begin);
 
-        case '>':
-            if (match('>'))
+    case '>':
+        if (match('>'))
+        {
+            if (match('='))
             {
-                if (match('=')) return makeToken(TokenKind::GreaterGreaterEqual, begin);
-                return makeToken(TokenKind::GreaterGreater, begin);
+                return makeToken(TokenKind::GreaterGreaterEqual, begin);
             }
-            if (match('=')) return makeToken(TokenKind::GreaterEqual, begin);
-            return makeToken(TokenKind::Greater, begin);
+            return makeToken(TokenKind::GreaterGreater, begin);
+        }
+        if (match('='))
+        {
+            return makeToken(TokenKind::GreaterEqual, begin);
+        }
+        return makeToken(TokenKind::Greater, begin);
 
-        default:
-            return std::nullopt;
+    default:
+        return std::nullopt;
     }
 }
 
 Token Lexer::lexOperatorOrPunctuation(std::uint32_t begin)
 {
     const char first = advance();
-    if (std::optional<Token> token = lexPunctuation(begin, first)) return std::move(*token);
-    if (std::optional<Token> token = lexArithmeticOperator(begin, first)) return std::move(*token);
-    if (std::optional<Token> token = lexComparisonOperator(begin, first)) return std::move(*token);
+    if (std::optional<Token> token = lexPunctuation(begin, first))
+    {
+        return std::move(*token);
+    }
+    if (std::optional<Token> token = lexArithmeticOperator(begin, first))
+    {
+        return std::move(*token);
+    }
+    if (std::optional<Token> token = lexComparisonOperator(begin, first))
+    {
+        return std::move(*token);
+    }
     reportInvalid(begin, offset_, "unexpected character in source");
     return Token(TokenKind::Invalid, range(begin, offset_), text(begin, offset_));
 }
@@ -1539,106 +1785,110 @@ bool Lexer::decodeEscapeByte(std::uint8_t& output, std::uint32_t literalBegin)
     const char escape = advance();
     switch (escape)
     {
-        case '0': output = 0; return true;
-        case 'a': output = 7; return true;
-        case 'b': output = 8; return true;
-        case 'e': output = 27; return true; // ESC (C# 14 `\e`), NS304-T10-F08
-        case 'f': output = 12; return true;
-        case 'n': output = 10; return true;
-        case 'r': output = 13; return true;
-        case 't': output = 9; return true;
-        case 'v': output = 11; return true;
-        case '\\': output = '\\'; return true;
-        case '\'': output = '\''; return true;
-        case '"': output = '"'; return true;
-        case 'x':
+    case '0':
+        output = 0;
+        return true;
+    case 'a':
+        output = 7;
+        return true;
+    case 'b':
+        output = 8;
+        return true;
+    case 'e':
+        output = 27;
+        return true; // ESC (C# 14 `\e`), NS304-T10-F08
+    case 'f':
+        output = 12;
+        return true;
+    case 'n':
+        output = 10;
+        return true;
+    case 'r':
+        output = 13;
+        return true;
+    case 't':
+        output = 9;
+        return true;
+    case 'v':
+        output = 11;
+        return true;
+    case '\\':
+        output = '\\';
+        return true;
+    case '\'':
+        output = '\'';
+        return true;
+    case '"':
+        output = '"';
+        return true;
+    case 'x':
+    {
+        if (!isHexDigit(current()) || !isHexDigit(peek()))
         {
-            if (!isHexDigit(current()) || !isHexDigit(peek()))
-            {
-                diagnostics_.report(
-                    diagnostics::DiagnosticId::InvalidEscapeSequence,
-                    diagnostics::DiagnosticSeverity::Error,
-                    location(literalBegin),
-                    "\\x escape requires exactly two hexadecimal digits");
-                return false;
-            }
-
-            const int high = hexValue(advance());
-            const int low = hexValue(advance());
-            output = static_cast<std::uint8_t>((high << 4) | low);
-            return true;
-        }
-        case 'u':
-        case 'U':
-        {
-            const std::size_t digitCount = escape == 'u' ? 4U : 8U;
-            std::uint32_t codePoint = 0;
-            if (!decodeUnicodeCodePoint(codePoint, literalBegin, digitCount))
-            {
-                return false;
-            }
-            if (codePoint > 0x7F)
-            {
-                diagnostics_.report(
-                    diagnostics::DiagnosticId::InvalidEscapeSequence,
-                    diagnostics::DiagnosticSeverity::Error,
-                    location(literalBegin),
-                    "char literal Unicode escape must fit one ASCII byte (<= 0x7F)");
-                return false;
-            }
-            output = static_cast<std::uint8_t>(codePoint);
-            return true;
-        }
-        default:
-            diagnostics_.report(
-                diagnostics::DiagnosticId::InvalidEscapeSequence,
-                diagnostics::DiagnosticSeverity::Error,
-                range(offset_ - 1, offset_),
-                "unsupported escape sequence");
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidEscapeSequence,
+                                diagnostics::DiagnosticSeverity::Error, location(literalBegin),
+                                "\\x escape requires exactly two hexadecimal digits");
             return false;
+        }
+
+        const int high = hexValue(advance());
+        const int low = hexValue(advance());
+        output = static_cast<std::uint8_t>((high << 4) | low);
+        return true;
+    }
+    case 'u':
+    case 'U':
+    {
+        const std::size_t digitCount = escape == 'u' ? 4U : 8U;
+        std::uint32_t codePoint = 0;
+        if (!decodeUnicodeCodePoint(codePoint, literalBegin, digitCount))
+        {
+            return false;
+        }
+        if (codePoint > 0x7F)
+        {
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidEscapeSequence,
+                                diagnostics::DiagnosticSeverity::Error, location(literalBegin),
+                                "char literal Unicode escape must fit one ASCII byte (<= 0x7F)");
+            return false;
+        }
+        output = static_cast<std::uint8_t>(codePoint);
+        return true;
+    }
+    default:
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidEscapeSequence, diagnostics::DiagnosticSeverity::Error,
+                            range(offset_ - 1, offset_), "unsupported escape sequence");
+        return false;
     }
 }
 
-bool Lexer::decodeUnicodeCodePoint(
-    std::uint32_t& output, std::uint32_t literalBegin, std::size_t digitCount)
+bool Lexer::decodeUnicodeCodePoint(std::uint32_t& output, std::uint32_t literalBegin, std::size_t digitCount)
 {
     output = 0;
     for (std::size_t index = 0; index < digitCount; ++index)
     {
         if (isAtEnd() || !isHexDigit(current()))
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::InvalidEscapeSequence,
-                diagnostics::DiagnosticSeverity::Error,
-                location(literalBegin),
-                "\\u/\\U escape requires exactly " + std::to_string(digitCount) +
-                    " hexadecimal digits");
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidEscapeSequence,
+                                diagnostics::DiagnosticSeverity::Error, location(literalBegin),
+                                "\\u/\\U escape requires exactly " + std::to_string(digitCount) +
+                                    " hexadecimal digits");
             return false;
         }
         output = (output << 4) | static_cast<std::uint32_t>(hexValue(advance()));
     }
     if (output > 0x10FFFF || (output >= 0xD800 && output <= 0xDFFF))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidEscapeSequence,
-            diagnostics::DiagnosticSeverity::Error,
-            location(literalBegin),
-            "Unicode escape must be a scalar value (not a surrogate and <= U+10FFFF)");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidEscapeSequence, diagnostics::DiagnosticSeverity::Error,
+                            location(literalBegin),
+                            "Unicode escape must be a scalar value (not a surrogate and <= U+10FFFF)");
         return false;
     }
     return true;
 }
 
-void Lexer::reportInvalid(
-    std::uint32_t begin,
-    std::uint32_t end,
-    std::string message,
-    diagnostics::DiagnosticId id)
+void Lexer::reportInvalid(std::uint32_t begin, std::uint32_t end, std::string message, diagnostics::DiagnosticId id)
 {
-    diagnostics_.report(
-        id,
-        diagnostics::DiagnosticSeverity::Error,
-        range(begin, end),
-        std::move(message));
+    diagnostics_.report(id, diagnostics::DiagnosticSeverity::Error, range(begin, end), std::move(message));
 }
-}
+} // namespace nativesharp::lexer

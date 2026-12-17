@@ -20,14 +20,15 @@ namespace nativesharp::basic
 // in any path, including a hot one.
 class DiagnosticTraceScope final
 {
-  public:
+public:
     DiagnosticTraceScope(DiagnosticTrace::Channel channel, std::string name)
-        : channel_(channel),
-          name_(std::move(name)),
-          active_(DiagnosticTrace::anyEnabled()),
+        : channel_(channel), name_(std::move(name)), active_(DiagnosticTrace::anyEnabled()),
           started_(active_ ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{})
     {
-        if (active_) DiagnosticTrace::enter(channel_, name_);
+        if (active_)
+        {
+            DiagnosticTrace::enter(channel_, name_);
+        }
     }
 
     DiagnosticTraceScope(DiagnosticTrace::Channel channel, std::string_view name)
@@ -42,7 +43,10 @@ class DiagnosticTraceScope final
 
     ~DiagnosticTraceScope()
     {
-        if (!active_) return;
+        if (!active_)
+        {
+            return;
+        }
         const auto elapsed = std::chrono::steady_clock::now() - started_;
         const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
         DiagnosticTrace::leave(channel_, name_, static_cast<std::uint64_t>(micros));
@@ -54,7 +58,7 @@ class DiagnosticTraceScope final
         DiagnosticTrace::write(channel_, text);
     }
 
-  private:
+private:
     DiagnosticTrace::Channel channel_;
     std::string name_;
     bool active_;

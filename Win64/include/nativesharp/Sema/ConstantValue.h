@@ -32,4 +32,4 @@ private:
     bool boolean_ = false;
     std::string string_;
 };
-}
+} // namespace nativesharp::sema

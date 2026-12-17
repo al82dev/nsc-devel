@@ -47,4 +47,4 @@ struct ProjectConstructionSite final
     // HN1: `T* p = new T(...)` of a C++ record creates it on the heap. / Lo crea en el heap.
     bool cppHeap = false;
 };
-}
+} // namespace nativesharp::frontend

@@ -11,4 +11,4 @@ enum class ConstructionResolutionKind
     Inaccessible,
     InvalidTarget
 };
-}
+} // namespace nativesharp::frontend

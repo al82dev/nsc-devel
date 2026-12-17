@@ -20,9 +20,13 @@ inline std::string fixedArrayModifierSpelling(const ast::TypeModifierSyntax& mod
 {
     const ast::AstNode* count = modifier.arrayCount;
     if (count != nullptr && count->kind() == ast::AstNodeKind::IntegerLiteralExpression)
+    {
         return "[" + std::to_string(count->integerValue()) + "]";
+    }
     if (count != nullptr && count->kind() == ast::AstNodeKind::IdentifierExpression && !count->text().empty())
+    {
         return "[" + std::string(count->text()) + "]";
+    }
     return "[fixed]";
 }
-}
+} // namespace nativesharp::frontend::internal

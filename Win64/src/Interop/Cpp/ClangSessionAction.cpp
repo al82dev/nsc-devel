@@ -52,55 +52,93 @@ struct PreprocessingTrace
 {
     llvm::SHA256 hash;
     bool hasUnstableBuiltin = false;
+
     void record(llvm::StringRef kind, llvm::StringRef value)
     {
-        hash.update(std::to_string(kind.size())); hash.update(":"); hash.update(kind);
-        hash.update(std::to_string(value.size())); hash.update(":"); hash.update(value);
+        hash.update(std::to_string(kind.size()));
+        hash.update(":");
+        hash.update(kind);
+        hash.update(std::to_string(value.size()));
+        hash.update(":");
+        hash.update(value);
     }
 };
 
 class TraceCallbacks final : public clang::PPCallbacks
 {
 public:
-    explicit TraceCallbacks(std::shared_ptr<PreprocessingTrace> trace) : trace_(std::move(trace)) {}
-    void MacroExpands(const clang::Token& name, const clang::MacroDefinition&,
-                      clang::SourceRange, const clang::MacroArgs*) override
+    explicit TraceCallbacks(std::shared_ptr<PreprocessingTrace> trace) : trace_(std::move(trace))
+    {
+    }
+
+    void MacroExpands(const clang::Token& name, const clang::MacroDefinition&, clang::SourceRange,
+                      const clang::MacroArgs*) override
     {
         const auto* identifier = name.getIdentifierInfo();
-        if (!identifier) return;
+        if (!identifier)
+        {
+            return;
+        }
         const auto spelling = identifier->getName();
         if (spelling == "__DATE__" || spelling == "__TIME__" || spelling == "__TIMESTAMP__")
+        {
             trace_->hasUnstableBuiltin = true;
+        }
     }
+
     void If(clang::SourceLocation, clang::SourceRange, ConditionValueKind value) override
-    { trace_->record("if", std::to_string(static_cast<int>(value))); }
-    void Elif(clang::SourceLocation, clang::SourceRange, ConditionValueKind value,
-              clang::SourceLocation) override
-    { trace_->record("elif", std::to_string(static_cast<int>(value))); }
+    {
+        trace_->record("if", std::to_string(static_cast<int>(value)));
+    }
+
+    void Elif(clang::SourceLocation, clang::SourceRange, ConditionValueKind value, clang::SourceLocation) override
+    {
+        trace_->record("elif", std::to_string(static_cast<int>(value)));
+    }
+
     void Ifdef(clang::SourceLocation, const clang::Token&, const clang::MacroDefinition& macro) override
-    { trace_->record("ifdef", macro.getMacroInfo() ? "defined" : "undefined"); }
+    {
+        trace_->record("ifdef", macro.getMacroInfo() ? "defined" : "undefined");
+    }
+
     void Ifndef(clang::SourceLocation, const clang::Token&, const clang::MacroDefinition& macro) override
-    { trace_->record("ifndef", macro.getMacroInfo() ? "defined" : "undefined"); }
+    {
+        trace_->record("ifndef", macro.getMacroInfo() ? "defined" : "undefined");
+    }
+
     void Elifdef(clang::SourceLocation, const clang::Token&, const clang::MacroDefinition& macro) override
-    { trace_->record("elifdef", macro.getMacroInfo() ? "defined" : "undefined"); }
+    {
+        trace_->record("elifdef", macro.getMacroInfo() ? "defined" : "undefined");
+    }
+
     void Elifdef(clang::SourceLocation, clang::SourceRange, clang::SourceLocation) override
-    { trace_->record("elifdef", "skipped"); }
+    {
+        trace_->record("elifdef", "skipped");
+    }
+
     void Elifndef(clang::SourceLocation, const clang::Token&, const clang::MacroDefinition& macro) override
-    { trace_->record("elifndef", macro.getMacroInfo() ? "defined" : "undefined"); }
+    {
+        trace_->record("elifndef", macro.getMacroInfo() ? "defined" : "undefined");
+    }
+
     void Elifndef(clang::SourceLocation, clang::SourceRange, clang::SourceLocation) override
-    { trace_->record("elifndef", "skipped"); }
-    void HasInclude(clang::SourceLocation, llvm::StringRef name, bool angled,
-                    clang::OptionalFileEntryRef file, clang::SrcMgr::CharacteristicKind) override
+    {
+        trace_->record("elifndef", "skipped");
+    }
+
+    void HasInclude(clang::SourceLocation, llvm::StringRef name, bool angled, clang::OptionalFileEntryRef file,
+                    clang::SrcMgr::CharacteristicKind) override
     {
         trace_->record(angled ? "has-include-angled" : "has-include-quoted", name);
         trace_->record("has-include-result", file ? file->getName() : llvm::StringRef());
     }
-    void HasEmbed(clang::SourceLocation, llvm::StringRef name, bool angled,
-                  clang::OptionalFileEntryRef file) override
+
+    void HasEmbed(clang::SourceLocation, llvm::StringRef name, bool angled, clang::OptionalFileEntryRef file) override
     {
         trace_->record(angled ? "has-embed-angled" : "has-embed-quoted", name);
         trace_->record("has-embed-result", file ? file->getName() : llvm::StringRef());
     }
+
 private:
     std::shared_ptr<PreprocessingTrace> trace_;
 };
@@ -108,14 +146,25 @@ private:
 class SessionFrontendAction final : public clang::SyntaxOnlyAction
 {
 public:
-    explicit SessionFrontendAction(std::shared_ptr<PreprocessingTrace> trace) : trace_(std::move(trace)) {}
+    explicit SessionFrontendAction(std::shared_ptr<PreprocessingTrace> trace) : trace_(std::move(trace))
+    {
+    }
+
 protected:
     bool BeginSourceFileAction(clang::CompilerInstance& compiler) override
     {
-        if (!clang::SyntaxOnlyAction::BeginSourceFileAction(compiler)) return false;
+        if (!clang::SyntaxOnlyAction::BeginSourceFileAction(compiler))
+        {
+            return false;
+        }
         if (auto* collector = dynamic_cast<DiagnosticCollector*>(compiler.getDiagnostics().getClient()))
+        {
             collector->attachCompiler(&compiler);
-        if (!trace_) return true;
+        }
+        if (!trace_)
+        {
+            return true;
+        }
         auto& preprocessor = compiler.getPreprocessor();
         // T09-04: TraceCallbacks captures #if/#elif/#ifdef/#ifndef/__has_include/__has_embed and
         // volatile builtins (__DATE__/__TIME__/__TIMESTAMP__) without token-by-token SHA256 hashing.
@@ -123,13 +172,17 @@ protected:
         preprocessor.addPPCallbacks(std::make_unique<TraceCallbacks>(trace_));
         return true;
     }
+
     void EndSourceFileAction() override
     {
         auto& compiler = getCompilerInstance();
         if (auto* collector = dynamic_cast<DiagnosticCollector*>(compiler.getDiagnostics().getClient()))
+        {
             collector->attachCompiler(nullptr);
+        }
         clang::SyntaxOnlyAction::EndSourceFileAction();
     }
+
 private:
     std::shared_ptr<PreprocessingTrace> trace_;
 };
@@ -139,12 +192,12 @@ class SessionAction final : public clang::tooling::ToolAction
 public:
     SessionAction(std::unique_ptr<clang::ASTUnit>& ast, clang::FrontendAction* actionForTest,
                   std::shared_ptr<PreprocessingTrace> trace)
-        : ast_(ast), actionForTest_(actionForTest), trace_(std::move(trace)) {}
+        : ast_(ast), actionForTest_(actionForTest), trace_(std::move(trace))
+    {
+    }
 
-    bool runInvocation(std::shared_ptr<clang::CompilerInvocation> invocation,
-                       clang::FileManager* files,
-                       std::shared_ptr<clang::PCHContainerOperations> pch,
-                       clang::DiagnosticConsumer* consumer) override
+    bool runInvocation(std::shared_ptr<clang::CompilerInvocation> invocation, clang::FileManager* files,
+                       std::shared_ptr<clang::PCHContainerOperations> pch, clang::DiagnosticConsumer* consumer) override
     {
         // EN: L-020. For a *-windows-msvc target before C++20 the Clang driver enables delayed template parsing, so
         //     the bodies of function templates stay unparsed tokens. This ASTUnit outlives its Parser and NSC
@@ -157,19 +210,29 @@ public:
         //     `glm::scale`); Sema pedia entonces el cuerpo diferido al Parser inexistente y fallaba en
         //     Parser::ParseLateTemplatedFuncDef. La sesion analiza los cuerpos de las plantillas desde el principio,
         //     como clang-cl en modo C++20.
-        if (invocation->getLangOpts().CPlusPlus) invocation->getLangOpts().DelayedTemplateParsing = false;
+        if (invocation->getLangOpts().CPlusPlus)
+        {
+            invocation->getLangOpts().DelayedTemplateParsing = false;
+        }
         if (auto* collector = dynamic_cast<DiagnosticCollector*>(consumer))
+        {
             collector->resetErrorTracking();
-        auto diagnostics = clang::CompilerInstance::createDiagnostics(
-            files->getVirtualFileSystem(), invocation->getDiagnosticOpts(), consumer, false);
-        auto unit = clang::ASTUnit::create(invocation, nullptr, diagnostics,
-                                           clang::CaptureDiagsKind::None, false);
-        if (!unit) return false;
+        }
+        auto diagnostics = clang::CompilerInstance::createDiagnostics(files->getVirtualFileSystem(),
+                                                                      invocation->getDiagnosticOpts(), consumer, false);
+        auto unit = clang::ASTUnit::create(invocation, nullptr, diagnostics, clang::CaptureDiagsKind::None, false);
+        if (!unit)
+        {
+            return false;
+        }
         unit->getFileManager().setVirtualFileSystem(files->getVirtualFileSystemPtr());
         SessionFrontendAction frontend(trace_);
         if (clang::ASTUnit::LoadFromCompilerInvocationAction(
                 std::move(invocation), std::move(pch), nullptr, std::move(diagnostics),
-                actionForTest_ ? actionForTest_ : &frontend, unit.get(), true) != unit.get()) return false;
+                actionForTest_ ? actionForTest_ : &frontend, unit.get(), true) != unit.get())
+        {
+            return false;
+        }
         ast_ = std::move(unit);
         return true;
     }
@@ -179,7 +242,7 @@ private:
     clang::FrontendAction* actionForTest_;
     std::shared_ptr<PreprocessingTrace> trace_;
 };
-}
+} // namespace
 
 namespace
 {
@@ -188,7 +251,10 @@ namespace
 class PreprocessToStringAction final : public clang::PreprocessorFrontendAction
 {
 public:
-    explicit PreprocessToStringAction(std::string& output) : output_(output) {}
+    explicit PreprocessToStringAction(std::string& output) : output_(output)
+    {
+    }
+
 protected:
     void ExecuteAction() override
     {
@@ -201,16 +267,17 @@ protected:
         clang::DoPrintPreprocessedInput(compiler.getPreprocessor(), &stream, options);
         stream.flush();
     }
+
 private:
     std::string& output_;
 };
-}
+} // namespace
 
-std::optional<std::string> preprocessClangSessionSource(
-    std::string_view source, const std::vector<std::string>& arguments,
-    std::string_view inputPath, std::string_view driverPath,
-    llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem,
-    std::vector<CppSessionDiagnostic>* diagnosticsOut)
+std::optional<std::string> preprocessClangSessionSource(std::string_view source,
+                                                        const std::vector<std::string>& arguments,
+                                                        std::string_view inputPath, std::string_view driverPath,
+                                                        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem,
+                                                        std::vector<CppSessionDiagnostic>* diagnosticsOut)
 {
     const std::string input(inputPath);
     auto overlay = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(std::move(filesystem));
@@ -228,33 +295,43 @@ std::optional<std::string> preprocessClangSessionSource(
     std::vector<CppSessionDiagnostic> diagnostics;
     DiagnosticCollector collector(diagnostics);
     clang::tooling::ToolInvocation invocation(std::move(args), std::make_unique<PreprocessToStringAction>(output),
-        files.get(), std::make_shared<clang::PCHContainerOperations>());
+                                              files.get(), std::make_shared<clang::PCHContainerOperations>());
     invocation.setDiagnosticConsumer(&collector);
     // EN: Item 1.7. The caller receives the diagnostics of the auxiliary preprocessing, so a rejection explains
     //     itself. / ES: Item 1.7. El llamador recibe los diagnosticos del preprocesado auxiliar, asi un rechazo se
     //     explica.
     const bool ran = invocation.run();
-    if (diagnosticsOut) diagnosticsOut->insert(diagnosticsOut->end(), diagnostics.begin(), diagnostics.end());
-    if (!ran) return std::nullopt;
+    if (diagnosticsOut)
+    {
+        diagnosticsOut->insert(diagnosticsOut->end(), diagnostics.begin(), diagnostics.end());
+    }
+    if (!ran)
+    {
+        return std::nullopt;
+    }
     for (const auto& diagnostic : diagnostics)
+    {
         if (diagnostic.severity == CppSessionDiagnosticSeverity::Error ||
-            diagnostic.severity == CppSessionDiagnosticSeverity::Fatal) return std::nullopt;
+            diagnostic.severity == CppSessionDiagnosticSeverity::Fatal)
+        {
+            return std::nullopt;
+        }
+    }
     return output;
 }
 
-std::unique_ptr<clang::ASTUnit> runClangSessionAction(
-    std::string_view source, const std::vector<std::string>& arguments,
-    std::string_view inputPath, std::string_view driverPath,
-    clang::DiagnosticConsumer* consumer, llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem,
-    CppCancellationToken cancellation, clang::FrontendAction* actionForTest,
-    std::optional<basic::Sha256Digest>* preprocessingFingerprint)
+std::unique_ptr<clang::ASTUnit>
+runClangSessionAction(std::string_view source, const std::vector<std::string>& arguments, std::string_view inputPath,
+                      std::string_view driverPath, clang::DiagnosticConsumer* consumer,
+                      llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem, CppCancellationToken cancellation,
+                      clang::FrontendAction* actionForTest,
+                      std::optional<basic::Sha256Digest>* preprocessingFingerprint)
 {
     const std::string input(inputPath);
     auto overlay = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(std::move(filesystem));
     auto memory = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
     overlay->pushOverlay(memory);
-    memory->addFile(input, 0, llvm::MemoryBuffer::getMemBufferCopy(
-        llvm::StringRef(source.data(), source.size())));
+    memory->addFile(input, 0, llvm::MemoryBuffer::getMemBufferCopy(llvm::StringRef(source.data(), source.size())));
     auto cancellable = makeCancellationFileSystem(overlay, std::move(cancellation));
     auto files = llvm::makeIntrusiveRefCnt<clang::FileManager>(clang::FileSystemOptions(), cancellable);
 
@@ -271,10 +348,13 @@ std::unique_ptr<clang::ASTUnit> runClangSessionAction(
 
     std::unique_ptr<clang::ASTUnit> ast;
     auto trace = preprocessingFingerprint && !actionForTest ? std::make_shared<PreprocessingTrace>() : nullptr;
-    if (preprocessingFingerprint) preprocessingFingerprint->reset();
+    if (preprocessingFingerprint)
+    {
+        preprocessingFingerprint->reset();
+    }
     SessionAction action(ast, actionForTest, trace);
     clang::tooling::ToolInvocation invocation(std::move(args), &action, files.get(),
-        std::make_shared<clang::PCHContainerOperations>());
+                                              std::make_shared<clang::PCHContainerOperations>());
     invocation.setDiagnosticConsumer(consumer);
     // AB0 V1: every parse is named before it starts, with its ordinal, the unit it parses and how much source
     //     it was given. This is the choke point of all C++ work in NSC: twenty-five call sites reach it, and
@@ -286,32 +366,42 @@ std::unique_ptr<clang::ASTUnit> runClangSessionAction(
     if (tracedAction)
     {
         std::string entering = "parse#" + std::to_string(ordinal) + " unit=" + input +
-            " bytes=" + std::to_string(source.size()) + " args=" + std::to_string(arguments.size()) +
-            " in=[" + basic::DiagnosticTrace::currentStack() + "]";
+                               " bytes=" + std::to_string(source.size()) + " args=" + std::to_string(arguments.size()) +
+                               " in=[" + basic::DiagnosticTrace::currentStack() + "]";
         if (const std::size_t prefix = basic::DiagnosticTrace::sourcePrefixLength(); prefix != 0U)
+        {
             entering += " source={" + basic::DiagnosticTrace::sourceExcerpt(source, prefix) + "}";
+        }
         basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Action, entering);
     }
     basic::HeapIntegrityCheck::verify(basic::HeapIntegrityCheck::Level::Action,
-        "parse-enter#" + std::to_string(ordinal));
+                                      "parse-enter#" + std::to_string(ordinal));
     // AB0 S0 (T025): every Clang parse of a source (a session or a snippet appended to it), and its wall time.
     const auto actionStarted = std::chrono::steady_clock::now();
     const bool ran = invocation.run();
-    const auto actionMicros = std::chrono::duration_cast<std::chrono::microseconds>(
-        std::chrono::steady_clock::now() - actionStarted).count();
+    const auto actionMicros =
+        std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - actionStarted).count();
     basic::PhaseCounters::add("cpp.snippet.actions");
     basic::PhaseCounters::add("cpp.snippet.us", static_cast<std::uint64_t>(actionMicros));
     basic::HeapIntegrityCheck::verify(basic::HeapIntegrityCheck::Level::Action,
-        "parse-leave#" + std::to_string(ordinal));
+                                      "parse-leave#" + std::to_string(ordinal));
     if (tracedAction)
+    {
         basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Action,
-            "parse#" + std::to_string(ordinal) + " done ran=" + (ran ? "yes" : "no") +
-            " ast=" + (ast ? "yes" : "no") + " " + std::to_string(actionMicros) + "us");
-    if (!ran) return nullptr;
-    if (trace && !trace->hasUnstableBuiltin) *preprocessingFingerprint = trace->hash.result();
+                                      "parse#" + std::to_string(ordinal) + " done ran=" + (ran ? "yes" : "no") +
+                                          " ast=" + (ast ? "yes" : "no") + " " + std::to_string(actionMicros) + "us");
+    }
+    if (!ran)
+    {
+        return nullptr;
+    }
+    if (trace && !trace->hasUnstableBuiltin)
+    {
+        *preprocessingFingerprint = trace->hash.result();
+    }
     return ast;
 }
-}
+} // namespace nativesharp::interop::detail
 
 namespace nativesharp::interop
 {
@@ -330,16 +420,24 @@ class EmitPchFrontendAction final : public clang::GeneratePCHAction
 protected:
     bool BeginSourceFileAction(clang::CompilerInstance& compiler) override
     {
-        if (!clang::GeneratePCHAction::BeginSourceFileAction(compiler)) return false;
+        if (!clang::GeneratePCHAction::BeginSourceFileAction(compiler))
+        {
+            return false;
+        }
         if (auto* collector = dynamic_cast<detail::DiagnosticCollector*>(compiler.getDiagnostics().getClient()))
+        {
             collector->attachCompiler(&compiler);
+        }
         return true;
     }
+
     void EndSourceFileAction() override
     {
         auto& compiler = getCompilerInstance();
         if (auto* collector = dynamic_cast<detail::DiagnosticCollector*>(compiler.getDiagnostics().getClient()))
+        {
             collector->attachCompiler(nullptr);
+        }
         clang::GeneratePCHAction::EndSourceFileAction();
     }
 };
@@ -347,24 +445,31 @@ protected:
 class EmitPchToolAction final : public clang::tooling::ToolAction
 {
 public:
-    explicit EmitPchToolAction(std::string outputPath) : outputPath_(std::move(outputPath)) {}
+    explicit EmitPchToolAction(std::string outputPath) : outputPath_(std::move(outputPath))
+    {
+    }
 
-    bool runInvocation(std::shared_ptr<clang::CompilerInvocation> invocation,
-                       clang::FileManager* files,
-                       std::shared_ptr<clang::PCHContainerOperations> pch,
-                       clang::DiagnosticConsumer* consumer) override
+    bool runInvocation(std::shared_ptr<clang::CompilerInvocation> invocation, clang::FileManager* files,
+                       std::shared_ptr<clang::PCHContainerOperations> pch, clang::DiagnosticConsumer* consumer) override
     {
         if (invocation->getLangOpts().CPlusPlus)
+        {
             invocation->getLangOpts().DelayedTemplateParsing = false;
+        }
         if (auto* collector = dynamic_cast<detail::DiagnosticCollector*>(consumer))
+        {
             collector->resetErrorTracking();
+        }
         invocation->getFrontendOpts().OutputFile = outputPath_;
         invocation->getFrontendOpts().ProgramAction = clang::frontend::GeneratePCH;
 
         clang::CompilerInstance compiler(std::move(invocation), std::move(pch));
         compiler.setFileManager(llvm::IntrusiveRefCntPtr<clang::FileManager>(files));
         compiler.createDiagnostics(consumer, false);
-        if (!compiler.hasDiagnostics()) return false;
+        if (!compiler.hasDiagnostics())
+        {
+            return false;
+        }
         compiler.createSourceManager();
         EmitPchFrontendAction action;
         return compiler.ExecuteAction(action);
@@ -373,10 +478,9 @@ public:
 private:
     std::string outputPath_;
 };
-}
+} // namespace
 
-bool emitClangPrecompiledHeader(const CppSessionOptions& options,
-                                const std::filesystem::path& pchOutPath,
+bool emitClangPrecompiledHeader(const CppSessionOptions& options, const std::filesystem::path& pchOutPath,
                                 std::string& error)
 {
     error.clear();
@@ -453,8 +557,7 @@ bool emitClangPrecompiledHeader(const CppSessionOptions& options,
     auto overlay = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(std::move(realFs));
     auto memory = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
     overlay->pushOverlay(memory);
-    memory->addFile(inputUtf8, 0,
-                    llvm::MemoryBuffer::getMemBufferCopy(llvm::StringRef(source.data(), source.size())));
+    memory->addFile(inputUtf8, 0, llvm::MemoryBuffer::getMemBufferCopy(llvm::StringRef(source.data(), source.size())));
     auto files = llvm::makeIntrusiveRefCnt<clang::FileManager>(clang::FileSystemOptions(), overlay);
 
     // AB0 I3 (T142): fixed driver name instead of options.driverReferencePath.
@@ -466,31 +569,35 @@ bool emitClangPrecompiledHeader(const CppSessionOptions& options,
     std::vector<CppSessionDiagnostic> diagnostics;
     detail::DiagnosticCollector collector(diagnostics);
     EmitPchToolAction action(pathToUtf8(tempPchPath));
-    clang::tooling::ToolInvocation invocation(
-        std::move(args), &action, files.get(), std::make_shared<clang::PCHContainerOperations>());
+    clang::tooling::ToolInvocation invocation(std::move(args), &action, files.get(),
+                                              std::make_shared<clang::PCHContainerOperations>());
     invocation.setDiagnosticConsumer(&collector);
 
     const bool ran = invocation.run();
     bool hasError = !ran;
     for (const auto& d : diagnostics)
     {
-        if (d.severity == CppSessionDiagnosticSeverity::Error ||
-            d.severity == CppSessionDiagnosticSeverity::Fatal)
+        if (d.severity == CppSessionDiagnosticSeverity::Error || d.severity == CppSessionDiagnosticSeverity::Fatal)
         {
             hasError = true;
-            if (error.empty()) error = describeCppDiagnostic(d);
+            if (error.empty())
+            {
+                error = describeCppDiagnostic(d);
+            }
         }
     }
     if (hasError || !std::filesystem::is_regular_file(tempPchPath, ec))
     {
         std::filesystem::remove(tempPchPath, ec);
-        if (error.empty()) error = "Clang failed to emit precompiled header";
+        if (error.empty())
+        {
+            error = "Clang failed to emit precompiled header";
+        }
         return false;
     }
 
 #ifdef _WIN32
-    if (!MoveFileExW(tempPchPath.c_str(), pchOutPath.c_str(),
-                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    if (!MoveFileExW(tempPchPath.c_str(), pchOutPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
     {
         const DWORD lastErr = GetLastError();
         std::filesystem::remove(tempPchPath, ec);
@@ -508,7 +615,7 @@ bool emitClangPrecompiledHeader(const CppSessionOptions& options,
 #endif
     return true;
 }
-}
+} // namespace nativesharp::interop
 
 namespace nativesharp::interop::detail
 {
@@ -528,8 +635,14 @@ std::string yamlQuoted(std::string_view text)
     std::string quoted = "'";
     for (const char c : text)
     {
-        if (c == '\'') quoted += "''";
-        else quoted.push_back(c);
+        if (c == '\'')
+        {
+            quoted += "''";
+        }
+        else
+        {
+            quoted.push_back(c);
+        }
     }
     quoted.push_back('\'');
     return quoted;
@@ -539,15 +652,28 @@ std::string yamlQuoted(std::string_view text)
 // Compared without case, as Windows paths are.
 std::optional<std::string> pathUnder(std::string_view path, std::string_view root)
 {
-    if (root.empty() || path.size() < root.size()) return std::nullopt;
+    if (root.empty() || path.size() < root.size())
+    {
+        return std::nullopt;
+    }
     for (std::size_t i = 0; i < root.size(); ++i)
+    {
         if (std::tolower(static_cast<unsigned char>(path[i])) != std::tolower(static_cast<unsigned char>(root[i])))
+        {
             return std::nullopt;
-    if (path.size() == root.size()) return std::string();
-    if (path[root.size()] != '/' && root.back() != '/') return std::nullopt;
+        }
+    }
+    if (path.size() == root.size())
+    {
+        return std::string();
+    }
+    if (path[root.size()] != '/' && root.back() != '/')
+    {
+        return std::nullopt;
+    }
     return std::string(path.substr(root.size()));
 }
-}
+} // namespace
 
 CppCanonicalSysroot canonicalSysrootFor(const CppSessionOptions& options)
 {
@@ -556,58 +682,79 @@ CppCanonicalSysroot canonicalSysrootFor(const CppSessionOptions& options)
     for (const auto& [name, normalizedRoot] : tokens.prefixes())
     {
         const auto real = tokens.toReal("<" + name + ">");
-        if (!real) continue;
+        if (!real)
+        {
+            continue;
+        }
         const std::string version = utf8Generic(real->filename());
-        if (version.empty()) continue;
+        if (version.empty())
+        {
+            continue;
+        }
         sysroot.mounts.push_back({std::string(kCanonicalSysrootRoot) + "/" + name + "/" + version, *real});
     }
     return sysroot;
 }
 
-llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> mountCanonicalSysroot(
-    llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> physical, const CppCanonicalSysroot& sysroot,
-    std::string& error)
+llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem>
+mountCanonicalSysroot(llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> physical, const CppCanonicalSysroot& sysroot,
+                      std::string& error)
 {
     error.clear();
-    if (sysroot.empty()) return physical;
+    if (sysroot.empty())
+    {
+        return physical;
+    }
     // /nsc-sysroot has several children, so it and every <kind> level are 'directory' entries (the YAML format
     // requires a directory with more than one child to be one entry); each <version> is a 'directory-remap'.
     std::string yaml = "{ 'version': 0, 'case-sensitive': 'false', 'use-external-names': false, "
                        "'redirecting-with': 'fallthrough', 'roots': [ { 'type': 'directory', 'name': " +
-        yamlQuoted(kCanonicalSysrootRoot) + ", 'contents': [ ";
+                       yamlQuoted(kCanonicalSysrootRoot) + ", 'contents': [ ";
     std::vector<std::string> kinds;
     for (const auto& mount : sysroot.mounts)
     {
         const std::string rest = mount.canonicalRoot.substr(kCanonicalSysrootRoot.size() + 1);
         const std::string kind = rest.substr(0, rest.find('/'));
-        if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
+        if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end())
+        {
+            kinds.push_back(kind);
+        }
     }
     for (std::size_t k = 0; k < kinds.size(); ++k)
     {
-        if (k != 0) yaml += ", ";
+        if (k != 0)
+        {
+            yaml += ", ";
+        }
         yaml += "{ 'type': 'directory', 'name': " + yamlQuoted(kinds[k]) + ", 'contents': [ ";
         bool first = true;
         for (const auto& mount : sysroot.mounts)
         {
             const std::string rest = mount.canonicalRoot.substr(kCanonicalSysrootRoot.size() + 1);
-            if (rest.substr(0, rest.find('/')) != kinds[k]) continue;
-            if (!first) yaml += ", ";
+            if (rest.substr(0, rest.find('/')) != kinds[k])
+            {
+                continue;
+            }
+            if (!first)
+            {
+                yaml += ", ";
+            }
             first = false;
             yaml += "{ 'type': 'directory-remap', 'name': " + yamlQuoted(rest.substr(rest.find('/') + 1)) +
-                ", 'external-contents': " + yamlQuoted(utf8Generic(mount.realRoot)) + " }";
+                    ", 'external-contents': " + yamlQuoted(utf8Generic(mount.realRoot)) + " }";
         }
         yaml += " ] }";
     }
     yaml += " ] } ] }";
     std::string diagnostics;
-    auto handler = [](const llvm::SMDiagnostic& diagnostic, void* context) {
+    auto handler = [](const llvm::SMDiagnostic& diagnostic, void* context)
+    {
         auto* text = static_cast<std::string*>(context);
         text->append(diagnostic.getMessage().str());
         text->push_back('\n');
     };
     std::unique_ptr<llvm::vfs::FileSystem> overlay = llvm::vfs::getVFSFromYAML(
-        llvm::MemoryBuffer::getMemBufferCopy(yaml, "nsc-canonical-sysroot.yaml"), handler, "", &diagnostics,
-        physical);
+        llvm::MemoryBuffer::getMemBufferCopy(yaml, "nsc-canonical-sysroot.yaml"), handler, "", &diagnostics, physical);
     if (!overlay)
     {
         error = "cannot mount the canonical sysroot: " + diagnostics;
@@ -616,16 +763,24 @@ llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> mountCanonicalSysroot(
     return llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem>(overlay.release());
 }
 
-std::vector<std::string> canonicalizeSysrootArguments(
-    const std::vector<std::string>& arguments, const CppCanonicalSysroot& sysroot)
+std::vector<std::string> canonicalizeSysrootArguments(const std::vector<std::string>& arguments,
+                                                      const CppCanonicalSysroot& sysroot)
 {
     std::vector<std::string> result = arguments;
-    if (sysroot.empty()) return result;
-    const auto canonical = [&sysroot](const std::string& value) -> std::string {
+    if (sysroot.empty())
+    {
+        return result;
+    }
+    const auto canonical = [&sysroot](const std::string& value) -> std::string
+    {
         const std::string generic = utf8Generic(std::filesystem::path(std::u8string(value.begin(), value.end())));
         for (const auto& mount : sysroot.mounts)
+        {
             if (const auto rest = pathUnder(generic, utf8Generic(mount.realRoot)))
+            {
                 return mount.canonicalRoot + *rest;
+            }
+        }
         return value;
     };
     for (std::size_t i = 0; i + 1 < result.size(); ++i)
@@ -645,24 +800,35 @@ std::filesystem::path realPathForCanonical(const std::filesystem::path& file, co
     for (const auto& mount : sysroot.mounts)
     {
         const auto rest = pathUnder(generic, mount.canonicalRoot);
-        if (!rest) continue;
+        if (!rest)
+        {
+            continue;
+        }
         std::string relative = *rest;
-        if (!relative.empty() && relative.front() == '/') relative.erase(0, 1);
-        return relative.empty() ? mount.realRoot
-                                : mount.realRoot / std::filesystem::path(std::u8string(relative.begin(),
-                                                                                      relative.end()));
+        if (!relative.empty() && relative.front() == '/')
+        {
+            relative.erase(0, 1);
+        }
+        return relative.empty()
+                   ? mount.realRoot
+                   : mount.realRoot / std::filesystem::path(std::u8string(relative.begin(), relative.end()));
     }
     return file;
 }
 
-void translateCanonicalDiagnostics(std::vector<CppSessionDiagnostic>& diagnostics,
-                                   const CppCanonicalSysroot& sysroot)
+void translateCanonicalDiagnostics(std::vector<CppSessionDiagnostic>& diagnostics, const CppCanonicalSysroot& sysroot)
 {
-    if (sysroot.empty()) return;
+    if (sysroot.empty())
+    {
+        return;
+    }
     for (CppSessionDiagnostic& diagnostic : diagnostics)
     {
-        if (diagnostic.location) diagnostic.location->file = realPathForCanonical(diagnostic.location->file, sysroot);
+        if (diagnostic.location)
+        {
+            diagnostic.location->file = realPathForCanonical(diagnostic.location->file, sysroot);
+        }
         translateCanonicalDiagnostics(diagnostic.notes, sysroot);
     }
 }
-}
+} // namespace nativesharp::interop::detail

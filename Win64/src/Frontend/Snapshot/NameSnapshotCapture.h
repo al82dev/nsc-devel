@@ -19,11 +19,8 @@ class ProjectCompilation;
 //     de identidad. Falla (sin sección) si la referencia tiene diagnósticos, si la unidad declara
 //     alias de tipo (el binding reescribe en su lugar la sintaxis con alias) o si los bindings de la
 //     unidad no forman un solo bloque contiguo.
-bool captureNameSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error);
+bool captureNameSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                         std::string& payload, std::string& error);
 
 // EN: Producer side of plan item 3.1. Writes the `name-declarations` section of the captured API
 //     unit: the namespaces, type parts, namespace functions and namespace states the reference
@@ -33,9 +30,6 @@ bool captureNameSnapshot(
 //     API capturada: los namespaces, partes de tipo, funciones y estados de namespace que la
 //     compilación de referencia predeclaró para la unidad. Falla (sin sección) si la referencia tiene
 //     diagnósticos o si una declaración lleva algo que el consumidor no puede derivar de su unidad.
-bool captureNameDeclarationSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error);
-}
+bool captureNameDeclarationSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                                    std::string& payload, std::string& error);
+} // namespace nativesharp::frontend

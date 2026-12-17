@@ -16,5 +16,5 @@ struct ParsedBuiltinHole final
     char mode = 'D';
     std::size_t width = 0;
 };
-}
-}
+} // namespace
+} // namespace nativesharp::language

@@ -11,4 +11,4 @@ struct TaskScopeAction final
     TaskScopeActionKind kind = TaskScopeActionKind::Join;
     std::string child;
 };
-}
+} // namespace nativesharp::language

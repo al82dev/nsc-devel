@@ -11,4 +11,4 @@ struct LanguageLocation final
     std::filesystem::path path;
     TextRange range;
 };
-}
+} // namespace nativesharp::language_service

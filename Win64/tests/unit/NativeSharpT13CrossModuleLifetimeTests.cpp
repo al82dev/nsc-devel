@@ -23,10 +23,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 bool compileAndRun(const std::filesystem::path& root, std::string& diagnostic)
 {
     const auto project = root / "Lifetime.nsproj";
-    writeFile(project,
-        "<Project><PropertyGroup><Name>Lifetime</Name>"
-        "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-        "<Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>Lifetime</Name>"
+                       "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                       "<Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", R"NS(
 namespace Lifetime
 {
@@ -62,11 +61,14 @@ namespace Lifetime
         return false;
     }
     const int observed = std::system(("\"" + e + "\"").c_str());
-    if (observed == 42) return true;
+    if (observed == 42)
+    {
+        return true;
+    }
     diagnostic += " process exit code " + std::to_string(observed);
     return false;
 }
-}
+} // namespace
 
 int main()
 {
@@ -77,26 +79,23 @@ int main()
     _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", runtime.c_str());
 
     const CrossModuleLifetimeContract contract = makeCrossModuleLifetimeContract(
-        "Producer", "Producer::Payload", "producer.heap.v1",
-        ModuleUnloadPolicy::RejectWhileObjectsLive);
+        "Producer", "Producer::Payload", "producer.heap.v1", ModuleUnloadPolicy::RejectWhileObjectsLive);
     std::string error;
     tests.expect(validateCrossModuleLifetimeContract(contract, error) &&
-            contract.createThunk.find("_v1_") != std::string::npos &&
-            contract.destroyThunk != contract.deallocateThunk,
-        "versioned create/destroy/deallocate thunks are complete and distinct");
+                     contract.createThunk.find("_v1_") != std::string::npos &&
+                     contract.destroyThunk != contract.deallocateThunk,
+                 "versioned create/destroy/deallocate thunks are complete and distinct");
 
     ModuleLifetimeRegistry registry;
     tests.expect(registry.registerObject(contract, error) && registry.liveObjects("Producer") == 1,
-        "producer contract registers a live cross-module object");
+                 "producer contract registers a live cross-module object");
     tests.expect(!registry.requestUnload("Producer", error) &&
-            error.find("still require producer destroy/deallocate thunks") != std::string::npos,
-        "module unload is rejected while producer thunks remain live");
-    tests.expect(registry.unregisterObject(contract, error) &&
-            registry.requestUnload("Producer", error),
-        "producer destruction/deallocation releases the module lifetime barrier");
-    tests.expect(!registry.registerObject(contract, error) &&
-            error.find("is unloading") != std::string::npos,
-        "an unloading module cannot create a new exported object");
+                     error.find("still require producer destroy/deallocate thunks") != std::string::npos,
+                 "module unload is rejected while producer thunks remain live");
+    tests.expect(registry.unregisterObject(contract, error) && registry.requestUnload("Producer", error),
+                 "producer destruction/deallocation releases the module lifetime barrier");
+    tests.expect(!registry.registerObject(contract, error) && error.find("is unloading") != std::string::npos,
+                 "an unloading module cannot create a new exported object");
 
     // LKF-416: two exported types of one producer and allocator share the module contract; another
     // allocator in the same module is still rejected.
@@ -108,14 +107,14 @@ int main()
     const CrossModuleLifetimeContract otherAllocator = makeCrossModuleLifetimeContract(
         "Producer", "Producer::Third", "producer.arena.v1", ModuleUnloadPolicy::RejectWhileObjectsLive);
     tests.expect(shared.registerObject(contract, error) && shared.registerObject(second, error) &&
-            shared.liveObjects("Producer") == 2,
-        "a producer module registers objects of several exported types");
+                     shared.liveObjects("Producer") == 2,
+                 "a producer module registers objects of several exported types");
     tests.expect(!shared.registerObject(otherAllocator, error) &&
-            error.find("incompatible allocator/destruction contracts") != std::string::npos,
-        "a second allocator in the same producer module is rejected");
+                     error.find("incompatible allocator/destruction contracts") != std::string::npos,
+                 "a second allocator in the same producer module is rejected");
     tests.expect(shared.unregisterObject(second, error) && shared.unregisterObject(contract, error) &&
-            shared.liveObjects("Producer") == 0,
-        "each type releases through the module contract");
+                     shared.liveObjects("Producer") == 0,
+                 "each type releases through the module contract");
 
     const auto root = std::filesystem::path(NSC_BINARY_DIR) / "ns3-t13-f08-directed";
     std::error_code cleanupError;

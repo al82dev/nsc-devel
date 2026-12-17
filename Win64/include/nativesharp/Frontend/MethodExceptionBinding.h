@@ -59,4 +59,4 @@ struct MethodExceptionBinding final
     std::vector<std::string> matchedErrorTypeKeys;
     bool exhaustive = false;
 };
-}
+} // namespace nativesharp::frontend

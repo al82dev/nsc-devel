@@ -11,9 +11,7 @@ class SourceLocation final
 public:
     constexpr SourceLocation() noexcept = default;
 
-    constexpr SourceLocation(FileId fileId, std::uint32_t offset) noexcept
-        : fileId_(fileId),
-          offset_(offset)
+    constexpr SourceLocation(FileId fileId, std::uint32_t offset) noexcept : fileId_(fileId), offset_(offset)
     {
     }
 
@@ -38,4 +36,4 @@ private:
     FileId fileId_;
     std::uint32_t offset_ = 0;
 };
-}
+} // namespace nativesharp

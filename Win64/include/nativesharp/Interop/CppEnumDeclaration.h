@@ -34,6 +34,7 @@ struct CppEnumDeclaration
         std::uint32_t byteOffset = 0;
         bool operator==(const SourceProvenance&) const = default;
     };
+
     // Anonymous enums have empty names but may still contain usable constants.
     std::string name;
     std::string qualifiedName;
@@ -56,4 +57,4 @@ struct CppEnumDeclaration
     // Session-owned evidence for a virtual main input; never serialized.
     std::shared_ptr<const std::string> transientSourceBuffer;
 };
-}
+} // namespace nativesharp::interop

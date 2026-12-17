@@ -25,4 +25,4 @@ private:
     std::string name_;
     std::vector<MirInstruction*> instructions_;
 };
-}
+} // namespace nativesharp::mir

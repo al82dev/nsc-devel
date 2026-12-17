@@ -11,4 +11,4 @@ inline constexpr bool kCacheVerifyEnabled = true;
 #else
 inline constexpr bool kCacheVerifyEnabled = false;
 #endif
-}
+} // namespace nativesharp::llvm_backend

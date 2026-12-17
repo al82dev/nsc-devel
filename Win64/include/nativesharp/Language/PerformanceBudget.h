@@ -14,4 +14,4 @@ struct PerformanceBudget final
     std::size_t backendMilliseconds = 0;
     std::size_t toolchainMilliseconds = 0;
 };
-}
+} // namespace nativesharp::language

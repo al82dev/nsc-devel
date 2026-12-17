@@ -9,8 +9,7 @@ struct DeconstructionDeclarationFrameState final
 {
     const MethodDeconstructionBinding* binding = nullptr;
     std::unique_ptr<ProjectOopHirNode> source;
-    DeconstructionDeclarationFrameStage stage =
-        DeconstructionDeclarationFrameStage::Source;
+    DeconstructionDeclarationFrameStage stage = DeconstructionDeclarationFrameStage::Source;
     bool materializeReceiverTemporary = false;
 };
-}
+} // namespace nativesharp::frontend::internal

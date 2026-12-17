@@ -76,4 +76,4 @@ struct MethodDelegateBinding final
     std::vector<const ast::AstNode*> selectedDefaultArguments;
     std::vector<std::string> selectedDefaultArgumentTypeKeys;
 };
-}
+} // namespace nativesharp::frontend

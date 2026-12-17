@@ -8,9 +8,7 @@
 
 namespace nativesharp::frontend
 {
-void ProjectCompilationDumper::dump(
-    const ProjectCompilation& compilation,
-    std::ostream& output) const
+void ProjectCompilationDumper::dump(const ProjectCompilation& compilation, std::ostream& output) const
 {
     const compilation::ProjectGraph* graph = compilation.projectGraph();
     output << "project-compilation\n";
@@ -39,9 +37,7 @@ void ProjectCompilationDumper::dump(
     }
 }
 
-void ProjectCompilationDumper::dumpComptime(
-    const ProjectCompilation& compilation,
-    std::ostream& output) const
+void ProjectCompilationDumper::dumpComptime(const ProjectCompilation& compilation, std::ostream& output) const
 {
     std::size_t evaluations = 0;
     std::size_t executedSteps = 0;
@@ -63,21 +59,16 @@ void ProjectCompilationDumper::dumpComptime(
            << "cache-misses: " << cacheMisses << '\n';
     for (const ProjectComptimeRecord& record : compilation.comptimeRecords())
     {
-        output << "file project=" << record.projectOrdinal
-               << " source=" << record.sourceOrdinal
-               << " module=" << record.moduleName
-               << " path=" << record.relativeSourcePath << '\n'
-               << "  evaluations=" << record.evaluationCount
-               << " steps=" << record.executedSteps
-               << " cache-hits=" << record.cacheHits
-               << " cache-misses=" << record.cacheMisses << '\n'
+        output << "file project=" << record.projectOrdinal << " source=" << record.sourceOrdinal
+               << " module=" << record.moduleName << " path=" << record.relativeSourcePath << '\n'
+               << "  evaluations=" << record.evaluationCount << " steps=" << record.executedSteps
+               << " cache-hits=" << record.cacheHits << " cache-misses=" << record.cacheMisses << '\n'
                << "  reproducibility-digest=" << record.reproducibilityDigest << '\n';
         for (const ComptimeDependency& dependency : record.dependencies)
         {
-            output << "  dependency kind=" << dependency.kind
-                   << " identity=" << dependency.identity
+            output << "  dependency kind=" << dependency.kind << " identity=" << dependency.identity
                    << " digest=" << dependency.digest << '\n';
         }
     }
 }
-}
+} // namespace nativesharp::frontend

@@ -23,15 +23,13 @@ bool PartialTypeAggregator::addPart(TypePartDescriptor part, std::string& error)
         return false;
     }
 
-    const auto duplicate = std::find_if(
-        parts_.begin(),
-        parts_.end(),
-        [&part](const TypePartDescriptor& existing)
-        {
-            return existing.identity == part.identity &&
-                existing.sourceOrdinal == part.sourceOrdinal &&
-                existing.sourceOffset == part.sourceOffset;
-        });
+    const auto duplicate = std::find_if(parts_.begin(), parts_.end(),
+                                        [&part](const TypePartDescriptor& existing)
+                                        {
+                                            return existing.identity == part.identity &&
+                                                   existing.sourceOrdinal == part.sourceOrdinal &&
+                                                   existing.sourceOffset == part.sourceOffset;
+                                        });
     if (duplicate != parts_.end())
     {
         error = "duplicate type declaration source location: '" + part.sourcePath + "'";
@@ -49,35 +47,32 @@ bool PartialTypeAggregator::finalize(std::string& error)
         return true;
     }
 
-    std::sort(
-        parts_.begin(),
-        parts_.end(),
-        [](const TypePartDescriptor& left, const TypePartDescriptor& right)
-        {
-            if (left.identity.key() != right.identity.key())
-            {
-                return left.identity.key() < right.identity.key();
-            }
-            if (left.sourceOrdinal != right.sourceOrdinal)
-            {
-                return left.sourceOrdinal < right.sourceOrdinal;
-            }
-            return left.sourceOffset < right.sourceOffset;
-        });
+    std::sort(parts_.begin(), parts_.end(),
+              [](const TypePartDescriptor& left, const TypePartDescriptor& right)
+              {
+                  if (left.identity.key() != right.identity.key())
+                  {
+                      return left.identity.key() < right.identity.key();
+                  }
+                  if (left.sourceOrdinal != right.sourceOrdinal)
+                  {
+                      return left.sourceOrdinal < right.sourceOrdinal;
+                  }
+                  return left.sourceOffset < right.sourceOffset;
+              });
 
     for (const TypePartDescriptor& part : parts_)
     {
         if (types_.empty() || !(types_.back().identity == part.identity))
         {
-            types_.push_back(MergedTypeDescriptor{
-                part.identity,
-                TypeDeclarationKind::Class,
-                DeclaredAccessibility::Internal,
-                false,
-                false,
-                false,
-                std::nullopt,
-                {}});
+            types_.push_back(MergedTypeDescriptor{part.identity,
+                                                  TypeDeclarationKind::Class,
+                                                  DeclaredAccessibility::Internal,
+                                                  false,
+                                                  false,
+                                                  false,
+                                                  std::nullopt,
+                                                  {}});
         }
         types_.back().parts.push_back(part);
     }
@@ -128,13 +123,11 @@ bool PartialTypeAggregator::mergeGroup(MergedTypeDescriptor& merged, std::string
 
     if (merged.parts.size() > 1)
     {
-        const bool anyPartial = std::any_of(
-            merged.parts.begin(),
-            merged.parts.end(),
-            [](const TypePartDescriptor& part)
-            {
-                return part.isPartial;
-            });
+        const bool anyPartial = std::any_of(merged.parts.begin(), merged.parts.end(),
+                                            [](const TypePartDescriptor& part)
+                                            {
+                                                return part.isPartial;
+                                            });
         if (!anyPartial)
         {
             error = "duplicate non-partial type declaration '" + typeName + "'";
@@ -144,8 +137,7 @@ bool PartialTypeAggregator::mergeGroup(MergedTypeDescriptor& merged, std::string
         {
             if (!part.isPartial)
             {
-                error = "type '" + typeName +
-                    "' has multiple declarations but not every declaration is partial";
+                error = "type '" + typeName + "' has multiple declarations but not every declaration is partial";
                 return false;
             }
         }
@@ -195,4 +187,4 @@ bool PartialTypeAggregator::mergeGroup(MergedTypeDescriptor& merged, std::string
     }
     return true;
 }
-}
+} // namespace nativesharp::compilation

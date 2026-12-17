@@ -20,15 +20,10 @@ struct ExternalImportModule final
     std::vector<std::string> symbols;
 };
 
-bool createCanonicalWindowsImportLibraries(
-    const LldLinker& linker,
-    const std::filesystem::path& directory,
-    std::vector<std::filesystem::path>& libraries,
-    std::string& error);
+bool createCanonicalWindowsImportLibraries(const LldLinker& linker, const std::filesystem::path& directory,
+                                           std::vector<std::filesystem::path>& libraries, std::string& error);
 
-bool findCanonicalWindowsImportLibraries(
-    std::vector<std::filesystem::path>& libraries,
-    std::string& error);
+bool findCanonicalWindowsImportLibraries(std::vector<std::filesystem::path>& libraries, std::string& error);
 
 // THE single source of truth for the Windows runtime's import surface, and the single place that
 // materializes import libraries for a link.
@@ -45,11 +40,8 @@ bool findCanonicalWindowsImportLibraries(
 // materialize @llvm.memcpy/memset/memmove or reference __C_specific_handler inside either module.
 // CURRENT: the import closure is canonical and external imports are explicit. The parameter is
 // retained for source and ABI compatibility, but implementations and callers do not serialize IR.
-bool createWindowsImportLibraries(
-    const LldLinker& linker,
-    const std::filesystem::path& directory,
-    std::string_view combinedIrText,
-    std::span<const ExternalImportModule> externalImports,
-    std::vector<std::filesystem::path>& libraries,
-    std::string& error);
-}
+bool createWindowsImportLibraries(const LldLinker& linker, const std::filesystem::path& directory,
+                                  std::string_view combinedIrText,
+                                  std::span<const ExternalImportModule> externalImports,
+                                  std::vector<std::filesystem::path>& libraries, std::string& error);
+} // namespace nativesharp::linker

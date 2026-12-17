@@ -12,4 +12,4 @@ struct ProjectInterfaceDirectSource final
     const ast::TypeSyntax* syntax = nullptr;
     bool explicitImpl = false;
 };
-}
+} // namespace nativesharp::frontend

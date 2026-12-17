@@ -28,54 +28,42 @@ constexpr std::uint8_t kLocalAssigned = 1U << 6U;
 constexpr std::uint8_t kParameterMoved = 1U << 0U;
 constexpr std::uint8_t kParameterMaybeMoved = 1U << 1U;
 
-std::optional<std::size_t> snapshotLocalIndex(
-    const OwnershipFlowSnapshot& snapshot,
-    std::size_t globalLocalOrdinal) noexcept
+std::optional<std::size_t> snapshotLocalIndex(const OwnershipFlowSnapshot& snapshot,
+                                              std::size_t globalLocalOrdinal) noexcept
 {
-    if (globalLocalOrdinal < snapshot.localBaseOrdinal ||
-        globalLocalOrdinal >= snapshot.localCount)
+    if (globalLocalOrdinal < snapshot.localBaseOrdinal || globalLocalOrdinal >= snapshot.localCount)
     {
         return std::nullopt;
     }
     const std::size_t index = globalLocalOrdinal - snapshot.localBaseOrdinal;
     return index < snapshot.localFlags.size() ? std::optional<std::size_t>(index) : std::nullopt;
 }
-std::optional<std::size_t> snapshotStorageIndex(
-    const OwnershipFlowSnapshot& snapshot,
-    std::size_t storageKey) noexcept
+
+std::optional<std::size_t> snapshotStorageIndex(const OwnershipFlowSnapshot& snapshot, std::size_t storageKey) noexcept
 {
     if ((storageKey & 1U) != 0U)
     {
         const std::size_t parameterOrdinal = storageKey / 2U;
-        return parameterOrdinal < snapshot.parameterFlags.size()
-            ? std::optional<std::size_t>(parameterOrdinal)
-            : std::nullopt;
+        return parameterOrdinal < snapshot.parameterFlags.size() ? std::optional<std::size_t>(parameterOrdinal)
+                                                                 : std::nullopt;
     }
 
-    const std::optional<std::size_t> localIndex = snapshotLocalIndex(
-        snapshot,
-        storageKey / 2U);
-    return localIndex.has_value()
-        ? std::optional<std::size_t>(snapshot.parameterFlags.size() + *localIndex)
-        : std::nullopt;
+    const std::optional<std::size_t> localIndex = snapshotLocalIndex(snapshot, storageKey / 2U);
+    return localIndex.has_value() ? std::optional<std::size_t>(snapshot.parameterFlags.size() + *localIndex)
+                                  : std::nullopt;
 }
 
-const OwnershipFlowStorageFacts* snapshotStorageFacts(
-    const OwnershipFlowSnapshot& snapshot,
-    std::size_t storageKey) noexcept
+const OwnershipFlowStorageFacts* snapshotStorageFacts(const OwnershipFlowSnapshot& snapshot,
+                                                      std::size_t storageKey) noexcept
 {
     const std::optional<std::size_t> index = snapshotStorageIndex(snapshot, storageKey);
-    return index.has_value() && *index < snapshot.storageFacts.size()
-        ? &snapshot.storageFacts[*index]
-        : nullptr;
+    return index.has_value() && *index < snapshot.storageFacts.size() ? &snapshot.storageFacts[*index] : nullptr;
 }
 
-}
+} // namespace
 
-std::size_t ProjectMethodBodyModel::createScope(
-    MethodScopeKind kind,
-    std::size_t methodMemberOrdinal,
-    std::optional<std::size_t> parentScopeOrdinal)
+std::size_t ProjectMethodBodyModel::createScope(MethodScopeKind kind, std::size_t methodMemberOrdinal,
+                                                std::optional<std::size_t> parentScopeOrdinal)
 {
     MethodScope scope;
     scope.kind = kind;
@@ -92,9 +80,7 @@ std::size_t ProjectMethodBodyModel::createScope(
     return ordinal;
 }
 
-bool ProjectMethodBodyModel::scopeContains(
-    std::size_t ancestorScopeOrdinal,
-    std::size_t scopeOrdinal) const noexcept
+bool ProjectMethodBodyModel::scopeContains(std::size_t ancestorScopeOrdinal, std::size_t scopeOrdinal) const noexcept
 {
     if (ancestorScopeOrdinal >= scopes_.size() || scopeOrdinal >= scopes_.size())
     {
@@ -123,33 +109,57 @@ OwnershipFlowSnapshot ProjectMethodBodyModel::captureOwnershipFlow() const
     state.arrayReferences = arrayReferenceFlow_;
     state.localBaseOrdinal = currentCallableLocalBase_;
     state.localCount = locals_.size();
-    const std::size_t localSlotCount = state.localCount >= state.localBaseOrdinal
-        ? state.localCount - state.localBaseOrdinal
-        : 0;
+    const std::size_t localSlotCount =
+        state.localCount >= state.localBaseOrdinal ? state.localCount - state.localBaseOrdinal : 0;
     state.localFlags.resize(localSlotCount);
     ownershipFlowStatistics_.denseLocalSlotsCaptured += localSlotCount;
     for (std::size_t localIndex = 0; localIndex < localSlotCount; ++localIndex)
     {
         const std::size_t ordinal = state.localBaseOrdinal + localIndex;
         std::uint8_t flags = 0;
-        if (movedRaiiLocals_.contains(ordinal)) flags |= kLocalMoved;
-        if (maybeMovedRaiiLocals_.contains(ordinal)) flags |= kLocalMaybeMoved;
-        if (invokedFnOnceLocals_.contains(ordinal)) flags |= kLocalInvoked;
-        if (maybeInvokedFnOnceLocals_.contains(ordinal)) flags |= kLocalMaybeInvoked;
-        if (invalidLocalBorrows_.contains(ordinal)) flags |= kLocalInvalidBorrow;
-        if (maybeInvalidLocalBorrows_.contains(ordinal)) flags |= kLocalMaybeInvalidBorrow;
-        if (assignedLocals_.contains(ordinal)) flags |= kLocalAssigned;
+        if (movedRaiiLocals_.contains(ordinal))
+        {
+            flags |= kLocalMoved;
+        }
+        if (maybeMovedRaiiLocals_.contains(ordinal))
+        {
+            flags |= kLocalMaybeMoved;
+        }
+        if (invokedFnOnceLocals_.contains(ordinal))
+        {
+            flags |= kLocalInvoked;
+        }
+        if (maybeInvokedFnOnceLocals_.contains(ordinal))
+        {
+            flags |= kLocalMaybeInvoked;
+        }
+        if (invalidLocalBorrows_.contains(ordinal))
+        {
+            flags |= kLocalInvalidBorrow;
+        }
+        if (maybeInvalidLocalBorrows_.contains(ordinal))
+        {
+            flags |= kLocalMaybeInvalidBorrow;
+        }
+        if (assignedLocals_.contains(ordinal))
+        {
+            flags |= kLocalAssigned;
+        }
         state.localFlags[localIndex] = flags;
     }
 
     state.parameterFlags.resize(currentCallableParameterCount_);
-    for (std::size_t parameterOrdinal = 0;
-         parameterOrdinal < currentCallableParameterCount_;
-         ++parameterOrdinal)
+    for (std::size_t parameterOrdinal = 0; parameterOrdinal < currentCallableParameterCount_; ++parameterOrdinal)
     {
         std::uint8_t flags = 0;
-        if (movedOwnedParameters_.contains(parameterOrdinal)) flags |= kParameterMoved;
-        if (maybeMovedOwnedParameters_.contains(parameterOrdinal)) flags |= kParameterMaybeMoved;
+        if (movedOwnedParameters_.contains(parameterOrdinal))
+        {
+            flags |= kParameterMoved;
+        }
+        if (maybeMovedOwnedParameters_.contains(parameterOrdinal))
+        {
+            flags |= kParameterMaybeMoved;
+        }
         state.parameterFlags[parameterOrdinal] = flags;
     }
 
@@ -167,25 +177,34 @@ OwnershipFlowSnapshot ProjectMethodBodyModel::captureOwnershipFlow() const
     const auto captureStorage = [&](std::size_t storageKey)
     {
         const std::optional<std::size_t> storageIndex = snapshotStorageIndex(state, storageKey);
-        if (!storageIndex.has_value()) return;
+        if (!storageIndex.has_value())
+        {
+            return;
+        }
         OwnershipFlowStorageFacts& facts = state.storageFacts[*storageIndex];
-        if (const auto active = activeUnionMembers_.find(storageKey);
-            active != activeUnionMembers_.end())
+        if (const auto active = activeUnionMembers_.find(storageKey); active != activeUnionMembers_.end())
+        {
             facts.activeUnionMember = active->second;
+        }
         facts.nonNull = nonNullStorages_.contains(storageKey);
         facts.borrowedStorage = borrowedStorages_.contains(storageKey);
         if (const auto range = integerRanges_.find(storageKey); range != integerRanges_.end())
+        {
             facts.integerRange = range->second;
-        if (const auto activeCase = activeVariantCases_.find(storageKey);
-            activeCase != activeVariantCases_.end())
+        }
+        if (const auto activeCase = activeVariantCases_.find(storageKey); activeCase != activeVariantCases_.end())
+        {
             facts.activeVariantCase = activeCase->second;
+        }
     };
-    for (std::size_t parameterOrdinal = 0;
-         parameterOrdinal < state.parameterFlags.size();
-         ++parameterOrdinal)
+    for (std::size_t parameterOrdinal = 0; parameterOrdinal < state.parameterFlags.size(); ++parameterOrdinal)
+    {
         captureStorage(parameterOrdinal * 2U + 1U);
+    }
     for (std::size_t localIndex = 0; localIndex < state.localFlags.size(); ++localIndex)
+    {
         captureStorage((state.localBaseOrdinal + localIndex) * 2U);
+    }
     return state;
 }
 
@@ -194,7 +213,9 @@ void ProjectMethodBodyModel::restoreOwnershipFlow(const OwnershipFlowSnapshot& s
     ++ownershipFlowStatistics_.snapshotsRestored;
     if (state.discardReplayObservationsAfter.has_value() &&
         *state.discardReplayObservationsAfter < arrayReferenceReplayObservations_.size())
+    {
         arrayReferenceReplayObservations_.resize(*state.discardReplayObservationsAfter);
+    }
     ownershipFlowReachable_ = state.reachable;
     arrayReferenceFlow_ = state.arrayReferences;
     restoreLocalOwnershipFlags(state);
@@ -210,7 +231,9 @@ void ProjectMethodBodyModel::restoreOwnershipFlow(const OwnershipFlowSnapshot& s
     for (const auto& [storage, member] : activeUnionMembers_)
     {
         if ((storage & 1U) == 0U && storage / 2U >= state.localCount)
+        {
             activeAfterSnapshot.emplace_back(storage, member);
+        }
     }
     restoreOwnershipStorageFacts(state, activeAfterSnapshot);
 }
@@ -229,13 +252,30 @@ void ProjectMethodBodyModel::restoreLocalOwnershipFlags(const OwnershipFlowSnaps
     {
         const std::size_t ordinal = state.localBaseOrdinal + localIndex;
         const std::uint8_t flags = state.localFlags[localIndex];
-        if ((flags & kLocalMoved) != 0U) movedRaiiLocals_.insert(ordinal);
-        if ((flags & kLocalMaybeMoved) != 0U) maybeMovedRaiiLocals_.insert(ordinal);
-        if ((flags & kLocalInvoked) != 0U) invokedFnOnceLocals_.insert(ordinal);
-        if ((flags & kLocalMaybeInvoked) != 0U) maybeInvokedFnOnceLocals_.insert(ordinal);
-        if ((flags & kLocalInvalidBorrow) != 0U) invalidLocalBorrows_.insert(ordinal);
+        if ((flags & kLocalMoved) != 0U)
+        {
+            movedRaiiLocals_.insert(ordinal);
+        }
+        if ((flags & kLocalMaybeMoved) != 0U)
+        {
+            maybeMovedRaiiLocals_.insert(ordinal);
+        }
+        if ((flags & kLocalInvoked) != 0U)
+        {
+            invokedFnOnceLocals_.insert(ordinal);
+        }
+        if ((flags & kLocalMaybeInvoked) != 0U)
+        {
+            maybeInvokedFnOnceLocals_.insert(ordinal);
+        }
+        if ((flags & kLocalInvalidBorrow) != 0U)
+        {
+            invalidLocalBorrows_.insert(ordinal);
+        }
         if ((flags & kLocalMaybeInvalidBorrow) != 0U)
+        {
             maybeInvalidLocalBorrows_.insert(ordinal);
+        }
     }
 }
 
@@ -243,15 +283,17 @@ void ProjectMethodBodyModel::restoreParameterOwnershipFlags(const OwnershipFlowS
 {
     movedOwnedParameters_.clear();
     maybeMovedOwnedParameters_.clear();
-    for (std::size_t parameterOrdinal = 0;
-         parameterOrdinal < state.parameterFlags.size();
-         ++parameterOrdinal)
+    for (std::size_t parameterOrdinal = 0; parameterOrdinal < state.parameterFlags.size(); ++parameterOrdinal)
     {
         const std::uint8_t flags = state.parameterFlags[parameterOrdinal];
         if ((flags & kParameterMoved) != 0U)
+        {
             movedOwnedParameters_.insert(parameterOrdinal);
+        }
         if ((flags & kParameterMaybeMoved) != 0U)
+        {
             maybeMovedOwnedParameters_.insert(parameterOrdinal);
+        }
     }
 }
 
@@ -278,14 +320,15 @@ void ProjectMethodBodyModel::restoreAssignedLocals(const OwnershipFlowSnapshot& 
     for (std::size_t localIndex = 0; localIndex < state.localFlags.size(); ++localIndex)
     {
         if ((state.localFlags[localIndex] & kLocalAssigned) != 0U)
+        {
             assignedLocals_.insert(state.localBaseOrdinal + localIndex);
+        }
     }
     assignedLocals_.insert(declaredAfterSnapshot.begin(), declaredAfterSnapshot.end());
 }
 
 void ProjectMethodBodyModel::restoreOwnershipStorageFacts(
-    const OwnershipFlowSnapshot& state,
-    std::span<const std::pair<std::size_t, std::size_t>> activeAfterSnapshot)
+    const OwnershipFlowSnapshot& state, std::span<const std::pair<std::size_t, std::size_t>> activeAfterSnapshot)
 {
     activeUnionMembers_.clear();
     nonNullStorages_.clear();
@@ -295,22 +338,39 @@ void ProjectMethodBodyModel::restoreOwnershipStorageFacts(
     const auto restoreStorage = [&](std::size_t storageKey)
     {
         const OwnershipFlowStorageFacts* facts = snapshotStorageFacts(state, storageKey);
-        if (facts == nullptr) return;
+        if (facts == nullptr)
+        {
+            return;
+        }
         if (facts->activeUnionMember.has_value())
+        {
             activeUnionMembers_.emplace(storageKey, *facts->activeUnionMember);
-        if (facts->nonNull) nonNullStorages_.insert(storageKey);
-        if (facts->borrowedStorage) borrowedStorages_.insert(storageKey);
+        }
+        if (facts->nonNull)
+        {
+            nonNullStorages_.insert(storageKey);
+        }
+        if (facts->borrowedStorage)
+        {
+            borrowedStorages_.insert(storageKey);
+        }
         if (facts->integerRange.has_value())
+        {
             integerRanges_.emplace(storageKey, *facts->integerRange);
+        }
         if (facts->activeVariantCase.has_value())
+        {
             activeVariantCases_.emplace(storageKey, *facts->activeVariantCase);
+        }
     };
-    for (std::size_t parameterOrdinal = 0;
-         parameterOrdinal < state.parameterFlags.size();
-         ++parameterOrdinal)
+    for (std::size_t parameterOrdinal = 0; parameterOrdinal < state.parameterFlags.size(); ++parameterOrdinal)
+    {
         restoreStorage(parameterOrdinal * 2U + 1U);
+    }
     for (std::size_t localIndex = 0; localIndex < state.localFlags.size(); ++localIndex)
+    {
         restoreStorage((state.localBaseOrdinal + localIndex) * 2U);
+    }
     activeUnionMembers_.insert(activeAfterSnapshot.begin(), activeAfterSnapshot.end());
 }
 
@@ -318,8 +378,8 @@ void ProjectMethodBodyModel::restoreOwnershipStorageFacts(
 //
 // Corre `work` partiendo EXACTAMENTE de `entry`, devuelve el estado en el que quedo, y deja el
 // estado activo de vuelta en `entry`. El llamador combina dos de estos con commitBranchJoin.
-OwnershipFlowSnapshot ProjectMethodBodyModel::analyzeBranchState(
-    const OwnershipFlowSnapshot& entry, const std::function<void()>& work)
+OwnershipFlowSnapshot ProjectMethodBodyModel::analyzeBranchState(const OwnershipFlowSnapshot& entry,
+                                                                 const std::function<void()>& work)
 {
     restoreOwnershipFlow(entry);
     work();
@@ -328,15 +388,13 @@ OwnershipFlowSnapshot ProjectMethodBodyModel::analyzeBranchState(
     return exitState;
 }
 
-void ProjectMethodBodyModel::commitBranchJoin(
-    const OwnershipFlowSnapshot& left, const OwnershipFlowSnapshot& right)
+void ProjectMethodBodyModel::commitBranchJoin(const OwnershipFlowSnapshot& left, const OwnershipFlowSnapshot& right)
 {
     restoreOwnershipFlow(joinOwnershipFlow(left, right));
 }
 
-OwnershipFlowSnapshot ProjectMethodBodyModel::joinOwnershipFlow(
-    const OwnershipFlowSnapshot& left,
-    const OwnershipFlowSnapshot& right) const
+OwnershipFlowSnapshot ProjectMethodBodyModel::joinOwnershipFlow(const OwnershipFlowSnapshot& left,
+                                                                const OwnershipFlowSnapshot& right) const
 {
     ++ownershipFlowStatistics_.joinsComputed;
     if (!left.reachable)
@@ -355,18 +413,18 @@ OwnershipFlowSnapshot ProjectMethodBodyModel::joinOwnershipFlow(
     OwnershipFlowSnapshot result;
     result.fnOnceEnvironments = left.fnOnceEnvironments;
     for (const auto& [local, environments] : right.fnOnceEnvironments)
+    {
         result.fnOnceEnvironments[local].insert(environments.begin(), environments.end());
+    }
     result.consumedFnOnceEnvironments = left.consumedFnOnceEnvironments;
     result.consumedFnOnceEnvironments.insert(right.consumedFnOnceEnvironments.begin(),
-        right.consumedFnOnceEnvironments.end());
+                                             right.consumedFnOnceEnvironments.end());
     result.reachable = true;
-    result.arrayReferences = ArrayReferenceFlowState::join(
-        left.arrayReferences, right.arrayReferences);
+    result.arrayReferences = ArrayReferenceFlowState::join(left.arrayReferences, right.arrayReferences);
     result.localBaseOrdinal = std::min(left.localBaseOrdinal, right.localBaseOrdinal);
     result.localCount = std::max(left.localCount, right.localCount);
-    result.localFlags.resize(result.localCount >= result.localBaseOrdinal
-        ? result.localCount - result.localBaseOrdinal
-        : 0);
+    result.localFlags.resize(result.localCount >= result.localBaseOrdinal ? result.localCount - result.localBaseOrdinal
+                                                                          : 0);
     joinLocalOwnershipFlags(result, left, right);
     joinParameterOwnershipFlags(result, left, right);
     joinPartialOwnershipState(left, right, result);
@@ -376,13 +434,11 @@ OwnershipFlowSnapshot ProjectMethodBodyModel::joinOwnershipFlow(
     return result;
 }
 
-void ProjectMethodBodyModel::mergeRequiredOwnershipExits(
-    OwnershipFlowSnapshot& result,
-    const OwnershipFlowSnapshot& left,
-    const OwnershipFlowSnapshot& right)
+void ProjectMethodBodyModel::mergeRequiredOwnershipExits(OwnershipFlowSnapshot& result,
+                                                         const OwnershipFlowSnapshot& left,
+                                                         const OwnershipFlowSnapshot& right)
 {
-    result.hasRequiredConstructorExit = left.hasRequiredConstructorExit ||
-        right.hasRequiredConstructorExit;
+    result.hasRequiredConstructorExit = left.hasRequiredConstructorExit || right.hasRequiredConstructorExit;
     if (!result.hasRequiredConstructorExit)
     {
         result.requiredConstructorExitAssignments.clear();
@@ -394,39 +450,34 @@ void ProjectMethodBodyModel::mergeRequiredOwnershipExits(
         return;
     }
     result.requiredConstructorExitAssignments = left.requiredConstructorExitAssignments;
-    if (!right.hasRequiredConstructorExit) return;
-    std::erase_if(
-        result.requiredConstructorExitAssignments,
-        [&](std::size_t fieldOrdinal)
-        {
-            return !right.requiredConstructorExitAssignments.contains(fieldOrdinal);
-        });
+    if (!right.hasRequiredConstructorExit)
+    {
+        return;
+    }
+    std::erase_if(result.requiredConstructorExitAssignments,
+                  [&](std::size_t fieldOrdinal)
+                  {
+                      return !right.requiredConstructorExitAssignments.contains(fieldOrdinal);
+                  });
 }
 
-std::uint8_t ProjectMethodBodyModel::joinedLocalFlagsAt(
-    const OwnershipFlowSnapshot& snapshot,
-    std::size_t ordinal) noexcept
+std::uint8_t ProjectMethodBodyModel::joinedLocalFlagsAt(const OwnershipFlowSnapshot& snapshot,
+                                                        std::size_t ordinal) noexcept
 {
     const std::optional<std::size_t> index = snapshotLocalIndex(snapshot, ordinal);
     return index.has_value() ? snapshot.localFlags[*index] : 0U;
 }
 
-std::uint8_t ProjectMethodBodyModel::joinOwnershipTriStateBits(
-    std::uint8_t leftFlags,
-    std::uint8_t rightFlags,
-    std::uint8_t definiteBit,
-    std::uint8_t maybeBit) noexcept
+std::uint8_t ProjectMethodBodyModel::joinOwnershipTriStateBits(std::uint8_t leftFlags, std::uint8_t rightFlags,
+                                                               std::uint8_t definiteBit, std::uint8_t maybeBit) noexcept
 {
-    const bool definite = (leftFlags & definiteBit) != 0U &&
-        (rightFlags & definiteBit) != 0U;
+    const bool definite = (leftFlags & definiteBit) != 0U && (rightFlags & definiteBit) != 0U;
     const bool possible = ((leftFlags | rightFlags) & (definiteBit | maybeBit)) != 0U;
     return definite ? definiteBit : possible ? maybeBit : 0U;
 }
 
-void ProjectMethodBodyModel::joinLocalOwnershipFlags(
-    OwnershipFlowSnapshot& result,
-    const OwnershipFlowSnapshot& left,
-    const OwnershipFlowSnapshot& right)
+void ProjectMethodBodyModel::joinLocalOwnershipFlags(OwnershipFlowSnapshot& result, const OwnershipFlowSnapshot& left,
+                                                     const OwnershipFlowSnapshot& right)
 {
     for (std::size_t localIndex = 0; localIndex < result.localFlags.size(); ++localIndex)
     {
@@ -434,12 +485,9 @@ void ProjectMethodBodyModel::joinLocalOwnershipFlags(
         const std::uint8_t leftFlags = joinedLocalFlagsAt(left, ordinal);
         const std::uint8_t rightFlags = joinedLocalFlagsAt(right, ordinal);
         std::uint8_t flags = 0;
-        flags |= joinOwnershipTriStateBits(
-            leftFlags, rightFlags, kLocalMoved, kLocalMaybeMoved);
-        flags |= joinOwnershipTriStateBits(
-            leftFlags, rightFlags, kLocalInvoked, kLocalMaybeInvoked);
-        flags |= joinOwnershipTriStateBits(
-            leftFlags, rightFlags, kLocalInvalidBorrow, kLocalMaybeInvalidBorrow);
+        flags |= joinOwnershipTriStateBits(leftFlags, rightFlags, kLocalMoved, kLocalMaybeMoved);
+        flags |= joinOwnershipTriStateBits(leftFlags, rightFlags, kLocalInvoked, kLocalMaybeInvoked);
+        flags |= joinOwnershipTriStateBits(leftFlags, rightFlags, kLocalInvalidBorrow, kLocalMaybeInvalidBorrow);
         const bool leftAssigned = (leftFlags & kLocalAssigned) != 0U;
         const bool rightAssigned = (rightFlags & kLocalAssigned) != 0U;
         if ((leftAssigned && (rightAssigned || ordinal >= right.localCount)) ||
@@ -451,129 +499,137 @@ void ProjectMethodBodyModel::joinLocalOwnershipFlags(
     }
 }
 
-void ProjectMethodBodyModel::joinParameterOwnershipFlags(
-    OwnershipFlowSnapshot& result,
-    const OwnershipFlowSnapshot& left,
-    const OwnershipFlowSnapshot& right)
+void ProjectMethodBodyModel::joinParameterOwnershipFlags(OwnershipFlowSnapshot& result,
+                                                         const OwnershipFlowSnapshot& left,
+                                                         const OwnershipFlowSnapshot& right)
 {
-    result.parameterFlags.resize(std::max(
-        left.parameterFlags.size(),
-        right.parameterFlags.size()));
-    for (std::size_t parameterOrdinal = 0;
-         parameterOrdinal < result.parameterFlags.size();
-         ++parameterOrdinal)
+    result.parameterFlags.resize(std::max(left.parameterFlags.size(), right.parameterFlags.size()));
+    for (std::size_t parameterOrdinal = 0; parameterOrdinal < result.parameterFlags.size(); ++parameterOrdinal)
     {
-        const std::uint8_t leftFlags = parameterOrdinal < left.parameterFlags.size()
-            ? left.parameterFlags[parameterOrdinal] : 0U;
-        const std::uint8_t rightFlags = parameterOrdinal < right.parameterFlags.size()
-            ? right.parameterFlags[parameterOrdinal] : 0U;
-        result.parameterFlags[parameterOrdinal] = joinOwnershipTriStateBits(
-            leftFlags,
-            rightFlags,
-            kParameterMoved,
-            kParameterMaybeMoved);
+        const std::uint8_t leftFlags =
+            parameterOrdinal < left.parameterFlags.size() ? left.parameterFlags[parameterOrdinal] : 0U;
+        const std::uint8_t rightFlags =
+            parameterOrdinal < right.parameterFlags.size() ? right.parameterFlags[parameterOrdinal] : 0U;
+        result.parameterFlags[parameterOrdinal] =
+            joinOwnershipTriStateBits(leftFlags, rightFlags, kParameterMoved, kParameterMaybeMoved);
     }
 }
 
-void ProjectMethodBodyModel::joinPartialOwnershipState(
-    const OwnershipFlowSnapshot& left,
-    const OwnershipFlowSnapshot& right,
-    OwnershipFlowSnapshot& result)
+void ProjectMethodBodyModel::joinPartialOwnershipState(const OwnershipFlowSnapshot& left,
+                                                       const OwnershipFlowSnapshot& right,
+                                                       OwnershipFlowSnapshot& result)
 {
     for (const std::string& place : left.partiallyMovedPlaces)
+    {
         if (right.partiallyMovedPlaces.contains(place))
+        {
             result.partiallyMovedPlaces.insert(place);
+        }
+    }
     std::unordered_set<std::string> possible = left.partiallyMovedPlaces;
     possible.insert(left.maybePartiallyMovedPlaces.begin(), left.maybePartiallyMovedPlaces.end());
     possible.insert(right.partiallyMovedPlaces.begin(), right.partiallyMovedPlaces.end());
     possible.insert(right.maybePartiallyMovedPlaces.begin(), right.maybePartiallyMovedPlaces.end());
     for (const std::string& place : possible)
+    {
         if (!result.partiallyMovedPlaces.contains(place))
+        {
             result.maybePartiallyMovedPlaces.insert(place);
+        }
+    }
 }
 
-void ProjectMethodBodyModel::joinRequiredOwnershipFields(
-    const OwnershipFlowSnapshot& left,
-    const OwnershipFlowSnapshot& right,
-    OwnershipFlowSnapshot& result)
+void ProjectMethodBodyModel::joinRequiredOwnershipFields(const OwnershipFlowSnapshot& left,
+                                                         const OwnershipFlowSnapshot& right,
+                                                         OwnershipFlowSnapshot& result)
 {
     for (const std::size_t fieldOrdinal : left.assignedRequiredFields)
+    {
         if (right.assignedRequiredFields.contains(fieldOrdinal))
+        {
             result.assignedRequiredFields.insert(fieldOrdinal);
+        }
+    }
     // NSC-NCSS-006: an out parameter is assigned after a join only if both paths assigned it.
     for (const std::size_t parameterOrdinal : left.assignedOutParameters)
+    {
         if (right.assignedOutParameters.contains(parameterOrdinal))
+        {
             result.assignedOutParameters.insert(parameterOrdinal);
+        }
+    }
 }
 
-void ProjectMethodBodyModel::joinOwnershipStorageFacts(
-    OwnershipFlowSnapshot& result,
-    const OwnershipFlowSnapshot& left,
-    const OwnershipFlowSnapshot& right)
+void ProjectMethodBodyModel::joinOwnershipStorageFacts(OwnershipFlowSnapshot& result, const OwnershipFlowSnapshot& left,
+                                                       const OwnershipFlowSnapshot& right)
 {
     result.storageFacts.resize(result.parameterFlags.size() + result.localFlags.size());
-    for (std::size_t parameterOrdinal = 0;
-         parameterOrdinal < result.parameterFlags.size();
-         ++parameterOrdinal)
+    for (std::size_t parameterOrdinal = 0; parameterOrdinal < result.parameterFlags.size(); ++parameterOrdinal)
+    {
         joinOwnershipStorageFact(result, left, right, parameterOrdinal * 2U + 1U);
+    }
     for (std::size_t localIndex = 0; localIndex < result.localFlags.size(); ++localIndex)
-        joinOwnershipStorageFact(
-            result, left, right, (result.localBaseOrdinal + localIndex) * 2U);
+    {
+        joinOwnershipStorageFact(result, left, right, (result.localBaseOrdinal + localIndex) * 2U);
+    }
 }
 
-void ProjectMethodBodyModel::joinOwnershipStorageFact(
-    OwnershipFlowSnapshot& result,
-    const OwnershipFlowSnapshot& left,
-    const OwnershipFlowSnapshot& right,
-    std::size_t storageKey)
+void ProjectMethodBodyModel::joinOwnershipStorageFact(OwnershipFlowSnapshot& result, const OwnershipFlowSnapshot& left,
+                                                      const OwnershipFlowSnapshot& right, std::size_t storageKey)
 {
     const OwnershipFlowStorageFacts* leftFacts = snapshotStorageFacts(left, storageKey);
     const OwnershipFlowStorageFacts* rightFacts = snapshotStorageFacts(right, storageKey);
     const std::optional<std::size_t> resultIndex = snapshotStorageIndex(result, storageKey);
-    if (!resultIndex.has_value()) return;
+    if (!resultIndex.has_value())
+    {
+        return;
+    }
     OwnershipFlowStorageFacts& joinedFacts = result.storageFacts[*resultIndex];
     const bool isLocal = (storageKey & 1U) == 0U;
     const std::size_t localOrdinal = storageKey / 2U;
     const bool localCreatedAfterLeft = isLocal && localOrdinal >= left.localCount;
     const bool localCreatedAfterRight = isLocal && localOrdinal >= right.localCount;
     if (leftFacts != nullptr && leftFacts->activeUnionMember.has_value() &&
-        ((rightFacts != nullptr && rightFacts->activeUnionMember ==
-            leftFacts->activeUnionMember) || localCreatedAfterRight))
+        ((rightFacts != nullptr && rightFacts->activeUnionMember == leftFacts->activeUnionMember) ||
+         localCreatedAfterRight))
+    {
         joinedFacts.activeUnionMember = leftFacts->activeUnionMember;
-    else if (rightFacts != nullptr && rightFacts->activeUnionMember.has_value() &&
-             localCreatedAfterLeft)
+    }
+    else if (rightFacts != nullptr && rightFacts->activeUnionMember.has_value() && localCreatedAfterLeft)
+    {
         joinedFacts.activeUnionMember = rightFacts->activeUnionMember;
-    joinedFacts.nonNull = leftFacts != nullptr && rightFacts != nullptr &&
-        leftFacts->nonNull && rightFacts->nonNull;
+    }
+    joinedFacts.nonNull = leftFacts != nullptr && rightFacts != nullptr && leftFacts->nonNull && rightFacts->nonNull;
     // PC1: one path that leaves borrowed storage in the pointer is enough to keep `delete` refused.
-    joinedFacts.borrowedStorage = (leftFacts != nullptr && leftFacts->borrowedStorage) ||
-        (rightFacts != nullptr && rightFacts->borrowedStorage);
-    if (leftFacts != nullptr && rightFacts != nullptr &&
-        leftFacts->integerRange.has_value() && rightFacts->integerRange.has_value())
+    joinedFacts.borrowedStorage =
+        (leftFacts != nullptr && leftFacts->borrowedStorage) || (rightFacts != nullptr && rightFacts->borrowedStorage);
+    if (leftFacts != nullptr && rightFacts != nullptr && leftFacts->integerRange.has_value() &&
+        rightFacts->integerRange.has_value())
     {
         OwnershipFlowIntegerRange range;
-        if (leftFacts->integerRange->minimum.has_value() &&
-            rightFacts->integerRange->minimum.has_value())
-            range.minimum = std::min(
-                *leftFacts->integerRange->minimum, *rightFacts->integerRange->minimum);
-        if (leftFacts->integerRange->maximum.has_value() &&
-            rightFacts->integerRange->maximum.has_value())
-            range.maximum = std::max(
-                *leftFacts->integerRange->maximum, *rightFacts->integerRange->maximum);
-        range.excludesZero = leftFacts->integerRange->excludesZero &&
-            rightFacts->integerRange->excludesZero;
+        if (leftFacts->integerRange->minimum.has_value() && rightFacts->integerRange->minimum.has_value())
+        {
+            range.minimum = std::min(*leftFacts->integerRange->minimum, *rightFacts->integerRange->minimum);
+        }
+        if (leftFacts->integerRange->maximum.has_value() && rightFacts->integerRange->maximum.has_value())
+        {
+            range.maximum = std::max(*leftFacts->integerRange->maximum, *rightFacts->integerRange->maximum);
+        }
+        range.excludesZero = leftFacts->integerRange->excludesZero && rightFacts->integerRange->excludesZero;
         if (range.minimum.has_value() || range.maximum.has_value() || range.excludesZero)
+        {
             joinedFacts.integerRange = range;
+        }
     }
-    if (leftFacts != nullptr && rightFacts != nullptr &&
-        leftFacts->activeVariantCase.has_value() &&
+    if (leftFacts != nullptr && rightFacts != nullptr && leftFacts->activeVariantCase.has_value() &&
         leftFacts->activeVariantCase == rightFacts->activeVariantCase)
+    {
         joinedFacts.activeVariantCase = leftFacts->activeVariantCase;
+    }
 }
 
-OwnershipFlowSnapshot ProjectMethodBodyModel::joinOwnershipFlows(
-    const OwnershipFlowSnapshot& seed,
-    const std::vector<OwnershipFlowSnapshot>& states) const
+OwnershipFlowSnapshot ProjectMethodBodyModel::joinOwnershipFlows(const OwnershipFlowSnapshot& seed,
+                                                                 const std::vector<OwnershipFlowSnapshot>& states) const
 {
     OwnershipFlowSnapshot result = seed;
     for (const OwnershipFlowSnapshot& state : states)
@@ -583,10 +639,8 @@ OwnershipFlowSnapshot ProjectMethodBodyModel::joinOwnershipFlows(
     return result;
 }
 
-void ProjectMethodBodyModel::seedParameters(
-    std::size_t methodMemberOrdinal,
-    std::size_t rootScopeOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectMethodBodyModel::seedParameters(std::size_t methodMemberOrdinal, std::size_t rootScopeOrdinal,
+                                            diagnostics::DiagnosticEngine& diagnostics)
 {
     const ClassMemberSymbol* method = methodSymbol(methodMemberOrdinal);
     if (method == nullptr || rootScopeOrdinal >= scopeNames_.size())
@@ -600,36 +654,27 @@ void ProjectMethodBodyModel::seedParameters(
         const std::optional<ScopeName> previous = lookupScopeNameInScope(rootScopeOrdinal, parameter.name);
         if (previous.has_value())
         {
-            diagnostics.report(
-                diagnostics::DiagnosticId::DuplicateSymbol,
-                diagnostics::DiagnosticSeverity::Error,
-                parameter.range,
-                "duplicate parameter/local name '" + parameter.name + "' in method root scope");
+            diagnostics.report(diagnostics::DiagnosticId::DuplicateSymbol, diagnostics::DiagnosticSeverity::Error,
+                               parameter.range,
+                               "duplicate parameter/local name '" + parameter.name + "' in method root scope");
             reportPrevious(previous->range, diagnostics, "previous declaration is here");
             continue;
         }
 
-        scopeNames_[rootScopeOrdinal].push_back(ScopeName{
-            ScopeNameKind::Parameter,
-            parameter.name,
-            parameterOrdinal,
-            parameter.range});
+        scopeNames_[rootScopeOrdinal].push_back(
+            ScopeName{ScopeNameKind::Parameter, parameter.name, parameterOrdinal, parameter.range});
 
         if (!memberCandidates(methodMemberOrdinal, parameter.name).empty())
         {
-            shadowingEvents_.push_back(MethodShadowingEvent{
-                MethodShadowingKind::ParameterShadowsMember,
-                methodMemberOrdinal,
-                rootScopeOrdinal,
-                parameter.name,
-                parameter.range});
+            shadowingEvents_.push_back(MethodShadowingEvent{MethodShadowingKind::ParameterShadowsMember,
+                                                            methodMemberOrdinal, rootScopeOrdinal, parameter.name,
+                                                            parameter.range});
         }
     }
 }
 
-std::optional<ProjectMethodBodyModel::ScopeName> ProjectMethodBodyModel::lookupScopeName(
-    std::size_t scopeOrdinal,
-    std::string_view name) const
+std::optional<ProjectMethodBodyModel::ScopeName> ProjectMethodBodyModel::lookupScopeName(std::size_t scopeOrdinal,
+                                                                                         std::string_view name) const
 {
     std::optional<std::size_t> current = scopeOrdinal;
     while (current.has_value() && *current < scopes_.size())
@@ -644,9 +689,8 @@ std::optional<ProjectMethodBodyModel::ScopeName> ProjectMethodBodyModel::lookupS
     return std::nullopt;
 }
 
-std::optional<ProjectMethodBodyModel::ScopeName> ProjectMethodBodyModel::lookupScopeNameInScope(
-    std::size_t scopeOrdinal,
-    std::string_view name) const
+std::optional<ProjectMethodBodyModel::ScopeName>
+ProjectMethodBodyModel::lookupScopeNameInScope(std::size_t scopeOrdinal, std::string_view name) const
 {
     if (scopeOrdinal >= scopeNames_.size())
     {
@@ -662,5 +706,4 @@ std::optional<ProjectMethodBodyModel::ScopeName> ProjectMethodBodyModel::lookupS
     }
     return std::nullopt;
 }
-}
-
+} // namespace nativesharp::frontend

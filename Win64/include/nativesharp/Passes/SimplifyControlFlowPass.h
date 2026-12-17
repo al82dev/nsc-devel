@@ -12,4 +12,4 @@ public:
     PreservedAnalyses preservedAnalyses() const noexcept override;
     PassRunResult run(PassContext& context, std::string& error) override;
 };
-}
+} // namespace nativesharp::passes

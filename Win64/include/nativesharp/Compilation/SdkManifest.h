@@ -28,7 +28,7 @@ struct SdkManifest final
     std::vector<SdkTargetVariant> targets;
     std::vector<SdkLibraryDependency> libraries;
 };
-}
+} // namespace nativesharp::compilation
 
 #include "nativesharp/Compilation/SdkManifestLoader.h"
 #include "nativesharp/Compilation/SdkTargetSelector.h"

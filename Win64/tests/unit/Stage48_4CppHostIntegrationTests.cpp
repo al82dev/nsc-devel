@@ -25,10 +25,10 @@ namespace
 {
 using nativesharp::ExitCode;
 using nativesharp::driver::Driver;
-using nativesharp::linker::LldLinker;
-using nativesharp::linker::PeExecutableVerifier;
 using nativesharp::linker::configuredWindowsRuntimeLibrary;
 using nativesharp::linker::createWindowsImportLibraries;
+using nativesharp::linker::LldLinker;
+using nativesharp::linker::PeExecutableVerifier;
 using nativesharp::linker::verifyWindowsRuntimeLibrary;
 using nativesharp::tests::TestContext;
 
@@ -64,10 +64,7 @@ bool runCommand(std::string command, const std::filesystem::path& logPath)
     return std::system(command.c_str()) == 0;
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> args,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> args, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -78,31 +75,21 @@ ExitCode runDriver(
     return result;
 }
 
-ExitCode emitProduct(
-    std::string_view action,
-    const std::filesystem::path& project,
-    const std::filesystem::path& outputPath,
-    std::string& output,
-    std::string& error)
+ExitCode emitProduct(std::string_view action, const std::filesystem::path& project,
+                     const std::filesystem::path& outputPath, std::string& output, std::string& error)
 {
     const std::string projectText = project.string();
     const std::string outputText = outputPath.string();
-    const std::array<std::string_view, 5> args = {
-        "-O2", action, projectText, "-o", outputText};
+    const std::array<std::string_view, 5> args = {"-O2", action, projectText, "-o", outputText};
     return runDriver(args, output, error);
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view outputType,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view outputType, std::string_view source)
 {
-    writeFile(
-        directory / "Stage48_4HostApi.nsproj",
-        "<Project><PropertyGroup><Name>Stage48_4HostApi</Name><OutputType>" +
-            std::string(outputType) +
-            "</OutputType></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-            "</ItemGroup></Project>");
+    writeFile(directory / "Stage48_4HostApi.nsproj",
+              "<Project><PropertyGroup><Name>Stage48_4HostApi</Name><OutputType>" + std::string(outputType) +
+                  "</OutputType></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                  "</ItemGroup></Project>");
     writeFile(directory / "Library.ns", source);
 }
 
@@ -271,19 +258,22 @@ bool contains(const std::vector<std::string>& values, std::string_view expected)
 {
     for (const std::string& value : values)
     {
-        if (value == expected) return true;
+        if (value == expected)
+        {
+            return true;
+        }
     }
     return false;
 }
 
-bool importsSymbol(
-    const nativesharp::linker::PeExecutableInfo& info,
-    std::string_view library,
-    std::string_view symbol)
+bool importsSymbol(const nativesharp::linker::PeExecutableInfo& info, std::string_view library, std::string_view symbol)
 {
     for (const auto& imported : info.importedSymbols)
     {
-        if (imported.library == library && imported.name == symbol) return true;
+        if (imported.library == library && imported.name == symbol)
+        {
+            return true;
+        }
     }
     return false;
 }
@@ -292,7 +282,10 @@ bool hasDecoratedNativeSharpImport(const nativesharp::linker::PeExecutableInfo& 
 {
     for (const auto& imported : info.importedSymbols)
     {
-        if (imported.library != "Stage48_4HostApi.dll") continue;
+        if (imported.library != "Stage48_4HostApi.dll")
+        {
+            continue;
+        }
         if (!imported.name.empty() && (imported.name.front() == '?' || imported.name.front() == '_'))
         {
             return true;
@@ -326,11 +319,8 @@ bool hasDecoratedNativeSharpImport(const nativesharp::linker::PeExecutableInfo& 
 // importacion, en el mismo orden (KERNEL32, KERNELBASE, SHELL32, ucrtbase), y detras quedan
 // exactamente los mismos expect() de antes. Lo unico que cambia es de donde sale la lista de
 // simbolos: de la tabla real del compilador en vez de una copia.
-bool createRuntimeImports(
-    const LldLinker& linker,
-    const std::filesystem::path& directory,
-    std::vector<std::filesystem::path>& imports,
-    std::string& error)
+bool createRuntimeImports(const LldLinker& linker, const std::filesystem::path& directory,
+                          std::vector<std::filesystem::path>& imports, std::string& error)
 {
     // Los cuatro simbolos condicionales de ucrtbase los decide un escaneo del texto del IR
     // (@__C_specific_handler y los tres @llvm.mem*), porque las pasadas de LLVM pueden
@@ -341,22 +331,18 @@ bool createRuntimeImports(
     // Pedir de mas no cuesta: una biblioteca de importacion es un archivo PEREZOSO y el enlazador
     // solo saca de ella los miembros que alguien referencia. Pedir de menos es justo el fallo que
     // esto viene a arreglar.
-    const std::string_view allCompilerSupportSymbols =
-        "@__C_specific_handler @llvm.memset @llvm.memcpy @llvm.memmove";
-    return createWindowsImportLibraries(
-        linker, directory, allCompilerSupportSymbols, {}, imports, error);
+    const std::string_view allCompilerSupportSymbols = "@__C_specific_handler @llvm.memset @llvm.memcpy @llvm.memmove";
+    return createWindowsImportLibraries(linker, directory, allCompilerSupportSymbols, {}, imports, error);
 }
 
-std::string clangCppCommand(
-    const std::filesystem::path& includeDirectory,
-    const std::filesystem::path& source,
-    const std::filesystem::path& object)
+std::string clangCppCommand(const std::filesystem::path& includeDirectory, const std::filesystem::path& source,
+                            const std::filesystem::path& object)
 {
     return quote(NSC_TEST_CLANGXX_EXECUTABLE) +
-        " --target=x86_64-pc-windows-msvc -fms-extensions -fdeclspec "
-        "-ffreestanding -fno-stack-protector -fno-exceptions -fno-rtti "
-        "-std=c++20 -Wall -Wextra -Werror -Wpedantic -c -I" +
-        quote(includeDirectory) + " " + quote(source) + " -o " + quote(object);
+           " --target=x86_64-pc-windows-msvc -fms-extensions -fdeclspec "
+           "-ffreestanding -fno-stack-protector -fno-exceptions -fno-rtti "
+           "-std=c++20 -Wall -Wextra -Werror -Wpedantic -c -I" +
+           quote(includeDirectory) + " " + quote(source) + " -o " + quote(object);
 }
 
 void testGeneratedCppContract(TestContext& tests, const std::filesystem::path& root)
@@ -365,34 +351,29 @@ void testGeneratedCppContract(TestContext& tests, const std::filesystem::path& r
     writeProject(directory, "SharedLibrary", apiSource());
     std::string output;
     std::string error;
-    tests.expect(emitProduct(
-            "--emit-project-oop-dll",
-            directory / "Stage48_4HostApi.nsproj",
-            directory / "Stage48_4HostApi.dll",
-            output,
-            error) == ExitCode::Success,
-        "Stage 48.4 builds the C++-host DLL product");
+    tests.expect(emitProduct("--emit-project-oop-dll", directory / "Stage48_4HostApi.nsproj",
+                             directory / "Stage48_4HostApi.dll", output, error) == ExitCode::Success,
+                 "Stage 48.4 builds the C++-host DLL product");
     tests.expect(error.empty(), "valid Stage 48.4 C++ host product keeps stderr empty");
 
     const std::string header = readFile(directory / "Stage48_4HostApi.h");
     tests.expect(header.find("#ifdef __cplusplus") != std::string::npos &&
-            header.find("extern \"C\"") != std::string::npos,
-        "generated host header automatically switches exported declarations to C linkage under C++");
+                     header.find("extern \"C\"") != std::string::npos,
+                 "generated host header automatically switches exported declarations to C linkage under C++");
     tests.expect(header.find("#define NS_STATIC_ASSERT(condition, message) static_assert") != std::string::npos,
-        "generated ABI layout guards use native C++ static_assert in C++ mode");
+                 "generated ABI layout guards use native C++ static_assert in C++ mode");
     tests.expect(header.find("typedef struct NS_Counter NS_Counter;") != std::string::npos,
-        "NativeSharp classes stay opaque C handles rather than becoming C++ classes");
+                 "NativeSharp classes stay opaque C handles rather than becoming C++ classes");
     tests.expect(header.find("NS_API int32_t NS_CALL NS484_Add") != std::string::npos &&
-            header.find("NS_API NS_Counter* NS_CALL NS484_Counter_Create") != std::string::npos,
-        "C++ host sees the exact Stage47 C ABI function surface");
+                     header.find("NS_API NS_Counter* NS_CALL NS484_Counter_Create") != std::string::npos,
+                 "C++ host sees the exact Stage47 C ABI function surface");
     tests.expect(header.find("int32_t Values[4]") != std::string::npos &&
-            header.find("NS_API void NS_CALL NS484_WriteAnswer(int32_t* output)") != std::string::npos &&
-            header.find("NS_API int32_t NS_CALL NS484_Utf8Checksum(uint8_t* data, int32_t count)") !=
-                std::string::npos,
-        "C++ consumption preserves fixed arrays, output pointers, and UTF-8 pointer/count buffers");
-    tests.expect(header.find("class NS_Counter") == std::string::npos &&
-            header.find("virtual ") == std::string::npos,
-        "generated C++ consumption contract exposes no NativeSharp or C++ vtable surface");
+                     header.find("NS_API void NS_CALL NS484_WriteAnswer(int32_t* output)") != std::string::npos &&
+                     header.find("NS_API int32_t NS_CALL NS484_Utf8Checksum(uint8_t* data, int32_t count)") !=
+                         std::string::npos,
+                 "C++ consumption preserves fixed arrays, output pointers, and UTF-8 pointer/count buffers");
+    tests.expect(header.find("class NS_Counter") == std::string::npos && header.find("virtual ") == std::string::npos,
+                 "generated C++ consumption contract exposes no NativeSharp or C++ vtable surface");
 }
 
 void testSharedLibraryCppHost(TestContext& tests, const std::filesystem::path& root)
@@ -401,57 +382,57 @@ void testSharedLibraryCppHost(TestContext& tests, const std::filesystem::path& r
     writeProject(directory, "SharedLibrary", apiSource());
     std::string output;
     std::string error;
-    tests.expect(emitProduct(
-            "--emit-project-oop-dll",
-            directory / "Stage48_4HostApi.nsproj",
-            directory / "Stage48_4HostApi.dll",
-            output,
-            error) == ExitCode::Success,
-        "Stage 48.4 emits the NativeSharp DLL consumed by C++20");
+    tests.expect(emitProduct("--emit-project-oop-dll", directory / "Stage48_4HostApi.nsproj",
+                             directory / "Stage48_4HostApi.dll", output, error) == ExitCode::Success,
+                 "Stage 48.4 emits the NativeSharp DLL consumed by C++20");
 
     writeFile(directory / "host.cpp", cppHostSource());
-    tests.expect(runCommand(
-            clangCppCommand(directory, directory / "host.cpp", directory / "host.obj"),
-            directory / "clang_cpp_host.log"),
-        "Clang C++20 compiles a strict Windows x64 host from only the generated header");
+    tests.expect(runCommand(clangCppCommand(directory, directory / "host.cpp", directory / "host.obj"),
+                            directory / "clang_cpp_host.log"),
+                 "Clang C++20 compiles a strict Windows x64 host from only the generated header");
 
     std::unique_ptr<LldLinker> linker = LldLinker::discover(error);
     tests.expect(linker != nullptr, "Stage 48.4 discovers lld-link for C++ host certification");
-    if (linker == nullptr) return;
+    if (linker == nullptr)
+    {
+        return;
+    }
 
-    tests.expect(runCommand(
-            quote(linker->executablePath()) +
-                " /entry:main /subsystem:console /nodefaultlib /machine:x64 /out:" +
-                quote(directory / "host_cpp_shared.exe") + " " + quote(directory / "host.obj") + " " +
-                quote(directory / "Stage48_4HostApi.lib"),
-            directory / "link_cpp_host.log"),
-        "C++20 host links through the NativeSharp DLL import library without a C++ ABI bridge");
+    tests.expect(runCommand(quote(linker->executablePath()) +
+                                " /entry:main /subsystem:console /nodefaultlib /machine:x64 /out:" +
+                                quote(directory / "host_cpp_shared.exe") + " " + quote(directory / "host.obj") + " " +
+                                quote(directory / "Stage48_4HostApi.lib"),
+                            directory / "link_cpp_host.log"),
+                 "C++20 host links through the NativeSharp DLL import library without a C++ ABI bridge");
 
     PeExecutableVerifier verifier;
     tests.expect(verifier.verify(directory / "host_cpp_shared.exe"),
-        "shared C++ host is a structurally valid PE32+ executable");
-    if (!verifier.verify(directory / "host_cpp_shared.exe")) return;
+                 "shared C++ host is a structurally valid PE32+ executable");
+    if (!verifier.verify(directory / "host_cpp_shared.exe"))
+    {
+        return;
+    }
     const auto& info = verifier.info();
     tests.expect(info.machine == 0x8664 && info.optionalHeaderMagic == 0x020b && info.entryPointRva != 0,
-        "shared C++ host is AMD64 PE32+ with a concrete entry point");
+                 "shared C++ host is AMD64 PE32+ with a concrete entry point");
     tests.expect(info.subsystem == 3 && info.clrDirectoryRva == 0,
-        "shared C++ host is a native Windows console image with no CLR header");
+                 "shared C++ host is a native Windows console image with no CLR header");
     tests.expect(contains(info.importedLibraries, "Stage48_4HostApi.dll"),
-        "shared C++ host imports the NativeSharp DLL by product name");
+                 "shared C++ host imports the NativeSharp DLL by product name");
 
     const std::array<std::string_view, 18> expectedSymbols = {
-        "NS484_Add", "NS484_EchoIntPointer", "NS484_InvokeBuffer", "NS484_EchoPointer",
-        "NS484_EchoPair", "NS484_EchoMode", "NS484_EchoLayout", "NS484_Invoke",
-        "NS484_SetCallback", "NS484_CallCallback", "NS484_Counter_Create", "NS484_Counter_Get",
-        "NS484_Counter_Add", "NS484_Counter_Destroy", "NS484_EchoFixed", "NS484_WriteAnswer",
-        "NS484_WritePair", "NS484_Utf8Checksum"};
+        "NS484_Add",         "NS484_EchoIntPointer",  "NS484_InvokeBuffer",   "NS484_EchoPointer",
+        "NS484_EchoPair",    "NS484_EchoMode",        "NS484_EchoLayout",     "NS484_Invoke",
+        "NS484_SetCallback", "NS484_CallCallback",    "NS484_Counter_Create", "NS484_Counter_Get",
+        "NS484_Counter_Add", "NS484_Counter_Destroy", "NS484_EchoFixed",      "NS484_WriteAnswer",
+        "NS484_WritePair",   "NS484_Utf8Checksum"};
     for (const std::string_view symbol : expectedSymbols)
     {
         tests.expect(importsSymbol(info, "Stage48_4HostApi.dll", symbol),
-            std::string("C++ host imports unmangled C ABI symbol '") + std::string(symbol) + "'");
+                     std::string("C++ host imports unmangled C ABI symbol '") + std::string(symbol) + "'");
     }
     tests.expect(!hasDecoratedNativeSharpImport(info),
-        "C++ host PE import table contains no MSVC C++-decorated NativeSharp symbol");
+                 "C++ host PE import table contains no MSVC C++-decorated NativeSharp symbol");
 }
 
 void testStaticLibraryCppHost(TestContext& tests, const std::filesystem::path& root)
@@ -460,65 +441,69 @@ void testStaticLibraryCppHost(TestContext& tests, const std::filesystem::path& r
     writeProject(directory, "StaticLibrary", apiSource());
     std::string output;
     std::string error;
-    tests.expect(emitProduct(
-            "--emit-project-oop-lib",
-            directory / "Stage48_4HostApi.nsproj",
-            directory / "Stage48_4HostApi.lib",
-            output,
-            error) == ExitCode::Success,
-        "Stage 48.4 emits the NativeSharp static library consumed by C++20");
+    tests.expect(emitProduct("--emit-project-oop-lib", directory / "Stage48_4HostApi.nsproj",
+                             directory / "Stage48_4HostApi.lib", output, error) == ExitCode::Success,
+                 "Stage 48.4 emits the NativeSharp static library consumed by C++20");
 
     const std::string header = readFile(directory / "Stage48_4HostApi.h");
     tests.expect(header.find("#define NS_API\n") != std::string::npos &&
-            header.find("__declspec(dllimport)") == std::string::npos,
-        "static C++ host contract contains no DLL import decoration");
+                     header.find("__declspec(dllimport)") == std::string::npos,
+                 "static C++ host contract contains no DLL import decoration");
 
     writeFile(directory / "host.cpp", cppHostSource());
-    tests.expect(runCommand(
-            clangCppCommand(directory, directory / "host.cpp", directory / "host.obj"),
-            directory / "clang_cpp_host.log"),
-        "Clang C++20 compiles the same host source against the static-library header");
+    tests.expect(runCommand(clangCppCommand(directory, directory / "host.cpp", directory / "host.obj"),
+                            directory / "clang_cpp_host.log"),
+                 "Clang C++20 compiles the same host source against the static-library header");
 
     std::unique_ptr<LldLinker> linker = LldLinker::discover(error);
     tests.expect(linker != nullptr, "Stage 48.4 discovers lld-link for static C++ host certification");
-    if (linker == nullptr) return;
+    if (linker == nullptr)
+    {
+        return;
+    }
 
     std::vector<std::filesystem::path> imports;
     tests.expect(createRuntimeImports(*linker, directory, imports, error),
-        "Stage 48.4 materializes only NativeSharp runtime imports needed by static C++ linkage");
-    if (imports.size() != 4) return;
+                 "Stage 48.4 materializes only NativeSharp runtime imports needed by static C++ linkage");
+    if (imports.size() != 4)
+    {
+        return;
+    }
 
     const std::filesystem::path runtimeLibrary = configuredWindowsRuntimeLibrary();
     const bool runtimeValid = verifyWindowsRuntimeLibrary(runtimeLibrary, error);
-    tests.expect(runtimeValid,
-        "static C++ host consumes the verified independent Windows runtime library");
-    if (!runtimeValid) return;
-    const std::string dependencies = " " + quote(directory / "Stage48_4HostApi.lib") + " " +
-        quote(runtimeLibrary) + " " +
-        quote(imports[0]) + " " + quote(imports[1]) + " " + quote(imports[2]) + " " + quote(imports[3]);
-    tests.expect(runCommand(
-            quote(linker->executablePath()) +
-                " /entry:main /subsystem:console /nodefaultlib /machine:x64 /out:" +
-                quote(directory / "host_cpp_static.exe") + " " + quote(directory / "host.obj") + dependencies,
-            directory / "link_cpp_host.log"),
-        "C++20 host links directly against NativeSharp static library without C++ runtime dependencies");
+    tests.expect(runtimeValid, "static C++ host consumes the verified independent Windows runtime library");
+    if (!runtimeValid)
+    {
+        return;
+    }
+    const std::string dependencies = " " + quote(directory / "Stage48_4HostApi.lib") + " " + quote(runtimeLibrary) +
+                                     " " + quote(imports[0]) + " " + quote(imports[1]) + " " + quote(imports[2]) + " " +
+                                     quote(imports[3]);
+    tests.expect(runCommand(quote(linker->executablePath()) +
+                                " /entry:main /subsystem:console /nodefaultlib /machine:x64 /out:" +
+                                quote(directory / "host_cpp_static.exe") + " " + quote(directory / "host.obj") +
+                                dependencies,
+                            directory / "link_cpp_host.log"),
+                 "C++20 host links directly against NativeSharp static library without C++ runtime dependencies");
 
     PeExecutableVerifier verifier;
     tests.expect(verifier.verify(directory / "host_cpp_static.exe"),
-        "static C++ host is a structurally valid PE32+ executable");
-    if (!verifier.verify(directory / "host_cpp_static.exe")) return;
+                 "static C++ host is a structurally valid PE32+ executable");
+    if (!verifier.verify(directory / "host_cpp_static.exe"))
+    {
+        return;
+    }
     const auto& info = verifier.info();
     tests.expect(info.machine == 0x8664 && info.optionalHeaderMagic == 0x020b && info.entryPointRva != 0,
-        "static C++ host is AMD64 PE32+ with a concrete entry point");
+                 "static C++ host is AMD64 PE32+ with a concrete entry point");
     tests.expect(info.subsystem == 3 && info.clrDirectoryRva == 0,
-        "static C++ host remains native and has no CLR header");
+                 "static C++ host remains native and has no CLR header");
     tests.expect(!contains(info.importedLibraries, "Stage48_4HostApi.dll"),
-        "static C++ host has no dependency on a NativeSharp DLL");
-    tests.expect(contains(info.importedLibraries, "KERNEL32.dll") &&
-            contains(info.importedLibraries, "KERNELBASE.dll"),
-        "static C++ host imports the expected Windows runtime surface only");
-    tests.expect(info.exceptionDirectoryRva != 0,
-        "static C++ host retains NativeSharp Win64 unwind metadata");
+                 "static C++ host has no dependency on a NativeSharp DLL");
+    tests.expect(contains(info.importedLibraries, "KERNEL32.dll") && contains(info.importedLibraries, "KERNELBASE.dll"),
+                 "static C++ host imports the expected Windows runtime surface only");
+    tests.expect(info.exceptionDirectoryRva != 0, "static C++ host retains NativeSharp Win64 unwind metadata");
 }
 
 void testCppLinkageAndTypeGuards(TestContext& tests, const std::filesystem::path& root)
@@ -527,60 +512,56 @@ void testCppLinkageAndTypeGuards(TestContext& tests, const std::filesystem::path
     writeProject(directory, "SharedLibrary", apiSource());
     std::string output;
     std::string error;
-    tests.expect(emitProduct(
-            "--emit-project-oop-dll",
-            directory / "Stage48_4HostApi.nsproj",
-            directory / "Stage48_4HostApi.dll",
-            output,
-            error) == ExitCode::Success,
-        "Stage 48.4 creates the contract used by C++ negative tests");
+    tests.expect(emitProduct("--emit-project-oop-dll", directory / "Stage48_4HostApi.nsproj",
+                             directory / "Stage48_4HostApi.dll", output, error) == ExitCode::Success,
+                 "Stage 48.4 creates the contract used by C++ negative tests");
 
     writeFile(directory / "bad_opaque.cpp", R"CPP(
 #include "Stage48_4HostApi.h"
 int bad(NS_Counter* counter) { return counter->Value; }
 )CPP");
-    tests.expect(!runCommand(
-            clangCppCommand(directory, directory / "bad_opaque.cpp", directory / "bad_opaque.obj"),
-            directory / "bad_opaque.log"),
-        "C++ cannot dereference a NativeSharp opaque class handle");
+    tests.expect(!runCommand(clangCppCommand(directory, directory / "bad_opaque.cpp", directory / "bad_opaque.obj"),
+                             directory / "bad_opaque.log"),
+                 "C++ cannot dereference a NativeSharp opaque class handle");
     tests.expect(readFile(directory / "bad_opaque.log").find("incomplete") != std::string::npos,
-        "opaque C++ misuse fails because NativeSharp object layout is intentionally hidden");
+                 "opaque C++ misuse fails because NativeSharp object layout is intentionally hidden");
 
     writeFile(directory / "bad_callback.cpp", R"CPP(
 #include "Stage48_4HostApi.h"
 static int32_t Wrong(int32_t* value) { return value == nullptr ? 0 : *value; }
 void bad() { NS484_SetCallback(Wrong); }
 )CPP");
-    tests.expect(!runCommand(
-            clangCppCommand(directory, directory / "bad_callback.cpp", directory / "bad_callback.obj"),
-            directory / "bad_callback.log"),
-        "strict C++20 build rejects callback signature mismatch at compile time");
+    tests.expect(!runCommand(clangCppCommand(directory, directory / "bad_callback.cpp", directory / "bad_callback.obj"),
+                             directory / "bad_callback.log"),
+                 "strict C++20 build rejects callback signature mismatch at compile time");
     const std::string callbackLog = readFile(directory / "bad_callback.log");
     tests.expect(callbackLog.find("incompatible") != std::string::npos ||
-            callbackLog.find("no viable conversion") != std::string::npos ||
-            callbackLog.find("no matching function") != std::string::npos ||
-            callbackLog.find("no known conversion") != std::string::npos,
-        "callback misuse diagnostic identifies the C function-pointer incompatibility");
+                     callbackLog.find("no viable conversion") != std::string::npos ||
+                     callbackLog.find("no matching function") != std::string::npos ||
+                     callbackLog.find("no known conversion") != std::string::npos,
+                 "callback misuse diagnostic identifies the C function-pointer incompatibility");
 
     writeFile(directory / "bad_mangled.cpp", R"CPP(
 #include <stdint.h>
 int32_t NS484_Add(int32_t left, int32_t right);
 int main() { return NS484_Add(20, 22) == 42 ? 0 : 1; }
 )CPP");
-    tests.expect(runCommand(
-            clangCppCommand(directory, directory / "bad_mangled.cpp", directory / "bad_mangled.obj"),
-            directory / "bad_mangled_compile.log"),
-        "control C++ source without generated header compiles with ordinary C++ linkage");
+    tests.expect(runCommand(clangCppCommand(directory, directory / "bad_mangled.cpp", directory / "bad_mangled.obj"),
+                            directory / "bad_mangled_compile.log"),
+                 "control C++ source without generated header compiles with ordinary C++ linkage");
 
     std::unique_ptr<LldLinker> linker = LldLinker::discover(error);
     tests.expect(linker != nullptr, "Stage 48.4 discovers lld-link for C++ linkage negative test");
-    if (linker == nullptr) return;
-    tests.expect(!runCommand(
-            quote(linker->executablePath()) +
-                " /entry:main /subsystem:console /nodefaultlib /machine:x64 /out:" +
-                quote(directory / "bad_mangled.exe") + " " + quote(directory / "bad_mangled.obj") + " " +
-                quote(directory / "Stage48_4HostApi.lib"),
-            directory / "bad_mangled_link.log"),
+    if (linker == nullptr)
+    {
+        return;
+    }
+    tests.expect(
+        !runCommand(quote(linker->executablePath()) +
+                        " /entry:main /subsystem:console /nodefaultlib /machine:x64 /out:" +
+                        quote(directory / "bad_mangled.exe") + " " + quote(directory / "bad_mangled.obj") + " " +
+                        quote(directory / "Stage48_4HostApi.lib"),
+                    directory / "bad_mangled_link.log"),
         "omitting generated extern-C declarations makes C++-mangled call fail to link against NativeSharp C ABI");
     const std::string mangledLog = readFile(directory / "bad_mangled_link.log");
 
@@ -599,15 +580,14 @@ int main() { return NS484_Add(20, 22) == 42 ? 0 : 1; }
     // El nombre del simbolo en el log es la evidencia de que la causa es el decorado de nombres,
     // y cualquier enlazador que se pueda usar en serio lo nombra. La redaccion no es contrato.
     tests.expect(mangledLog.find("NS484_Add") != std::string::npos,
-        "negative linkage test exposes C++ name mangling as the reason the C ABI symbol cannot resolve");
+                 "negative linkage test exposes C++ name mangling as the reason the C ABI symbol cannot resolve");
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        nativesharp::tests::evidenceRoot("nativesharp_stage48_4_cpp_host_integration");
+    const std::filesystem::path root = nativesharp::tests::evidenceRoot("nativesharp_stage48_4_cpp_host_integration");
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root, cleanupError);

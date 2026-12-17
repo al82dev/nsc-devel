@@ -18,4 +18,4 @@ public:
 private:
     LlvmOptimizationBudgetTracker* previous_;
 };
-}
+} // namespace nativesharp::llvm_backend

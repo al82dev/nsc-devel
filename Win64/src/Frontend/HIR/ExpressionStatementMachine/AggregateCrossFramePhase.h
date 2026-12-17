@@ -12,4 +12,4 @@ enum class AggregateCrossFramePhase : std::uint8_t
     AwaitValue,
     Ready,
 };
-}
+} // namespace nativesharp::frontend::internal

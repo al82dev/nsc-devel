@@ -14,4 +14,4 @@ struct CoffSymbol final
     std::int32_t sectionNumber = 0;
     bool present = false;
 };
-}
+} // namespace nativesharp::llvm_backend

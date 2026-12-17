@@ -38,7 +38,7 @@ bool sameNodes(const std::vector<CfgNode*>& left, const std::vector<CfgNode*>& r
 {
     return left.size() == right.size() && std::equal(left.begin(), left.end(), right.begin());
 }
-}
+} // namespace
 
 bool CfgVerifier::verify(const CfgModule* module)
 {
@@ -81,7 +81,10 @@ bool CfgVerifier::verify(const CfgModule* module)
     return true;
 }
 
-const std::string& CfgVerifier::error() const noexcept { return error_; }
+const std::string& CfgVerifier::error() const noexcept
+{
+    return error_;
+}
 
 bool CfgVerifier::verifyFunction(const CfgFunction* function)
 {
@@ -157,8 +160,7 @@ bool CfgVerifier::verifyNode(const CfgNode* node, const CfgFunction* function)
     std::unordered_set<const CfgEdge*> localIncoming;
     for (const CfgEdge* edge : node->incomingEdges())
     {
-        if (edge == nullptr || !edges_.contains(edge) || edge->target() != node ||
-            !localIncoming.insert(edge).second)
+        if (edge == nullptr || !edges_.contains(edge) || edge->target() != node || !localIncoming.insert(edge).second)
         {
             return fail("CFG incoming edge registration is inconsistent");
         }
@@ -167,8 +169,7 @@ bool CfgVerifier::verifyNode(const CfgNode* node, const CfgFunction* function)
     std::unordered_set<const CfgEdge*> localOutgoing;
     for (const CfgEdge* edge : node->outgoingEdges())
     {
-        if (edge == nullptr || !edges_.contains(edge) || edge->source() != node ||
-            !localOutgoing.insert(edge).second)
+        if (edge == nullptr || !edges_.contains(edge) || edge->source() != node || !localOutgoing.insert(edge).second)
         {
             return fail("CFG outgoing edge registration is inconsistent");
         }
@@ -178,8 +179,8 @@ bool CfgVerifier::verifyNode(const CfgNode* node, const CfgFunction* function)
 
 bool CfgVerifier::verifyEdge(const CfgEdge* edge, const CfgFunction* function)
 {
-    if (edge == nullptr || edge->source() == nullptr || edge->target() == nullptr ||
-        !nodes_.contains(edge->source()) || !nodes_.contains(edge->target()))
+    if (edge == nullptr || edge->source() == nullptr || edge->target() == nullptr || !nodes_.contains(edge->source()) ||
+        !nodes_.contains(edge->target()))
     {
         return fail("CFG edge endpoints must belong to the same CFG function");
     }
@@ -212,50 +213,47 @@ bool CfgVerifier::verifyTerminatorEdges(const CfgNode* node)
     const std::vector<CfgEdge*>& outgoing = node->outgoingEdges();
     switch (terminator->opcode())
     {
-        case mir::MirOpcode::Jump:
-            if (outgoing.size() != 1 || outgoing[0]->kind() != CfgEdgeKind::Jump ||
-                outgoing[0]->target()->block() != terminator->firstTarget())
-            {
-                return fail("jump terminator must map to one matching CFG jump edge");
-            }
-            return true;
-
-        case mir::MirOpcode::Branch:
+    case mir::MirOpcode::Jump:
+        if (outgoing.size() != 1 || outgoing[0]->kind() != CfgEdgeKind::Jump ||
+            outgoing[0]->target()->block() != terminator->firstTarget())
         {
-            if (outgoing.size() != 2)
-            {
-                return fail("branch terminator must map to exactly two CFG edges");
-            }
-            const CfgEdge* trueEdge = nullptr;
-            const CfgEdge* falseEdge = nullptr;
-            for (const CfgEdge* edge : outgoing)
-            {
-                if (edge->kind() == CfgEdgeKind::BranchTrue)
-                {
-                    trueEdge = edge;
-                }
-                else if (edge->kind() == CfgEdgeKind::BranchFalse)
-                {
-                    falseEdge = edge;
-                }
-            }
-            if (trueEdge == nullptr || falseEdge == nullptr ||
-                trueEdge->target()->block() != terminator->firstTarget() ||
-                falseEdge->target()->block() != terminator->secondTarget())
-            {
-                return fail("branch CFG edges must preserve MIR true/false targets");
-            }
-            return true;
+            return fail("jump terminator must map to one matching CFG jump edge");
         }
+        return true;
 
-        case mir::MirOpcode::Return:
-        case mir::MirOpcode::Unreachable:
-            return outgoing.empty()
-                ? true
-                : fail("return/unreachable MIR block must have no CFG successors");
+    case mir::MirOpcode::Branch:
+    {
+        if (outgoing.size() != 2)
+        {
+            return fail("branch terminator must map to exactly two CFG edges");
+        }
+        const CfgEdge* trueEdge = nullptr;
+        const CfgEdge* falseEdge = nullptr;
+        for (const CfgEdge* edge : outgoing)
+        {
+            if (edge->kind() == CfgEdgeKind::BranchTrue)
+            {
+                trueEdge = edge;
+            }
+            else if (edge->kind() == CfgEdgeKind::BranchFalse)
+            {
+                falseEdge = edge;
+            }
+        }
+        if (trueEdge == nullptr || falseEdge == nullptr || trueEdge->target()->block() != terminator->firstTarget() ||
+            falseEdge->target()->block() != terminator->secondTarget())
+        {
+            return fail("branch CFG edges must preserve MIR true/false targets");
+        }
+        return true;
+    }
 
-        default:
-            return fail("CFG node source MIR block has non-control-flow terminator");
+    case mir::MirOpcode::Return:
+    case mir::MirOpcode::Unreachable:
+        return outgoing.empty() ? true : fail("return/unreachable MIR block must have no CFG successors");
+
+    default:
+        return fail("CFG node source MIR block has non-control-flow terminator");
     }
 }
 
@@ -313,4 +311,4 @@ bool CfgVerifier::fail(std::string message)
     }
     return false;
 }
-}
+} // namespace nativesharp::cfg

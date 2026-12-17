@@ -14,4 +14,4 @@ struct LibraryMetadataGenericSpecialization final
     std::string specializedName;
     std::vector<std::string> typeArguments;
 };
-}
+} // namespace nativesharp::interop

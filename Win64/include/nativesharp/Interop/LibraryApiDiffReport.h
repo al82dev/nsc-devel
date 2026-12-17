@@ -17,4 +17,4 @@ struct LibraryApiDiffReport final
     std::string newAbiSurfaceFingerprint;
     std::vector<LibraryApiChange> changes;
 };
-}
+} // namespace nativesharp::interop

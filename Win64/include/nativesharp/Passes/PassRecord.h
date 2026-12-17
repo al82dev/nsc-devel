@@ -20,4 +20,4 @@ struct PassRecord
     std::size_t cfgBuildsAfter = 0;
     std::size_t dominanceBuildsAfter = 0;
 };
-}
+} // namespace nativesharp::passes

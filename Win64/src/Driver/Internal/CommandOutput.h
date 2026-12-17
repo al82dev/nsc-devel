@@ -15,7 +15,7 @@ struct CommandOutput final
     std::string command;
     std::filesystem::path project;
 
-    ExitCode success(std::ostream &output, std::string_view message, std::string_view extra = {}) const;
-    ExitCode failure(std::ostream &error, std::string_view message, ExitCode code = ExitCode::CommandLineError) const;
+    ExitCode success(std::ostream& output, std::string_view message, std::string_view extra = {}) const;
+    ExitCode failure(std::ostream& error, std::string_view message, ExitCode code = ExitCode::CommandLineError) const;
 };
 } // namespace nativesharp::driver

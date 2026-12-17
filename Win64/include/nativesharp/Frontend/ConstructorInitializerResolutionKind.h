@@ -12,4 +12,4 @@ enum class ConstructorInitializerResolutionKind
     Inaccessible,
     Invalid
 };
-}
+} // namespace nativesharp::frontend

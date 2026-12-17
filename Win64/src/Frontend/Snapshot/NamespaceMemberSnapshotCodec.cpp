@@ -25,7 +25,7 @@ void writeNamespaceFunctionSnapshot(PrecompiledSnapshotWriter& writer, const Nam
     writer.byte(static_cast<std::uint8_t>(function.inliningPolicy));
     writer.u32(static_cast<std::uint32_t>(function.operatorToken));
     writeSnapshotFlags(writer, {function.isReferenceReturn, function.isVariadic, function.isExternC,
-        function.isExportedC, function.isExtension, function.isStaticExtension});
+                                function.isExportedC, function.isExtension, function.isStaticExtension});
 }
 
 bool readNamespaceFunctionSnapshot(PrecompiledSnapshotReader& reader, NamespaceFunctionSymbol& function)
@@ -35,7 +35,10 @@ bool readNamespaceFunctionSnapshot(PrecompiledSnapshotReader& reader, NamespaceF
     function.declaredErrorTypeSyntax = reader.type();
     function.declaredErrorTypeKey = reader.text();
     function.declaredOwnership = static_cast<sema::OwnershipKind>(reader.byte());
-    if (!readSnapshotParameters(reader, function.parameters)) return false;
+    if (!readSnapshotParameters(reader, function.parameters))
+    {
+        return false;
+    }
     function.signatureKey = reader.text();
     function.callableIdentityKey = reader.text();
     function.mangledName = reader.text();
@@ -47,12 +50,14 @@ bool readNamespaceFunctionSnapshot(PrecompiledSnapshotReader& reader, NamespaceF
     for (std::uint32_t bit = 0; bit < 32U; ++bit)
     {
         if ((effectBits & (1U << bit)) != 0U)
+        {
             function.effects = function.effects.with(static_cast<sema::Effect>(1U << bit));
+        }
     }
     function.inliningPolicy = static_cast<InliningPolicy>(reader.byte());
     function.operatorToken = static_cast<lexer::TokenKind>(reader.u32());
     readSnapshotFlags(reader, {&function.isReferenceReturn, &function.isVariadic, &function.isExternC,
-        &function.isExportedC, &function.isExtension, &function.isStaticExtension});
+                               &function.isExportedC, &function.isExtension, &function.isStaticExtension});
     return !reader.failed() && function.effects.bits() == effectBits;
 }
 
@@ -84,4 +89,4 @@ bool readNamespaceStateSnapshot(PrecompiledSnapshotReader& reader, NamespaceStat
     state.stringValue = reader.text();
     return !reader.failed();
 }
-}
+} // namespace nativesharp::frontend

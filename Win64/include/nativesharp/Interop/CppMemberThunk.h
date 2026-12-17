@@ -29,8 +29,13 @@ inline std::string cppDynamicTypeTestSymbol(std::string_view sourceUsr, std::str
     static constexpr char hex[] = "0123456789abcdef";
     std::string symbol(cppMemberThunkPrefix);
     symbol += "typecheck_";
-    const auto append = [&](std::string_view value) {
-        for (unsigned char c : value) { symbol.push_back(hex[c >> 4]); symbol.push_back(hex[c & 15]); }
+    const auto append = [&](std::string_view value)
+    {
+        for (unsigned char c : value)
+        {
+            symbol.push_back(hex[c >> 4]);
+            symbol.push_back(hex[c & 15]);
+        }
     };
     append(sourceUsr);
     symbol.push_back('_');
@@ -41,40 +46,67 @@ inline std::string cppDynamicTypeTestSymbol(std::string_view sourceUsr, std::str
 inline std::optional<std::pair<std::string, std::string>> cppDynamicTypeTestUsrs(std::string_view symbol)
 {
     constexpr std::string_view prefix = "__nsc_cpp_call_typecheck_";
-    if (!symbol.starts_with(prefix)) return std::nullopt;
+    if (!symbol.starts_with(prefix))
+    {
+        return std::nullopt;
+    }
     symbol.remove_prefix(prefix.size());
     const auto separator = symbol.find('_');
-    if (separator == std::string_view::npos) return std::nullopt;
-    const auto decode = [](std::string_view text) -> std::optional<std::string> {
-        if (text.empty() || (text.size() & 1U)) return std::nullopt;
+    if (separator == std::string_view::npos)
+    {
+        return std::nullopt;
+    }
+    const auto decode = [](std::string_view text) -> std::optional<std::string>
+    {
+        if (text.empty() || (text.size() & 1U))
+        {
+            return std::nullopt;
+        }
         std::string out;
-        for (std::size_t i = 0; i < text.size(); i += 2) {
-            const auto digit = [](char c) -> int { return c >= '0' && c <= '9' ? c - '0' :
-                c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; };
+        for (std::size_t i = 0; i < text.size(); i += 2)
+        {
+            const auto digit = [](char c) -> int
+            {
+                return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+            };
             const int hi = digit(text[i]), lo = digit(text[i + 1]);
-            if (hi < 0 || lo < 0) return std::nullopt;
+            if (hi < 0 || lo < 0)
+            {
+                return std::nullopt;
+            }
             out.push_back(static_cast<char>((hi << 4) | lo));
         }
         return out;
     };
     auto source = decode(symbol.substr(0, separator));
     auto target = decode(symbol.substr(separator + 1));
-    if (!source || !target) return std::nullopt;
+    if (!source || !target)
+    {
+        return std::nullopt;
+    }
     return std::pair{std::move(*source), std::move(*target)};
 }
 
 inline std::string cppMemberThunkSymbol(std::string_view ownerUsr, std::string_view methodUsr)
 {
     std::uint64_t hash = 1469598103934665603ULL;
-    const auto mix = [&](std::string_view text) {
-        for (const unsigned char c : text) { hash ^= c; hash *= 1099511628211ULL; }
+    const auto mix = [&](std::string_view text)
+    {
+        for (const unsigned char c : text)
+        {
+            hash ^= c;
+            hash *= 1099511628211ULL;
+        }
     };
     mix(ownerUsr);
     mix("#");
     mix(methodUsr);
     static constexpr char digits[] = "0123456789abcdef";
     std::string symbol(cppMemberThunkPrefix);
-    for (int shift = 60; shift >= 0; shift -= 4) symbol.push_back(digits[(hash >> shift) & 0xF]);
+    for (int shift = 60; shift >= 0; shift -= 4)
+    {
+        symbol.push_back(digits[(hash >> shift) & 0xF]);
+    }
     return symbol;
 }
 
@@ -131,29 +163,50 @@ inline std::string cppDefaultArgumentThunkSymbol(std::string_view ownerUsr, std:
 inline std::string cppInterfaceAdapterName(std::string_view classKey, std::string_view interfaceUsr)
 {
     std::uint64_t hash = 1469598103934665603ULL;
-    for (const unsigned char c : classKey) { hash ^= c; hash *= 1099511628211ULL; }
-    hash ^= '#'; hash *= 1099511628211ULL;
-    for (const unsigned char c : interfaceUsr) { hash ^= c; hash *= 1099511628211ULL; }
+    for (const unsigned char c : classKey)
+    {
+        hash ^= c;
+        hash *= 1099511628211ULL;
+    }
+    hash ^= '#';
+    hash *= 1099511628211ULL;
+    for (const unsigned char c : interfaceUsr)
+    {
+        hash ^= c;
+        hash *= 1099511628211ULL;
+    }
     static constexpr char digits[] = "0123456789abcdef";
     std::string name("__nsc_cpp_iface_");
-    for (int shift = 60; shift >= 0; shift -= 4) name.push_back(digits[(hash >> shift) & 0xF]);
+    for (int shift = 60; shift >= 0; shift -= 4)
+    {
+        name.push_back(digits[(hash >> shift) & 0xF]);
+    }
     return name;
 }
+
 inline std::string cppInterfaceBindSymbol(std::string_view classKey, std::string_view interfaceUsr)
 {
     return cppInterfaceAdapterName(classKey, interfaceUsr) + "_bind";
 }
+
 // X3-01: the adapter's entry `void* f(void* storage, args...)` that constructs it with the base constructor whose
 //     symbol is given (the same ABI as that constructor). / La entrada del adaptador que lo construye con ese
 //     constructor de la base (la misma ABI que ese constructor).
 inline std::string cppInterfaceConstructSymbol(std::string_view adapterName, std::string_view constructorSymbol)
 {
     std::uint64_t hash = 1469598103934665603ULL;
-    for (const unsigned char c : constructorSymbol) { hash ^= c; hash *= 1099511628211ULL; }
+    for (const unsigned char c : constructorSymbol)
+    {
+        hash ^= c;
+        hash *= 1099511628211ULL;
+    }
     static constexpr char digits[] = "0123456789abcdef";
     std::string name(adapterName);
     name += "_c";
-    for (int shift = 60; shift >= 0; shift -= 4) name.push_back(digits[(hash >> shift) & 0xF]);
+    for (int shift = 60; shift >= 0; shift -= 4)
+    {
+        name.push_back(digits[(hash >> shift) & 0xF]);
+    }
     return name;
 }
 
@@ -204,4 +257,4 @@ inline std::string cppDefaultArgumentThunkUsr(std::string_view usr, std::size_t 
 {
     return std::string(usr) + "@nsc-default:" + std::to_string(arity);
 }
-}
+} // namespace nativesharp::interop

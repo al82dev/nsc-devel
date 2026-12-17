@@ -49,4 +49,4 @@ struct NamedTypeDeclarationPart final
     const ast::AstNode* syntax = nullptr;
     std::string sourcePath;
 };
-}
+} // namespace nativesharp::frontend

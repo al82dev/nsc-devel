@@ -29,8 +29,7 @@ public:
     ~LlvmModule();
 
     static std::unique_ptr<LlvmModule> parseText(std::string_view ir, std::string& error);
-    static std::unique_ptr<LlvmModule> parseBitcode(
-        std::span<const std::uint8_t> bitcode, std::string& error);
+    static std::unique_ptr<LlvmModule> parseBitcode(std::span<const std::uint8_t> bitcode, std::string& error);
     bool verify(std::string& error) const;
     std::string text() const;
     bool streamTextSha256(std::string& hexDigest, std::uint64_t& byteCount) const;
@@ -52,4 +51,4 @@ private:
     void* context_ = nullptr;
     void* module_ = nullptr;
 };
-}
+} // namespace nativesharp::llvm_backend

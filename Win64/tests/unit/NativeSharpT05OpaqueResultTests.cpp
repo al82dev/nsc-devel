@@ -19,8 +19,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -30,27 +30,19 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source,
-    std::string_view outputType = "Exe",
-    std::string_view items = "<Compile Include=\"**/*.ns\" />")
+std::filesystem::path writeProject(const std::filesystem::path& directory, std::string_view name,
+                                   std::string_view source, std::string_view outputType = "Exe",
+                                   std::string_view items = "<Compile Include=\"**/*.ns\" />")
 {
     const auto project = directory / (std::string(name) + ".nsproj");
-    writeFile(project,
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><OutputType>" + std::string(outputType) +
-        "</OutputType></PropertyGroup><ItemGroup>" + std::string(items) +
-        "</ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>" + std::string(name) + "</Name><OutputType>" +
+                           std::string(outputType) + "</OutputType></PropertyGroup><ItemGroup>" + std::string(items) +
+                           "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return project;
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -61,55 +53,49 @@ ExitCode runDriver(
     return result;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source,
-    int expected,
-    std::string& diagnostic,
-    std::string_view items = "<Compile Include=\"**/*.ns\" />")
+bool compileAndRun(const std::filesystem::path& directory, std::string_view name, std::string_view source, int expected,
+                   std::string& diagnostic, std::string_view items = "<Compile Include=\"**/*.ns\" />")
 {
     const auto project = writeProject(directory, name, source, "Exe", items);
     const std::string projectText = project.string();
     const std::string executableText = (directory / (std::string(name) + ".exe")).string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, "-O0", "-o",
+                                                       executableText};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
-    if (result != ExitCode::Success) return false;
+    if (result != ExitCode::Success)
+    {
+        return false;
+    }
     const int observed = std::system(("\"" + executableText + "\"").c_str());
-    if (observed == expected) return true;
-    diagnostic += "process exit code " + std::to_string(observed) +
-        ", expected " + std::to_string(expected);
+    if (observed == expected)
+    {
+        return true;
+    }
+    diagnostic += "process exit code " + std::to_string(observed) + ", expected " + std::to_string(expected);
     return false;
 }
 
-bool rejected(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejected(const std::filesystem::path& directory, std::string_view name, std::string_view source,
+              std::string_view expected, std::string& diagnostic)
 {
     const auto project = writeProject(directory, name, source);
     const std::string projectText = project.string();
-    const std::array<std::string_view, 2> arguments = {
-        "--check-project-interfaces", projectText};
+    const std::array<std::string_view, 2> arguments = {"--check-project-interfaces", projectText};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
     return result != ExitCode::Success && diagnostic.find(expected) != std::string::npos;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t05_opaque_results";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t05_opaque_results";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
@@ -142,9 +128,9 @@ class Program
         return value.Score();
     }
 }
-)NS", 42, diagnostic),
-        "some Trait returns one nominal stack value and forwards its trait surface (" +
-            diagnostic + ")");
+)NS",
+                               42, diagnostic),
+                 "some Trait returns one nominal stack value and forwards its trait surface (" + diagnostic + ")");
 
     diagnostic.clear();
     tests.expect(compileAndRun(root / "recursive", "OpaqueRecursive", std::string(prelude) + R"NS(
@@ -157,9 +143,10 @@ class Factory
     }
 }
 class Program { public static int Main() { return Factory.Make(2).Score(); } }
-)NS", 42, diagnostic),
-        "self-recursion reuses the declaration's opaque identity instead of nesting wrappers (" +
-            diagnostic + ")");
+)NS",
+                               42, diagnostic),
+                 "self-recursion reuses the declaration's opaque identity instead of nesting wrappers (" + diagnostic +
+                     ")");
 
     diagnostic.clear();
     tests.expect(rejected(root / "mismatch", "OpaqueMismatch", std::string(prelude) + R"NS(
@@ -173,16 +160,18 @@ class Factory
     }
 }
 class Program { public static int Main() { return 0; } }
-)NS", "different concrete types", diagnostic),
-        "all non-recursive return paths must resolve to one concrete type (" + diagnostic + ")");
+)NS",
+                          "different concrete types", diagnostic),
+                 "all non-recursive return paths must resolve to one concrete type (" + diagnostic + ")");
 
     diagnostic.clear();
     tests.expect(rejected(root / "not_trait", "OpaqueNotTrait", R"NS(
 class Number { }
 class Factory { public static some Number Make() { return new Number(); } }
 class Program { public static int Main() { return 0; } }
-)NS", "is not a visible trait", diagnostic),
-        "some requires a trait rather than an arbitrary nominal type (" + diagnostic + ")");
+)NS",
+                          "is not a visible trait", diagnostic),
+                 "some requires a trait rather than an arbitrary nominal type (" + diagnostic + ")");
 
     diagnostic.clear();
     tests.expect(rejected(root / "not_conforming", "OpaqueNotConforming", R"NS(
@@ -190,8 +179,9 @@ trait IScore { int Score(); }
 class Number { public int Score() { return 42; } }
 class Factory { public static some IScore Make() { return new Number(); } }
 class Program { public static int Main() { return 0; } }
-)NS", "does not implement trait", diagnostic),
-        "matching member names do not replace nominal trait conformance (" + diagnostic + ")");
+)NS",
+                          "does not implement trait", diagnostic),
+                 "matching member names do not replace nominal trait conformance (" + diagnostic + ")");
 
     diagnostic.clear();
     tests.expect(rejected(root / "invalid_position", "OpaqueInvalidPosition", R"NS(
@@ -201,17 +191,18 @@ class Program
     private some IScore value;
     public static int Main() { return 0; }
 }
-)NS", "permitted only as the direct return type", diagnostic),
-        "some Trait is rejected outside a direct function or method return type (" +
-            diagnostic + ")");
+)NS",
+                          "permitted only as the direct return type", diagnostic),
+                 "some Trait is rejected outside a direct function or method return type (" + diagnostic + ")");
 
     diagnostic.clear();
     tests.expect(rejected(root / "struct_base", "OpaqueStructBase", R"NS(
 class Base { }
 struct Invalid : Base { }
 class Program { public static int Main() { return 0; } }
-)NS", "a struct cannot inherit class", diagnostic),
-        "the struct trait syntax cannot silently become class inheritance (" + diagnostic + ")");
+)NS",
+                          "a struct cannot inherit class", diagnostic),
+                 "the struct trait syntax cannot silently become class inheritance (" + diagnostic + ")");
 
     diagnostic.clear();
     tests.expect(compileAndRun(root / "inherited", "OpaqueInherited", R"NS(
@@ -220,9 +211,10 @@ trait IDerived : IBase { }
 class Number : IDerived { public int Score() { return 42; } }
 class Factory { public static some IDerived Make() { return new Number(); } }
 class Program { public static int Main() { return Factory.Make().Score(); } }
-)NS", 42, diagnostic),
-        "an opaque wrapper forwards inherited trait requirements in stable base-first order (" +
-            diagnostic + ")");
+)NS",
+                               42, diagnostic),
+                 "an opaque wrapper forwards inherited trait requirements in stable base-first order (" + diagnostic +
+                     ")");
 
     const std::filesystem::path producer = root / "modules" / "Producer";
     const auto producerProject = writeProject(producer, "OpaqueResultApi", R"NS(
@@ -240,11 +232,12 @@ namespace OpaqueResultApi
         public static some IScore Make() { return new HiddenScore(); }
     }
 }
-)NS", "StaticLibrary");
+)NS",
+                                              "StaticLibrary");
     const std::string producerProjectText = producerProject.string();
     const std::string libraryText = (producer / "OpaqueResultApi.lib").string();
-    const std::array<std::string_view, 5> producerArguments = {
-        "--emit-project-oop-lib", producerProjectText, "-O0", "-o", libraryText};
+    const std::array<std::string_view, 5> producerArguments = {"--emit-project-oop-lib", producerProjectText, "-O0",
+                                                               "-o", libraryText};
     std::string output;
     std::string error;
     const ExitCode producerResult = runDriver(producerArguments, output, error);
@@ -252,26 +245,25 @@ namespace OpaqueResultApi
 
     nativesharp::interop::LibraryMetadata metadata;
     std::string metadataError;
-    const bool metadataRead = producerResult == ExitCode::Success &&
-        nativesharp::interop::LibraryMetadataCodec{}.read(
-            producer / "OpaqueResultApi.nsmeta", metadata, metadataError);
-    const auto wrapper = std::ranges::find_if(metadata.types, [](const auto& type)
-    {
-        return type.fullyQualifiedName.find("__nsc_some_") != std::string::npos;
-    });
-    tests.expect(metadataRead &&
-            wrapper != metadata.types.end() &&
-            wrapper->kind == nativesharp::interop::LibraryMetadataTypeKind::Struct &&
-            (wrapper->flags & nativesharp::interop::kMetadataTypeOpaqueResult) != 0U &&
-            !wrapper->interfaceTypeKeys.empty() && wrapper->fields.size() == 1U &&
-            wrapper->associatedItems.size() == 1U &&
-            wrapper->associatedItems.front().name == "Item" &&
-            wrapper->associatedItems.front().hasDefault &&
-            wrapper->size == wrapper->fields.front().size &&
-            wrapper->alignment == wrapper->fields.front().alignment,
-        "metadata publishes the one-field opaque-result contract and one trait for the "
-        "declaration-scoped opaque identity (" +
-            metadataError + diagnostic + ")");
+    const bool metadataRead =
+        producerResult == ExitCode::Success &&
+        nativesharp::interop::LibraryMetadataCodec{}.read(producer / "OpaqueResultApi.nsmeta", metadata, metadataError);
+    const auto wrapper =
+        std::ranges::find_if(metadata.types,
+                             [](const auto& type)
+                             {
+                                 return type.fullyQualifiedName.find("__nsc_some_") != std::string::npos;
+                             });
+    tests.expect(metadataRead && wrapper != metadata.types.end() &&
+                     wrapper->kind == nativesharp::interop::LibraryMetadataTypeKind::Struct &&
+                     (wrapper->flags & nativesharp::interop::kMetadataTypeOpaqueResult) != 0U &&
+                     !wrapper->interfaceTypeKeys.empty() && wrapper->fields.size() == 1U &&
+                     wrapper->associatedItems.size() == 1U && wrapper->associatedItems.front().name == "Item" &&
+                     wrapper->associatedItems.front().hasDefault && wrapper->size == wrapper->fields.front().size &&
+                     wrapper->alignment == wrapper->fields.front().alignment,
+                 "metadata publishes the one-field opaque-result contract and one trait for the "
+                 "declaration-scoped opaque identity (" +
+                     metadataError + diagnostic + ")");
 
     bool rejectedDownlevel = false;
     if (metadataRead)
@@ -282,51 +274,52 @@ namespace OpaqueResultApi
         nativesharp::interop::LibraryMetadataCodec labelCodec;
         rejectedDownlevel = nativesharp::tests::metadataSurvivesReservedBytes(
             labelCodec, metadata, 29, root / "modules" / "OpaqueResultApi-sample-29.nsmeta", downlevelError);
-        if (!rejectedDownlevel) diagnostic += downlevelError;
+        if (!rejectedDownlevel)
+        {
+            diagnostic += downlevelError;
+        }
     }
     tests.expect(rejectedDownlevel,
-        "a reserved header bytes neither refuses nor erases an opaque-result identity contract (" + diagnostic + ")");
+                 "a reserved header bytes neither refuses nor erases an opaque-result identity contract (" +
+                     diagnostic + ")");
 
     std::ostringstream abiReport;
     if (metadataRead)
+    {
         nativesharp::interop::LibraryAbiReporter::write(metadata, abiReport);
-    tests.expect(
-        abiReport.str().find("kind=opaque-result") != std::string::npos &&
-            abiReport.str().find("associated-item #0 kind=type name=Item") !=
-                std::string::npos,
-        "the ABI report names the opaque identity and its associated contract");
+    }
+    tests.expect(abiReport.str().find("kind=opaque-result") != std::string::npos &&
+                     abiReport.str().find("associated-item #0 kind=type name=Item") != std::string::npos,
+                 "the ABI report names the opaque identity and its associated contract");
 
     bool malformedRejected = false;
     bool flagRemovalBreaksCompatibility = false;
     if (metadataRead && wrapper != metadata.types.end())
     {
         nativesharp::interop::LibraryMetadata malformed = metadata;
-        const std::size_t wrapperIndex = static_cast<std::size_t>(
-            std::distance(metadata.types.begin(), wrapper));
+        const std::size_t wrapperIndex = static_cast<std::size_t>(std::distance(metadata.types.begin(), wrapper));
         malformed.types[wrapperIndex].fields.clear();
         std::string malformedError;
-        malformedRejected = !nativesharp::interop::LibraryMetadataCodec{}
-            .verifyCurrentCompiler(malformed, malformedError) &&
+        malformedRejected =
+            !nativesharp::interop::LibraryMetadataCodec{}.verifyCurrentCompiler(malformed, malformedError) &&
             malformedError.find("one-field struct") != std::string::npos;
 
         nativesharp::interop::LibraryMetadata erased = metadata;
-        erased.types[wrapperIndex].flags &= static_cast<std::uint16_t>(
-            ~nativesharp::interop::kMetadataTypeOpaqueResult);
+        erased.types[wrapperIndex].flags &=
+            static_cast<std::uint16_t>(~nativesharp::interop::kMetadataTypeOpaqueResult);
         const nativesharp::interop::LibraryApiDiffReport diff =
             nativesharp::interop::LibraryApiDiffer::compare(metadata, erased);
         flagRemovalBreaksCompatibility = !diff.sourceCompatible || !diff.abiCompatible;
     }
-    tests.expect(malformedRejected,
-        "NSMETA rejects an opaque identity whose one-field representation was corrupted");
+    tests.expect(malformedRejected, "NSMETA rejects an opaque identity whose one-field representation was corrupted");
     tests.expect(flagRemovalBreaksCompatibility,
-        "API/ABI diff classifies erasing the opaque-result flag as a compatibility change");
+                 "API/ABI diff classifies erasing the opaque-result flag as a compatibility change");
 
-    const std::string_view consumerItems =
-        "<Compile Include=\"**/*.ns\" />"
-        "<LibraryReference Include=\"../Producer/OpaqueResultApi.lib\" />";
+    const std::string_view consumerItems = "<Compile Include=\"**/*.ns\" />"
+                                           "<LibraryReference Include=\"../Producer/OpaqueResultApi.lib\" />";
     diagnostic.clear();
-    const bool consumerPassed = producerResult == ExitCode::Success && compileAndRun(
-        root / "modules" / "Consumer", "OpaqueResultConsumer", R"NS(
+    const bool consumerPassed = producerResult == ExitCode::Success &&
+                                compileAndRun(root / "modules" / "Consumer", "OpaqueResultConsumer", R"NS(
 using OpaqueResultApi;
 class Program
 {
@@ -339,10 +332,11 @@ class Program
         return Read(Factory.Make());
     }
 }
-)NS", 42, diagnostic, consumerItems);
-    tests.expect(consumerPassed,
-        "a LibraryReference consumer uses the opaque trait surface without naming the hidden "
-        "concrete type (" + diagnostic + ")");
+)NS",
+                                              42, diagnostic, consumerItems);
+    tests.expect(consumerPassed, "a LibraryReference consumer uses the opaque trait surface without naming the hidden "
+                                 "concrete type (" +
+                                     diagnostic + ")");
 
     return tests.resultKeeping(root);
 }

@@ -8,4 +8,4 @@ enum class FuncletKind
     CppCatch,
     Cleanup
 };
-}
+} // namespace nativesharp::llvm_backend

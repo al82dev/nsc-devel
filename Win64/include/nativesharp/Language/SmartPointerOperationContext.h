@@ -16,4 +16,4 @@ struct SmartPointerOperationContext final
     bool payloadSendSync = false;
     bool producerModulePinned = true;
 };
-}
+} // namespace nativesharp::language

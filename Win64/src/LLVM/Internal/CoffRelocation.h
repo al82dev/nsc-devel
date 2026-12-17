@@ -14,4 +14,4 @@ struct CoffRelocation final
     std::uint32_t symbolIndex = 0;
     std::uint16_t type = 0;
 };
-}
+} // namespace nativesharp::llvm_backend

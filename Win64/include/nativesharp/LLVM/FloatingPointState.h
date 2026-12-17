@@ -15,4 +15,4 @@ struct FloatingPointState final
 
     bool operator==(const FloatingPointState&) const = default;
 };
-}
+} // namespace nativesharp::llvm_backend

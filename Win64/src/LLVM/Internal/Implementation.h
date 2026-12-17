@@ -6,9 +6,7 @@ class LlvmLowerer::Implementation final
 public:
     explicit Implementation(std::span<sema::Symbol* const> globalSymbols);
 
-    std::unique_ptr<LlvmModule> lower(
-        const passes::OptimizationModule* optimizedModule,
-        std::string& error);
+    std::unique_ptr<LlvmModule> lower(const passes::OptimizationModule* optimizedModule, std::string& error);
 
 private:
 #include "LlvmLowererFieldInfo.h"
@@ -26,59 +24,29 @@ private:
     bool lowerFunctions(std::string& error);
     bool lowerFunction(const mir::MirFunction* function, std::string& error);
     bool lowerInstruction(const mir::MirInstruction* instruction, std::string& error);
-    bool lowerInstructionGroup01(
-        const mir::MirInstruction* instruction,
-        LLVMValueRef& result,
-        const std::string& name,
-        std::string& error);
-    bool lowerInstructionGroup02(
-        const mir::MirInstruction* instruction,
-        LLVMValueRef& result,
-        const std::string& name,
-        std::string& error);
-    bool lowerInstructionGroup03(
-        const mir::MirInstruction* instruction,
-        LLVMValueRef& result,
-        const std::string& name,
-        std::string& error);
-    bool lowerInstructionGroup03Remainder(
-        const mir::MirInstruction* instruction,
-        LLVMValueRef& result,
-        const std::string& name,
-        std::string& error);
-    bool lowerInstructionGroup04(
-        const mir::MirInstruction* instruction,
-        LLVMValueRef& result,
-        const std::string& name,
-        std::string& error);
-    bool lowerInstructionGroup05(
-        const mir::MirInstruction* instruction,
-        LLVMValueRef& result,
-        const std::string& name,
-        std::string& error);
-    bool finishInstruction(
-        const mir::MirInstruction* instruction,
-        LLVMValueRef result,
-        std::string& error);
+    bool lowerInstructionGroup01(const mir::MirInstruction* instruction, LLVMValueRef& result, const std::string& name,
+                                 std::string& error);
+    bool lowerInstructionGroup02(const mir::MirInstruction* instruction, LLVMValueRef& result, const std::string& name,
+                                 std::string& error);
+    bool lowerInstructionGroup03(const mir::MirInstruction* instruction, LLVMValueRef& result, const std::string& name,
+                                 std::string& error);
+    bool lowerInstructionGroup03Remainder(const mir::MirInstruction* instruction, LLVMValueRef& result,
+                                          const std::string& name, std::string& error);
+    bool lowerInstructionGroup04(const mir::MirInstruction* instruction, LLVMValueRef& result, const std::string& name,
+                                 std::string& error);
+    bool lowerInstructionGroup05(const mir::MirInstruction* instruction, LLVMValueRef& result, const std::string& name,
+                                 std::string& error);
+    bool finishInstruction(const mir::MirInstruction* instruction, LLVMValueRef result, std::string& error);
     LLVMValueRef lowerBasicArithmetic(const mir::MirInstruction* instruction, std::string& error);
     LLVMValueRef lowerDivision(const mir::MirInstruction* instruction, std::string& error);
     LLVMValueRef lowerBitwise(const mir::MirInstruction* instruction, std::string& error);
     LLVMValueRef lowerShift(const mir::MirInstruction* instruction, std::string& error);
     LLVMValueRef lowerComparison(const mir::MirInstruction* instruction, std::string& error);
     LLVMValueRef lowerConversion(const mir::MirInstruction* instruction, std::string& error);
-    LLVMValueRef lowerFloatingToInteger(
-        LLVMValueRef source,
-        const sema::Type* sourceType,
-        const sema::Type* destinationType,
-        const std::string& name,
-        std::string& error);
-    LLVMValueRef castInteger(
-        LLVMValueRef value,
-        const sema::Type* sourceType,
-        const sema::Type* destinationType,
-        bool signExtend,
-        const std::string& name,
-        std::string& error);
+    LLVMValueRef lowerFloatingToInteger(LLVMValueRef source, const sema::Type* sourceType,
+                                        const sema::Type* destinationType, const std::string& name, std::string& error);
+    LLVMValueRef castInteger(LLVMValueRef value, const sema::Type* sourceType, const sema::Type* destinationType,
+                             bool signExtend, const std::string& name, std::string& error);
     LLVMValueRef lowerPointerArithmetic(const mir::MirInstruction* instruction, std::string& error);
     LLVMValueRef lowerPointerDifference(const mir::MirInstruction* instruction, std::string& error);
     LLVMValueRef lowerCall(const mir::MirInstruction* instruction, std::string& error);
@@ -87,29 +55,16 @@ private:
     LLVMValueRef lowerIndexAddress(const mir::MirInstruction* instruction, std::string& error);
     LLVMValueRef lowerExtractField(const mir::MirInstruction* instruction, std::string& error);
     LLVMValueRef lowerCountedAllocation(const mir::MirInstruction* instruction, std::string& error);
-    bool guardOrTrap(
-        LLVMValueRef validCondition,
-        LlvmTrapReason reason,
-        const std::string& stem,
-        std::string& error);
+    bool guardOrTrap(LLVMValueRef validCondition, LlvmTrapReason reason, const std::string& stem, std::string& error);
     bool completePhi(const DeferredPhi& deferred, std::string& error);
     LLVMTypeRef llvmType(const sema::Type* type, std::string& error);
     LLVMTypeRef llvmFunctionType(const sema::Type* type, std::string& error);
-    LLVMValueRef llvmConstant(
-        const sema::ConstantValue& constant,
-        const sema::Type* type,
-        std::string& error,
-        bool allowStringInstruction);
+    LLVMValueRef llvmConstant(const sema::ConstantValue& constant, const sema::Type* type, std::string& error,
+                              bool allowStringInstruction);
     std::optional<target::TypeLayout> layoutOf(const sema::Type* type) const;
-    LLVMValueRef operand(
-        const mir::MirInstruction* instruction,
-        std::size_t index,
-        std::string& error);
+    LLVMValueRef operand(const mir::MirInstruction* instruction, std::size_t index, std::string& error);
     LLVMValueRef symbolStorage(const sema::Symbol* symbol) const noexcept;
-    bool failInstruction(
-        const mir::MirInstruction* instruction,
-        const std::string& message,
-        std::string& error) const;
+    bool failInstruction(const mir::MirInstruction* instruction, const std::string& message, std::string& error) const;
 
     std::vector<sema::Symbol*> globalSymbols_;
     target::TargetDataLayout targetLayout_;

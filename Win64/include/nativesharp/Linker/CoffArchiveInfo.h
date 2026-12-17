@@ -11,4 +11,4 @@ struct CoffArchiveInfo final
     std::size_t memberCount = 0;
     std::vector<std::string> symbolNames;
 };
-}
+} // namespace nativesharp::linker

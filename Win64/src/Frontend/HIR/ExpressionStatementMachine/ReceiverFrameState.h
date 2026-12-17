@@ -11,4 +11,4 @@ struct ReceiverFrameState final
     std::unique_ptr<ProjectOopHirNode> lowered;
     bool materializeTemporary = false;
 };
-}
+} // namespace nativesharp::frontend::internal

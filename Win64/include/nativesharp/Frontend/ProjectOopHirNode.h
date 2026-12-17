@@ -24,8 +24,11 @@
 #include <unordered_map>
 #include <vector>
 
-
-namespace nativesharp::interop::abi_plan { struct VariadicCallPlan; struct Plan; }
+namespace nativesharp::interop::abi_plan
+{
+struct VariadicCallPlan;
+struct Plan;
+} // namespace nativesharp::interop::abi_plan
 
 namespace nativesharp::frontend
 {
@@ -196,4 +199,4 @@ struct ProjectOopHirNode final
     std::vector<std::size_t> argumentParameterOrdinals;
     std::vector<std::unique_ptr<ProjectOopHirNode>> children;
 };
-}
+} // namespace nativesharp::frontend

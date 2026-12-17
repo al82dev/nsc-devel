@@ -11,4 +11,4 @@ class ProjectInterfaceModelDumper final
 public:
     static void dump(const ProjectInterfaceModel& model, std::ostream& output);
 };
-}
+} // namespace nativesharp::frontend

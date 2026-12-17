@@ -25,12 +25,12 @@ void writeFile(const std::filesystem::path& path, std::string_view contents)
 }
 
 bool compileAndRun(const std::filesystem::path& project, const std::filesystem::path& executable,
-    std::string_view optimization, std::string& diagnostic)
+                   std::string_view optimization, std::string& diagnostic)
 {
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, optimization, "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, optimization, "-o",
+                                                       executableText};
     std::ostringstream output;
     std::ostringstream error;
     if (Driver{}.run(arguments, output, error) != ExitCode::Success)
@@ -42,7 +42,7 @@ bool compileAndRun(const std::filesystem::path& project, const std::filesystem::
     diagnostic = "exit=" + std::to_string(exitCode);
     return exitCode == 42;
 }
-}
+} // namespace
 
 int main()
 {
@@ -51,13 +51,13 @@ int main()
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
-    const std::string threadingProject =
-        (std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) /
-            "stdlib/NativeSharp.Core.Threading/NativeSharp.Core.Threading.nsproj").generic_string();
+    const std::string threadingProject = (std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) /
+                                          "stdlib/NativeSharp.Core.Threading/NativeSharp.Core.Threading.nsproj")
+                                             .generic_string();
     writeFile(root / "PerWorkerQueuesItem374.nsproj",
-        "<Project><PropertyGroup><Name>PerWorkerQueuesItem374</Name></PropertyGroup><ItemGroup>"
-        "<Compile Include=\"Main.ns\"/><ProjectReference Include=\"" + threadingProject +
-        "\"/></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>PerWorkerQueuesItem374</Name></PropertyGroup><ItemGroup>"
+              "<Compile Include=\"Main.ns\"/><ProjectReference Include=\"" +
+                  threadingProject + "\"/></ItemGroup></Project>");
     writeFile(root / "Main.ns", R"NS(
 using NativeSharp.Core.Threading;
 class State
@@ -94,20 +94,25 @@ public class Program
 )NS");
 
     std::string diagnostic;
-    tests.expect(compileAndRun(root / "PerWorkerQueuesItem374.nsproj",
-                     root / "PerWorkerQueuesO0.exe", "-O0", diagnostic),
+    tests.expect(
+        compileAndRun(root / "PerWorkerQueuesItem374.nsproj", root / "PerWorkerQueuesO0.exe", "-O0", diagnostic),
         "directed per-worker FIFO queues execute independently at O0 (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(compileAndRun(root / "PerWorkerQueuesItem374.nsproj", root / "PerWorkerQueuesO1.exe", "-O1", diagnostic),
+    tests.expect(
+        compileAndRun(root / "PerWorkerQueuesItem374.nsproj", root / "PerWorkerQueuesO1.exe", "-O1", diagnostic),
         "directed per-worker FIFO queues execute independently at O1 (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(compileAndRun(root / "PerWorkerQueuesItem374.nsproj",
-                     root / "PerWorkerQueuesO2.exe", "-O2", diagnostic),
+    tests.expect(
+        compileAndRun(root / "PerWorkerQueuesItem374.nsproj", root / "PerWorkerQueuesO2.exe", "-O2", diagnostic),
         "directed per-worker FIFO queues execute independently at O2 (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(compileAndRun(root / "PerWorkerQueuesItem374.nsproj", root / "PerWorkerQueuesO3.exe", "-O3", diagnostic),
+    tests.expect(
+        compileAndRun(root / "PerWorkerQueuesItem374.nsproj", root / "PerWorkerQueuesO3.exe", "-O3", diagnostic),
         "directed per-worker FIFO queues execute independently at O3 (" + diagnostic + ")");
     const int result = tests.result();
-    if (result == 0) std::filesystem::remove_all(root, filesystemError);
+    if (result == 0)
+    {
+        std::filesystem::remove_all(root, filesystemError);
+    }
     return result;
 }

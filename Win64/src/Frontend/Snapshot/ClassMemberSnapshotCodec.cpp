@@ -45,7 +45,10 @@ bool readMemberSignature(PrecompiledSnapshotReader& reader, ClassMemberSymbol& m
     member.declaredPointerKnownAlignment = static_cast<std::size_t>(reader.u64());
     member.declaredPointerAddressSpace = reader.u32();
     member.declaredOwnership = static_cast<sema::OwnershipKind>(reader.byte());
-    if (!readSnapshotParameters(reader, member.parameters)) return false;
+    if (!readSnapshotParameters(reader, member.parameters))
+    {
+        return false;
+    }
     member.ffiUnwindPolicy = static_cast<ast::FfiUnwindSyntaxKind>(reader.byte());
     member.signatureKey = reader.text();
     return !reader.failed();
@@ -63,7 +66,10 @@ void writeMemberContracts(PrecompiledSnapshotWriter& writer, const ClassMemberSy
     for (const auto& origins : member.pointerOutputObjectOrigins)
     {
         writer.u32(static_cast<std::uint32_t>(origins.size()));
-        for (const auto origin : origins) writer.u32(origin);
+        for (const auto origin : origins)
+        {
+            writer.u32(origin);
+        }
     }
     writer.node(member.bitWidthSyntax);
     writer.byte(static_cast<std::uint8_t>(member.inliningPolicy));
@@ -84,17 +90,26 @@ bool readMemberContracts(PrecompiledSnapshotReader& reader, ClassMemberSymbol& m
     member.lifetimeOutlivesConstraints = readSnapshotTextPairs(reader);
     member.parameterEscapeSummary = readSnapshotEscapes(reader);
     const std::uint32_t outputCount = reader.u32();
-    if (reader.failed() || (outputCount != 0 && outputCount != member.parameters.size())) return false;
+    if (reader.failed() || (outputCount != 0 && outputCount != member.parameters.size()))
+    {
+        return false;
+    }
     member.pointerOutputObjectOrigins.resize(outputCount);
     for (auto& origins : member.pointerOutputObjectOrigins)
     {
         const std::uint32_t count = reader.u32();
-        if (reader.failed() || count > member.parameters.size()) return false;
+        if (reader.failed() || count > member.parameters.size())
+        {
+            return false;
+        }
         origins.resize(count);
         for (auto& origin : origins)
         {
             origin = reader.u32();
-            if (reader.failed() || origin >= member.parameters.size()) return false;
+            if (reader.failed() || origin >= member.parameters.size())
+            {
+                return false;
+            }
         }
     }
     member.bitWidthSyntax = reader.node();
@@ -103,7 +118,9 @@ bool readMemberContracts(PrecompiledSnapshotReader& reader, ClassMemberSymbol& m
     for (std::uint32_t bit = 0; bit < 32U; ++bit)
     {
         if ((effectBits & (1U << bit)) != 0U)
+        {
             member.effects = member.effects.with(static_cast<sema::Effect>(1U << bit));
+        }
     }
     member.importDllName = reader.text();
     member.cAbiName = reader.text();
@@ -117,33 +134,94 @@ bool readMemberContracts(PrecompiledSnapshotReader& reader, ClassMemberSymbol& m
 
 void writeMemberFlags(PrecompiledSnapshotWriter& writer, const ClassMemberSymbol& member)
 {
-    writeSnapshotFlags(writer, {member.isPrecompiled, member.isTransportedInlineBody,
-        member.declaredPointerPointeeReadonly, member.declaredPointerNullable, member.declaredPointerHasProvenance,
-        member.hasImplicitThis, member.declaringTypeIsStruct, member.isStatic, member.isNewSlot, member.isReadonly,
-        member.isReferenceReturn, member.isVolatile, member.isConst, member.isBitField, member.isUnnamedBitField,
-        member.isNoHeap, member.isUnsafe, member.isVirtual, member.isOverride, member.isAbstract, member.isSealed,
-        member.isExported, member.isExternC, member.isExportedC, member.isVariadic, member.isImportedC,
-        member.importRequiresRuntimeBinding, member.isCompilerGenerated, member.isEvent, member.isEventBacking,
-        member.isPropertyAccessor, member.isIndexerAccessor, member.isGetter, member.isSetter, member.isInit,
-        member.isRequired, member.isUserOperator, member.isUserConversion, member.isImplicitUserConversion,
-        member.ownsAccessorStorage, member.isEnumConstant});
+    writeSnapshotFlags(writer, {member.isPrecompiled,
+                                member.isTransportedInlineBody,
+                                member.declaredPointerPointeeReadonly,
+                                member.declaredPointerNullable,
+                                member.declaredPointerHasProvenance,
+                                member.hasImplicitThis,
+                                member.declaringTypeIsStruct,
+                                member.isStatic,
+                                member.isNewSlot,
+                                member.isReadonly,
+                                member.isReferenceReturn,
+                                member.isVolatile,
+                                member.isConst,
+                                member.isBitField,
+                                member.isUnnamedBitField,
+                                member.isNoHeap,
+                                member.isUnsafe,
+                                member.isVirtual,
+                                member.isOverride,
+                                member.isAbstract,
+                                member.isSealed,
+                                member.isExported,
+                                member.isExternC,
+                                member.isExportedC,
+                                member.isVariadic,
+                                member.isImportedC,
+                                member.importRequiresRuntimeBinding,
+                                member.isCompilerGenerated,
+                                member.isEvent,
+                                member.isEventBacking,
+                                member.isPropertyAccessor,
+                                member.isIndexerAccessor,
+                                member.isGetter,
+                                member.isSetter,
+                                member.isInit,
+                                member.isRequired,
+                                member.isUserOperator,
+                                member.isUserConversion,
+                                member.isImplicitUserConversion,
+                                member.ownsAccessorStorage,
+                                member.isEnumConstant});
 }
 
 void readMemberFlags(PrecompiledSnapshotReader& reader, ClassMemberSymbol& member)
 {
-    readSnapshotFlags(reader, {&member.isPrecompiled, &member.isTransportedInlineBody,
-        &member.declaredPointerPointeeReadonly, &member.declaredPointerNullable,
-        &member.declaredPointerHasProvenance, &member.hasImplicitThis, &member.declaringTypeIsStruct,
-        &member.isStatic, &member.isNewSlot, &member.isReadonly, &member.isReferenceReturn, &member.isVolatile,
-        &member.isConst, &member.isBitField, &member.isUnnamedBitField, &member.isNoHeap, &member.isUnsafe,
-        &member.isVirtual, &member.isOverride, &member.isAbstract, &member.isSealed, &member.isExported,
-        &member.isExternC, &member.isExportedC, &member.isVariadic, &member.isImportedC,
-        &member.importRequiresRuntimeBinding, &member.isCompilerGenerated, &member.isEvent, &member.isEventBacking,
-        &member.isPropertyAccessor, &member.isIndexerAccessor, &member.isGetter, &member.isSetter, &member.isInit,
-        &member.isRequired, &member.isUserOperator, &member.isUserConversion, &member.isImplicitUserConversion,
-        &member.ownsAccessorStorage, &member.isEnumConstant});
+    readSnapshotFlags(reader, {&member.isPrecompiled,
+                               &member.isTransportedInlineBody,
+                               &member.declaredPointerPointeeReadonly,
+                               &member.declaredPointerNullable,
+                               &member.declaredPointerHasProvenance,
+                               &member.hasImplicitThis,
+                               &member.declaringTypeIsStruct,
+                               &member.isStatic,
+                               &member.isNewSlot,
+                               &member.isReadonly,
+                               &member.isReferenceReturn,
+                               &member.isVolatile,
+                               &member.isConst,
+                               &member.isBitField,
+                               &member.isUnnamedBitField,
+                               &member.isNoHeap,
+                               &member.isUnsafe,
+                               &member.isVirtual,
+                               &member.isOverride,
+                               &member.isAbstract,
+                               &member.isSealed,
+                               &member.isExported,
+                               &member.isExternC,
+                               &member.isExportedC,
+                               &member.isVariadic,
+                               &member.isImportedC,
+                               &member.importRequiresRuntimeBinding,
+                               &member.isCompilerGenerated,
+                               &member.isEvent,
+                               &member.isEventBacking,
+                               &member.isPropertyAccessor,
+                               &member.isIndexerAccessor,
+                               &member.isGetter,
+                               &member.isSetter,
+                               &member.isInit,
+                               &member.isRequired,
+                               &member.isUserOperator,
+                               &member.isUserConversion,
+                               &member.isImplicitUserConversion,
+                               &member.ownsAccessorStorage,
+                               &member.isEnumConstant});
 }
-}
+} // namespace
 
 void writeClassMemberSnapshot(PrecompiledSnapshotWriter& writer, const ClassMemberSymbol& member)
 {
@@ -154,8 +232,11 @@ void writeClassMemberSnapshot(PrecompiledSnapshotWriter& writer, const ClassMemb
 
 bool readClassMemberSnapshot(PrecompiledSnapshotReader& reader, ClassMemberSymbol& member)
 {
-    if (!readMemberSignature(reader, member) || !readMemberContracts(reader, member)) return false;
+    if (!readMemberSignature(reader, member) || !readMemberContracts(reader, member))
+    {
+        return false;
+    }
     readMemberFlags(reader, member);
     return !reader.failed();
 }
-}
+} // namespace nativesharp::frontend

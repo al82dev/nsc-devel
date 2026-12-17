@@ -11,4 +11,4 @@ struct PromotedField final
     bool isPublic = false;
     bool isReadonly = false;
 };
-}
+} // namespace nativesharp::language

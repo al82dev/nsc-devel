@@ -9,4 +9,4 @@ enum class StaticInitializationState
     Initialized,
     Failed
 };
-}
+} // namespace nativesharp::language

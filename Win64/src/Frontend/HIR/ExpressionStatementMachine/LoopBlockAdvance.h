@@ -10,4 +10,4 @@ enum class LoopBlockAdvance : std::uint8_t
     Complete,
     Error,
 };
-}
+} // namespace nativesharp::frontend::internal

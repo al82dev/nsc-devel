@@ -10,4 +10,4 @@ enum class NamespaceCallFrameStage : std::uint8_t
     Arguments,
     Ready,
 };
-}
+} // namespace nativesharp::frontend::internal

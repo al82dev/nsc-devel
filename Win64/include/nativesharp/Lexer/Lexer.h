@@ -37,11 +37,7 @@ private:
 
     Token lexIdentifierOrKeyword(std::uint32_t begin);
     Token lexNumber(std::uint32_t begin);
-    std::optional<Token> lexPrefixedNumber(
-        std::uint32_t begin,
-        int& base,
-        std::uint32_t& digitsBegin,
-        bool& prefixed);
+    std::optional<Token> lexPrefixedNumber(std::uint32_t begin, int& base, std::uint32_t& digitsBegin, bool& prefixed);
     std::optional<Token> lexDecimalNumber(std::uint32_t begin);
     Token lexIntegerNumber(std::uint32_t begin, std::uint32_t digitsBegin, int base);
     Token lexCharacter(std::uint32_t begin);
@@ -62,13 +58,9 @@ private:
 
     bool decodeEscape(std::string& output, std::uint32_t literalBegin);
     bool decodeEscapeByte(std::uint8_t& output, std::uint32_t literalBegin);
-    bool decodeUnicodeCodePoint(
-        std::uint32_t& output, std::uint32_t literalBegin, std::size_t digitCount);
-    void reportInvalid(
-        std::uint32_t begin,
-        std::uint32_t end,
-        std::string message,
-        diagnostics::DiagnosticId id = diagnostics::DiagnosticId::UnexpectedCharacter);
+    bool decodeUnicodeCodePoint(std::uint32_t& output, std::uint32_t literalBegin, std::size_t digitCount);
+    void reportInvalid(std::uint32_t begin, std::uint32_t end, std::string message,
+                       diagnostics::DiagnosticId id = diagnostics::DiagnosticId::UnexpectedCharacter);
 
     // L-011: conditional compilation directives (`#define`, `#undef`, `#if`, `#elif`, `#else`, `#endif`), as in C#.
     //     / Directivas de compilacion condicional, como en C#.
@@ -76,6 +68,7 @@ private:
     void processDirectiveLine();
     std::optional<bool> evaluateDirectiveCondition(std::string_view expression) const;
     bool conditionActive() const noexcept;
+
     struct ConditionFrame
     {
         bool parentActive = true;
@@ -97,4 +90,4 @@ private:
     bool insideAssemblyBody_ = false;
     std::uint32_t assemblyBraceDepth_ = 0;
 };
-}
+} // namespace nativesharp::lexer

@@ -8,4 +8,4 @@ enum LLVMChecksumKind
     CSK_SHA1,
     CSK_SHA256
 };
-}
+} // namespace nativesharp::llvm_api

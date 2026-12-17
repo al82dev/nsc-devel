@@ -48,12 +48,9 @@ public:
     /// ES: Lee y revisa el sidecar de cada referencia a biblioteca estatica cuando ThinLTO corre con
     ///     `mode` y `level`. Devuelve false con `error` solo si no se puede calcular la identidad de
     ///     compatibilidad de este build.
-    bool collect(
-        const frontend::ProjectCompilation& compilation,
-        llvm_backend::LinkTimeOptimizationMode mode,
-        llvm_backend::LlvmOptimizationLevel level,
-        llvm_backend::DebugInformationKind debugInformation,
-        std::string& error);
+    bool collect(const frontend::ProjectCompilation& compilation, llvm_backend::LinkTimeOptimizationMode mode,
+                 llvm_backend::LlvmOptimizationLevel level, llvm_backend::DebugInformationKind debugInformation,
+                 std::string& error);
 
     /// EN: For an executable or a DLL whose ThinLTO runs (item 50): the program symbols the native
     ///     inputs of the link may need, that is `roots` (entry point or exports) plus every undefined
@@ -67,9 +64,8 @@ public:
     ///     que no se consume por sidecar. Vacio cuando ThinLTO no corre, cuando el runtime se construye
     ///     con el programa o cuando no se puede leer una entrada: toda definicion queda visible
     ///     entonces. Se llama antes de takeLibraries().
-    std::optional<std::vector<std::string>> preservedSymbols(
-        std::span<const std::filesystem::path> linkLibraries,
-        std::span<const std::string> roots) const;
+    std::optional<std::vector<std::string>> preservedSymbols(std::span<const std::filesystem::path> linkLibraries,
+                                                             std::span<const std::string> roots) const;
 
     /// EN: Hands the accepted units to the object generator; the instance keeps only the report.
     /// ES: Entrega las unidades aceptadas al generador de objetos; la instancia conserva el informe.
@@ -80,10 +76,8 @@ public:
     /// ES: Reemplaza cada biblioteca cuyos objetos trae `bundle` por un archivo direccionado por
     ///     contenido con esos objetos, en la misma posicion de `linkLibraries`. Devuelve false con
     ///     `error`.
-    bool replaceLinkLibraries(
-        const llvm_backend::ProjectOopObjectBundle& bundle,
-        std::vector<std::filesystem::path>& linkLibraries,
-        std::string& error);
+    bool replaceLinkLibraries(const llvm_backend::ProjectOopObjectBundle& bundle,
+                              std::vector<std::filesystem::path>& linkLibraries, std::string& error);
 
     /// EN: Prints `thinlto-libraries:` and one `thinlto-library-fallback:` line per rejected sidecar
     ///     when ThinLTO ran; nothing otherwise.
@@ -99,13 +93,10 @@ public:
     ///     de la .lib y la .nsmeta en staging, la identidad de compatibilidad y las unidades, en
     ///     `sidecarStage`. Desde el punto 53 la identidad agrega la biblioteca de runtime configurada
     ///     y el sidecar lista la metadata de cada biblioteca que referencia `compilation`.
-    static bool writeSidecar(
-        const llvm_backend::ProjectOopObjectBundle& bundle,
-        const frontend::ProjectCompilation& compilation,
-        const std::filesystem::path& libraryStage,
-        const std::filesystem::path& metadataStage,
-        const std::filesystem::path& sidecarStage,
-        std::string& error);
+    static bool writeSidecar(const llvm_backend::ProjectOopObjectBundle& bundle,
+                             const frontend::ProjectCompilation& compilation, const std::filesystem::path& libraryStage,
+                             const std::filesystem::path& metadataStage, const std::filesystem::path& sidecarStage,
+                             std::string& error);
 
 private:
     bool active_ = false;

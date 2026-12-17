@@ -2,5 +2,11 @@
 
 namespace nativesharp::language
 {
-enum class SimdLaneKind { SignedInteger, UnsignedInteger, FloatingPoint, Mask };
-}
+enum class SimdLaneKind
+{
+    SignedInteger,
+    UnsignedInteger,
+    FloatingPoint,
+    Mask
+};
+} // namespace nativesharp::language

@@ -31,4 +31,4 @@ private:
     std::unique_lock<std::mutex> lock_;
 #endif
 };
-}
+} // namespace nativesharp::llvm_backend

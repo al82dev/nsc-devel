@@ -31,10 +31,7 @@ std::string readFile(const std::filesystem::path& path)
     return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -44,7 +41,7 @@ nativesharp::ExitCode runDriver(
     error = err.str();
     return result;
 }
-}
+} // namespace
 
 int main()
 {
@@ -52,8 +49,7 @@ int main()
     using nativesharp::tests::TestContext;
 
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t30_console_input";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t30_console_input";
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
@@ -61,8 +57,8 @@ int main()
     const std::filesystem::path coreRoot = root / "core";
     const std::string coreProject = (coreRoot / "NativeSharp.Core.nsproj").generic_string();
     writeFile(coreRoot / "NativeSharp.Core.nsproj",
-        "<Project><PropertyGroup><Name>NativeSharpCore</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>NativeSharpCore</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
     writeFile(coreRoot / "Console.ns", R"NS(
 namespace NativeSharp.Core
 {
@@ -101,9 +97,9 @@ namespace NativeSharp.Core
 }
 )NS");
     writeFile(root / "ConsoleInput.nsproj",
-        "<Project><PropertyGroup><Name>ConsoleInput</Name></PropertyGroup><ItemGroup>"
-        "<Compile Include=\"**/*.ns\"/><ProjectReference Include=\"" + coreProject +
-        "\"/></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>ConsoleInput</Name></PropertyGroup><ItemGroup>"
+              "<Compile Include=\"**/*.ns\"/><ProjectReference Include=\"" +
+                  coreProject + "\"/></ItemGroup></Project>");
     writeFile(root / "Main.ns", R"NS(
 using NativeSharp.Core;
 
@@ -148,11 +144,9 @@ public class Program
     const std::string project = (root / "ConsoleInput.nsproj").string();
     const std::string executable = (root / "ConsoleInput.exe").string();
     const std::string developmentRuntime =
-        (std::filesystem::path(NSC_BINARY_DIR) /
-            "generated/NativeSharp.Runtime.Win32.lib").string();
+        (std::filesystem::path(NSC_BINARY_DIR) / "generated/NativeSharp.Runtime.Win32.lib").string();
     _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", developmentRuntime.c_str());
-    const std::array<std::string_view, 5> arguments = {
-        "-O0", "--emit-project-oop-exe", project, "-o", executable};
+    const std::array<std::string_view, 5> arguments = {"-O0", "--emit-project-oop-exe", project, "-o", executable};
     std::string output;
     std::string error;
     const bool emitted = runDriver(arguments, output, error) == ExitCode::Success;
@@ -164,60 +158,52 @@ public class Program
         const std::filesystem::path standardOutput = root / "stdout.txt";
         const std::filesystem::path standardError = root / "stderr.txt";
         writeFile(input, "alpha\r\ntoolong\n\nMéxico\r\n");
-        const std::string command =
-            "cmd.exe /d /s /c \"\"" + executable + "\" < \"" + input.string() +
-            "\" > \"" + standardOutput.string() + "\" 2> \"" + standardError.string() + "\"\"";
+        const std::string command = "cmd.exe /d /s /c \"\"" + executable + "\" < \"" + input.string() + "\" > \"" +
+                                    standardOutput.string() + "\" 2> \"" + standardError.string() + "\"\"";
         const int processResult = std::system(command.c_str());
         tests.expect(processResult == 0,
-            "redirected stdin distinguishes lines, empty input, insufficient buffer, Unicode and EOF");
+                     "redirected stdin distinguishes lines, empty input, insufficient buffer, Unicode and EOF");
         tests.expect(readFile(standardOutput) == "true 42\r\n\r\n",
-            "primitive and zero-argument Console overloads preserve the canonical formatting");
+                     "primitive and zero-argument Console overloads preserve the canonical formatting");
         tests.expect(readFile(standardError) == "7\r\n\r\n",
-            "primitive and zero-argument Console error overloads preserve canonical formatting");
+                     "primitive and zero-argument Console error overloads preserve canonical formatting");
 
         const std::filesystem::path pipeOutput = root / "pipe-stdout.txt";
         const std::filesystem::path pipeError = root / "pipe-stderr.txt";
-        const std::string pipeCommand =
-            "cmd.exe /d /s /c \"type \"" + input.string() + "\" | \"" + executable +
-            "\" > \"" + pipeOutput.string() + "\" 2> \"" + pipeError.string() + "\"\"";
+        const std::string pipeCommand = "cmd.exe /d /s /c \"type \"" + input.string() + "\" | \"" + executable +
+                                        "\" > \"" + pipeOutput.string() + "\" 2> \"" + pipeError.string() + "\"\"";
         const int pipeResult = std::system(pipeCommand.c_str());
-        tests.expect(pipeResult == 0 && readFile(pipeOutput) == "true 42\r\n\r\n" &&
-                readFile(pipeError) == "7\r\n\r\n",
-            "stdin consumes a redirected pipe with the same deterministic line contract");
+        tests.expect(pipeResult == 0 && readFile(pipeOutput) == "true 42\r\n\r\n" && readFile(pipeError) == "7\r\n\r\n",
+                     "stdin consumes a redirected pipe with the same deterministic line contract");
     }
 
     nativesharp::runtime::WindowsRuntimeBuilder runtimeBuilder;
     std::string runtimeError;
-    const std::unique_ptr<nativesharp::llvm_backend::LlvmModule> runtime =
-        runtimeBuilder.buildSupport(runtimeError);
+    const std::unique_ptr<nativesharp::llvm_backend::LlvmModule> runtime = runtimeBuilder.buildSupport(runtimeError);
     tests.expect(runtime != nullptr && runtimeError.empty() &&
-            runtime->text().find("define ptr @__nativesharp_console_readline(ptr") !=
-                std::string::npos,
-        "Windows runtime publishes the versioned Console.ReadLine hook (" + runtimeError + ")");
+                     runtime->text().find("define ptr @__nativesharp_console_readline(ptr") != std::string::npos,
+                 "Windows runtime publishes the versioned Console.ReadLine hook (" + runtimeError + ")");
 
-    const std::string consoleSource = readFile(
-        std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/Console.ns");
-    const std::array<std::string_view, 8> primitiveTypes = {
-        "bool", "char", "int", "uint", "long", "ulong", "float", "double"};
+    const std::string consoleSource =
+        readFile(std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/Console.ns");
+    const std::array<std::string_view, 8> primitiveTypes = {"bool", "char",  "int",   "uint",
+                                                            "long", "ulong", "float", "double"};
     bool completePrimitiveSurface = true;
     for (const std::string_view type : primitiveTypes)
     {
-        for (const std::string_view operation :
-            {"Write", "WriteLine", "ErrorWrite", "ErrorWriteLine"})
+        for (const std::string_view operation : {"Write", "WriteLine", "ErrorWrite", "ErrorWriteLine"})
         {
             const std::string signature =
                 "public static void " + std::string(operation) + "(" + std::string(type) + " value)";
-            completePrimitiveSurface =
-                completePrimitiveSurface && consoleSource.find(signature) != std::string::npos;
+            completePrimitiveSurface = completePrimitiveSurface && consoleSource.find(signature) != std::string::npos;
         }
     }
-    tests.expect(completePrimitiveSurface,
-        "NativeSharp.Core.Console publishes all primitive stdout/stderr overloads");
+    tests.expect(completePrimitiveSurface, "NativeSharp.Core.Console publishes all primitive stdout/stderr overloads");
     tests.expect(consoleSource.find("public static void Write()") != std::string::npos &&
-            consoleSource.find("public static void WriteLine()") != std::string::npos &&
-            consoleSource.find("public static void ErrorWrite()") != std::string::npos &&
-            consoleSource.find("public static void ErrorWriteLine()") != std::string::npos,
-        "NativeSharp.Core.Console publishes zero-argument stdout/stderr overloads");
+                     consoleSource.find("public static void WriteLine()") != std::string::npos &&
+                     consoleSource.find("public static void ErrorWrite()") != std::string::npos &&
+                     consoleSource.find("public static void ErrorWriteLine()") != std::string::npos,
+                 "NativeSharp.Core.Console publishes zero-argument stdout/stderr overloads");
 
     return tests.resultKeeping(root);
 }

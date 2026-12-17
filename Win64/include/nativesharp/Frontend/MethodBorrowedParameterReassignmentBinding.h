@@ -47,4 +47,4 @@ struct MethodBorrowedParameterReassignmentBinding final
     std::vector<std::size_t> possibleSourceOwnerLocalOrdinals;
     std::vector<std::size_t> possibleSourceOwnerParameterOrdinals;
 };
-}
+} // namespace nativesharp::frontend

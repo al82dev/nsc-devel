@@ -16,4 +16,4 @@ struct MethodScope final
     std::size_t depth = 0;
     std::vector<std::size_t> localOrdinals;
 };
-}
+} // namespace nativesharp::frontend

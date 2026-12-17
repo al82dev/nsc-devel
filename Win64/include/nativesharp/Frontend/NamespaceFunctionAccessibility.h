@@ -35,4 +35,4 @@ enum class NamespaceFunctionAccessibility
     Internal,
     Public
 };
-}
+} // namespace nativesharp::frontend

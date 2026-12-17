@@ -41,4 +41,4 @@ private:
     SourceAccessRecording* previous_ = nullptr;
     std::unordered_set<std::uint32_t> fileIds_;
 };
-}
+} // namespace nativesharp::source

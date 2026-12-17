@@ -10,11 +10,8 @@ namespace nativesharp::linker
 class ScopedTemporaryDirectory final
 {
 public:
-    static std::unique_ptr<ScopedTemporaryDirectory> create(
-        std::string_view prefix,
-        std::string_view stageLabel,
-        std::string_view keepRoot,
-        std::string& error);
+    static std::unique_ptr<ScopedTemporaryDirectory> create(std::string_view prefix, std::string_view stageLabel,
+                                                            std::string_view keepRoot, std::string& error);
 
     ScopedTemporaryDirectory(const ScopedTemporaryDirectory&) = delete;
     ScopedTemporaryDirectory& operator=(const ScopedTemporaryDirectory&) = delete;
@@ -29,4 +26,4 @@ private:
     std::filesystem::path path_;
     bool keep_ = false;
 };
-}
+} // namespace nativesharp::linker

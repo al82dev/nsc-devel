@@ -42,23 +42,20 @@ ExitCode runDriver(std::span<const std::string_view> arguments, std::string& out
     return result;
 }
 
-bool buildExecutable(
-    const std::filesystem::path& project,
-    const std::filesystem::path& executable,
-    std::string_view level,
-    std::string& diagnostic)
+bool buildExecutable(const std::filesystem::path& project, const std::filesystem::path& executable,
+                     std::string_view level, std::string& diagnostic)
 {
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, level, "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, level, "-o",
+                                                       executableText};
     std::string output;
     std::string error;
     const bool ok = runDriver(arguments, output, error) == ExitCode::Success;
     diagnostic = error + output;
     return ok;
 }
-}
+} // namespace
 
 int main()
 {
@@ -71,58 +68,53 @@ int main()
 
     const std::string threadingProject =
         (sourceRoot / "stdlib/NativeSharp.Core.Threading/NativeSharp.Core.Threading.nsproj").generic_string();
-    const std::array<std::string_view, 2> dumpArguments = {
-        "--dump-project-oop-llvm", threadingProject};
+    const std::array<std::string_view, 2> dumpArguments = {"--dump-project-oop-llvm", threadingProject};
     std::string libraryIr;
     std::string libraryError;
-    const bool libraryCompiled =
-        runDriver(dumpArguments, libraryIr, libraryError) == ExitCode::Success;
+    const bool libraryCompiled = runDriver(dumpArguments, libraryIr, libraryError) == ExitCode::Success;
     tests.expect(libraryCompiled,
-        "the threading library compiles with named synchronization overloads (" + libraryError + ")");
-    tests.expect(
-        libraryIr.find("call i64 @__nativesharp_mutex_create_named(") != std::string::npos &&
-            libraryIr.find("call i64 @__nativesharp_semaphore_create_named(") != std::string::npos &&
-            libraryIr.find("call i64 @__nativesharp_event_create_named(") != std::string::npos,
-        "all three named constructors lower to their dedicated runtime hooks");
+                 "the threading library compiles with named synchronization overloads (" + libraryError + ")");
+    tests.expect(libraryIr.find("call i64 @__nativesharp_mutex_create_named(") != std::string::npos &&
+                     libraryIr.find("call i64 @__nativesharp_semaphore_create_named(") != std::string::npos &&
+                     libraryIr.find("call i64 @__nativesharp_event_create_named(") != std::string::npos,
+                 "all three named constructors lower to their dedicated runtime hooks");
 
     nativesharp::runtime::WindowsRuntimeBuilder runtimeBuilder;
     std::string runtimeError;
     auto runtimeModule = runtimeBuilder.buildSupport(runtimeError);
     tests.expect(runtimeModule != nullptr && runtimeError.empty(),
-        "the runtime module builds with named kernel-object support (" + runtimeError + ")");
+                 "the runtime module builds with named kernel-object support (" + runtimeError + ")");
     if (runtimeModule != nullptr)
     {
         std::string verifyError;
         tests.expect(runtimeModule->verify(verifyError),
-            "the runtime module with named synchronization verifies (" + verifyError + ")");
+                     "the runtime module with named synchronization verifies (" + verifyError + ")");
         const std::string runtimeIr = runtimeModule->text();
-        tests.expect(
-            runtimeIr.find("define i64 @__nativesharp_mutex_create_named(") != std::string::npos &&
-                runtimeIr.find("define i64 @__nativesharp_semaphore_create_named(") != std::string::npos &&
-                runtimeIr.find("define i64 @__nativesharp_event_create_named(") != std::string::npos,
-            "the runtime exports named mutex, semaphore, and event creation");
+        tests.expect(runtimeIr.find("define i64 @__nativesharp_mutex_create_named(") != std::string::npos &&
+                         runtimeIr.find("define i64 @__nativesharp_semaphore_create_named(") != std::string::npos &&
+                         runtimeIr.find("define i64 @__nativesharp_event_create_named(") != std::string::npos,
+                     "the runtime exports named mutex, semaphore, and event creation");
         tests.expect(runtimeIr.find("ansi_buffer") != std::string::npos,
-            "NativeSharp object names are copied to null-terminated ANSI buffers");
+                     "NativeSharp object names are copied to null-terminated ANSI buffers");
     }
 
-    const std::string uniqueName = "NativeSharp_Item370_" +
-        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const std::string uniqueName =
+        "NativeSharp_Item370_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     const auto waiterDirectory = root / "waiter";
     const auto signalerDirectory = root / "signaler";
-    const std::string projectPrefix =
-        "<Project><PropertyGroup><Name>Item370</Name></PropertyGroup><ItemGroup>"
-        "<Compile Include=\"Main.ns\"/><ProjectReference Include=\"" + threadingProject +
-        "\"/></ItemGroup></Project>";
+    const std::string projectPrefix = "<Project><PropertyGroup><Name>Item370</Name></PropertyGroup><ItemGroup>"
+                                      "<Compile Include=\"Main.ns\"/><ProjectReference Include=\"" +
+                                      threadingProject + "\"/></ItemGroup></Project>";
     writeFile(waiterDirectory / "Waiter.nsproj", projectPrefix);
     writeFile(signalerDirectory / "Signaler.nsproj", projectPrefix);
     writeFile(waiterDirectory / "Main.ns",
-        "using NativeSharp.Core.Threading; public class Program { public static int Main() { "
-        "raii Event ready = new Event(false, false, \"" + uniqueName +
-        "\"); return ready.Wait(15000) ? 42 : 1; } }");
+              "using NativeSharp.Core.Threading; public class Program { public static int Main() { "
+              "raii Event ready = new Event(false, false, \"" +
+                  uniqueName + "\"); return ready.Wait(15000) ? 42 : 1; } }");
     writeFile(signalerDirectory / "Main.ns",
-        "using NativeSharp.Core.Threading; public class Program { public static int Main() { "
-        "raii Event ready = new Event(false, false, \"" + uniqueName +
-        "\"); ready.Set(); return 42; } }");
+              "using NativeSharp.Core.Threading; public class Program { public static int Main() { "
+              "raii Event ready = new Event(false, false, \"" +
+                  uniqueName + "\"); ready.Set(); return 42; } }");
 
     for (const std::string_view level : {"-O0", "-O1", "-O2", "-O3"})
     {
@@ -130,18 +122,21 @@ int main()
         const auto signalerExecutable = signalerDirectory / ("Signaler" + std::string(level) + ".exe");
         std::string waiterDiagnostic;
         std::string signalerDiagnostic;
-        const bool waiterBuilt = buildExecutable(
-            waiterDirectory / "Waiter.nsproj", waiterExecutable, level, waiterDiagnostic);
-        const bool signalerBuilt = buildExecutable(
-            signalerDirectory / "Signaler.nsproj", signalerExecutable, level, signalerDiagnostic);
+        const bool waiterBuilt =
+            buildExecutable(waiterDirectory / "Waiter.nsproj", waiterExecutable, level, waiterDiagnostic);
+        const bool signalerBuilt =
+            buildExecutable(signalerDirectory / "Signaler.nsproj", signalerExecutable, level, signalerDiagnostic);
         tests.expect(waiterBuilt, std::string(level) + ": the cross-process waiter builds (" + waiterDiagnostic + ")");
-        tests.expect(signalerBuilt, std::string(level) + ": the cross-process signaler builds (" + signalerDiagnostic + ")");
+        tests.expect(signalerBuilt,
+                     std::string(level) + ": the cross-process signaler builds (" + signalerDiagnostic + ")");
 
         if (waiterBuilt && signalerBuilt)
         {
-            auto waiter = std::async(std::launch::async, [&waiterExecutable]() {
-                return std::system(("\"" + waiterExecutable.string() + "\"").c_str());
-            });
+            auto waiter = std::async(std::launch::async,
+                                     [&waiterExecutable]()
+                                     {
+                                         return std::system(("\"" + waiterExecutable.string() + "\"").c_str());
+                                     });
             bool waiterReady = false;
             while (!waiterReady)
             {
@@ -155,20 +150,18 @@ int main()
                     std::this_thread::sleep_for(std::chrono::milliseconds(20));
                 }
             }
-            tests.expect(waiterReady,
-                "the waiter creates the named event before the signaler starts");
-            const int signalerExit = waiterReady
-                ? std::system(("\"" + signalerExecutable.string() + "\"").c_str())
-                : 1;
+            tests.expect(waiterReady, "the waiter creates the named event before the signaler starts");
+            const int signalerExit = waiterReady ? std::system(("\"" + signalerExecutable.string() + "\"").c_str()) : 1;
             const int waiterExit = waiter.get();
-            tests.expect(signalerExit == 42,
-                "the second process opens and signals the named event");
-            tests.expect(waiterExit == 42,
-                "the first process observes the signal through the shared named event");
+            tests.expect(signalerExit == 42, "the second process opens and signals the named event");
+            tests.expect(waiterExit == 42, "the first process observes the signal through the shared named event");
         }
     }
 
     const int result = tests.result();
-    if (result == 0) std::filesystem::remove_all(root, filesystemError);
+    if (result == 0)
+    {
+        std::filesystem::remove_all(root, filesystemError);
+    }
     return result;
 }

@@ -32,29 +32,44 @@ using TemplateParents = std::unordered_map<const ast::AstNode*, const ast::AstNo
 TemplateParents templateParents(const ast::AstNode* root)
 {
     TemplateParents parents;
-    if (!root) return parents;
+    if (!root)
+    {
+        return parents;
+    }
     std::vector<const ast::AstNode*> pending{root};
     parents.emplace(root, nullptr);
     while (!pending.empty())
     {
         const auto* node = pending.back();
         pending.pop_back();
-        const auto add = [&](const ast::AstNode* child) {
-            if (child && parents.emplace(child, node).second) pending.push_back(child);
+        const auto add = [&](const ast::AstNode* child)
+        {
+            if (child && parents.emplace(child, node).second)
+            {
+                pending.push_back(child);
+            }
         };
         add(node->first());
         add(node->second());
         add(node->third());
-        for (const auto* child : node->children()) add(child);
+        for (const auto* child : node->children())
+        {
+            add(child);
+        }
     }
     return parents;
 }
 
 bool earlierBlockLocal(const ast::AstNode* statement, std::string_view name)
 {
-    if (!statement) return false;
+    if (!statement)
+    {
+        return false;
+    }
     if (statement->kind() == ast::AstNodeKind::VariableDeclarationStatement)
+    {
         return statement->text() == name;
+    }
     if (statement->kind() == ast::AstNodeKind::DeconstructionDeclarationStatement)
     {
         std::vector<const ast::AstNode*> pending(statement->children().begin(), statement->children().end());
@@ -62,10 +77,16 @@ bool earlierBlockLocal(const ast::AstNode* statement, std::string_view name)
         {
             const auto* binding = pending.back();
             pending.pop_back();
-            if (!binding) continue;
+            if (!binding)
+            {
+                continue;
+            }
             if (binding->kind() == ast::AstNodeKind::IdentifierExpression)
             {
-                if (binding->text() != "_" && binding->text() == name) return true;
+                if (binding->text() != "_" && binding->text() == name)
+                {
+                    return true;
+                }
             }
             else if (binding->kind() == ast::AstNodeKind::TupleExpression)
             {
@@ -74,11 +95,18 @@ bool earlierBlockLocal(const ast::AstNode* statement, std::string_view name)
         }
         return false;
     }
-    if (statement->kind() != ast::AstNodeKind::BlockStatement ||
-        statement->auxiliaryText() != "declaration-list") return false;
+    if (statement->kind() != ast::AstNodeKind::BlockStatement || statement->auxiliaryText() != "declaration-list")
+    {
+        return false;
+    }
     for (const auto* declaration : statement->children())
+    {
         if (declaration && declaration->kind() == ast::AstNodeKind::VariableDeclarationStatement &&
-            declaration->text() == name) return true;
+            declaration->text() == name)
+        {
+            return true;
+        }
+    }
     return false;
 }
 
@@ -88,18 +116,30 @@ bool earlierBlockLocal(const ast::AstNode* statement, std::string_view name)
 bool provenLocal(const TemplateParents& parents, const CppFunctionDemand& demand)
 {
     const auto* expression = demand.syntax;
-    if (!expression) return false;
+    if (!expression)
+    {
+        return false;
+    }
     if (demand.directCall)
     {
-        if (expression->kind() != ast::AstNodeKind::CallExpression) return false;
+        if (expression->kind() != ast::AstNodeKind::CallExpression)
+        {
+            return false;
+        }
         expression = expression->first();
     }
     if (!expression || expression->kind() != ast::AstNodeKind::IdentifierExpression ||
-        expression->text() != demand.writtenName) return false;
+        expression->text() != demand.writtenName)
+    {
+        return false;
+    }
 
     const auto* child = demand.syntax;
     auto current = parents.find(child);
-    if (current == parents.end()) return false;
+    if (current == parents.end())
+    {
+        return false;
+    }
     while (current->second)
     {
         const auto* parent = current->second;
@@ -108,24 +148,32 @@ bool provenLocal(const TemplateParents& parents, const CppFunctionDemand& demand
             const auto& statements = parent->children();
             const auto position = std::find(statements.begin(), statements.end(), child);
             if (position != statements.end())
+            {
                 for (auto it = statements.begin(); it != position; ++it)
-                    if (earlierBlockLocal(*it, demand.writtenName)) return true;
+                {
+                    if (earlierBlockLocal(*it, demand.writtenName))
+                    {
+                        return true;
+                    }
+                }
+            }
         }
         else if (parent->kind() == ast::AstNodeKind::ForStatement && child != parent->first())
         {
             // The loop variable is in scope in the condition, increment and
             // body, but not before it has been declared in the initializer.
-            if (earlierBlockLocal(parent->first(), demand.writtenName)) return true;
+            if (earlierBlockLocal(parent->first(), demand.writtenName))
+            {
+                return true;
+            }
         }
-        else if (parent->kind() == ast::AstNodeKind::DeconstructionDeclarationStatement &&
-                 child != parent->first())
+        else if (parent->kind() == ast::AstNodeKind::DeconstructionDeclarationStatement && child != parent->first())
         {
             // Pattern identifiers declare locals or discards; only the initializer is an expression.
             return true;
         }
         else if (parent->kind() == ast::AstNodeKind::CatchClause &&
-                 (child == parent->first() || child == parent->second()) &&
-                 parent->text() == demand.writtenName)
+                 (child == parent->first() || child == parent->second()) && parent->text() == demand.writtenName)
         {
             // The exception variable is visible in both the handler and its filter.
             return true;
@@ -137,12 +185,20 @@ bool provenLocal(const TemplateParents& parents, const CppFunctionDemand& demand
         {
             // Parameters are children; only the callable or lambda body is their scope.
             for (const auto* parameter : parent->children())
+            {
                 if (parameter && parameter->kind() == ast::AstNodeKind::ParameterDeclaration &&
-                    parameter->text() == demand.writtenName) return true;
+                    parameter->text() == demand.writtenName)
+                {
+                    return true;
+                }
+            }
         }
         child = parent;
         current = parents.find(parent);
-        if (current == parents.end()) break;
+        if (current == parents.end())
+        {
+            break;
+        }
     }
     return false;
 }
@@ -150,19 +206,28 @@ bool provenLocal(const TemplateParents& parents, const CppFunctionDemand& demand
 // AB0 S3a (T084): the memo keys of the demands of one provider call (CppProviderMemo.h). The sessions of each
 // project are found as deduceCppTemplateCalls finds them (equivalent project files), once per call.
 std::vector<CppProviderMemoDemandKey> cppProviderMemoKeys(const compilation::ProjectGraph& graph,
-    std::span<const interop::CppProjectSessions> sessions, std::span<const CppFunctionDemand> demands,
-    const std::set<const ast::AstNode*>& deducedCalls)
+                                                          std::span<const interop::CppProjectSessions> sessions,
+                                                          std::span<const CppFunctionDemand> demands,
+                                                          const std::set<const ast::AstNode*>& deducedCalls)
 {
     std::vector<std::vector<std::pair<const void*, std::uint64_t>>> generations(graph.projects().size());
     for (std::size_t project = 0; project < graph.projects().size(); ++project)
+    {
         for (const auto& group : sessions)
         {
             std::error_code equivalentError;
             if (!std::filesystem::equivalent(group.projectFile, graph.projects()[project].projectFile(),
-                    equivalentError) || equivalentError) continue;
+                                             equivalentError) ||
+                equivalentError)
+            {
+                continue;
+            }
             for (const auto& session : group.sessions)
+            {
                 generations[project].emplace_back(session.get(), session ? session->astGeneration() : 0);
+            }
         }
+    }
     std::vector<CppProviderMemoDemandKey> keys;
     keys.reserve(demands.size());
     for (const auto& demand : demands)
@@ -182,14 +247,18 @@ std::vector<CppProviderMemoDemandKey> cppProviderMemoKeys(const compilation::Pro
         key.deduced = deducedCalls.contains(demand.syntax);
         key.fileId = demand.fileId.value();
         for (const auto project : demand.visibleProjects)
+        {
             if (project < generations.size())
+            {
                 key.sessionGenerations.insert(key.sessionGenerations.end(), generations[project].begin(),
                                               generations[project].end());
+            }
+        }
         keys.push_back(std::move(key));
     }
     return keys;
 }
-}
+} // namespace
 
 std::span<const ProjectCompilation::CppTemplateDemand> ProjectCompilation::cppTemplateDemands() const noexcept
 {
@@ -249,13 +318,17 @@ void ProjectCompilation::loadPrecompiledSnapshots()
     std::vector<compilation::PrecompiledSnapshotDependency> loadedDependencies;
     loadedDependencies.reserve(precompiledModules_.size());
     for (const PrecompiledSyntaxModule& module : precompiledModules_)
+    {
         loadedDependencies.push_back({module.moduleName, module.metadataDigest});
+    }
     std::size_t fallbacks = 0;
     std::string fallbackReasons;
     for (std::size_t moduleIndex = 0; moduleIndex < precompiledModules_.size(); ++moduleIndex)
     {
         if (moduleIndex >= precompiledApiUnits_.size() || !precompiledApiUnits_[moduleIndex].has_value())
+        {
             continue;
+        }
         const PrecompiledSyntaxModule& module = precompiledModules_[moduleIndex];
         if (!precompiledSnapshotCaptureModule_.empty() && module.moduleName == precompiledSnapshotCaptureModule_)
         {
@@ -267,22 +340,22 @@ void ProjectCompilation::loadPrecompiledSnapshots()
         }
         std::string reason;
         if (loadPrecompiledSnapshot(module, *precompiledApiUnits_[moduleIndex], loadedDependencies, reason))
+        {
             continue;
+        }
         ++fallbacks;
         fallbackReasons += " " + module.moduleName + "=" + reason;
     }
     if (reportSink_)
     {
         reportSink_("precompiled-snapshot: loaded=" + std::to_string(precompiledSnapshots_.size()) +
-            " fallback=" + std::to_string(fallbacks) + fallbackReasons);
+                    " fallback=" + std::to_string(fallbacks) + fallbackReasons);
     }
 }
 
 bool ProjectCompilation::loadPrecompiledSnapshot(
-    const PrecompiledSyntaxModule& module,
-    std::size_t unitOrdinal,
-    std::span<const compilation::PrecompiledSnapshotDependency> loadedDependencies,
-    std::string& reason)
+    const PrecompiledSyntaxModule& module, std::size_t unitOrdinal,
+    std::span<const compilation::PrecompiledSnapshotDependency> loadedDependencies, std::string& reason)
 {
     if (!projectLoadOptions_.usePrecompiledSnapshots)
     {
@@ -304,15 +377,17 @@ bool ProjectCompilation::loadPrecompiledSnapshot(
     accepted.fileId = units_[unitOrdinal]->fileId();
     accepted.moduleName = module.moduleName;
     std::string decodeError;
-    if (!compilation::PrecompiledSemanticSnapshotCodec::decode(
-            module.publicApiSnapshot, accepted.snapshot, decodeError))
+    if (!compilation::PrecompiledSemanticSnapshotCodec::decode(module.publicApiSnapshot, accepted.snapshot,
+                                                               decodeError))
     {
         reason = "decode";
         return false;
     }
     accepted.index.build(units_[unitOrdinal]->syntaxTree());
     if (!validatePrecompiledSnapshot(accepted.snapshot, loadedDependencies, accepted.index, reason))
+    {
         return false;
+    }
     precompiledSnapshots_.push_back(std::move(accepted));
     return true;
 }
@@ -330,42 +405,58 @@ ProjectCompilation::activeCppMemberProjectionScopeRef() noexcept
     return scope;
 }
 
-bool ProjectCompilation::projectCppMembersPerLibrary(
-    std::uint8_t activeMask,
-    CppMemberProjectionBundle& outBundle,
-    std::string& error)
+bool ProjectCompilation::projectCppMembersPerLibrary(std::uint8_t activeMask, CppMemberProjectionBundle& outBundle,
+                                                     std::string& error)
 {
     outBundle = {};
-    if (activeMask == 0) return true;
+    if (activeMask == 0)
+    {
+        return true;
+    }
 
-    const auto runProviders = [&](CppMemberProjectionBundle& dst) -> bool {
+    const auto runProviders = [&](CppMemberProjectionBundle& dst) -> bool
+    {
         if ((activeMask & 1U) && experimentalCppLifetimeMethodProvider_ &&
             !experimentalCppLifetimeMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
                                                     dst.lifetimeMethods, error))
+        {
             return false;
+        }
         if ((activeMask & 2U) && experimentalCppInstanceMethodProvider_ &&
             !experimentalCppInstanceMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
                                                     dst.instanceMethods, error))
+        {
             return false;
+        }
         if ((activeMask & 4U) && experimentalCppInstanceFieldProvider_ &&
             !experimentalCppInstanceFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
                                                    dst.instanceFields, error))
+        {
             return false;
+        }
         if ((activeMask & 8U) && experimentalCppStaticMethodProvider_ &&
-            !experimentalCppStaticMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
-                                                  dst.staticMethods, error))
+            !experimentalCppStaticMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, dst.staticMethods,
+                                                  error))
+        {
             return false;
+        }
         if ((activeMask & 16U) && experimentalCppStaticFieldProvider_ &&
-            !experimentalCppStaticFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
-                                                 dst.staticFields, error))
+            !experimentalCppStaticFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, dst.staticFields,
+                                                 error))
+        {
             return false;
+        }
         return true;
     };
 
     bool hasPrecompiledCCatalog = false;
     for (const auto& mod : precompiledModules_)
     {
-        if (!mod.cppCTypeCatalog.empty()) { hasPrecompiledCCatalog = true; break; }
+        if (!mod.cppCTypeCatalog.empty())
+        {
+            hasPrecompiledCCatalog = true;
+            break;
+        }
     }
 
     // Build flat ordered list of (projectOrdinal, referenceIndex, session, key) for all C++ sessions.
@@ -377,6 +468,7 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
         CppLibraryMemberProjectionKey key;
         std::optional<CppLibraryMemberProjectionEntry> cached;
     };
+
     std::vector<LibrarySlot> slots;
     bool canUsePerLibrary = !hasPrecompiledCCatalog && !cppProjectSessions_.empty();
     if (canUsePerLibrary)
@@ -394,30 +486,54 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
                     break;
                 }
             }
-            if (!projOrd) { canUsePerLibrary = false; break; }
+            if (!projOrd)
+            {
+                canUsePerLibrary = false;
+                break;
+            }
             for (std::size_t refIdx = 0; refIdx < group.sessions.size(); ++refIdx)
             {
                 const auto& session = group.sessions[refIdx];
-                if (!session) { canUsePerLibrary = false; break; }
-                const auto libKey = CppMemberProjectionCache::computeLibraryKey(
-                    *projectGraph_, *projOrd, refIdx, *session, activeMask);
-                if (!libKey) { canUsePerLibrary = false; break; }
+                if (!session)
+                {
+                    canUsePerLibrary = false;
+                    break;
+                }
+                const auto libKey =
+                    CppMemberProjectionCache::computeLibraryKey(*projectGraph_, *projOrd, refIdx, *session, activeMask);
+                if (!libKey)
+                {
+                    canUsePerLibrary = false;
+                    break;
+                }
                 slots.push_back(LibrarySlot{*projOrd, refIdx, session.get(), *libKey, std::nullopt});
             }
-            if (!canUsePerLibrary) break;
+            if (!canUsePerLibrary)
+            {
+                break;
+            }
         }
     }
 
     if (!canUsePerLibrary || slots.empty())
     {
         // Safe fallback: whole-project cache (or uncached when persistent cache is disabled).
-        const auto cacheKey = !hasPrecompiledCCatalog
-            ? CppMemberProjectionCache::computeKey(*projectGraph_, cppProjectSessions_, *nameLookup_, activeMask)
-            : std::nullopt;
+        const auto cacheKey =
+            !hasPrecompiledCCatalog
+                ? CppMemberProjectionCache::computeKey(*projectGraph_, cppProjectSessions_, *nameLookup_, activeMask)
+                : std::nullopt;
         if (cacheKey && CppMemberProjectionCache::lookup(*cacheKey, outBundle))
+        {
             return true;
-        if (!runProviders(outBundle)) return false;
-        if (cacheKey) CppMemberProjectionCache::store(*cacheKey, outBundle);
+        }
+        if (!runProviders(outBundle))
+        {
+            return false;
+        }
+        if (cacheKey)
+        {
+            CppMemberProjectionCache::store(*cacheKey, outBundle);
+        }
         return true;
     }
 
@@ -427,9 +543,13 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
     {
         CppLibraryMemberProjectionEntry entry;
         if (CppMemberProjectionCache::lookupLibrary(slot.key, typeDigests, entry))
+        {
             slot.cached = std::move(entry);
+        }
         else
+        {
             missedSessions.emplace(slot.projectOrdinal, slot.referenceIndex);
+        }
     }
 
     // Demand-set soundness check: if a warm .ns edit starts referencing a C++ record that was not
@@ -439,23 +559,38 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
     {
         std::unordered_set<std::string> coveredOwnedKeys;
         for (const auto& slot : slots)
+        {
             if (slot.cached)
+            {
                 coveredOwnedKeys.insert(slot.cached->ownedTypeKeys.begin(), slot.cached->ownedTypeKeys.end());
+            }
+        }
         std::map<std::size_t, std::vector<std::string>> uncoveredByProject;
         for (const auto& imported : nameLookup_->cppImportedTypes())
         {
-            if (imported.isIncomplete || imported.origin != CppImportedTypeOrigin::CppRecord) continue;
+            if (imported.isIncomplete || imported.origin != CppImportedTypeOrigin::CppRecord)
+            {
+                continue;
+            }
             const std::string key = imported.identity.key();
             if (!coveredOwnedKeys.contains(key))
+            {
                 uncoveredByProject[imported.projectOrdinal].push_back(imported.identity.fullyQualifiedName());
+            }
         }
         if (!uncoveredByProject.empty())
         {
             for (auto& slot : slots)
             {
-                if (!slot.cached || !slot.session) continue;
+                if (!slot.cached || !slot.session)
+                {
+                    continue;
+                }
                 const auto it = uncoveredByProject.find(slot.projectOrdinal);
-                if (it == uncoveredByProject.end()) continue;
+                if (it == uncoveredByProject.end())
+                {
+                    continue;
+                }
                 bool declaresUncovered = false;
                 if (const auto recs = slot.session->recordsSnapshotShared())
                 {
@@ -464,7 +599,9 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
                     {
                         std::string cppName = fqn;
                         for (std::size_t pos = 0; (pos = cppName.find('.', pos)) != std::string::npos; pos += 2)
+                        {
                             cppName.replace(pos, 1, "::");
+                        }
                         wanted.insert(std::move(cppName));
                     }
                     for (const auto& r : *recs)
@@ -494,12 +631,15 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
         while (changed)
         {
             changed = false;
-            std::map<std::pair<std::size_t, std::size_t>,
-                     std::unordered_map<std::string, std::uint64_t>> missedRecordDigests;
+            std::map<std::pair<std::size_t, std::size_t>, std::unordered_map<std::string, std::uint64_t>>
+                missedRecordDigests;
             for (const auto& slot : slots)
             {
                 const std::pair<std::size_t, std::size_t> sess{slot.projectOrdinal, slot.referenceIndex};
-                if (!missedSessions.contains(sess) || !slot.session) continue;
+                if (!missedSessions.contains(sess) || !slot.session)
+                {
+                    continue;
+                }
                 auto& digestMap = missedRecordDigests[sess];
                 const auto vol = slot.session->microsoftVolatileSemantics();
                 if (const auto recs = slot.session->recordsSnapshotShared())
@@ -510,21 +650,34 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
                         const std::uint64_t d = CppMemberProjectionCache::computeRecordPeerDigest(r, vol);
                         // Combine digests if a session has forward + complete declarations of the same name.
                         auto [it, ins] = digestMap.emplace(r.qualifiedName, d);
-                        if (!ins && r.complete) it->second = d;
+                        if (!ins && r.complete)
+                        {
+                            it->second = d;
+                        }
                     }
                 }
             }
             for (auto& slot : slots)
             {
-                if (!slot.cached) continue;
+                if (!slot.cached)
+                {
+                    continue;
+                }
                 bool invalidated = false;
                 for (const auto& peer : slot.cached->sharedRecordPeers)
                 {
-                    const std::pair<std::size_t, std::size_t> peerSess{
-                        peer.peerProjectOrdinal, peer.peerReferenceIndex};
-                    if (!missedSessions.contains(peerSess)) continue;
+                    const std::pair<std::size_t, std::size_t> peerSess{peer.peerProjectOrdinal,
+                                                                       peer.peerReferenceIndex};
+                    if (!missedSessions.contains(peerSess))
+                    {
+                        continue;
+                    }
                     const auto sessIt = missedRecordDigests.find(peerSess);
-                    if (sessIt == missedRecordDigests.end()) { invalidated = true; break; }
+                    if (sessIt == missedRecordDigests.end())
+                    {
+                        invalidated = true;
+                        break;
+                    }
                     const auto recIt = sessIt->second.find(peer.qualifiedName);
                     if (recIt == sessIt->second.end() || recIt->second != peer.digest)
                     {
@@ -544,8 +697,14 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
 
     const std::size_t hitCount = slots.size() - missedSessions.size();
     const std::size_t missCount = missedSessions.size();
-    if (hitCount > 0) basic::PhaseCounters::add("cpp.member-projection.library-hit", hitCount);
-    if (missCount > 0) basic::PhaseCounters::add("cpp.member-projection.library-miss", missCount);
+    if (hitCount > 0)
+    {
+        basic::PhaseCounters::add("cpp.member-projection.library-hit", hitCount);
+    }
+    if (missCount > 0)
+    {
+        basic::PhaseCounters::add("cpp.member-projection.library-miss", missCount);
+    }
 
     if (missCount == 0)
     {
@@ -567,7 +726,10 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
         CppMemberProjectionBundle freshBundle;
         {
             const ScopedCppMemberProjectionScope scopeGuard(&scope);
-            if (!runProviders(freshBundle)) return false;
+            if (!runProviders(freshBundle))
+            {
+                return false;
+            }
         }
 
         // Partition freshly projected members back into their owning libraries.
@@ -582,22 +744,41 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
             else
             {
                 for (std::size_t i = 0; i < freshBundle.lifetimeMethods.size(); ++i)
+                {
                     freshBySession[lifetimeMethodSessions[i]].lifetimeMethods.push_back(
                         std::move(freshBundle.lifetimeMethods[i]));
+                }
             }
         }
-        const auto partitionByOwner = [&](auto& vec, auto memberPtr) {
+        const auto partitionByOwner = [&](auto& vec, auto memberPtr)
+        {
             for (auto& item : vec)
             {
                 const auto it = ownerToSession.find(item.ownerIdentityKey);
-                if (it == ownerToSession.end()) { partitionValid = false; return; }
+                if (it == ownerToSession.end())
+                {
+                    partitionValid = false;
+                    return;
+                }
                 (freshBySession[it->second].*memberPtr).push_back(std::move(item));
             }
         };
-        if (partitionValid) partitionByOwner(freshBundle.instanceMethods, &CppMemberProjectionBundle::instanceMethods);
-        if (partitionValid) partitionByOwner(freshBundle.instanceFields, &CppMemberProjectionBundle::instanceFields);
-        if (partitionValid) partitionByOwner(freshBundle.staticMethods, &CppMemberProjectionBundle::staticMethods);
-        if (partitionValid) partitionByOwner(freshBundle.staticFields, &CppMemberProjectionBundle::staticFields);
+        if (partitionValid)
+        {
+            partitionByOwner(freshBundle.instanceMethods, &CppMemberProjectionBundle::instanceMethods);
+        }
+        if (partitionValid)
+        {
+            partitionByOwner(freshBundle.instanceFields, &CppMemberProjectionBundle::instanceFields);
+        }
+        if (partitionValid)
+        {
+            partitionByOwner(freshBundle.staticMethods, &CppMemberProjectionBundle::staticMethods);
+        }
+        if (partitionValid)
+        {
+            partitionByOwner(freshBundle.staticFields, &CppMemberProjectionBundle::staticFields);
+        }
 
         if (!partitionValid)
         {
@@ -608,35 +789,51 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
 
         std::map<std::pair<std::size_t, std::size_t>, std::vector<std::string>> ownedKeysBySession;
         for (const auto& [ownerKey, sess] : ownerToSession)
+        {
             ownedKeysBySession[sess].push_back(ownerKey);
+        }
 
         std::map<std::pair<std::size_t, std::size_t>, std::vector<CppSharedRecordPeerDigest>> peersBySession;
         std::set<std::tuple<std::size_t, std::size_t, std::size_t, std::size_t, std::string>> seenPeers;
         for (const auto& obs : sharedRecordPeers)
         {
             const auto ownerIt = ownerToSession.find(obs.ownerIdentityKey);
-            if (ownerIt == ownerToSession.end()) continue;
-            const auto& ownerSess = ownerIt->second;
-            if (!seenPeers.emplace(ownerSess.first, ownerSess.second,
-                                   obs.peerProjectOrdinal, obs.peerReferenceIndex, obs.qualifiedName).second)
+            if (ownerIt == ownerToSession.end())
+            {
                 continue;
+            }
+            const auto& ownerSess = ownerIt->second;
+            if (!seenPeers
+                     .emplace(ownerSess.first, ownerSess.second, obs.peerProjectOrdinal, obs.peerReferenceIndex,
+                              obs.qualifiedName)
+                     .second)
+            {
+                continue;
+            }
             peersBySession[ownerSess].push_back(CppSharedRecordPeerDigest{
                 obs.peerProjectOrdinal, obs.peerReferenceIndex, obs.qualifiedName, obs.digest});
         }
 
         for (auto& slot : slots)
         {
-            if (slot.cached) continue;
+            if (slot.cached)
+            {
+                continue;
+            }
             const std::pair<std::size_t, std::size_t> sess{slot.projectOrdinal, slot.referenceIndex};
             CppLibraryMemberProjectionEntry entry;
             if (const auto it = freshBySession.find(sess); it != freshBySession.end())
+            {
                 entry.bundle = std::move(it->second);
+            }
             const auto& ownedKeys = ownedKeysBySession[sess];
             entry.ownedTypeKeys = ownedKeys;
-            entry.referencedTypeDigests = CppMemberProjectionCache::collectReferencedTypeDigests(
-                entry.bundle, ownedKeys, typeDigests);
+            entry.referencedTypeDigests =
+                CppMemberProjectionCache::collectReferencedTypeDigests(entry.bundle, ownedKeys, typeDigests);
             if (const auto pit = peersBySession.find(sess); pit != peersBySession.end())
+            {
                 entry.sharedRecordPeers = std::move(pit->second);
+            }
             CppMemberProjectionCache::storeLibrary(slot.key, entry);
             slot.cached = std::move(entry);
         }
@@ -646,7 +843,10 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
     std::size_t nLife = 0, nInstM = 0, nInstF = 0, nStatM = 0, nStatF = 0;
     for (const auto& slot : slots)
     {
-        if (!slot.cached) continue;
+        if (!slot.cached)
+        {
+            continue;
+        }
         nLife += slot.cached->bundle.lifetimeMethods.size();
         nInstM += slot.cached->bundle.instanceMethods.size();
         nInstF += slot.cached->bundle.instanceFields.size();
@@ -660,18 +860,24 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
     outBundle.staticFields.reserve(nStatF);
     for (auto& slot : slots)
     {
-        if (!slot.cached) continue;
+        if (!slot.cached)
+        {
+            continue;
+        }
         auto& b = slot.cached->bundle;
         outBundle.lifetimeMethods.insert(outBundle.lifetimeMethods.end(),
-            std::make_move_iterator(b.lifetimeMethods.begin()), std::make_move_iterator(b.lifetimeMethods.end()));
+                                         std::make_move_iterator(b.lifetimeMethods.begin()),
+                                         std::make_move_iterator(b.lifetimeMethods.end()));
         outBundle.instanceMethods.insert(outBundle.instanceMethods.end(),
-            std::make_move_iterator(b.instanceMethods.begin()), std::make_move_iterator(b.instanceMethods.end()));
+                                         std::make_move_iterator(b.instanceMethods.begin()),
+                                         std::make_move_iterator(b.instanceMethods.end()));
         outBundle.instanceFields.insert(outBundle.instanceFields.end(),
-            std::make_move_iterator(b.instanceFields.begin()), std::make_move_iterator(b.instanceFields.end()));
-        outBundle.staticMethods.insert(outBundle.staticMethods.end(),
-            std::make_move_iterator(b.staticMethods.begin()), std::make_move_iterator(b.staticMethods.end()));
-        outBundle.staticFields.insert(outBundle.staticFields.end(),
-            std::make_move_iterator(b.staticFields.begin()), std::make_move_iterator(b.staticFields.end()));
+                                        std::make_move_iterator(b.instanceFields.begin()),
+                                        std::make_move_iterator(b.instanceFields.end()));
+        outBundle.staticMethods.insert(outBundle.staticMethods.end(), std::make_move_iterator(b.staticMethods.begin()),
+                                       std::make_move_iterator(b.staticMethods.end()));
+        outBundle.staticFields.insert(outBundle.staticFields.end(), std::make_move_iterator(b.staticFields.begin()),
+                                      std::make_move_iterator(b.staticFields.end()));
     }
     return true;
 }
@@ -687,40 +893,49 @@ bool ProjectCompilation::buildMemberModel(std::string& error)
     {
         const basic::ScopedSubPhaseTimer providersTimer(phaseTimingSink_, "members.cpp-providers");
         const std::uint8_t activeMask =
-            (experimentalCppLifetimeMethodProvider_ ? 1U : 0U) |
-            (experimentalCppInstanceMethodProvider_ ? 2U : 0U) |
-            (experimentalCppInstanceFieldProvider_ ? 4U : 0U) |
-            (experimentalCppStaticMethodProvider_ ? 8U : 0U) |
+            (experimentalCppLifetimeMethodProvider_ ? 1U : 0U) | (experimentalCppInstanceMethodProvider_ ? 2U : 0U) |
+            (experimentalCppInstanceFieldProvider_ ? 4U : 0U) | (experimentalCppStaticMethodProvider_ ? 8U : 0U) |
             (experimentalCppStaticFieldProvider_ ? 16U : 0U);
         CppMemberProjectionBundle bundle;
         if (!projectCppMembersPerLibrary(activeMask, bundle, error))
+        {
             return false;
+        }
         if (experimentalCppLifetimeMethodProvider_ &&
             !memberModel_->setExperimentalCppLifetimeMethods(std::move(bundle.lifetimeMethods), error))
+        {
             return false;
+        }
         if (experimentalCppInstanceMethodProvider_ &&
             !memberModel_->setExperimentalCppInstanceMethods(std::move(bundle.instanceMethods), error))
+        {
             return false;
+        }
         if (experimentalCppInstanceFieldProvider_ &&
             !memberModel_->setExperimentalCppInstanceFields(std::move(bundle.instanceFields), error))
+        {
             return false;
+        }
         if (experimentalCppStaticMethodProvider_ &&
             !memberModel_->setExperimentalCppStaticMethods(std::move(bundle.staticMethods), error))
+        {
             return false;
+        }
         if (experimentalCppStaticFieldProvider_ &&
             !memberModel_->setExperimentalCppStaticFields(std::move(bundle.staticFields), error))
+        {
             return false;
+        }
     }
     // T10-05: re-enable .nsmeta member snapshots for precompiled modules whose project/namespaces
     // receive no C++ imported types or C++ namespaces (such as NativeSharp.Core).
     if (!precompiledSnapshots_.empty())
     {
-        const bool hasAnyCppMemberProvider =
-            static_cast<bool>(experimentalCppLifetimeMethodProvider_) ||
-            static_cast<bool>(experimentalCppInstanceMethodProvider_) ||
-            static_cast<bool>(experimentalCppInstanceFieldProvider_) ||
-            static_cast<bool>(experimentalCppStaticMethodProvider_) ||
-            static_cast<bool>(experimentalCppStaticFieldProvider_);
+        const bool hasAnyCppMemberProvider = static_cast<bool>(experimentalCppLifetimeMethodProvider_) ||
+                                             static_cast<bool>(experimentalCppInstanceMethodProvider_) ||
+                                             static_cast<bool>(experimentalCppInstanceFieldProvider_) ||
+                                             static_cast<bool>(experimentalCppStaticMethodProvider_) ||
+                                             static_cast<bool>(experimentalCppStaticFieldProvider_);
         if (!hasAnyCppMemberProvider)
         {
             memberModel_->setPrecompiledSnapshots(precompiledSnapshots_);
@@ -729,36 +944,54 @@ bool ProjectCompilation::buildMemberModel(std::string& error)
         {
             std::unordered_set<std::size_t> projectsWithCppTypes;
             for (const auto& imported : nameLookup_->cppImportedTypes())
+            {
                 projectsWithCppTypes.insert(imported.projectOrdinal);
+            }
             std::unordered_set<std::size_t> projectsWithCppNamespaces;
             for (const auto& [projOrdinal, ns] : nameLookup_->importedNamespaces())
-                if (!ns.empty()) projectsWithCppNamespaces.insert(projOrdinal);
+            {
+                if (!ns.empty())
+                {
+                    projectsWithCppNamespaces.insert(projOrdinal);
+                }
+            }
             std::vector<PrecompiledSnapshotUnit> safeSnapshots;
             safeSnapshots.reserve(precompiledSnapshots_.size());
             for (const auto& snap : precompiledSnapshots_)
             {
-                if (snap.unitOrdinal >= units_.size() || !units_[snap.unitOrdinal]) continue;
+                if (snap.unitOrdinal >= units_.size() || !units_[snap.unitOrdinal])
+                {
+                    continue;
+                }
                 const std::size_t projOrdinal = units_[snap.unitOrdinal]->projectOrdinal();
-                if (!projectsWithCppTypes.contains(projOrdinal) &&
-                    !projectsWithCppNamespaces.contains(projOrdinal))
+                if (!projectsWithCppTypes.contains(projOrdinal) && !projectsWithCppNamespaces.contains(projOrdinal))
                 {
                     safeSnapshots.push_back(snap);
                 }
             }
             if (!safeSnapshots.empty())
+            {
                 memberModel_->setPrecompiledSnapshots(safeSnapshots);
+            }
         }
     }
-    if (!experimentalCppLifetimeMethodProvider_ && !experimentalCppInstanceMethodProvider_ && !experimentalCppInstanceFieldProvider_ && !experimentalCppStaticMethodProvider_ && !experimentalCppStaticFieldProvider_ && precompiledSnapshotCapture_.has_value())
+    if (!experimentalCppLifetimeMethodProvider_ && !experimentalCppInstanceMethodProvider_ &&
+        !experimentalCppInstanceFieldProvider_ && !experimentalCppStaticMethodProvider_ &&
+        !experimentalCppStaticFieldProvider_ && precompiledSnapshotCapture_.has_value())
+    {
         memberModel_->setPrecompiledSnapshotCaptureFile(units_[precompiledSnapshotCapture_->unitOrdinal]->fileId());
+    }
     {
         const basic::ScopedSubPhaseTimer buildTimer(phaseTimingSink_, "members.member-model-build");
-        if (!memberModel_->build(*nameLookup_, units_, diagnostics_, genericModel_.get())) return false;
+        if (!memberModel_->build(*nameLookup_, units_, diagnostics_, genericModel_.get()))
+        {
+            return false;
+        }
     }
     if (reportSink_ && !precompiledSnapshots_.empty())
     {
         reportSink_("precompiled-snapshot-install: members=" +
-            std::to_string(memberModel_->installedSnapshotMemberCount()));
+                    std::to_string(memberModel_->installedSnapshotMemberCount()));
     }
     return true;
 }
@@ -782,37 +1015,46 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
         // AB0 S3b (T088): the observer pass walks every unit; between deduction rounds its inputs are the same
         // unless the member model or the generic model grew, so its demands are reused (cppObserverDemands_).
         const std::vector<std::uintptr_t> observerKey{
-            reinterpret_cast<std::uintptr_t>(nameLookup_.get()), reinterpret_cast<std::uintptr_t>(memberModel_.get()),
-            memberModel_ ? memberModel_->members().size() : 0, reinterpret_cast<std::uintptr_t>(genericModel_.get()),
+            reinterpret_cast<std::uintptr_t>(nameLookup_.get()),
+            reinterpret_cast<std::uintptr_t>(memberModel_.get()),
+            memberModel_ ? memberModel_->members().size() : 0,
+            reinterpret_cast<std::uintptr_t>(genericModel_.get()),
             genericModel_ ? genericModel_->templates().size() : 0,
-            genericModel_ ? genericModel_->specializations().size() : 0, units_.size(), precompiledSnapshots_.size(),
+            genericModel_ ? genericModel_->specializations().size() : 0,
+            units_.size(),
+            precompiledSnapshots_.size(),
             precompiledSnapshotCapture_ ? precompiledSnapshotCapture_->unitOrdinal + 1 : 0};
         const bool observerReused = cppObserverDemands_ && cppObserverDemands_->key == observerKey;
-        if (observerReused) basic::PhaseCounters::add("cpp.ns-model.observer-reused");
+        if (observerReused)
+        {
+            basic::PhaseCounters::add("cpp.ns-model.observer-reused");
+        }
         else
         {
             ProjectNamespaceFunctionModel observer;
             observer.setCaptureCppFunctionDemands(true);
             observer.setPrecompiledSnapshots(precompiledSnapshots_);
             if (precompiledSnapshotCapture_.has_value())
-                observer.setPrecompiledSnapshotCaptureFile(
-                    units_[precompiledSnapshotCapture_->unitOrdinal]->fileId());
+            {
+                observer.setPrecompiledSnapshotCaptureFile(units_[precompiledSnapshotCapture_->unitOrdinal]->fileId());
+            }
             diagnostics::DiagnosticEngine observerDiagnostics;
             bool observerBuilt = false;
             {
                 const basic::ScopedSubPhaseTimer observerTimer(phaseTimingSink_, "members.ns-observer");
-                observerBuilt = observer.build(*nameLookup_, *memberModel_, units_, observerDiagnostics,
-                                               genericModel_.get());
+                observerBuilt =
+                    observer.build(*nameLookup_, *memberModel_, units_, observerDiagnostics, genericModel_.get());
             }
             if (!observerBuilt)
             {
                 cppObserverDemands_.reset();
                 namespaceFunctionModel_->setPrecompiledSnapshots(precompiledSnapshots_);
                 if (precompiledSnapshotCapture_.has_value())
+                {
                     namespaceFunctionModel_->setPrecompiledSnapshotCaptureFile(
                         units_[precompiledSnapshotCapture_->unitOrdinal]->fileId());
-                namespaceFunctionModel_->build(*nameLookup_, *memberModel_, units_, diagnostics_,
-                                               genericModel_.get());
+                }
+                namespaceFunctionModel_->build(*nameLookup_, *memberModel_, units_, diagnostics_, genericModel_.get());
                 return false;
             }
             cppObserverDemands_.emplace();
@@ -833,38 +1075,61 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
             {
                 parentIndexes.emplace(&record, templateParents(record.syntax));
                 for (const auto& candidate : record.foreignReferenceCandidates)
+                {
                     if (candidate.syntax && !candidate.typeSyntax)
+                    {
                         owners.emplace(candidate.syntax, &record);
+                    }
+                }
             }
             effectiveDemands.erase(std::remove_if(effectiveDemands.begin(), effectiveDemands.end(),
-                [&](const CppFunctionDemand& demand) {
-                    const auto [first, last] = owners.equal_range(demand.syntax);
-                    bool hasOwner = false;
-                    for (auto owner = first; owner != last; ++owner)
-                    {
-                        if (owner->second->projectOrdinal != demand.projectOrdinal) continue;
-                        hasOwner = true;
-                        if (!provenLocal(parentIndexes.at(owner->second), demand)) return false;
-                    }
-                    return hasOwner;
-                }), effectiveDemands.end());
+                                                  [&](const CppFunctionDemand& demand)
+                                                  {
+                                                      const auto [first, last] = owners.equal_range(demand.syntax);
+                                                      bool hasOwner = false;
+                                                      for (auto owner = first; owner != last; ++owner)
+                                                      {
+                                                          if (owner->second->projectOrdinal != demand.projectOrdinal)
+                                                          {
+                                                              continue;
+                                                          }
+                                                          hasOwner = true;
+                                                          if (!provenLocal(parentIndexes.at(owner->second), demand))
+                                                          {
+                                                              return false;
+                                                          }
+                                                      }
+                                                      return hasOwner;
+                                                  }),
+                                   effectiveDemands.end());
             for (const auto& demand : effectiveDemands)
             {
                 const auto [first, last] = owners.equal_range(demand.syntax);
                 for (auto owner = first; owner != last; ++owner)
+                {
                     if (owner->second->projectOrdinal == demand.projectOrdinal)
+                    {
                         cppTemplateDemands_.push_back({owner->second->canonicalKey, demand});
+                    }
+                }
                 // EN: T10-016. An operator expression is not a foreign name of the template, so the template
                 //     whose body contains it owns its operator demand.
                 // ES: T10-016. Una expresion de operador no es un nombre externo de la plantilla; la plantilla
                 //     cuyo cuerpo la contiene es duena de su demanda de operador.
                 const auto& name = demand.lookupName;
                 if (first != last || !demand.syntax || name.size() <= 8 || !name.starts_with("operator") ||
-                    std::isalnum(static_cast<unsigned char>(name[8])) || name[8] == '_') continue;
+                    std::isalnum(static_cast<unsigned char>(name[8])) || name[8] == '_')
+                {
+                    continue;
+                }
                 for (const auto& record : genericModel_->templates())
+                {
                     if (record.projectOrdinal == demand.projectOrdinal &&
                         parentIndexes.at(&record).contains(demand.syntax))
+                    {
                         cppTemplateDemands_.push_back({record.canonicalKey, demand});
+                    }
+                }
             }
         }
         // EN: L-120. An assignment in an instantiated generic can target a C++ record supplied
@@ -880,14 +1145,20 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
             std::unordered_map<std::string, std::vector<std::size_t>> ownersByTemplate;
             for (const auto& specialization : genericModel_->specializations())
             {
-                if (specialization.specializedSyntax == nullptr) continue;
+                if (specialization.specializedSyntax == nullptr)
+                {
+                    continue;
+                }
                 std::vector<const ast::AstNode*> pending{specialization.specializedSyntax};
                 std::unordered_set<const ast::AstNode*> visited;
                 while (!pending.empty())
                 {
                     const auto* node = pending.back();
                     pending.pop_back();
-                    if (node == nullptr || !visited.insert(node).second) continue;
+                    if (node == nullptr || !visited.insert(node).second)
+                    {
+                        continue;
+                    }
                     if (const auto* type = node->typeSyntax())
                     {
                         const auto ordinal = nameLookup_->resolvedTypeOrdinal(type);
@@ -896,21 +1167,32 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
                         {
                             auto& owners = ownersByTemplate[specialization.templateKey];
                             if (std::find(owners.begin(), owners.end(), imported->projectOrdinal) == owners.end())
+                            {
                                 owners.push_back(imported->projectOrdinal);
+                            }
                         }
                     }
                     pending.push_back(node->first());
                     pending.push_back(node->second());
                     pending.push_back(node->third());
-                    for (const auto* child : node->children()) pending.push_back(child);
+                    for (const auto* child : node->children())
+                    {
+                        pending.push_back(child);
+                    }
                 }
             }
             std::vector<CppFunctionDemand> instantiatedAssignments;
             for (const auto& request : cppTemplateDemands_)
             {
-                if (request.demand.lookupName != "operator=") continue;
+                if (request.demand.lookupName != "operator=")
+                {
+                    continue;
+                }
                 const auto owners = ownersByTemplate.find(request.templateKey);
-                if (owners == ownersByTemplate.end()) continue;
+                if (owners == ownersByTemplate.end())
+                {
+                    continue;
+                }
                 for (const auto owner : owners->second)
                 {
                     CppFunctionDemand demand = request.demand;
@@ -932,27 +1214,41 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
             std::unordered_map<const ast::AstNode*, CppTemplateCallSite> sites;
             for (const auto& demand : effectiveDemands)
             {
-                if (!demand.directCall || !demand.syntax || demand.lookupName.empty()) continue;
+                if (!demand.directCall || !demand.syntax || demand.lookupName.empty())
+                {
+                    continue;
+                }
                 // T14-003: a macro is a name of the global scope of the translation unit. / Una macro es global.
                 bool macro = false;
                 if (std::find(demand.lookupNamespaces.begin(), demand.lookupNamespaces.end(), "") !=
                     demand.lookupNamespaces.end())
+                {
                     for (const auto project : demand.visibleProjects)
-                        if (const auto macros = cppUnimportedMacros_.find(project); macros != cppUnimportedMacros_.end())
-                            if (const auto found = macros->second.find(demand.lookupName); found != macros->second.end())
+                    {
+                        if (const auto macros = cppUnimportedMacros_.find(project);
+                            macros != cppUnimportedMacros_.end())
+                        {
+                            if (const auto found = macros->second.find(demand.lookupName);
+                                found != macros->second.end())
                             {
-                                sites.emplace(demand.syntax, CppTemplateCallSite{project, {demand.lookupName}, found->second});
+                                sites.emplace(demand.syntax,
+                                              CppTemplateCallSite{project, {demand.lookupName}, found->second});
                                 macro = true;
                                 break;
                             }
+                        }
+                    }
+                }
                 // EN: T19-003. Before the expansion, a call to a C function-like macro records its argument types like
                 //     a call to a function template; afterwards it calls the wrappers imported under the macro's name.
                 // ES: T19-003. Antes de la expansion, una llamada a una macro de funcion C registra los tipos de sus
                 //     argumentos como una llamada a una plantilla; despues llama a los envoltorios con el nombre de la
                 //     macro.
                 if (!macro && std::find(demand.lookupNamespaces.begin(), demand.lookupNamespaces.end(), "") !=
-                    demand.lookupNamespaces.end())
+                                  demand.lookupNamespaces.end())
+                {
                     for (const auto project : demand.visibleProjects)
+                    {
                         if (const auto macros = cppFunctionMacros_.find(project);
                             macros != cppFunctionMacros_.end() && macros->second.contains(demand.lookupName))
                         {
@@ -961,33 +1257,57 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
                                 CppTemplateCallSite site{project, {demand.lookupName}, {}, true, {}};
                                 if (const auto tokens = cppFunctionMacroTokens_.find(project);
                                     tokens != cppFunctionMacroTokens_.end())
+                                {
                                     if (const auto found = tokens->second.find(demand.lookupName);
                                         found != tokens->second.end())
+                                    {
                                         site.tokenParameters = found->second;
+                                    }
+                                }
                                 sites.emplace(demand.syntax, std::move(site));
                             }
                             macro = true;
                             break;
                         }
-                if (macro || !cppTemplateCallPending(demand.syntax)) continue;
+                    }
+                }
+                if (macro || !cppTemplateCallPending(demand.syntax))
+                {
+                    continue;
+                }
                 for (const auto project : demand.visibleProjects)
                 {
                     const auto templates = cppFunctionTemplates_.find(project);
-                    if (templates == cppFunctionTemplates_.end()) continue;
+                    if (templates == cppFunctionTemplates_.end())
+                    {
+                        continue;
+                    }
                     CppTemplateCallSite site;
                     site.projectOrdinal = project;
                     for (const auto& ns : demand.lookupNamespaces)
                     {
                         std::string qualified;
-                        for (const char c : ns) qualified += c == '.' ? std::string("::") : std::string(1, c);
-                        if (!qualified.empty()) qualified += "::";
+                        for (const char c : ns)
+                        {
+                            qualified += c == '.' ? std::string("::") : std::string(1, c);
+                        }
+                        if (!qualified.empty())
+                        {
+                            qualified += "::";
+                        }
                         qualified += demand.lookupName;
                         if (templates->second.contains(qualified) &&
                             std::find(site.qualifiedNames.begin(), site.qualifiedNames.end(), qualified) ==
                                 site.qualifiedNames.end())
+                        {
                             site.qualifiedNames.push_back(std::move(qualified));
+                        }
                     }
-                    if (!site.qualifiedNames.empty()) { sites.emplace(demand.syntax, std::move(site)); break; }
+                    if (!site.qualifiedNames.empty())
+                    {
+                        sites.emplace(demand.syntax, std::move(site));
+                        break;
+                    }
                 }
             }
             namespaceFunctionModel_->setCppTemplateCallSites(std::move(sites));
@@ -1000,9 +1320,15 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
             for (const auto& demand : effectiveDemands)
             {
                 demandKey = std::to_string(demand.projectOrdinal) + (demand.directCall ? "|d|" : "|n|");
-                for (const auto project : demand.visibleProjects) demandKey += std::to_string(project) + ",";
+                for (const auto project : demand.visibleProjects)
+                {
+                    demandKey += std::to_string(project) + ",";
+                }
                 demandKey += '';
-                for (const auto& ns : demand.lookupNamespaces) demandKey += ns + '';
+                for (const auto& ns : demand.lookupNamespaces)
+                {
+                    demandKey += ns + '';
+                }
                 demandKey += '';
                 demandKey += demand.lookupName;
                 distinctDemands.insert(demandKey);
@@ -1015,218 +1341,301 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
         namespaceFunctionModel_->setCppMemberTemplateSelections(cppMemberTemplateSelections_);
         if (cppFunctionProvider_)
         {
-        const basic::ScopedSubPhaseTimer funcsTimer(phaseTimingSink_, "members.cpp-functions-provider");
-        // AB0 S0 (T019): one count per demand that goes through the C/C++ function provider in this build.
-        basic::PhaseCounters::add("cpp.ns-model.function-provider", effectiveDemands.size());
-        std::vector<NamespaceFunctionSymbol> functions;
-        std::vector<interop::CppDeferredFunctionCandidate> deferred;
-        // AB0 S3a (T084): the previous round's answer for exactly these demands and session generations is
-        // served from the memo; otherwise consult persistent CppMemberProjectionCache, or incrementally
-        // project only newly deduced demands against the previous round's base.
-        if (!cppProviderMemo_) cppProviderMemo_ = std::make_shared<CppProviderMemo>();
-        const auto functionKey = CppProviderMemo::callKey(cppProviderMemoKeys(*projectGraph_, cppProjectSessions_,
-            effectiveDemands, cppDeducedTemplateCalls_));
-        const auto fnCacheKey = CppMemberProjectionCache::computeFunctionsKey(
-            *projectGraph_, cppProjectSessions_, *nameLookup_, precompiledModules_, effectiveDemands);
-        bool usedPersistentHit = false;
-        if (const auto* memo = cppProviderMemo_->findFunctions(functionKey))
-        {
-            functions = memo->functions;
-            deferred = memo->deferred;
-            usedPersistentHit = true;
-        }
-        else if (fnCacheKey &&
-                 CppMemberProjectionCache::lookupFunctions(*fnCacheKey, effectiveDemands, functions, deferred))
-        {
-            usedPersistentHit = true;
-        }
-        else
-        {
-            bool mergedIncrementally = false;
-            if (cppHasLastDeductionRound_)
+            const basic::ScopedSubPhaseTimer funcsTimer(phaseTimingSink_, "members.cpp-functions-provider");
+            // AB0 S0 (T019): one count per demand that goes through the C/C++ function provider in this build.
+            basic::PhaseCounters::add("cpp.ns-model.function-provider", effectiveDemands.size());
+            std::vector<NamespaceFunctionSymbol> functions;
+            std::vector<interop::CppDeferredFunctionCandidate> deferred;
+            // AB0 S3a (T084): the previous round's answer for exactly these demands and session generations is
+            // served from the memo; otherwise consult persistent CppMemberProjectionCache, or incrementally
+            // project only newly deduced demands against the previous round's base.
+            if (!cppProviderMemo_)
             {
-                if (const auto* base = cppProviderMemo_->incrementalFunctionBase();
-                    base && base->nameLookup == nameLookup_.get())
-                {
-                    std::unordered_set<std::string_view> baseSigSet;
-                    baseSigSet.reserve(base->demandSignatures.size() * 2 + 8);
-                    for (const auto& s : base->demandSignatures) baseSigSet.insert(s);
-
-                    std::vector<CppFunctionDemand> deltaDemands;
-                    std::unordered_set<const ast::AstNode*> deltaSyntaxes;
-                    std::unordered_set<std::string> touchedNames = cppLastRoundDeducedFunctionNames_;
-                    for (const auto& d : effectiveDemands)
-                    {
-                        if (d.lookupName.empty()) continue;
-                        const bool touched =
-                            touchedNames.contains(d.lookupName) ||
-                            (cppLastRoundDeducedOperators_ &&
-                             CppMemberProjectionCache::isCppOperatorDemandName(d.lookupName)) ||
-                            !baseSigSet.contains(CppMemberProjectionCache::canonicalFunctionDemandSignature(d));
-                        if (touched)
-                        {
-                            deltaDemands.push_back(d);
-                            if (d.syntax) deltaSyntaxes.insert(d.syntax);
-                            touchedNames.insert(d.lookupName);
-                        }
-                    }
-
-                    if (deltaDemands.empty())
-                    {
-                        functions = base->result.functions;
-                        deferred = base->result.deferred;
-                        mergedIncrementally = true;
-                        basic::PhaseCounters::add("cpp.function-projection.incremental-reuse");
-                    }
-                    else if (deltaDemands.size() * 2U < effectiveDemands.size())
-                    {
-                        std::vector<NamespaceFunctionSymbol> deltaFunctions;
-                        std::vector<interop::CppDeferredFunctionCandidate> deltaDeferred;
-                        if (!cppFunctionProvider_(*projectGraph_, cppProjectSessions_, units_,
-                                                  deltaDemands, deltaFunctions, deltaDeferred, error))
-                            return false;
-
-                        const auto isNameTouched = [&](std::string_view rawName) {
-                            if (rawName.starts_with("__nsc_cpp_byvalue_direct_"))
-                                rawName.remove_prefix(25);
-                            if (touchedNames.contains(std::string(rawName))) return true;
-                            if (cppLastRoundDeducedOperators_ &&
-                                CppMemberProjectionCache::isCppOperatorDemandName(rawName))
-                                return true;
-                            return false;
-                        };
-
-                        functions.reserve(base->result.functions.size() + deltaFunctions.size());
-                        std::set<std::tuple<std::size_t, std::string, std::string, std::string>> seenFn;
-                        for (const auto& fn : base->result.functions)
-                        {
-                            if (isNameTouched(fn.name)) continue;
-                            if (seenFn.emplace(fn.projectOrdinal, fn.namespaceName, fn.name, fn.mangledName).second)
-                                functions.push_back(fn);
-                        }
-                        for (auto& fn : deltaFunctions)
-                        {
-                            if (seenFn.emplace(fn.projectOrdinal, fn.namespaceName, fn.name, fn.mangledName).second)
-                                functions.push_back(std::move(fn));
-                        }
-
-                        deferred.reserve(base->result.deferred.size() + deltaDeferred.size());
-                        for (const auto& cand : base->result.deferred)
-                        {
-                            if (deltaSyntaxes.contains(cand.syntax)) continue;
-                            if (cand.declaration && isNameTouched(cand.declaration->name)) continue;
-                            deferred.push_back(cand);
-                        }
-                        for (auto& cand : deltaDeferred)
-                            deferred.push_back(std::move(cand));
-
-                        mergedIncrementally = true;
-                        basic::PhaseCounters::add("cpp.function-projection.incremental-merge");
-                    }
-                }
+                cppProviderMemo_ = std::make_shared<CppProviderMemo>();
             }
-            if (!mergedIncrementally)
+            const auto functionKey = CppProviderMemo::callKey(
+                cppProviderMemoKeys(*projectGraph_, cppProjectSessions_, effectiveDemands, cppDeducedTemplateCalls_));
+            const auto fnCacheKey = CppMemberProjectionCache::computeFunctionsKey(
+                *projectGraph_, cppProjectSessions_, *nameLookup_, precompiledModules_, effectiveDemands);
+            bool usedPersistentHit = false;
+            if (const auto* memo = cppProviderMemo_->findFunctions(functionKey))
             {
-                if (!cppFunctionProvider_(*projectGraph_, cppProjectSessions_, units_,
-                                          effectiveDemands, functions, deferred, error))
-                    return false;
+                functions = memo->functions;
+                deferred = memo->deferred;
+                usedPersistentHit = true;
             }
-        }
-        cppHasLastDeductionRound_ = false;
-        cppLastRoundDeducedOperators_ = false;
-        cppLastRoundDeducedFunctionNames_.clear();
-        // PF2: There is a deferred candidate per call site. Each one is checked against the demands of its own
-        //     call syntax, and each declaring reference is checked once, instead of scanning every demand and
-        //     querying the file system again for every candidate.
-        std::unordered_multimap<const ast::AstNode*, const CppFunctionDemand*> demandsBySyntax;
-        for (const auto& item : effectiveDemands) demandsBySyntax.emplace(item.syntax, &item);
-        std::map<std::tuple<std::size_t, std::filesystem::path, std::size_t>, bool> checkedReferences;
-        for (const auto& candidate : deferred)
-        {
-            const auto belongs = [&](const CppFunctionDemand& item) {
-                if (item.syntax != candidate.syntax || item.projectOrdinal != candidate.consumerProject ||
-                    item.directCall != candidate.directCall ||
-                    std::find(item.visibleProjects.begin(), item.visibleProjects.end(), candidate.declarationProject) ==
-                        item.visibleProjects.end()) return false;
-                // T10-016: an operator demand is looked up in the namespaces associated with its operands,
-                // which the C++ provider adds; the declaration only has to be that operator.
-                const auto& name = item.lookupName;
-                if (name.size() > 8 && name.starts_with("operator") &&
-                    !std::isalnum(static_cast<unsigned char>(name[8])) && name[8] != '_')
-                    return candidate.declaration->name == name;
-                for (const auto& ns : item.lookupNamespaces)
+            else if (fnCacheKey &&
+                     CppMemberProjectionCache::lookupFunctions(*fnCacheKey, effectiveDemands, functions, deferred))
+            {
+                usedPersistentHit = true;
+            }
+            else
+            {
+                bool mergedIncrementally = false;
+                if (cppHasLastDeductionRound_)
                 {
-                    std::string qualified;
-                    for (const char c : ns) qualified += c == '.' ? "::" : std::string(1, c);
-                    if (!qualified.empty()) qualified += "::";
-                    qualified += item.lookupName;
-                    if (qualified == candidate.declaration->qualifiedName) return true;
-                }
-                return false;
-            };
-            bool demandFound = false;
-            const auto sameSyntax = demandsBySyntax.equal_range(candidate.syntax);
-            for (auto item = sameSyntax.first; item != sameSyntax.second && !demandFound; ++item)
-                demandFound = belongs(*item->second);
-            const auto validReference = [&](std::size_t project, const std::filesystem::path& file,
-                                            std::size_t reference) {
-                const auto key = std::make_tuple(project, file, reference);
-                const auto checked = checkedReferences.find(key);
-                if (checked != checkedReferences.end()) return checked->second;
-                bool valid = false;
-                if (project < projectGraph_->projects().size())
-                {
-                    std::error_code ownerError;
-                    const auto& owner = projectGraph_->projects()[project].projectFile();
-                    if (std::filesystem::equivalent(file, owner, ownerError) && !ownerError)
-                        for (const auto& group : cppProjectSessions_)
+                    if (const auto* base = cppProviderMemo_->incrementalFunctionBase();
+                        base && base->nameLookup == nameLookup_.get())
+                    {
+                        std::unordered_set<std::string_view> baseSigSet;
+                        baseSigSet.reserve(base->demandSignatures.size() * 2 + 8);
+                        for (const auto& s : base->demandSignatures)
                         {
-                            std::error_code groupError;
-                            if (std::filesystem::equivalent(group.projectFile, owner, groupError) && !groupError &&
-                                reference < group.sessions.size())
+                            baseSigSet.insert(s);
+                        }
+
+                        std::vector<CppFunctionDemand> deltaDemands;
+                        std::unordered_set<const ast::AstNode*> deltaSyntaxes;
+                        std::unordered_set<std::string> touchedNames = cppLastRoundDeducedFunctionNames_;
+                        for (const auto& d : effectiveDemands)
+                        {
+                            if (d.lookupName.empty())
                             {
-                                valid = true;
-                                break;
+                                continue;
+                            }
+                            const bool touched =
+                                touchedNames.contains(d.lookupName) ||
+                                (cppLastRoundDeducedOperators_ &&
+                                 CppMemberProjectionCache::isCppOperatorDemandName(d.lookupName)) ||
+                                !baseSigSet.contains(CppMemberProjectionCache::canonicalFunctionDemandSignature(d));
+                            if (touched)
+                            {
+                                deltaDemands.push_back(d);
+                                if (d.syntax)
+                                {
+                                    deltaSyntaxes.insert(d.syntax);
+                                }
+                                touchedNames.insert(d.lookupName);
                             }
                         }
+
+                        if (deltaDemands.empty())
+                        {
+                            functions = base->result.functions;
+                            deferred = base->result.deferred;
+                            mergedIncrementally = true;
+                            basic::PhaseCounters::add("cpp.function-projection.incremental-reuse");
+                        }
+                        else if (deltaDemands.size() * 2U < effectiveDemands.size())
+                        {
+                            std::vector<NamespaceFunctionSymbol> deltaFunctions;
+                            std::vector<interop::CppDeferredFunctionCandidate> deltaDeferred;
+                            if (!cppFunctionProvider_(*projectGraph_, cppProjectSessions_, units_, deltaDemands,
+                                                      deltaFunctions, deltaDeferred, error))
+                            {
+                                return false;
+                            }
+
+                            const auto isNameTouched = [&](std::string_view rawName)
+                            {
+                                if (rawName.starts_with("__nsc_cpp_byvalue_direct_"))
+                                {
+                                    rawName.remove_prefix(25);
+                                }
+                                if (touchedNames.contains(std::string(rawName)))
+                                {
+                                    return true;
+                                }
+                                if (cppLastRoundDeducedOperators_ &&
+                                    CppMemberProjectionCache::isCppOperatorDemandName(rawName))
+                                {
+                                    return true;
+                                }
+                                return false;
+                            };
+
+                            functions.reserve(base->result.functions.size() + deltaFunctions.size());
+                            std::set<std::tuple<std::size_t, std::string, std::string, std::string>> seenFn;
+                            for (const auto& fn : base->result.functions)
+                            {
+                                if (isNameTouched(fn.name))
+                                {
+                                    continue;
+                                }
+                                if (seenFn.emplace(fn.projectOrdinal, fn.namespaceName, fn.name, fn.mangledName).second)
+                                {
+                                    functions.push_back(fn);
+                                }
+                            }
+                            for (auto& fn : deltaFunctions)
+                            {
+                                if (seenFn.emplace(fn.projectOrdinal, fn.namespaceName, fn.name, fn.mangledName).second)
+                                {
+                                    functions.push_back(std::move(fn));
+                                }
+                            }
+
+                            deferred.reserve(base->result.deferred.size() + deltaDeferred.size());
+                            for (const auto& cand : base->result.deferred)
+                            {
+                                if (deltaSyntaxes.contains(cand.syntax))
+                                {
+                                    continue;
+                                }
+                                if (cand.declaration && isNameTouched(cand.declaration->name))
+                                {
+                                    continue;
+                                }
+                                deferred.push_back(cand);
+                            }
+                            for (auto& cand : deltaDeferred)
+                            {
+                                deferred.push_back(std::move(cand));
+                            }
+
+                            mergedIncrementally = true;
+                            basic::PhaseCounters::add("cpp.function-projection.incremental-merge");
+                        }
+                    }
                 }
-                checkedReferences.emplace(key, valid);
-                return valid;
-            };
-            bool validOrigins = validReference(candidate.declarationProject, candidate.declarationProjectFile,
-                                                candidate.referenceIndex);
-            for (const auto& origin : candidate.conflictingOrigins)
-            {
-                if (origin.declarationProject != candidate.declarationProject ||
-                    origin.declaration.qualifiedName.empty() || origin.declaration.canonicalFunctionType.empty() ||
-                    !validReference(origin.declarationProject, origin.declarationProjectFile, origin.referenceIndex))
-                    validOrigins = false;
+                if (!mergedIncrementally)
+                {
+                    if (!cppFunctionProvider_(*projectGraph_, cppProjectSessions_, units_, effectiveDemands, functions,
+                                              deferred, error))
+                    {
+                        return false;
+                    }
+                }
             }
-            if (!demandFound || !validOrigins)
+            cppHasLastDeductionRound_ = false;
+            cppLastRoundDeducedOperators_ = false;
+            cppLastRoundDeducedFunctionNames_.clear();
+            // PF2: There is a deferred candidate per call site. Each one is checked against the demands of its own
+            //     call syntax, and each declaring reference is checked once, instead of scanning every demand and
+            //     querying the file system again for every candidate.
+            std::unordered_multimap<const ast::AstNode*, const CppFunctionDemand*> demandsBySyntax;
+            for (const auto& item : effectiveDemands)
             {
-                error = "deferred C/C++ function does not belong to a visible demand";
+                demandsBySyntax.emplace(item.syntax, &item);
+            }
+            std::map<std::tuple<std::size_t, std::filesystem::path, std::size_t>, bool> checkedReferences;
+            for (const auto& candidate : deferred)
+            {
+                const auto belongs = [&](const CppFunctionDemand& item)
+                {
+                    if (item.syntax != candidate.syntax || item.projectOrdinal != candidate.consumerProject ||
+                        item.directCall != candidate.directCall ||
+                        std::find(item.visibleProjects.begin(), item.visibleProjects.end(),
+                                  candidate.declarationProject) == item.visibleProjects.end())
+                    {
+                        return false;
+                    }
+                    // T10-016: an operator demand is looked up in the namespaces associated with its operands,
+                    // which the C++ provider adds; the declaration only has to be that operator.
+                    const auto& name = item.lookupName;
+                    if (name.size() > 8 && name.starts_with("operator") &&
+                        !std::isalnum(static_cast<unsigned char>(name[8])) && name[8] != '_')
+                    {
+                        return candidate.declaration->name == name;
+                    }
+                    for (const auto& ns : item.lookupNamespaces)
+                    {
+                        std::string qualified;
+                        for (const char c : ns)
+                        {
+                            qualified += c == '.' ? "::" : std::string(1, c);
+                        }
+                        if (!qualified.empty())
+                        {
+                            qualified += "::";
+                        }
+                        qualified += item.lookupName;
+                        if (qualified == candidate.declaration->qualifiedName)
+                        {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                bool demandFound = false;
+                const auto sameSyntax = demandsBySyntax.equal_range(candidate.syntax);
+                for (auto item = sameSyntax.first; item != sameSyntax.second && !demandFound; ++item)
+                {
+                    demandFound = belongs(*item->second);
+                }
+                const auto validReference =
+                    [&](std::size_t project, const std::filesystem::path& file, std::size_t reference)
+                {
+                    const auto key = std::make_tuple(project, file, reference);
+                    const auto checked = checkedReferences.find(key);
+                    if (checked != checkedReferences.end())
+                    {
+                        return checked->second;
+                    }
+                    bool valid = false;
+                    if (project < projectGraph_->projects().size())
+                    {
+                        std::error_code ownerError;
+                        const auto& owner = projectGraph_->projects()[project].projectFile();
+                        if (std::filesystem::equivalent(file, owner, ownerError) && !ownerError)
+                        {
+                            for (const auto& group : cppProjectSessions_)
+                            {
+                                std::error_code groupError;
+                                if (std::filesystem::equivalent(group.projectFile, owner, groupError) && !groupError &&
+                                    reference < group.sessions.size())
+                                {
+                                    valid = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    checkedReferences.emplace(key, valid);
+                    return valid;
+                };
+                bool validOrigins = validReference(candidate.declarationProject, candidate.declarationProjectFile,
+                                                   candidate.referenceIndex);
+                for (const auto& origin : candidate.conflictingOrigins)
+                {
+                    if (origin.declarationProject != candidate.declarationProject ||
+                        origin.declaration.qualifiedName.empty() || origin.declaration.canonicalFunctionType.empty() ||
+                        !validReference(origin.declarationProject, origin.declarationProjectFile,
+                                        origin.referenceIndex))
+                    {
+                        validOrigins = false;
+                    }
+                }
+                if (!demandFound || !validOrigins)
+                {
+                    error = "deferred C/C++ function does not belong to a visible demand";
+                    return false;
+                }
+            }
+            if (!usedPersistentHit && fnCacheKey)
+            {
+                CppMemberProjectionCache::storeFunctions(*fnCacheKey, effectiveDemands, functions, deferred);
+            }
+            {
+                std::vector<std::string> baseSigs;
+                baseSigs.reserve(effectiveDemands.size());
+                for (const auto& d : effectiveDemands)
+                {
+                    if (!d.lookupName.empty())
+                    {
+                        baseSigs.push_back(CppMemberProjectionCache::canonicalFunctionDemandSignature(d));
+                    }
+                }
+                std::sort(baseSigs.begin(), baseSigs.end());
+                baseSigs.erase(std::unique(baseSigs.begin(), baseSigs.end()), baseSigs.end());
+                cppProviderMemo_->storeIncrementalFunctionBase(CppProviderMemo::IncrementalFunctionBase{
+                    nameLookup_.get(), std::move(baseSigs), CppProviderMemo::FunctionResult{functions, deferred}});
+            }
+            cppProviderMemo_->storeFunctions(functionKey, CppProviderMemo::FunctionResult{functions, deferred});
+            if (!namespaceFunctionModel_->setCppImportedFunctions(std::move(functions), error))
+            {
+                return false;
+            }
+            if (!namespaceFunctionModel_->setCppDeferredFunctions(std::move(deferred), error))
+            {
                 return false;
             }
         }
-        if (!usedPersistentHit && fnCacheKey)
-            CppMemberProjectionCache::storeFunctions(*fnCacheKey, effectiveDemands, functions, deferred);
-        {
-            std::vector<std::string> baseSigs;
-            baseSigs.reserve(effectiveDemands.size());
-            for (const auto& d : effectiveDemands)
-                if (!d.lookupName.empty())
-                    baseSigs.push_back(CppMemberProjectionCache::canonicalFunctionDemandSignature(d));
-            std::sort(baseSigs.begin(), baseSigs.end());
-            baseSigs.erase(std::unique(baseSigs.begin(), baseSigs.end()), baseSigs.end());
-            cppProviderMemo_->storeIncrementalFunctionBase(CppProviderMemo::IncrementalFunctionBase{
-                nameLookup_.get(), std::move(baseSigs), CppProviderMemo::FunctionResult{functions, deferred}});
-        }
-        cppProviderMemo_->storeFunctions(functionKey, CppProviderMemo::FunctionResult{functions, deferred});
-        if (!namespaceFunctionModel_->setCppImportedFunctions(std::move(functions), error)) return false;
-        if (!namespaceFunctionModel_->setCppDeferredFunctions(std::move(deferred), error)) return false;
-        }
         else if (!cppImportedFunctions_.empty() &&
-                 !namespaceFunctionModel_->setCppImportedFunctions(cppImportedFunctions_, error)) return false;
+                 !namespaceFunctionModel_->setCppImportedFunctions(cppImportedFunctions_, error))
+        {
+            return false;
+        }
         if (cppGlobalProvider_)
         {
             const basic::ScopedSubPhaseTimer globalsTimer(phaseTimingSink_, "members.cpp-globals-provider");
@@ -1234,13 +1643,16 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
             basic::PhaseCounters::add("cpp.ns-model.global-provider", effectiveDemands.size());
             std::vector<NamespaceStateSymbol> globals;
             // AB0 S3a (T085): reuse across deduction rounds in memory and across builds via CppMemberProjectionCache.
-            if (!cppProviderMemo_) cppProviderMemo_ = std::make_shared<CppProviderMemo>();
+            if (!cppProviderMemo_)
+            {
+                cppProviderMemo_ = std::make_shared<CppProviderMemo>();
+            }
             const auto glCacheKey = CppMemberProjectionCache::computeGlobalsKey(
                 *projectGraph_, cppProjectSessions_, *nameLookup_, precompiledModules_, effectiveDemands);
-            const std::string globalMemoKey = glCacheKey
-                ? ("gl:" + glCacheKey->digestHex)
-                : CppProviderMemo::callKey(cppProviderMemoKeys(*projectGraph_,
-                    cppProjectSessions_, effectiveDemands, cppDeducedTemplateCalls_));
+            const std::string globalMemoKey =
+                glCacheKey ? ("gl:" + glCacheKey->digestHex)
+                           : CppProviderMemo::callKey(cppProviderMemoKeys(*projectGraph_, cppProjectSessions_,
+                                                                          effectiveDemands, cppDeducedTemplateCalls_));
             if (const auto* memo = cppProviderMemo_->findGlobals(globalMemoKey))
             {
                 globals = *memo;
@@ -1251,21 +1663,31 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
             }
             else
             {
-                if (!cppGlobalProvider_(*projectGraph_, cppProjectSessions_, effectiveDemands,
-                                        globals, error)) return false;
-                if (glCacheKey) CppMemberProjectionCache::storeGlobals(*glCacheKey, globals);
+                if (!cppGlobalProvider_(*projectGraph_, cppProjectSessions_, effectiveDemands, globals, error))
+                {
+                    return false;
+                }
+                if (glCacheKey)
+                {
+                    CppMemberProjectionCache::storeGlobals(*glCacheKey, globals);
+                }
                 cppProviderMemo_->storeGlobals(globalMemoKey, globals);
             }
-            importedStates.insert(importedStates.end(),
-                                  std::make_move_iterator(globals.begin()), std::make_move_iterator(globals.end()));
+            importedStates.insert(importedStates.end(), std::make_move_iterator(globals.begin()),
+                                  std::make_move_iterator(globals.end()));
         }
     }
     else if (!cppImportedFunctions_.empty())
     {
         if (!namespaceFunctionModel_->setCppImportedFunctions(cppImportedFunctions_, error))
+        {
             return false;
+        }
     }
-    if (!namespaceFunctionModel_->setCppImportedStates(std::move(importedStates), error)) return false;
+    if (!namespaceFunctionModel_->setCppImportedStates(std::move(importedStates), error))
+    {
+        return false;
+    }
     namespaceFunctionModel_->setPrecompiledSnapshots(precompiledSnapshots_);
     if (precompiledSnapshotCapture_.has_value())
     {
@@ -1275,14 +1697,16 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
     {
         const basic::ScopedSubPhaseTimer nsBuildTimer(phaseTimingSink_, "members.ns-model-build");
         if (!namespaceFunctionModel_->build(*nameLookup_, *memberModel_, units_, diagnostics_, genericModel_.get()))
+        {
             return false;
+        }
     }
     namespaceDiagnosticsEnd_ = diagnostics_.diagnostics().size();
     if (reportSink_ && !precompiledSnapshots_.empty())
     {
         reportSink_("precompiled-snapshot-install: namespace-functions=" +
-            std::to_string(namespaceFunctionModel_->installedSnapshotFunctionCount()) + " namespace-states=" +
-            std::to_string(namespaceFunctionModel_->installedSnapshotStateCount()));
+                    std::to_string(namespaceFunctionModel_->installedSnapshotFunctionCount()) +
+                    " namespace-states=" + std::to_string(namespaceFunctionModel_->installedSnapshotStateCount()));
     }
     return true;
 }
@@ -1297,12 +1721,14 @@ bool ProjectCompilation::buildInheritanceModel()
     inheritanceModel_->setPrecompiledSnapshots(precompiledSnapshots_);
     inheritanceModel_->setStructBaseNodes(structBaseNodes_);
     if (precompiledSnapshotCapture_.has_value())
+    {
         inheritanceModel_->setPrecompiledSnapshotCaptureFile(precompiledSnapshotCapture_->fileId);
+    }
     const bool built = inheritanceModel_->build(*nameLookup_, diagnostics_);
     if (reportSink_ && !precompiledSnapshots_.empty())
     {
         reportSink_("precompiled-snapshot-install: classes=" +
-            std::to_string(inheritanceModel_->installedSnapshotClassCount()));
+                    std::to_string(inheritanceModel_->installedSnapshotClassCount()));
     }
     // EN: X3-04. A class that implements an abstract C++ interface declares, for each pure virtual method, one public
     //     instance method of that name with the NativeSharp signature of the imported C++ method.
@@ -1310,19 +1736,30 @@ bool ProjectCompilation::buildInheritanceModel()
     //     publico de instancia con ese nombre y la firma NativeSharp del metodo C++ importado.
     bool implemented = true;
     if (memberModel_ != nullptr)
+    {
         for (const auto& field : memberModel_->members())
         {
-            if (!field.cppInterfaceTypeOrdinal || field.name != "__nsc_cpp_interface_vptr") continue;
+            if (!field.cppInterfaceTypeOrdinal || field.name != "__nsc_cpp_interface_vptr")
+            {
+                continue;
+            }
             const auto* interface = nameLookup_->cppImportedType(*field.cppInterfaceTypeOrdinal);
             const auto& owner = nameLookup_->namedTypes()[field.declaringTypeOrdinal];
-            // NSMeta X4-06: its producer checked a precompiled class. / El productor ya comprobo una clase precompilada.
-            if (owner.isPrecompiled) continue;
+            // NSMeta X4-06: its producer checked a precompiled class. / El productor ya comprobo una clase
+            // precompilada.
+            if (owner.isPrecompiled)
+            {
+                continue;
+            }
             const auto range = owner.parts.empty() || owner.parts.front().syntax == nullptr
-                ? SourceRange{} : owner.parts.front().syntax->range();
-            const auto report = [&](const std::string& message) {
+                                   ? SourceRange{}
+                                   : owner.parts.front().syntax->range();
+            const auto report = [&](const std::string& message)
+            {
                 diagnostics_.report(diagnostics::DiagnosticId::InvalidBaseType, diagnostics::DiagnosticSeverity::Error,
-                    range, "class '" + owner.identity.key() + "' implements the C++ interface '" +
-                        interface->identity.fullyQualifiedName() + "': " + message);
+                                    range,
+                                    "class '" + owner.identity.key() + "' implements the C++ interface '" +
+                                        interface->identity.fullyQualifiedName() + "': " + message);
                 implemented = false;
             };
             // X3-01: without a default constructor the C++ object is built by `base(args)` only. / Sin constructor
@@ -1333,73 +1770,113 @@ bool ProjectCompilation::buildInheritanceModel()
                 for (const auto ordinal : memberModel_->membersOfType(field.declaringTypeOrdinal))
                 {
                     const auto& member = memberModel_->members()[ordinal];
-                    if (member.kind != ClassMemberKind::Constructor || member.isStatic) continue;
+                    if (member.kind != ClassMemberKind::Constructor || member.isStatic)
+                    {
+                        continue;
+                    }
                     constructors = true;
                     const auto* initializer = member.syntax != nullptr ? member.syntax->second() : nullptr;
                     if (initializer == nullptr || initializer->kind() != ast::AstNodeKind::BaseConstructorInitializer)
-                        report("its constructor '" + member.signatureKey + "' must call base(...): the C++ class has no "
+                    {
+                        report("its constructor '" + member.signatureKey +
+                               "' must call base(...): the C++ class has no "
                                "accessible default constructor");
+                    }
                 }
                 if (!constructors)
-                    report("it must declare a constructor that calls base(...): the C++ class has no accessible default "
-                           "constructor");
+                {
+                    report(
+                        "it must declare a constructor that calls base(...): the C++ class has no accessible default "
+                        "constructor");
+                }
             }
             // EN: Each C++ overload of a name is matched by its NativeSharp signature; a pure one must be implemented,
             //     a NativeSharp method of that name must implement one of them.
             // ES: Cada sobrecarga C++ de un nombre se empareja por su firma NativeSharp; una pura debe implementarse y
             //     un metodo NativeSharp de ese nombre debe implementar alguna.
-            const auto sameSignature = [](const ClassMemberSymbol& own, const ClassMemberSymbol& cpp) {
+            const auto sameSignature = [](const ClassMemberSymbol& own, const ClassMemberSymbol& cpp)
+            {
                 const bool accessOk = own.accessibility == ClassMemberAccessibility::Public ||
-                    (cpp.accessibility == ClassMemberAccessibility::Protected &&
-                     own.accessibility == ClassMemberAccessibility::Protected);
-                return !own.isStatic && accessOk &&
-                    own.declaredTypeKey == cpp.declaredTypeKey && own.parameters.size() == cpp.parameters.size() &&
-                    std::equal(own.parameters.begin(), own.parameters.end(), cpp.parameters.begin(),
-                        [](const auto& left, const auto& right) {
-                            return left.typeKey == right.typeKey && left.passKind == right.passKind;
-                        });
+                                      (cpp.accessibility == ClassMemberAccessibility::Protected &&
+                                       own.accessibility == ClassMemberAccessibility::Protected);
+                return !own.isStatic && accessOk && own.declaredTypeKey == cpp.declaredTypeKey &&
+                       own.parameters.size() == cpp.parameters.size() &&
+                       std::equal(own.parameters.begin(), own.parameters.end(), cpp.parameters.begin(),
+                                  [](const auto& left, const auto& right)
+                                  {
+                                      return left.typeKey == right.typeKey && left.passKind == right.passKind;
+                                  });
             };
             for (const auto& name : interface->cppInterfaceMethods)
             {
                 std::vector<const ClassMemberSymbol*> overloads;
                 for (const auto ordinal : memberModel_->findMembers(*field.cppInterfaceTypeOrdinal, name))
+                {
                     if (ordinal < memberModel_->members().size() &&
                         memberModel_->members()[ordinal].kind == ClassMemberKind::Method &&
-                        !memberModel_->members()[ordinal].isStatic) overloads.push_back(&memberModel_->members()[ordinal]);
+                        !memberModel_->members()[ordinal].isStatic)
+                    {
+                        overloads.push_back(&memberModel_->members()[ordinal]);
+                    }
+                }
                 std::vector<const ClassMemberSymbol*> own;
                 for (const auto ordinal : memberModel_->findMembers(field.declaringTypeOrdinal, name))
+                {
                     if (ordinal < memberModel_->members().size() &&
                         memberModel_->members()[ordinal].kind == ClassMemberKind::Method)
+                    {
                         own.push_back(&memberModel_->members()[ordinal]);
-                const bool required = std::find(interface->cppInterfacePureMethods.begin(),
-                    interface->cppInterfacePureMethods.end(), name) != interface->cppInterfacePureMethods.end();
+                    }
+                }
+                const bool required =
+                    std::find(interface->cppInterfacePureMethods.begin(), interface->cppInterfacePureMethods.end(),
+                              name) != interface->cppInterfacePureMethods.end();
                 if (overloads.empty())
                 {
-                    if (required || !own.empty()) report("its method '" + name + "' has no NativeSharp signature");
+                    if (required || !own.empty())
+                    {
+                        report("its method '" + name + "' has no NativeSharp signature");
+                    }
                     continue;
                 }
                 for (const auto* cpp : overloads)
                 {
                     std::string key = name + "(";
                     for (std::size_t index = 0; index < cpp->cppParameterSpellings.size(); ++index)
+                    {
                         key += (index ? "," : "") + cpp->cppParameterSpellings[index];
+                    }
                     key += ")";
                     const bool pure = std::find(interface->cppInterfacePureOverloads.begin(),
-                        interface->cppInterfacePureOverloads.end(), key) != interface->cppInterfacePureOverloads.end();
+                                                interface->cppInterfacePureOverloads.end(),
+                                                key) != interface->cppInterfacePureOverloads.end();
                     const bool implemented = std::any_of(own.begin(), own.end(),
-                        [&](const ClassMemberSymbol* method) { return sameSignature(*method, *cpp); });
+                                                         [&](const ClassMemberSymbol* method)
+                                                         {
+                                                             return sameSignature(*method, *cpp);
+                                                         });
                     if (pure && !implemented)
+                    {
                         report("it must declare one public instance method '" + name + "' with the signature '" +
-                            cpp->signatureKey + "' returning '" + cpp->declaredTypeKey + "'");
+                               cpp->signatureKey + "' returning '" + cpp->declaredTypeKey + "'");
+                    }
                 }
                 for (const auto* method : own)
+                {
                     if (std::none_of(overloads.begin(), overloads.end(),
-                            [&](const ClassMemberSymbol* cpp) { return sameSignature(*method, *cpp); }))
+                                     [&](const ClassMemberSymbol* cpp)
+                                     {
+                                         return sameSignature(*method, *cpp);
+                                     }))
+                    {
                         report("its method '" + method->signatureKey + "' implements no C++ virtual method '" + name +
-                            "' (" + overloads.front()->signatureKey + " returning '" + overloads.front()->declaredTypeKey +
-                            "')");
+                               "' (" + overloads.front()->signatureKey + " returning '" +
+                               overloads.front()->declaredTypeKey + "')");
+                    }
+                }
             }
         }
+    }
     return built && implemented;
 }
 
@@ -1412,13 +1889,15 @@ bool ProjectCompilation::buildInterfaceModel()
     interfaceModel_ = std::make_unique<ProjectInterfaceModel>();
     interfaceModel_->setPrecompiledSnapshots(precompiledSnapshots_);
     if (precompiledSnapshotCapture_.has_value())
+    {
         interfaceModel_->setPrecompiledSnapshotCaptureFile(precompiledSnapshotCapture_->fileId);
+    }
     const bool built = interfaceModel_->build(*nameLookup_, *memberModel_, *inheritanceModel_, diagnostics_);
     if (reportSink_ && !precompiledSnapshots_.empty())
     {
         reportSink_("precompiled-snapshot-install: interfaces=" +
-            std::to_string(interfaceModel_->installedSnapshotInterfaceCount()) + " implementing-types=" +
-            std::to_string(interfaceModel_->installedSnapshotImplementingTypeCount()));
+                    std::to_string(interfaceModel_->installedSnapshotInterfaceCount()) +
+                    " implementing-types=" + std::to_string(interfaceModel_->installedSnapshotImplementingTypeCount()));
     }
     return built;
 }
@@ -1432,12 +1911,14 @@ bool ProjectCompilation::buildVirtualDispatchModel()
     virtualDispatchModel_ = std::make_unique<ProjectVirtualDispatchModel>(lifetime_->indexes());
     virtualDispatchModel_->setPrecompiledSnapshots(precompiledSnapshots_);
     if (precompiledSnapshotCapture_.has_value())
+    {
         virtualDispatchModel_->setPrecompiledSnapshotCaptureFile(precompiledSnapshotCapture_->fileId);
+    }
     const bool built = virtualDispatchModel_->build(*nameLookup_, *memberModel_, *inheritanceModel_, diagnostics_);
     if (reportSink_ && !precompiledSnapshots_.empty())
     {
         reportSink_("precompiled-snapshot-install: dispatch-classes=" +
-            std::to_string(virtualDispatchModel_->installedSnapshotClassCount()));
+                    std::to_string(virtualDispatchModel_->installedSnapshotClassCount()));
     }
     return built;
 }
@@ -1451,12 +1932,14 @@ bool ProjectCompilation::buildDestructionModel()
     destructionModel_ = std::make_unique<ProjectDestructionModel>();
     destructionModel_->setPrecompiledSnapshots(precompiledSnapshots_);
     if (precompiledSnapshotCapture_.has_value())
+    {
         destructionModel_->setPrecompiledSnapshotCaptureFile(precompiledSnapshotCapture_->fileId);
+    }
     const bool built = destructionModel_->build(*nameLookup_, *memberModel_, *inheritanceModel_, diagnostics_);
     if (reportSink_ && !precompiledSnapshots_.empty())
     {
         reportSink_("precompiled-snapshot-install: destruction-classes=" +
-            std::to_string(destructionModel_->installedSnapshotClassCount()));
+                    std::to_string(destructionModel_->installedSnapshotClassCount()));
     }
     return built;
 }
@@ -1474,36 +1957,67 @@ bool ProjectCompilation::buildConstructionModel()
     std::vector<bool> guardedDestructors(nameLookup_->namedTypes().size(), false);
     for (std::size_t moduleIndex = 0; moduleIndex < precompiledModules_.size(); ++moduleIndex)
     {
-        if (moduleIndex >= precompiledApiUnits_.size() || !precompiledApiUnits_[moduleIndex].has_value()) continue;
+        if (moduleIndex >= precompiledApiUnits_.size() || !precompiledApiUnits_[moduleIndex].has_value())
+        {
+            continue;
+        }
         const std::size_t unitOrdinal = *precompiledApiUnits_[moduleIndex];
-        if (unitOrdinal >= units_.size() || units_[unitOrdinal] == nullptr) continue;
+        if (unitOrdinal >= units_.size() || units_[unitOrdinal] == nullptr)
+        {
+            continue;
+        }
         const FileId file = units_[unitOrdinal]->fileId();
         for (const auto& record : precompiledModules_[moduleIndex].guardedReceiverContracts)
         {
             const auto ordinal = nameLookup_->typeOrdinalForIdentity(record.identity);
-            if (!ordinal.has_value() || *ordinal >= nameLookup_->namedTypes().size()) continue;
+            if (!ordinal.has_value() || *ordinal >= nameLookup_->namedTypes().size())
+            {
+                continue;
+            }
             const auto& type = nameLookup_->namedTypes()[*ordinal];
-            if (!type.isPrecompiled || type.kind != NamedTypeDeclarationKind::Class || type.parts.empty()) continue;
+            if (!type.isPrecompiled || type.kind != NamedTypeDeclarationKind::Class || type.parts.empty())
+            {
+                continue;
+            }
             bool sameUnit = true;
             for (const auto& part : type.parts)
-                if (!part.isPrecompiled || part.fileId != file) { sameUnit = false; break; }
-            if (!sameUnit) continue;
-            if (record.kind == ReceiverContractKind::Constructor) guardedConstructors[*ordinal] = true;
-            if (record.kind == ReceiverContractKind::Destructor) guardedDestructors[*ordinal] = true;
+            {
+                if (!part.isPrecompiled || part.fileId != file)
+                {
+                    sameUnit = false;
+                    break;
+                }
+            }
+            if (!sameUnit)
+            {
+                continue;
+            }
+            if (record.kind == ReceiverContractKind::Constructor)
+            {
+                guardedConstructors[*ordinal] = true;
+            }
+            if (record.kind == ReceiverContractKind::Destructor)
+            {
+                guardedDestructors[*ordinal] = true;
+            }
         }
     }
     constructionModel_->setGuardedReceiverContracts(std::move(guardedConstructors), std::move(guardedDestructors));
     if (precompiledSnapshotCapture_.has_value())
+    {
         constructionModel_->setPrecompiledSnapshotCaptureFile(precompiledSnapshotCapture_->fileId);
-    const bool built = constructionModel_->build(
-        *nameLookup_, *memberModel_, *inheritanceModel_, *interfaceModel_, *methodBodyModel_,
-        *namespaceFunctionModel_, units_, diagnostics_);
+    }
+    const bool built = constructionModel_->build(*nameLookup_, *memberModel_, *inheritanceModel_, *interfaceModel_,
+                                                 *methodBodyModel_, *namespaceFunctionModel_, units_, diagnostics_);
     if (reportSink_ && !precompiledSnapshots_.empty())
     {
         reportSink_("precompiled-snapshot-install: construction-classes=" +
-            std::to_string(constructionModel_->installedSnapshotClassCount()));
+                    std::to_string(constructionModel_->installedSnapshotClassCount()));
     }
-    if (!built || diagnostics_.hasErrors()) return false;
+    if (!built || diagnostics_.hasErrors())
+    {
+        return false;
+    }
     reportArrayReferenceLatePaths(*this, methodBodyModel_->arrayReferenceReplayObservations(), diagnostics_);
     return !diagnostics_.hasErrors();
 }
@@ -1517,9 +2031,11 @@ bool ProjectCompilation::buildObjectLayoutModel()
     objectLayoutModel_ = std::make_unique<ProjectObjectLayoutModel>(lifetime_->indexes());
     objectLayoutModel_->setPrecompiledSnapshots(precompiledSnapshots_);
     if (precompiledSnapshotCapture_.has_value())
+    {
         objectLayoutModel_->setPrecompiledSnapshotCaptureFile(precompiledSnapshotCapture_->fileId);
-    bool built = objectLayoutModel_->build(
-        *nameLookup_, *memberModel_, *inheritanceModel_, *constructionModel_, diagnostics_);
+    }
+    bool built =
+        objectLayoutModel_->build(*nameLookup_, *memberModel_, *inheritanceModel_, *constructionModel_, diagnostics_);
     // EN: T13-007. A NativeSharp struct mirrored for a C++ template has, in NativeSharp, the size, alignment and
     //     field offsets Clang gave its mirror; otherwise the C++ code would read it with another layout.
     // ES: T13-007. Un struct NativeSharp reflejado para una plantilla C++ tiene, en NativeSharp, el tamano, la
@@ -1530,6 +2046,7 @@ bool ProjectCompilation::buildObjectLayoutModel()
         // The source location identifies the exact overload used to build each C++ mirror declaration.
         // Matching name and arity alone can bind distinct overloads to every mirror symbol.
         if (ordinal)
+        {
             for (const auto& [name, parameterCount, symbol, sourceFileId, sourceOffset] : mirror.methodSymbols)
             {
                 // L-105: `~` is the struct's destructor. / `~` es el destructor del struct.
@@ -1537,50 +2054,75 @@ bool ProjectCompilation::buildObjectLayoutModel()
                 {
                     const auto& members = memberModel_->members();
                     for (std::size_t member = 0; member < members.size(); ++member)
+                    {
                         if (members[member].kind == ClassMemberKind::Destructor &&
                             members[member].declaringTypeOrdinal == *ordinal)
+                        {
                             memberModel_->addCppMirrorSymbol(member, symbol);
+                        }
+                    }
                     continue;
                 }
                 std::vector<std::size_t> matches;
                 for (const std::size_t member : memberModel_->findMembers(*ordinal, name))
                 {
-                    if (member >= memberModel_->members().size()) continue;
+                    if (member >= memberModel_->members().size())
+                    {
+                        continue;
+                    }
                     const auto& candidate = memberModel_->members()[member];
                     if (candidate.kind != ClassMemberKind::Method || candidate.isStatic ||
-                        candidate.parameters.size() != parameterCount) continue;
-                    if (sourceFileId != 0 && (!candidate.range.isValid() ||
-                        candidate.range.begin().fileId().value() != sourceFileId ||
-                        candidate.range.begin().offset() > sourceOffset || candidate.range.end().offset() < sourceOffset))
+                        candidate.parameters.size() != parameterCount)
+                    {
                         continue;
+                    }
+                    if (sourceFileId != 0 &&
+                        (!candidate.range.isValid() || candidate.range.begin().fileId().value() != sourceFileId ||
+                         candidate.range.begin().offset() > sourceOffset ||
+                         candidate.range.end().offset() < sourceOffset))
+                    {
+                        continue;
+                    }
                     matches.push_back(member);
                 }
-                if (matches.size() == 1) memberModel_->addCppMirrorSymbol(matches.front(), symbol);
+                if (matches.size() == 1)
+                {
+                    memberModel_->addCppMirrorSymbol(matches.front(), symbol);
+                }
                 else
                 {
-                    diagnostics_.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error,
-                        SourceRange{}, "C++ mirror method does not resolve to exactly one NativeSharp overload: " + key + "::" + name);
+                    diagnostics_.report(
+                        diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error, SourceRange{},
+                        "C++ mirror method does not resolve to exactly one NativeSharp overload: " + key + "::" + name);
                     built = false;
                 }
             }
+        }
         const auto* layout = ordinal ? objectLayoutModel_->structLayoutForType(*ordinal) : nullptr;
         if (!built || (layout && layout->size == mirror.sizeBytes && layout->alignment == mirror.alignmentBytes &&
-            layout->fields.size() == mirror.fieldOffsets.size() &&
-            std::equal(layout->fields.begin(), layout->fields.end(), mirror.fieldOffsets.begin(),
-                [](const auto& field, std::uint64_t offset) { return field.offset == offset; })))
+                       layout->fields.size() == mirror.fieldOffsets.size() &&
+                       std::equal(layout->fields.begin(), layout->fields.end(), mirror.fieldOffsets.begin(),
+                                  [](const auto& field, std::uint64_t offset)
+                                  {
+                                      return field.offset == offset;
+                                  })))
+        {
             continue;
-        diagnostics_.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error,
-            SourceRange{}, "NativeSharp struct '" + key + "' does not have the layout of its C++ template argument "
-            "mirror (" + std::to_string(mirror.sizeBytes) + " bytes, alignment " +
-            std::to_string(mirror.alignmentBytes) + ")");
+        }
+        diagnostics_.report(
+            diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error, SourceRange{},
+            "NativeSharp struct '" + key +
+                "' does not have the layout of its C++ template argument "
+                "mirror (" +
+                std::to_string(mirror.sizeBytes) + " bytes, alignment " + std::to_string(mirror.alignmentBytes) + ")");
         built = false;
     }
     if (reportSink_ && !precompiledSnapshots_.empty())
     {
         reportSink_("precompiled-snapshot-install: layout-structs=" +
-            std::to_string(objectLayoutModel_->installedSnapshotStructCount()) + " layout-classes=" +
-            std::to_string(objectLayoutModel_->installedSnapshotClassCount()));
+                    std::to_string(objectLayoutModel_->installedSnapshotStructCount()) +
+                    " layout-classes=" + std::to_string(objectLayoutModel_->installedSnapshotClassCount()));
     }
     return built;
 }
-}
+} // namespace nativesharp::frontend

@@ -2,5 +2,12 @@
 
 namespace nativesharp::language
 {
-enum class UnsafeOperation { RawDereference, UnionInactiveRead, IntegerPointerCast, InlineAssembly, FfiCall };
-}
+enum class UnsafeOperation
+{
+    RawDereference,
+    UnionInactiveRead,
+    IntegerPointerCast,
+    InlineAssembly,
+    FfiCall
+};
+} // namespace nativesharp::language

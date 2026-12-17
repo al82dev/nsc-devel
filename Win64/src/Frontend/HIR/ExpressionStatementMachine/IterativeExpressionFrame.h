@@ -57,15 +57,13 @@ struct IterativeExpressionFrame final
     std::optional<OrdinaryCallFrameState> ordinaryCall;
     std::optional<AggregateCrossFrameState> aggregateCross;
     std::optional<VariableDeclarationFrameState> variableDeclaration;
-    std::optional<DeconstructionDeclarationFrameState>
-        deconstructionDeclaration;
+    std::optional<DeconstructionDeclarationFrameState> deconstructionDeclaration;
     std::optional<InlineAssemblyFrameState> inlineAssembly;
     std::optional<SwitchStatementFrameState> switchStatement;
     std::optional<ForStatementFrameState> forStatement;
     std::optional<ForeachStatementFrameState> foreachStatement;
     std::optional<ExitValueStatementFrameState> exitValueStatement;
-    std::optional<CoroutineValueStatementFrameState>
-        coroutineValueStatement;
+    std::optional<CoroutineValueStatementFrameState> coroutineValueStatement;
     std::optional<UsingStatementFrameState> usingStatement;
     std::optional<TryStatementFrameState> tryStatement;
     std::optional<OrdinaryConstructionFrameState> ordinaryConstruction;
@@ -121,4 +119,4 @@ struct IterativeExpressionFrame final
     bool arrayInferred = false;
     std::vector<bool> arraySpreadOperands;
 };
-}
+} // namespace nativesharp::frontend::internal

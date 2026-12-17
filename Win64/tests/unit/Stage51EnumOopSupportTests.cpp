@@ -44,16 +44,18 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
-const ClassMemberSymbol* findEnumConstant(
-    const ProjectCompilation& compilation, std::string_view typeSimpleName, std::string_view name)
+const ClassMemberSymbol* findEnumConstant(const ProjectCompilation& compilation, std::string_view typeSimpleName,
+                                          std::string_view name)
 {
-    if (compilation.memberModel() == nullptr) return nullptr;
+    if (compilation.memberModel() == nullptr)
+    {
+        return nullptr;
+    }
     for (const ClassMemberSymbol& member : compilation.memberModel()->members())
     {
         if (member.isEnumConstant && member.name == name &&
@@ -107,7 +109,10 @@ class H
     std::string error;
     const bool ok = compilation.compileProjectOopMir(directory / "Registration.nsproj", error);
     tests.expect(ok && error.empty(), "enum declarations fixture reaches OOP MIR");
-    if (!ok) return;
+    if (!ok)
+    {
+        return;
+    }
 
     const ClassMemberSymbol* first = findEnumConstant(compilation, "Mode", "First");
     const ClassMemberSymbol* second = findEnumConstant(compilation, "Mode", "Second");
@@ -116,22 +121,23 @@ class H
     tests.expect(second != nullptr && second->enumConstantValue == 1, "auto-increment enum member #2 is 1");
     tests.expect(third != nullptr && third->enumConstantValue == 2, "auto-increment enum member #3 is 2");
     tests.expect(first != nullptr && first->isStatic && first->isConst && first->isReadonly,
-        "enum member is registered as a static const readonly field (reuses Stage 37 machinery)");
-    tests.expect(
-        first != nullptr && first->declaredTypeKey != "builtin:int" && first->declaredTypeKey.find("Mode") != std::string::npos,
-        "enum member's declared type is the enum itself, not its int-sized underlying storage");
+                 "enum member is registered as a static const readonly field (reuses Stage 37 machinery)");
+    tests.expect(first != nullptr && first->declaredTypeKey != "builtin:int" &&
+                     first->declaredTypeKey.find("Mode") != std::string::npos,
+                 "enum member's declared type is the enum itself, not its int-sized underlying storage");
 
     const ClassMemberSymbol* alpha = findEnumConstant(compilation, "Explicit", "Alpha");
     const ClassMemberSymbol* beta = findEnumConstant(compilation, "Explicit", "Beta");
     const ClassMemberSymbol* gamma = findEnumConstant(compilation, "Explicit", "Gamma");
     tests.expect(alpha != nullptr && alpha->enumConstantValue == 10, "explicit-literal enum member keeps its value");
-    tests.expect(beta != nullptr && beta->enumConstantValue == 11, "auto-increment resumes from the last explicit value");
-    tests.expect(gamma != nullptr && gamma->enumConstantValue == 100, "a second explicit literal overrides the running counter");
+    tests.expect(beta != nullptr && beta->enumConstantValue == 11,
+                 "auto-increment resumes from the last explicit value");
+    tests.expect(gamma != nullptr && gamma->enumConstantValue == 100,
+                 "a second explicit literal overrides the running counter");
 
     const ClassMemberSymbol* all = findEnumConstant(compilation, "ColorWriteChannels", "All");
-    tests.expect(
-        all != nullptr && all->enumConstantValue == 15,
-        "a bitwise expression over preceding enum members is folded in an enum initializer");
+    tests.expect(all != nullptr && all->enumConstantValue == 15,
+                 "a bitwise expression over preceding enum members is folded in an enum initializer");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -191,40 +197,52 @@ class Checker
     ProjectCompilation methodBodies;
     std::string error;
     tests.expect(methodBodies.compileProjectMethodBodies(directory / "Usage.nsproj", error),
-        "qualified enum access, equality, parameter passing and explicit cast all type-check");
+                 "qualified enum access, equality, parameter passing and explicit cast all type-check");
     tests.expect(error.empty(), "no loader error on the enum usage fixture");
 
     error.clear();
     ProjectCompilation mir;
     tests.expect(mir.compileProjectOopMir(directory / "Usage.nsproj", error), "enum usage fixture lowers to OOP MIR");
     tests.expect(error.empty(), "no MIR lowering error on the enum usage fixture");
-    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(),
-        "enum usage fixture lowers to LLVM (Type.Member read, equality, explicit (int) cast)");
-    if (module == nullptr) return;
+                 "enum usage fixture lowers to LLVM (Type.Member read, equality, explicit (int) cast)");
+    if (module == nullptr)
+    {
+        return;
+    }
 
     std::string verifyError;
     tests.expect(module->verify(verifyError), "enum usage fixture LLVM verifies clean");
 
     const std::string llvm = module->text();
-    tests.expect(llvm.find("constant i32 0") != std::string::npos, "Mode.First lowers to a real LLVM constant i32 global");
-    tests.expect(llvm.find("constant i32 1") != std::string::npos, "Mode.Second lowers to a real LLVM constant i32 global");
-    tests.expect(llvm.find("constant i32 2") != std::string::npos, "Mode.Third lowers to a real LLVM constant i32 global");
+    tests.expect(llvm.find("constant i32 0") != std::string::npos,
+                 "Mode.First lowers to a real LLVM constant i32 global");
+    tests.expect(llvm.find("constant i32 1") != std::string::npos,
+                 "Mode.Second lowers to a real LLVM constant i32 global");
+    tests.expect(llvm.find("constant i32 2") != std::string::npos,
+                 "Mode.Third lowers to a real LLVM constant i32 global");
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(
         nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError);
     tests.expect(target != nullptr && targetError.empty(), "enum usage fixture obtains Windows x64 target machine");
-    if (target == nullptr) return;
-    tests.expect(target->configureModuleForTarget(*module, targetError), "enum usage fixture applies Windows x64 data layout");
+    if (target == nullptr)
+    {
+        return;
+    }
+    tests.expect(target->configureModuleForTarget(*module, targetError),
+                 "enum usage fixture applies Windows x64 data layout");
 
     const auto object = std::filesystem::temp_directory_path() / "nativesharp_stage51_enum_usage.obj";
-    tests.expect(
-        target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "enum usage fixture emits a real Windows x64 COFF object");
+    tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
+                 "enum usage fixture emits a real Windows x64 COFF object");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "enum usage fixture object passes structural COFF verification");
     std::error_code cleanupError;
@@ -273,7 +291,7 @@ class H
         std::string error;
         const bool ok = compilation.compileProjectOopMir(directory / "NonConstant.nsproj", error);
         tests.expect(!ok || !error.empty(),
-            "a dynamic enum initializer is rejected rather than silently mis-evaluated");
+                     "a dynamic enum initializer is rejected rather than silently mis-evaluated");
     }
     {
         const auto directory = root / "EnumNonZeroComparison";
@@ -287,13 +305,11 @@ class H
 )NS");
         ProjectCompilation compilation;
         std::string error;
-        const bool ok = compilation.compileProjectMethodBodies(
-            directory / "EnumNonZeroComparison.nsproj", error);
-        tests.expect(!ok || !error.empty(),
-            "an enum comparison with a nonzero integer literal remains rejected");
+        const bool ok = compilation.compileProjectMethodBodies(directory / "EnumNonZeroComparison.nsproj", error);
+        tests.expect(!ok || !error.empty(), "an enum comparison with a nonzero integer literal remains rejected");
     }
 }
-}
+} // namespace
 
 int main()
 {

@@ -12,4 +12,4 @@ struct ConstantAllocation final
     std::size_t alignment = 1;
     bool live = true;
 };
-}
+} // namespace nativesharp::language

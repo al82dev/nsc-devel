@@ -50,9 +50,9 @@ namespace nativesharp::parser
 {
 namespace
 {
-using lexer::TokenKind;
 using ast::AstNode;
 using ast::AstNodeKind;
+using lexer::TokenKind;
 
 enum class Slot : std::uint8_t
 {
@@ -71,11 +71,13 @@ struct ParentLink final
 
 bool isMarker(const AstNode* node, std::string_view auxiliary) noexcept
 {
-    return node != nullptr && node->kind() == AstNodeKind::BlockStatement &&
-        node->auxiliaryText() == auxiliary;
+    return node != nullptr && node->kind() == AstNodeKind::BlockStatement && node->auxiliaryText() == auxiliary;
 }
 
-bool isLabelMarker(const AstNode* node) noexcept { return isMarker(node, "goto-label"); }
+bool isLabelMarker(const AstNode* node) noexcept
+{
+    return isMarker(node, "goto-label");
+}
 
 bool isJumpMarker(const AstNode* node) noexcept
 {
@@ -84,16 +86,24 @@ bool isJumpMarker(const AstNode* node) noexcept
 
 bool isStatementList(const AstNode* node) noexcept
 {
-    if (node == nullptr) return false;
-    if (node->kind() == AstNodeKind::SwitchSection) return true;
+    if (node == nullptr)
+    {
+        return false;
+    }
+    if (node->kind() == AstNodeKind::SwitchSection)
+    {
+        return true;
+    }
     return node->kind() == AstNodeKind::BlockStatement && !isLabelMarker(node) && !isJumpMarker(node);
 }
 
 std::size_t listBegin(const AstNode* list) noexcept
 {
-    if (list->kind() != AstNodeKind::SwitchSection) return 0;
-    return static_cast<std::size_t>(
-        std::min<std::uint64_t>(list->integerValue(), list->children().size()));
+    if (list->kind() != AstNodeKind::SwitchSection)
+    {
+        return 0;
+    }
+    return static_cast<std::size_t>(std::min<std::uint64_t>(list->integerValue(), list->children().size()));
 }
 
 // A goto never resolves across a callable body.
@@ -135,19 +145,29 @@ bool isLoop(const AstNode* node) noexcept
 // A list-level statement that brings a local into scope for the rest of the list.
 const AstNode* declaredLocal(const AstNode* node) noexcept
 {
-    if (node == nullptr) return nullptr;
+    if (node == nullptr)
+    {
+        return nullptr;
+    }
     if (node->kind() == AstNodeKind::VariableDeclarationStatement ||
-        node->kind() == AstNodeKind::DeconstructionDeclarationStatement) return node;
-    if (node->kind() == AstNodeKind::BlockStatement &&
-        node->auxiliaryText() == "declaration-list" && !node->children().empty())
+        node->kind() == AstNodeKind::DeconstructionDeclarationStatement)
+    {
+        return node;
+    }
+    if (node->kind() == AstNodeKind::BlockStatement && node->auxiliaryText() == "declaration-list" &&
+        !node->children().empty())
+    {
         return node->children().front();
+    }
     return nullptr;
 }
 
 std::string declaredName(const AstNode* declaration)
 {
     if (declaration->kind() == AstNodeKind::DeconstructionDeclarationStatement)
+    {
         return "deconstruction";
+    }
     return declaration->text();
 }
 
@@ -158,17 +178,27 @@ void forEachChild(AstNode* node, const auto& visit)
     visit(node->third(), ParentLink{node, Slot::Third, 0});
     const std::vector<AstNode*>& children = node->children();
     for (std::size_t index = 0; index < children.size(); ++index)
+    {
         visit(children[index], ParentLink{node, Slot::Child, index});
+    }
 }
 
 void replaceAt(const ParentLink& link, AstNode* replacement) noexcept
 {
     switch (link.slot)
     {
-    case Slot::First: link.parent->setFirst(replacement); break;
-    case Slot::Second: link.parent->setSecond(replacement); break;
-    case Slot::Third: link.parent->setThird(replacement); break;
-    case Slot::Child: link.parent->replaceChild(link.index, replacement); break;
+    case Slot::First:
+        link.parent->setFirst(replacement);
+        break;
+    case Slot::Second:
+        link.parent->setSecond(replacement);
+        break;
+    case Slot::Third:
+        link.parent->setThird(replacement);
+        break;
+    case Slot::Child:
+        link.parent->replaceChild(link.index, replacement);
+        break;
     }
 }
 
@@ -184,26 +214,35 @@ bool sameSyntax(const AstNode* left, const AstNode* right)
         work.pop_back();
         if (a == nullptr || b == nullptr)
         {
-            if (a != b) return false;
+            if (a != b)
+            {
+                return false;
+            }
             continue;
         }
-        if (a->kind() != b->kind() || a->text() != b->text() ||
-            a->tokenKind() != b->tokenKind() || a->integerValue() != b->integerValue() ||
-            a->children().size() != b->children().size()) return false;
+        if (a->kind() != b->kind() || a->text() != b->text() || a->tokenKind() != b->tokenKind() ||
+            a->integerValue() != b->integerValue() || a->children().size() != b->children().size())
+        {
+            return false;
+        }
         work.push_back({a->first(), b->first()});
         work.push_back({a->second(), b->second()});
         work.push_back({a->third(), b->third()});
         for (std::size_t index = 0; index < a->children().size(); ++index)
+        {
             work.push_back({a->children()[index], b->children()[index]});
+        }
     }
     return true;
 }
-}
+} // namespace
 
 class Parser::GotoLowering final
 {
 public:
-    explicit GotoLowering(Parser& parser) noexcept : parser_(parser) {}
+    explicit GotoLowering(Parser& parser) noexcept : parser_(parser)
+    {
+    }
 
     void run(AstNode* root)
     {
@@ -239,7 +278,7 @@ private:
         std::size_t position = 0; // relative to the list's first statement
         std::string forwardLoop;
         std::string backwardLoop;
-        std::vector<std::size_t> forwardGotos;  // statement positions
+        std::vector<std::size_t> forwardGotos; // statement positions
         std::vector<std::size_t> backwardGotos;
         std::vector<AstNode*> gotos;
         bool failed = false;
@@ -288,15 +327,14 @@ private:
 
     void error(diagnostics::DiagnosticId id, const AstNode* at, const std::string& message)
     {
-        parser_.diagnostics_.report(
-            id, diagnostics::DiagnosticSeverity::Error,
-            at != nullptr ? at->range() : SourceRange(), message);
+        parser_.diagnostics_.report(id, diagnostics::DiagnosticSeverity::Error,
+                                    at != nullptr ? at->range() : SourceRange(), message);
     }
 
     std::string temporary(std::string_view role, std::string_view name)
     {
         return "$__nsc_goto_" + std::string(role) + "_" + std::string(name) + "_" +
-            std::to_string(parser_.nextGotoTemporary_++);
+               std::to_string(parser_.nextGotoTemporary_++);
     }
 
     AstNode* block(SourceRange range)
@@ -320,8 +358,7 @@ private:
 
     AstNode* integerLocal(SourceRange range, std::string name, std::uint64_t value)
     {
-        ast::TypeSyntax* type = parser_.arena_.make<ast::TypeSyntax>(
-            range, TokenKind::KwInt, std::string("int"));
+        ast::TypeSyntax* type = parser_.arena_.make<ast::TypeSyntax>(range, TokenKind::KwInt, std::string("int"));
         AstNode* declaration = parser_.makeVariableDeclaration(
             type, std::move(name), parser_.makeIntegerLiteralExpression(range, value), false);
         declaration->setRange(range);
@@ -331,17 +368,21 @@ private:
     AstNode* assign(SourceRange range, const std::string& name, std::uint64_t value)
     {
         return parser_.makeExpressionStatement(parser_.makeAssignmentExpression(
-            parser_.makeIdentifierExpression(range, name),
-            parser_.makeIntegerLiteralExpression(range, value)));
+            parser_.makeIdentifierExpression(range, name), parser_.makeIntegerLiteralExpression(range, value)));
     }
 
     // `loop label { statements; break label:; }` as an expression statement.
     AstNode* labeledLoop(SourceRange range, const std::string& label, std::vector<AstNode*> statements)
     {
         AstNode* body = block(range);
-        for (AstNode* statement : statements) body->addChild(statement);
+        for (AstNode* statement : statements)
+        {
+            body->addChild(statement);
+        }
         if (statements.empty() || !parser_.statementAlwaysDiverges(statements.back()))
+        {
             body->addChild(jump(AstNodeKind::BreakStatement, range, label));
+        }
         AstNode* loop = parser_.arena_.make<AstNode>(AstNodeKind::LoopExpression, range);
         loop->setText(label);
         loop->setFirst(body);
@@ -361,15 +402,25 @@ private:
         {
             AstNode* node = work.back();
             work.pop_back();
-            if (isLabelMarker(node)) labelMarkers_.push_back(node);
-            else if (isJumpMarker(node)) jumpMarkers_.push_back(node);
-            const std::size_t depth = depth_[node] + 1;
-            forEachChild(node, [&](AstNode* child, ParentLink link)
+            if (isLabelMarker(node))
             {
-                if (child == nullptr || !parents_.emplace(child, link).second) return;
-                depth_.emplace(child, depth);
-                work.push_back(child);
-            });
+                labelMarkers_.push_back(node);
+            }
+            else if (isJumpMarker(node))
+            {
+                jumpMarkers_.push_back(node);
+            }
+            const std::size_t depth = depth_[node] + 1;
+            forEachChild(node,
+                         [&](AstNode* child, ParentLink link)
+                         {
+                             if (child == nullptr || !parents_.emplace(child, link).second)
+                             {
+                                 return;
+                             }
+                             depth_.emplace(child, depth);
+                             work.push_back(child);
+                         });
         }
         // Keep source order for deterministic diagnostics and temporaries.
         const auto bySource = [](const AstNode* left, const AstNode* right)
@@ -392,14 +443,24 @@ private:
         const std::vector<AstNode*>& children = list->children();
         const std::size_t begin = listBegin(list);
         for (std::size_t index = begin; index < children.size(); ++index)
-            if (children[index] == child) return index - begin;
+        {
+            if (children[index] == child)
+            {
+                return index - begin;
+            }
+        }
         return noTarget;
     }
 
     const AstNode* boundaryOf(const AstNode* node) const
     {
         for (const AstNode* current = parentOf(node); current != nullptr; current = parentOf(current))
-            if (isCallableBoundary(current)) return current;
+        {
+            if (isCallableBoundary(current))
+            {
+                return current;
+            }
+        }
         return nullptr;
     }
 
@@ -410,9 +471,15 @@ private:
         for (AstNode* marker : labelMarkers_)
         {
             AstNode* list = parentOf(marker);
-            if (!isStatementList(list)) continue;
+            if (!isStatementList(list))
+            {
+                continue;
+            }
             const std::size_t position = positionIn(list, marker);
-            if (position == noTarget) continue;
+            if (position == noTarget)
+            {
+                continue;
+            }
             LabelInfo info;
             info.marker = marker;
             info.list = list;
@@ -421,15 +488,18 @@ private:
             if (position + 1 >= statementCount)
             {
                 error(diagnostics::DiagnosticId::ExpectedToken, marker,
-                    "label '" + marker->text() + "' must be followed by a statement");
+                      "label '" + marker->text() + "' must be followed by a statement");
                 info.failed = true;
             }
             std::vector<std::size_t>& sameList = labelsByList_[list];
             for (std::size_t other : sameList)
             {
-                if (labels_[other].marker->text() != marker->text()) continue;
+                if (labels_[other].marker->text() != marker->text())
+                {
+                    continue;
+                }
                 error(diagnostics::DiagnosticId::DuplicateSymbol, marker,
-                    "label '" + marker->text() + "' is already defined in this block");
+                      "label '" + marker->text() + "' is already defined in this block");
                 info.failed = true;
                 break;
             }
@@ -439,17 +509,25 @@ private:
         // C# CS0158: a label may not shadow a label of an enclosing block.
         for (LabelInfo& info : labels_)
         {
-            for (const AstNode* current = parentOf(info.list);
-                 current != nullptr && !isCallableBoundary(current); current = parentOf(current))
+            for (const AstNode* current = parentOf(info.list); current != nullptr && !isCallableBoundary(current);
+                 current = parentOf(current))
             {
                 const auto found = labelsByList_.find(const_cast<AstNode*>(current));
-                if (found == labelsByList_.end()) continue;
+                if (found == labelsByList_.end())
+                {
+                    continue;
+                }
                 const bool shadows = std::any_of(found->second.begin(), found->second.end(),
-                    [&](std::size_t other) { return labels_[other].marker->text() == info.marker->text(); });
-                if (!shadows) continue;
+                                                 [&](std::size_t other)
+                                                 {
+                                                     return labels_[other].marker->text() == info.marker->text();
+                                                 });
+                if (!shadows)
+                {
+                    continue;
+                }
                 error(diagnostics::DiagnosticId::DuplicateSymbol, info.marker,
-                    "label '" + info.marker->text() +
-                        "' shadows a label of the same name in an enclosing block");
+                      "label '" + info.marker->text() + "' shadows a label of the same name in an enclosing block");
                 info.failed = true;
                 break;
             }
@@ -462,8 +540,14 @@ private:
     {
         for (AstNode* marker : jumpMarkers_)
         {
-            if (isMarker(marker, "goto")) resolveLabelGoto(marker);
-            else resolveSwitchGoto(marker);
+            if (isMarker(marker, "goto"))
+            {
+                resolveLabelGoto(marker);
+            }
+            else
+            {
+                resolveSwitchGoto(marker);
+            }
         }
     }
 
@@ -472,8 +556,8 @@ private:
         GotoInfo info;
         info.marker = marker;
         const AstNode* child = marker;
-        for (AstNode* current = parentOf(marker);
-             current != nullptr && !isCallableBoundary(current); current = parentOf(current))
+        for (AstNode* current = parentOf(marker); current != nullptr && !isCallableBoundary(current);
+             current = parentOf(current))
         {
             if (isStatementList(current))
             {
@@ -482,13 +566,19 @@ private:
                 {
                     for (std::size_t label : found->second)
                     {
-                        if (labels_[label].marker->text() != marker->text()) continue;
+                        if (labels_[label].marker->text() != marker->text())
+                        {
+                            continue;
+                        }
                         info.label = label;
                         info.position = positionIn(current, child);
                         break;
                     }
                 }
-                if (info.label != noTarget) break;
+                if (info.label != noTarget)
+                {
+                    break;
+                }
             }
             child = current;
         }
@@ -496,23 +586,29 @@ private:
         {
             info.label = noTarget;
             const AstNode* boundary = boundaryOf(marker);
-            const bool elsewhere = std::any_of(labels_.begin(), labels_.end(),
-                [&](const LabelInfo& label)
-                {
-                    return label.marker->text() == marker->text() &&
-                        boundaryOf(label.marker) == boundary;
-                });
-            error(diagnostics::DiagnosticId::UnknownIdentifier, marker, elsewhere
-                ? "goto cannot jump into a block: label '" + marker->text() +
-                    "' is not within the scope of the goto statement"
-                : "no label '" + marker->text() + "' within the scope of the goto statement");
+            const bool elsewhere =
+                std::any_of(labels_.begin(), labels_.end(),
+                            [&](const LabelInfo& label)
+                            {
+                                return label.marker->text() == marker->text() && boundaryOf(label.marker) == boundary;
+                            });
+            error(diagnostics::DiagnosticId::UnknownIdentifier, marker,
+                  elsewhere ? "goto cannot jump into a block: label '" + marker->text() +
+                                  "' is not within the scope of the goto statement"
+                            : "no label '" + marker->text() + "' within the scope of the goto statement");
         }
         else
         {
             LabelInfo& label = labels_[info.label];
             label.gotos.push_back(marker);
-            if (info.position > label.position) label.backwardGotos.push_back(info.position);
-            else label.forwardGotos.push_back(info.position);
+            if (info.position > label.position)
+            {
+                label.backwardGotos.push_back(info.position);
+            }
+            else
+            {
+                label.forwardGotos.push_back(info.position);
+            }
         }
         gotos_.push_back(info);
     }
@@ -521,16 +617,20 @@ private:
     {
         const bool isDefault = isMarker(marker, "goto-default");
         AstNode* target = nullptr;
-        for (AstNode* current = parentOf(marker);
-             current != nullptr && !isCallableBoundary(current); current = parentOf(current))
+        for (AstNode* current = parentOf(marker); current != nullptr && !isCallableBoundary(current);
+             current = parentOf(current))
         {
-            if (current->kind() == AstNodeKind::SwitchStatement) { target = current; break; }
+            if (current->kind() == AstNodeKind::SwitchStatement)
+            {
+                target = current;
+                break;
+            }
         }
         if (target == nullptr)
         {
-            error(diagnostics::DiagnosticId::InvalidOperand, marker, isDefault
-                ? "goto default is only valid inside a switch statement"
-                : "goto case is only valid inside a switch statement");
+            error(diagnostics::DiagnosticId::InvalidOperand, marker,
+                  isDefault ? "goto default is only valid inside a switch statement"
+                            : "goto case is only valid inside a switch statement");
             replaceAt(parents_[marker], emptyStatement(marker->range()));
             return;
         }
@@ -543,20 +643,27 @@ private:
             {
                 const AstNode* switchLabel = candidate->children()[label];
                 const bool matches = isDefault
-                    ? switchLabel->flag()
-                    : !switchLabel->flag() && sameSyntax(switchLabel->first(), marker->first());
-                if (matches) { section = index; break; }
+                                         ? switchLabel->flag()
+                                         : !switchLabel->flag() && sameSyntax(switchLabel->first(), marker->first());
+                if (matches)
+                {
+                    section = index;
+                    break;
+                }
             }
         }
         if (isDefault && section == noTarget)
         {
             error(diagnostics::DiagnosticId::UnknownIdentifier, marker,
-                "goto default: the enclosing switch statement has no 'default' label");
+                  "goto default: the enclosing switch statement has no 'default' label");
             replaceAt(parents_[marker], emptyStatement(marker->range()));
             return;
         }
         const auto [found, inserted] = switchBySyntax_.emplace(target, switches_.size());
-        if (inserted) switches_.push_back({target, {}});
+        if (inserted)
+        {
+            switches_.push_back({target, {}});
+        }
         switches_[found->second].gotos.push_back({marker, section});
     }
 
@@ -566,7 +673,12 @@ private:
     {
         const std::size_t begin = listBegin(list);
         for (std::size_t position = first; position <= last; ++position)
-            if (declaredLocal(list->children()[begin + position]) != nullptr) return false;
+        {
+            if (declaredLocal(list->children()[begin + position]) != nullptr)
+            {
+                return false;
+            }
+        }
         return true;
     }
 
@@ -575,7 +687,12 @@ private:
         // Source order of the first label keeps generated names deterministic.
         std::vector<AstNode*> lists;
         for (const LabelInfo& info : labels_)
-            if (std::find(lists.begin(), lists.end(), info.list) == lists.end()) lists.push_back(info.list);
+        {
+            if (std::find(lists.begin(), lists.end(), info.list) == lists.end())
+            {
+                lists.push_back(info.list);
+            }
+        }
         for (AstNode* list : lists)
         {
             const std::vector<std::size_t>& members = labelsByList_[list];
@@ -585,7 +702,10 @@ private:
             for (std::size_t label : members)
             {
                 LabelInfo& info = labels_[label];
-                if (info.failed || info.gotos.empty()) continue;
+                if (info.failed || info.gotos.empty())
+                {
+                    continue;
+                }
                 info.forwardLoop = temporary("fwd", info.marker->text());
                 info.backwardLoop = temporary("back", info.marker->text());
                 const std::size_t begin = listBegin(list);
@@ -594,16 +714,25 @@ private:
                     for (std::size_t position = from + 1; position < info.position; ++position)
                     {
                         const AstNode* declaration = declaredLocal(list->children()[begin + position]);
-                        if (declaration == nullptr) continue;
+                        if (declaration == nullptr)
+                        {
+                            continue;
+                        }
                         error(diagnostics::DiagnosticId::InvalidOperand, info.gotos.front(),
-                            "goto '" + info.marker->text() + "' jumps forward over the declaration of '" +
-                                declaredName(declaration) + "', which is still in scope at the label");
+                              "goto '" + info.marker->text() + "' jumps forward over the declaration of '" +
+                                  declaredName(declaration) + "', which is still in scope at the label");
                         info.failed = true;
                         break;
                     }
-                    if (info.failed) break;
+                    if (info.failed)
+                    {
+                        break;
+                    }
                 }
-                if (info.failed) continue;
+                if (info.failed)
+                {
+                    continue;
+                }
                 if (!info.forwardGotos.empty())
                 {
                     Region region;
@@ -624,19 +753,26 @@ private:
                     plan.regions.push_back(region);
                 }
             }
-            if (!repairCrossings(plan)) failed = true;
+            if (!repairCrossings(plan))
+            {
+                failed = true;
+            }
             if (failed)
             {
-                for (const Region& region : plan.regions) labels_[region.label].failed = true;
+                for (const Region& region : plan.regions)
+                {
+                    labels_[region.label].failed = true;
+                }
                 plan.regions.clear();
             }
             plans_.push_back(std::move(plan));
         }
         // Inner lists first: their forwarded exits become statements of the outer lists.
-        std::stable_sort(plans_.begin(), plans_.end(), [&](const ListPlan& left, const ListPlan& right)
-        {
-            return depth_[left.list] > depth_[right.list];
-        });
+        std::stable_sort(plans_.begin(), plans_.end(),
+                         [&](const ListPlan& left, const ListPlan& right)
+                         {
+                             return depth_[left.list] > depth_[right.list];
+                         });
     }
 
     // Regions of one list must be nested or disjoint. A forward region may start earlier and
@@ -655,9 +791,10 @@ private:
                     Region& left = regions[outer];
                     Region& right = regions[inner];
                     if (!(left.begin < right.begin && right.begin <= left.end && left.end < right.end))
+                    {
                         continue;
-                    if (right.kind == RegionKind::Forward &&
-                        declarationFree(plan.list, left.begin, right.begin - 1))
+                    }
+                    if (right.kind == RegionKind::Forward && declarationFree(plan.list, left.begin, right.begin - 1))
                     {
                         right.begin = left.begin;
                         changed = true;
@@ -673,14 +810,16 @@ private:
                     const LabelInfo& entered = labels_[left.label];
                     const LabelInfo& looping = labels_[right.label];
                     error(diagnostics::DiagnosticId::InvalidOperand,
-                        entered.gotos.empty() ? entered.marker : entered.gotos.front(),
-                        "the gotos to labels '" + entered.marker->text() + "' and '" +
-                            looping.marker->text() +
-                            "' enter a loop in its middle (irreducible control flow), which is not supported");
+                          entered.gotos.empty() ? entered.marker : entered.gotos.front(),
+                          "the gotos to labels '" + entered.marker->text() + "' and '" + looping.marker->text() +
+                              "' enter a loop in its middle (irreducible control flow), which is not supported");
                     return false;
                 }
             }
-            if (!changed) return true;
+            if (!changed)
+            {
+                return true;
+            }
         }
         return true;
     }
@@ -693,13 +832,18 @@ private:
         {
             AstNode* replacement = nullptr;
             if (info.label == noTarget || labels_[info.label].failed)
+            {
                 replacement = emptyStatement(info.marker->range());
+            }
             else if (info.position > labels_[info.label].position)
-                replacement = jump(AstNodeKind::ContinueStatement, info.marker->range(),
-                    labels_[info.label].backwardLoop);
+            {
+                replacement =
+                    jump(AstNodeKind::ContinueStatement, info.marker->range(), labels_[info.label].backwardLoop);
+            }
             else
-                replacement = jump(AstNodeKind::BreakStatement, info.marker->range(),
-                    labels_[info.label].forwardLoop);
+            {
+                replacement = jump(AstNodeKind::BreakStatement, info.marker->range(), labels_[info.label].forwardLoop);
+            }
             replaceAt(parents_[info.marker], replacement);
         }
     }
@@ -716,17 +860,26 @@ private:
             ParentLink link;
             bool insideSwitch;
         };
+
         std::vector<Work> work;
         for (std::size_t index = parent->children().size(); index > first; --index)
+        {
             work.push_back({parent->children()[index - 1], ParentLink{parent, Slot::Child, index - 1}, !breaks});
+        }
         std::unordered_set<const AstNode*> visited;
         while (!work.empty())
         {
             const Work current = work.back();
             work.pop_back();
             AstNode* node = current.node;
-            if (node == nullptr || !visited.insert(node).second) continue;
-            if (isCallableBoundary(node) || isLoop(node)) continue;
+            if (node == nullptr || !visited.insert(node).second)
+            {
+                continue;
+            }
+            if (isCallableBoundary(node) || isLoop(node))
+            {
+                continue;
+            }
             if ((node->kind() == AstNodeKind::ContinueStatement ||
                  (node->kind() == AstNodeKind::BreakStatement && !current.insideSwitch)) &&
                 node->text().empty())
@@ -735,23 +888,26 @@ private:
                 continue;
             }
             const bool insideSwitch = current.insideSwitch || node->kind() == AstNodeKind::SwitchStatement;
-            forEachChild(node, [&](AstNode* child, ParentLink link)
-            {
-                if (child != nullptr) work.push_back({child, link, insideSwitch});
-            });
+            forEachChild(node,
+                         [&](AstNode* child, ParentLink link)
+                         {
+                             if (child != nullptr)
+                             {
+                                 work.push_back({child, link, insideSwitch});
+                             }
+                         });
         }
     }
 
     // Redirects captured exits through an exit code; returns the statements that go before
     // and after the generated loop.
-    void forwardCaptured(
-        const std::vector<Captured>& captured,
-        const std::string& loopLabel,
-        SourceRange range,
-        std::vector<AstNode*>& before,
-        std::vector<AstNode*>& after)
+    void forwardCaptured(const std::vector<Captured>& captured, const std::string& loopLabel, SourceRange range,
+                         std::vector<AstNode*>& before, std::vector<AstNode*>& after)
     {
-        if (captured.empty()) return;
+        if (captured.empty())
+        {
+            return;
+        }
         const std::string exitCode = temporary("exit", "code");
         bool forwardsBreak = false;
         bool forwardsContinue = false;
@@ -761,7 +917,7 @@ private:
             if (isBreak && item.jump->first() != nullptr)
             {
                 error(diagnostics::DiagnosticId::InvalidOperand, item.jump,
-                    "an unlabeled 'break' with a value cannot leave a goto region; label its loop");
+                      "an unlabeled 'break' with a value cannot leave a goto region; label its loop");
                 continue;
             }
             (isBreak ? forwardsBreak : forwardsContinue) = true;
@@ -773,9 +929,9 @@ private:
         before.push_back(integerLocal(range, exitCode, 0));
         const auto reissue = [&](std::uint64_t code, AstNodeKind kind)
         {
-            AstNode* condition = parser_.makeBinaryExpression(TokenKind::EqualEqual,
-                parser_.makeIdentifierExpression(range, exitCode),
-                parser_.makeIntegerLiteralExpression(range, code));
+            AstNode* condition =
+                parser_.makeBinaryExpression(TokenKind::EqualEqual, parser_.makeIdentifierExpression(range, exitCode),
+                                             parser_.makeIntegerLiteralExpression(range, code));
             AstNode* then = block(range);
             then->addChild(jump(kind, range, std::string()));
             AstNode* statement = parser_.arena_.make<AstNode>(AstNodeKind::IfStatement, range);
@@ -783,19 +939,29 @@ private:
             statement->setSecond(then);
             after.push_back(statement);
         };
-        if (forwardsBreak) reissue(1U, AstNodeKind::BreakStatement);
-        if (forwardsContinue) reissue(2U, AstNodeKind::ContinueStatement);
+        if (forwardsBreak)
+        {
+            reissue(1U, AstNodeKind::BreakStatement);
+        }
+        if (forwardsContinue)
+        {
+            reissue(2U, AstNodeKind::ContinueStatement);
+        }
     }
 
     // -- phase 6: switches with goto case / goto default ----------------------------------
 
     void lowerSwitches()
     {
-        std::stable_sort(switches_.begin(), switches_.end(), [&](const SwitchInfo& left, const SwitchInfo& right)
+        std::stable_sort(switches_.begin(), switches_.end(),
+                         [&](const SwitchInfo& left, const SwitchInfo& right)
+                         {
+                             return depth_[left.statement] > depth_[right.statement];
+                         });
+        for (const SwitchInfo& info : switches_)
         {
-            return depth_[left.statement] > depth_[right.statement];
-        });
-        for (const SwitchInfo& info : switches_) lowerSwitch(info);
+            lowerSwitch(info);
+        }
     }
 
     void lowerSwitch(const SwitchInfo& info)
@@ -847,11 +1013,17 @@ private:
                     std::size_t labelCount = 0;
                     for (const AstNode* label : originalLabels[index])
                     {
-                        if (label->flag()) continue;
+                        if (label->flag())
+                        {
+                            continue;
+                        }
                         copy->addChild(cloneSyntaxSubtree(parser_.arena_, label));
                         ++labelCount;
                     }
-                    if (labelCount == 0) continue;
+                    if (labelCount == 0)
+                    {
+                        continue;
+                    }
                     copy->setIntegerValue(labelCount);
                     copy->addChild(assign(at, selector, index));
                     lookup->addChild(copy);
@@ -882,9 +1054,15 @@ private:
         AstNode* wrapper = block(range);
         wrapper->addChild(integerLocal(range, selector, none));
         wrapper->addChild(classify);
-        for (AstNode* item : before) wrapper->addChild(item);
+        for (AstNode* item : before)
+        {
+            wrapper->addChild(item);
+        }
         wrapper->addChild(labeledLoop(range, loopLabel, {statement}));
-        for (AstNode* item : after) wrapper->addChild(item);
+        for (AstNode* item : after)
+        {
+            wrapper->addChild(item);
+        }
         replaceAt(parents_[statement], wrapper);
     }
 
@@ -892,7 +1070,10 @@ private:
 
     void lowerLists()
     {
-        for (const ListPlan& plan : plans_) lowerList(plan);
+        for (const ListPlan& plan : plans_)
+        {
+            lowerList(plan);
+        }
     }
 
     struct RegionNode final
@@ -906,23 +1087,36 @@ private:
         AstNode* list = plan.list;
         const std::size_t begin = listBegin(list);
         const std::vector<AstNode*> items(list->children().begin() + static_cast<std::ptrdiff_t>(begin),
-            list->children().end());
+                                          list->children().end());
 
         // Outer regions first; on equal extent the forward block encloses the loop.
         std::vector<const Region*> ordered;
-        for (const Region& region : plan.regions) ordered.push_back(&region);
-        std::stable_sort(ordered.begin(), ordered.end(), [](const Region* left, const Region* right)
+        for (const Region& region : plan.regions)
         {
-            if (left->begin != right->begin) return left->begin < right->begin;
-            if (left->end != right->end) return left->end > right->end;
-            return left->kind == RegionKind::Forward && right->kind == RegionKind::Backward;
-        });
+            ordered.push_back(&region);
+        }
+        std::stable_sort(ordered.begin(), ordered.end(),
+                         [](const Region* left, const Region* right)
+                         {
+                             if (left->begin != right->begin)
+                             {
+                                 return left->begin < right->begin;
+                             }
+                             if (left->end != right->end)
+                             {
+                                 return left->end > right->end;
+                             }
+                             return left->kind == RegionKind::Forward && right->kind == RegionKind::Backward;
+                         });
         std::vector<RegionNode> nodes(ordered.size() + 1); // nodes[0] is the whole list
         std::vector<std::size_t> open{0};
         for (std::size_t index = 0; index < ordered.size(); ++index)
         {
             const Region* region = ordered[index];
-            while (open.size() > 1 && nodes[open.back()].region->end < region->begin) open.pop_back();
+            while (open.size() > 1 && nodes[open.back()].region->end < region->begin)
+            {
+                open.pop_back();
+            }
             nodes[index + 1].region = region;
             nodes[open.back()].children.push_back(index + 1);
             open.push_back(index + 1);
@@ -931,31 +1125,36 @@ private:
         std::vector<AstNode*> statements = emit(items, nodes, 0, 0, items.empty() ? 0 : items.size() - 1);
         list->eraseChildren(begin, items.size());
         for (std::size_t index = 0; index < statements.size(); ++index)
+        {
             list->insertChild(begin + index, statements[index]);
+        }
     }
 
-    std::vector<AstNode*> emit(
-        const std::vector<AstNode*>& items,
-        const std::vector<RegionNode>& nodes,
-        std::size_t node,
-        std::size_t first,
-        std::size_t last)
+    std::vector<AstNode*> emit(const std::vector<AstNode*>& items, const std::vector<RegionNode>& nodes,
+                               std::size_t node, std::size_t first, std::size_t last)
     {
         std::vector<AstNode*> out;
-        if (items.empty()) return out;
+        if (items.empty())
+        {
+            return out;
+        }
         std::size_t position = first;
         const auto copyUntil = [&](std::size_t stop)
         {
             for (; position < stop && position <= last; ++position)
-                if (!isLabelMarker(items[position])) out.push_back(items[position]);
+            {
+                if (!isLabelMarker(items[position]))
+                {
+                    out.push_back(items[position]);
+                }
+            }
         };
         for (std::size_t child : nodes[node].children)
         {
             const Region& region = *nodes[child].region;
             copyUntil(region.begin);
             const LabelInfo& label = labels_[region.label];
-            const std::string& loopLabel =
-                region.kind == RegionKind::Forward ? label.forwardLoop : label.backwardLoop;
+            const std::string& loopLabel = region.kind == RegionKind::Forward ? label.forwardLoop : label.backwardLoop;
             std::vector<AstNode*> body = emit(items, nodes, child, region.begin, region.end);
             const SourceRange range = items[region.begin]->range();
             AstNode* loop = labeledLoop(range, loopLabel, std::move(body));
@@ -976,7 +1175,10 @@ private:
 
 void Parser::lowerGotoStatements(ast::AstNode* root)
 {
-    if (root == nullptr) return;
+    if (root == nullptr)
+    {
+        return;
+    }
     GotoLowering(*this).run(root);
 }
-}
+} // namespace nativesharp::parser

@@ -22,10 +22,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -38,23 +35,18 @@ nativesharp::ExitCode runDriver(
 
 void writeProject(const std::filesystem::path& root, std::string_view source)
 {
-    writeFile(root / "StackClass.nsproj",
-        "<Project><PropertyGroup><Name>StackClassItem323</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(root / "StackClass.nsproj", "<Project><PropertyGroup><Name>StackClassItem323</Name></PropertyGroup>"
+                                          "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", source);
 }
 
-void expectHeapBacked(
-    nativesharp::tests::TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source)
+void expectHeapBacked(nativesharp::tests::TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                      std::string_view source)
 {
     const auto caseRoot = root / std::string(name);
     writeProject(caseRoot, source);
     const std::string project = (caseRoot / "StackClass.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     const bool accepted = runDriver(arguments, output, error) == nativesharp::ExitCode::Success;
@@ -64,10 +56,9 @@ void expectHeapBacked(
         tests.expect(output.find("object-construction") != std::string::npos &&
                          output.find("stack-promoted=true") == std::string::npos &&
                          output.find("storage-ownership=owned") != std::string::npos,
-            std::string(name) + " conservatively retains owned heap storage");
+                     std::string(name) + " conservatively retains owned heap storage");
 
-        const std::array<std::string_view, 3> llvmArguments = {
-            "--dump-project-oop-llvm", project, "-O0"};
+        const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", project, "-O0"};
         output.clear();
         error.clear();
         const bool llvm = runDriver(llvmArguments, output, error) == nativesharp::ExitCode::Success;
@@ -75,32 +66,26 @@ void expectHeapBacked(
         if (llvm)
         {
             tests.expect(output.find("call ptr @__nativesharp_alloc") != std::string::npos,
-                std::string(name) + " physically retains its allocator call");
+                         std::string(name) + " physically retains its allocator call");
         }
     }
 }
 
-void expectNoHeapReject(
-    nativesharp::tests::TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source)
+void expectNoHeapReject(nativesharp::tests::TestContext& tests, const std::filesystem::path& root,
+                        std::string_view name, std::string_view source)
 {
     const auto caseRoot = root / std::string(name);
     writeProject(caseRoot, source);
     const std::string project = (caseRoot / "StackClass.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     tests.expect(runDriver(arguments, output, error) != nativesharp::ExitCode::Success,
-        std::string(name) + " cannot claim noheap after the proof declines promotion");
-    tests.expect(error.find(
-                     "cannot contain direct heap allocation 'object-construction'") !=
-                     std::string::npos,
-        std::string(name) + " retains the item 321 heap diagnostic (" + error + ")");
+                 std::string(name) + " cannot claim noheap after the proof declines promotion");
+    tests.expect(error.find("cannot contain direct heap allocation 'object-construction'") != std::string::npos,
+                 std::string(name) + " retains the item 321 heap diagnostic (" + error + ")");
 }
-}
+} // namespace
 
 int main()
 {
@@ -108,8 +93,7 @@ int main()
     using nativesharp::tests::TestContext;
 
     TestContext tests;
-    const auto root =
-        std::filesystem::path(NSC_BINARY_DIR) / "item323_stack_class_escape_analysis_tests";
+    const auto root = std::filesystem::path(NSC_BINARY_DIR) / "item323_stack_class_escape_analysis_tests";
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
     std::filesystem::create_directories(root, ignored);
@@ -140,26 +124,21 @@ public class Program
     std::string output;
     std::string error;
 
-    const std::array<std::string_view, 3> hirArguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> hirArguments = {"--dump-project-oop-hir", project, "-O0"};
     const bool hir = runDriver(hirArguments, output, error) == ExitCode::Success;
     tests.expect(hir, "nonescaping class construction is valid in noheap HIR (" + error + ")");
     if (hir)
     {
         writeFile(validRoot / "StackClass.hir.txt", output);
-        tests.expect(output.find("local-declaration type=type:StackClassItem323::Cell") !=
-                         std::string::npos &&
-                         output.find("object-construction type=type:StackClassItem323::Cell") !=
-                         std::string::npos,
-            "HIR retains the source local and class construction identities");
+        tests.expect(output.find("local-declaration type=type:StackClassItem323::Cell") != std::string::npos &&
+                         output.find("object-construction type=type:StackClassItem323::Cell") != std::string::npos,
+                     "HIR retains the source local and class construction identities");
         tests.expect(output.find("stack-promoted=true") != std::string::npos &&
-                         output.find("object-ownership=owned storage-ownership=none") !=
-                         std::string::npos,
-            "HIR records owned object lifetime over frame-owned storage");
+                         output.find("object-ownership=owned storage-ownership=none") != std::string::npos,
+                     "HIR records owned object lifetime over frame-owned storage");
     }
 
-    const std::array<std::string_view, 3> mirArguments = {
-        "--dump-project-oop-mir", project, "-O0"};
+    const std::array<std::string_view, 3> mirArguments = {"--dump-project-oop-mir", project, "-O0"};
     output.clear();
     error.clear();
     const bool mir = runDriver(mirArguments, output, error) == ExitCode::Success;
@@ -167,19 +146,16 @@ public class Program
     if (mir)
     {
         writeFile(validRoot / "StackClass.mir.txt", output);
-        tests.expect(output.find("schema=" +
-                         std::to_string(nativesharp::frontend::kProjectOopMirSchemaMajor) + "." +
-                         std::to_string(nativesharp::frontend::kProjectOopMirSchemaMinor)) != std::string::npos,
-            "current MIR publishes stack-promoted class semantics");
-        tests.expect(output.find("allocate-and-construct type=type:StackClassItem323::Cell") !=
-                         std::string::npos &&
+        tests.expect(output.find("schema=" + std::to_string(nativesharp::frontend::kProjectOopMirSchemaMajor) + "." +
+                                 std::to_string(nativesharp::frontend::kProjectOopMirSchemaMinor)) != std::string::npos,
+                     "current MIR publishes stack-promoted class semantics");
+        tests.expect(output.find("allocate-and-construct type=type:StackClassItem323::Cell") != std::string::npos &&
                          output.find("stack-promoted=true") != std::string::npos &&
                          output.find("storage-ownership=none") != std::string::npos,
-            "MIR carries the proof and canonical object layout");
+                     "MIR carries the proof and canonical object layout");
     }
 
-    const std::array<std::string_view, 3> llvmArguments = {
-        "--dump-project-oop-llvm", project, "-O0"};
+    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", project, "-O0"};
     output.clear();
     error.clear();
     const bool llvm = runDriver(llvmArguments, output, error) == ExitCode::Success;
@@ -188,16 +164,16 @@ public class Program
     {
         writeFile(validRoot / "StackClass.ll", output);
         tests.expect(output.find(".object = alloca [16 x i8]") != std::string::npos,
-            "LLVM hoists a correctly sized and aligned object buffer into the function frame");
+                     "LLVM hoists a correctly sized and aligned object buffer into the function frame");
         tests.expect(output.find("call ptr @__nativesharp_alloc") == std::string::npos,
-            "the promoted program performs no heap allocation call");
+                     "the promoted program performs no heap allocation call");
         tests.expect(output.find("raii.object.entry.addr") != std::string::npos,
-            "RAII closes only the object lifetime and never frees stack storage");
+                     "RAII closes only the object lifetime and never frees stack storage");
     }
 
     const std::string executable = (validRoot / "StackClass.exe").string();
-    const std::array<std::string_view, 5> executableArguments = {
-        "-O0", "--emit-project-oop-exe", project, "-o", executable};
+    const std::array<std::string_view, 5> executableArguments = {"-O0", "--emit-project-oop-exe", project, "-o",
+                                                                 executable};
     output.clear();
     error.clear();
     const bool emitted = runDriver(executableArguments, output, error) == ExitCode::Success;
@@ -206,7 +182,7 @@ public class Program
     {
         const std::string command = "\"" + executable + "\"";
         tests.expect(std::system(command.c_str()) == 0,
-            "field stores and loads execute correctly from the promoted object");
+                     "field stores and loads execute correctly from the promoted object");
     }
 
     expectHeapBacked(tests, root, "observable_identity", R"NS(

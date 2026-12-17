@@ -16,4 +16,4 @@ struct GenericParameterSyntax
     TypeSyntax* constantType = nullptr;
     SourceRange range;
 };
-}
+} // namespace nativesharp::ast

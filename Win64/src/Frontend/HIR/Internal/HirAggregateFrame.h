@@ -22,4 +22,4 @@ struct HirAggregateFrame final
     std::size_t entryIndex = 0;
     bool initialized = false;
 };
-}
+} // namespace nativesharp::frontend::internal

@@ -14,40 +14,22 @@ namespace nativesharp::language
 class MetaprogrammingAstBuilder final
 {
 public:
-    GeneratedDeclaration buildField(
-        std::string name,
-        std::string typeKey,
-        std::size_t hygieneScope,
-        std::string originPath,
-        bool isPublic = false,
-        bool isStatic = false,
-        bool isReadonly = false) const;
+    GeneratedDeclaration buildField(std::string name, std::string typeKey, std::size_t hygieneScope,
+                                    std::string originPath, bool isPublic = false, bool isStatic = false,
+                                    bool isReadonly = false) const;
 
-    GeneratedDeclaration buildMethod(
-        std::string name,
-        std::string typeKey,
-        std::size_t hygieneScope,
-        std::string originPath,
-        bool isPublic = false,
-        bool isStatic = false) const;
+    GeneratedDeclaration buildMethod(std::string name, std::string typeKey, std::size_t hygieneScope,
+                                     std::string originPath, bool isPublic = false, bool isStatic = false) const;
 
-    GeneratedDeclaration buildImpl(
-        std::string traitName,
-        std::string targetTypeKey,
-        std::size_t hygieneScope,
-        std::string originPath) const;
+    GeneratedDeclaration buildImpl(std::string traitName, std::string targetTypeKey, std::size_t hygieneScope,
+                                   std::string originPath) const;
 
-    GeneratedDeclaration buildHelper(
-        std::string name,
-        std::string typeKey,
-        std::size_t hygieneScope,
-        std::string originPath,
-        bool isPublic = false) const;
+    GeneratedDeclaration buildHelper(std::string name, std::string typeKey, std::size_t hygieneScope,
+                                     std::string originPath, bool isPublic = false) const;
 
     // A generated declaration must not collide with an existing member of the same
     // spelling+scope; this is the "same binder" gate exercised before binding.
-    static bool wouldCollide(
-        const std::vector<HygienicName>& existing,
-        const GeneratedDeclaration& declaration) noexcept;
+    static bool wouldCollide(const std::vector<HygienicName>& existing,
+                             const GeneratedDeclaration& declaration) noexcept;
 };
-}
+} // namespace nativesharp::language

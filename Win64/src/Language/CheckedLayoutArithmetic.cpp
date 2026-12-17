@@ -4,9 +4,7 @@
 
 namespace nativesharp::language::detail
 {
-std::optional<std::size_t> checkedLayoutAdd(
-    std::size_t left,
-    std::size_t right) noexcept
+std::optional<std::size_t> checkedLayoutAdd(std::size_t left, std::size_t right) noexcept
 {
     if (left > std::numeric_limits<std::size_t>::max() - right)
     {
@@ -15,9 +13,7 @@ std::optional<std::size_t> checkedLayoutAdd(
     return left + right;
 }
 
-std::optional<std::size_t> checkedLayoutAlignUp(
-    std::size_t value,
-    std::size_t alignment) noexcept
+std::optional<std::size_t> checkedLayoutAlignUp(std::size_t value, std::size_t alignment) noexcept
 {
     if (alignment == 0)
     {
@@ -31,4 +27,4 @@ std::optional<std::size_t> checkedLayoutAlignUp(
     }
     return (*adjusted / alignment) * alignment;
 }
-}
+} // namespace nativesharp::language::detail

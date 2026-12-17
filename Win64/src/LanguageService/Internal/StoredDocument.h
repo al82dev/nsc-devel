@@ -14,4 +14,4 @@ struct StoredDocument final
     std::uint64_t revision = 0;
     std::int64_t version = 0;
 };
-}
+} // namespace nativesharp::language_service

@@ -52,4 +52,4 @@ struct QualifiedNameSite final
     // `using A.B;`
     std::span<const std::string> importedNamespaces;
 };
-}
+} // namespace nativesharp::frontend

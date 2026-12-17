@@ -18,4 +18,4 @@ struct MatchArmCoverage final
     // length; a rest domain covers every length greater than or equal to its fixed prefix.
     std::vector<ListLengthDomain> listLengths;
 };
-}
+} // namespace nativesharp::language

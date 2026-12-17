@@ -2,5 +2,9 @@
 
 namespace nativesharp::language
 {
-enum class SourceCompatibility { Compatible, Breaking };
-}
+enum class SourceCompatibility
+{
+    Compatible,
+    Breaking
+};
+} // namespace nativesharp::language

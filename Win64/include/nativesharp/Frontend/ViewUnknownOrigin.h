@@ -21,14 +21,19 @@ inline void appendViewUnknownOrigin(std::vector<ViewUnknownOrigin>& origins, con
 {
     constexpr std::size_t limit = 8;
     const ViewUnknownOrigin unlocated{};
-    if (std::ranges::find(origins, unlocated) != origins.end()) return;
-    if (origin == unlocated || (origins.size() >= limit &&
-        std::ranges::find(origins, origin) == origins.end()))
+    if (std::ranges::find(origins, unlocated) != origins.end())
+    {
+        return;
+    }
+    if (origin == unlocated || (origins.size() >= limit && std::ranges::find(origins, origin) == origins.end()))
     {
         origins.clear();
         origins.push_back(unlocated);
         return;
     }
-    if (std::ranges::find(origins, origin) == origins.end()) origins.push_back(origin);
+    if (std::ranges::find(origins, origin) == origins.end())
+    {
+        origins.push_back(origin);
+    }
 }
-}
+} // namespace nativesharp::frontend

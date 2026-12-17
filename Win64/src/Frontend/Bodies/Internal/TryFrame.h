@@ -10,4 +10,4 @@ struct ProjectMethodBodyModel::TryFrame final
     std::optional<TryAnalysisState> state;
     std::optional<OwnershipFlowSnapshot> restoreAfterExit;
 };
-}
+} // namespace nativesharp::frontend

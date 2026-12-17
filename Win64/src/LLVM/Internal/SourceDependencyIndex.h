@@ -68,4 +68,4 @@ private:
     mutable std::unique_ptr<std::once_flag[]> digestOnce_;
     mutable std::vector<std::string> digests_;
 };
-}
+} // namespace nativesharp::llvm_backend

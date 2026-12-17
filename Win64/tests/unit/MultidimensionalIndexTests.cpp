@@ -25,37 +25,42 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile "
-            "Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"), "<Project><PropertyGroup><Name>" + std::string(name) +
+                                                               "</Name></PropertyGroup><ItemGroup><Compile "
+                                                               "Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
 void collectRawStrides(const ProjectOopMirNode* node, std::vector<std::uint64_t>& strides)
 {
-    if (node == nullptr) return;
-    if (node->kind == ProjectOopMirNodeKind::RawElementAddress) strides.push_back(node->immediate);
-    for (const auto& child : node->children) collectRawStrides(child.get(), strides);
+    if (node == nullptr)
+    {
+        return;
+    }
+    if (node->kind == ProjectOopMirNodeKind::RawElementAddress)
+    {
+        strides.push_back(node->immediate);
+    }
+    for (const auto& child : node->children)
+    {
+        collectRawStrides(child.get(), strides);
+    }
 }
 
-bool hasDiagnostic(
-    const ProjectCompilation& compilation,
-    nativesharp::diagnostics::DiagnosticId id)
+bool hasDiagnostic(const ProjectCompilation& compilation, nativesharp::diagnostics::DiagnosticId id)
 {
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (diagnostic.id() == id) return true;
+        if (diagnostic.id() == id)
+        {
+            return true;
+        }
     }
     return false;
 }
-}
+} // namespace
 
 int main()
 {
@@ -69,23 +74,21 @@ int main()
 
     {
         const auto directory = root / "ReadWrite";
-        writeProject(
-            directory,
-            "MultidimensionalReadWrite",
-            "public class Program { public static int Main() { "
-            "int[2, 3] matrix; matrix[0, 0] = 1; matrix[1, 2] = 41; "
-            "return matrix[0, 0] + matrix[1, 2]; } }");
+        writeProject(directory, "MultidimensionalReadWrite",
+                     "public class Program { public static int Main() { "
+                     "int[2, 3] matrix; matrix[0, 0] = 1; matrix[1, 2] = 41; "
+                     "return matrix[0, 0] + matrix[1, 2]; } }");
         ProjectCompilation compilation;
         std::string error;
-        const bool ok = compilation.compileProjectOopMir(
-            directory / "MultidimensionalReadWrite.nsproj", error);
-        tests.expect(ok && error.empty(),
-            "multidimensional fixed-array reads and writes reach OOP MIR");
+        const bool ok = compilation.compileProjectOopMir(directory / "MultidimensionalReadWrite.nsproj", error);
+        tests.expect(ok && error.empty(), "multidimensional fixed-array reads and writes reach OOP MIR");
         std::vector<std::uint64_t> strides;
         if (ok && compilation.oopMirModel() != nullptr)
         {
             for (const auto& function : compilation.oopMirModel()->functions())
+            {
                 collectRawStrides(function.body.get(), strides);
+            }
         }
         bool sawRowStride = false;
         bool sawElementStride = false;
@@ -94,54 +97,44 @@ int main()
             sawRowStride = sawRowStride || stride == 12;
             sawElementStride = sawElementStride || stride == 4;
         }
-        tests.expect(sawRowStride,
-            "the first index advances by one complete three-int row");
-        tests.expect(sawElementStride,
-            "the second index advances by one int within the selected row");
+        tests.expect(sawRowStride, "the first index advances by one complete three-int row");
+        tests.expect(sawElementStride, "the second index advances by one int within the selected row");
     }
 
     {
         const auto directory = root / "Chained";
-        writeProject(
-            directory,
-            "MultidimensionalChained",
-            "public class Program { public static int Main() { "
-            "int[2, 3] matrix; matrix[1][2] = 42; return matrix[1, 2]; } }");
+        writeProject(directory, "MultidimensionalChained",
+                     "public class Program { public static int Main() { "
+                     "int[2, 3] matrix; matrix[1][2] = 42; return matrix[1, 2]; } }");
         ProjectCompilation compilation;
         std::string error;
-        tests.expect(compilation.compileProjectOopMir(
-                directory / "MultidimensionalChained.nsproj", error) && error.empty(),
-            "comma and chained indexing address compatible fixed-array storage");
+        tests.expect(compilation.compileProjectOopMir(directory / "MultidimensionalChained.nsproj", error) &&
+                         error.empty(),
+                     "comma and chained indexing address compatible fixed-array storage");
     }
 
     {
         const auto directory = root / "Bounds";
-        writeProject(
-            directory,
-            "MultidimensionalBounds",
-            "public class Program { public static int Main() { "
-            "int[2, 3] matrix; return matrix[1, 3]; } }");
+        writeProject(directory, "MultidimensionalBounds",
+                     "public class Program { public static int Main() { "
+                     "int[2, 3] matrix; return matrix[1, 3]; } }");
         ProjectCompilation compilation;
         std::string error;
-        const bool ok = compilation.compileProjectMethodBodies(
-            directory / "MultidimensionalBounds.nsproj", error);
+        const bool ok = compilation.compileProjectMethodBodies(directory / "MultidimensionalBounds.nsproj", error);
         tests.expect(!ok && hasDiagnostic(compilation, DiagnosticId::ConstantIndexOutOfBounds),
-            "constant indices are checked against the extent of their own dimension");
+                     "constant indices are checked against the extent of their own dimension");
     }
 
     {
         const auto directory = root / "Rank";
-        writeProject(
-            directory,
-            "MultidimensionalRank",
-            "public class Program { public static int Main() { "
-            "int[2, 3] matrix; return matrix[0, 0, 0]; } }");
+        writeProject(directory, "MultidimensionalRank",
+                     "public class Program { public static int Main() { "
+                     "int[2, 3] matrix; return matrix[0, 0, 0]; } }");
         ProjectCompilation compilation;
         std::string error;
-        const bool ok = compilation.compileProjectMethodBodies(
-            directory / "MultidimensionalRank.nsproj", error);
+        const bool ok = compilation.compileProjectMethodBodies(directory / "MultidimensionalRank.nsproj", error);
         tests.expect(!ok && hasDiagnostic(compilation, DiagnosticId::InvalidIndex),
-            "an index list cannot consume more dimensions than the fixed-array rank");
+                     "an index list cannot consume more dimensions than the fixed-array rank");
     }
 
     std::filesystem::remove_all(root, ignored);

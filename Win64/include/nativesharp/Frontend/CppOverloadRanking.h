@@ -20,23 +20,26 @@ namespace nativesharp::frontend
 //     `long` mide 64 bits en NativeSharp y es `long long` en C++ en Windows. No devuelve nada para otros tipos.
 inline std::optional<std::string_view> cppArithmeticArgumentType(std::string_view typeKey)
 {
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 13> types = {{
-        {"builtin:bool", "bool"},
-        {"builtin:sbyte", "signed char"},
-        {"builtin:byte", "unsigned char"},
-        {"builtin:short", "short"},
-        {"builtin:ushort", "unsigned short"},
-        {"builtin:int", "int"},
-        {"builtin:uint", "unsigned int"},
-        {"builtin:long", "long long"},
-        {"builtin:ulong", "unsigned long long"},
-        {"builtin:nint", "long long"},
-        {"builtin:nuint", "unsigned long long"},
-        {"builtin:float", "float"},
-        {"builtin:double", "double"}}};
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 13> types = {
+        {{"builtin:bool", "bool"},
+         {"builtin:sbyte", "signed char"},
+         {"builtin:byte", "unsigned char"},
+         {"builtin:short", "short"},
+         {"builtin:ushort", "unsigned short"},
+         {"builtin:int", "int"},
+         {"builtin:uint", "unsigned int"},
+         {"builtin:long", "long long"},
+         {"builtin:ulong", "unsigned long long"},
+         {"builtin:nint", "long long"},
+         {"builtin:nuint", "unsigned long long"},
+         {"builtin:float", "float"},
+         {"builtin:double", "double"}}};
     for (const auto& entry : types)
     {
-        if (entry.first == typeKey) return entry.second;
+        if (entry.first == typeKey)
+        {
+            return entry.second;
+        }
     }
     return std::nullopt;
 }
@@ -49,11 +52,20 @@ inline std::optional<std::string_view> cppArithmeticArgumentType(std::string_vie
 //     que int cabe en int, asi que promueve a int.
 inline int cppArithmeticConversionRank(std::string_view argument, std::string_view parameter)
 {
-    if (argument == parameter) return 0;
+    if (argument == parameter)
+    {
+        return 0;
+    }
     const bool promotesToInt = argument == "bool" || argument == "signed char" || argument == "unsigned char" ||
-        argument == "short" || argument == "unsigned short";
-    if (promotesToInt && parameter == "int") return 1;
-    if (argument == "float" && parameter == "double") return 1;
+                               argument == "short" || argument == "unsigned short";
+    if (promotesToInt && parameter == "int")
+    {
+        return 1;
+    }
+    if (argument == "float" && parameter == "double")
+    {
+        return 1;
+    }
     return 2;
 }
 
@@ -62,9 +74,10 @@ inline int cppArithmeticConversionRank(std::string_view argument, std::string_vi
 inline bool cppArithmeticSpelling(std::string_view spelling)
 {
     static constexpr std::array<std::string_view, 19> spellings = {
-        "bool", "char", "signed char", "unsigned char", "short", "unsigned short", "int", "unsigned int", "long",
-        "unsigned long", "long long", "unsigned long long", "float", "double", "long double", "wchar_t", "char8_t",
-        "char16_t", "char32_t"};
+        "bool",    "char",         "signed char", "unsigned char", "short",     "unsigned short",
+        "int",     "unsigned int", "long",        "unsigned long", "long long", "unsigned long long",
+        "float",   "double",       "long double", "wchar_t",       "char8_t",   "char16_t",
+        "char32_t"};
     return std::find(spellings.begin(), spellings.end(), spelling) != spellings.end();
 }
 
@@ -76,29 +89,50 @@ inline bool cppArithmeticSpelling(std::string_view spelling)
 //     los parametros cuyas escrituras difieren, como Clang. `ordinals` asigna cada argumento a su parametro en
 //     ambas y `sources` tiene la clave de tipo NativeSharp de cada argumento. No devuelve nada si ninguna escritura
 //     difiere o una posicion distinta no es aritmetica; si no, si `left` es mejor que `right`.
-inline std::optional<bool> compareCppArithmeticSpellings(
-    std::span<const std::string> left, std::span<const std::string> right,
-    std::span<const std::size_t> ordinals, std::span<const std::string> sources)
+inline std::optional<bool> compareCppArithmeticSpellings(std::span<const std::string> left,
+                                                         std::span<const std::string> right,
+                                                         std::span<const std::size_t> ordinals,
+                                                         std::span<const std::string> sources)
 {
-    if (ordinals.size() != sources.size()) return std::nullopt;
+    if (ordinals.size() != sources.size())
+    {
+        return std::nullopt;
+    }
     bool differs = false;
     bool noWorse = true;
     bool better = false;
     for (std::size_t argument = 0; argument < ordinals.size(); ++argument)
     {
         const std::size_t parameter = ordinals[argument];
-        if (parameter >= left.size() || parameter >= right.size()) return std::nullopt;
-        if (left[parameter] == right[parameter]) continue;
+        if (parameter >= left.size() || parameter >= right.size())
+        {
+            return std::nullopt;
+        }
+        if (left[parameter] == right[parameter])
+        {
+            continue;
+        }
         differs = true;
         const auto source = cppArithmeticArgumentType(sources[argument]);
         if (!source || !cppArithmeticSpelling(left[parameter]) || !cppArithmeticSpelling(right[parameter]))
+        {
             return std::nullopt;
+        }
         const int leftRank = cppArithmeticConversionRank(*source, left[parameter]);
         const int rightRank = cppArithmeticConversionRank(*source, right[parameter]);
-        if (leftRank > rightRank) noWorse = false;
-        if (leftRank < rightRank) better = true;
+        if (leftRank > rightRank)
+        {
+            noWorse = false;
+        }
+        if (leftRank < rightRank)
+        {
+            better = true;
+        }
     }
-    if (!differs) return std::nullopt;
+    if (!differs)
+    {
+        return std::nullopt;
+    }
     return noWorse && better;
 }
 
@@ -111,27 +145,42 @@ inline std::optional<bool> compareCppArithmeticSpellings(
 //     convierte). `listed` tiene los indices de `evaluated` a describir. Vacio salvo que todo candidato examinado
 //     sea un miembro C++ importado con su declaracion, asi los miembros NativeSharp conservan sus diagnosticos.
 template <typename Candidate, typename OrdinalOf>
-std::vector<std::string> cppMemberCandidateNotes(
-    std::span<const ClassMemberSymbol> members, std::span<const Candidate> evaluated,
-    std::span<const std::size_t> listed, bool explainRejection, OrdinalOf ordinalOf)
+std::vector<std::string>
+cppMemberCandidateNotes(std::span<const ClassMemberSymbol> members, std::span<const Candidate> evaluated,
+                        std::span<const std::size_t> listed, bool explainRejection, OrdinalOf ordinalOf)
 {
-    const auto readable = [](std::string_view key) {
+    const auto readable = [](std::string_view key)
+    {
         for (const std::string_view prefix : {std::string_view("builtin:"), std::string_view("type:")})
-            if (key.starts_with(prefix)) return std::string(key.substr(prefix.size()));
+        {
+            if (key.starts_with(prefix))
+            {
+                return std::string(key.substr(prefix.size()));
+            }
+        }
         return std::string(key);
     };
-    if (evaluated.empty()) return {};
+    if (evaluated.empty())
+    {
+        return {};
+    }
     for (const Candidate& candidate : evaluated)
     {
         const std::optional<std::size_t> ordinal = ordinalOf(candidate);
         if (!ordinal || *ordinal >= members.size() || !members[*ordinal].isCppExternal ||
-            members[*ordinal].cppDeclarationSpelling.empty()) return {};
+            members[*ordinal].cppDeclarationSpelling.empty())
+        {
+            return {};
+        }
     }
     std::vector<std::string> notes;
     constexpr std::size_t limit = 8;
     for (const std::size_t index : listed)
     {
-        if (index >= evaluated.size()) continue;
+        if (index >= evaluated.size())
+        {
+            continue;
+        }
         if (notes.size() == limit)
         {
             notes.push_back("and " + std::to_string(listed.size() - limit) + " more candidate(s)");
@@ -143,17 +192,30 @@ std::vector<std::string> cppMemberCandidateNotes(
         if (explainRejection && !candidate.viable)
         {
             const auto failed = std::find_if(candidate.conversions.begin(), candidate.conversions.end(),
-                [](const auto& conversion) { return !conversion.exists(); });
+                                             [](const auto& conversion)
+                                             {
+                                                 return !conversion.exists();
+                                             });
             if (candidate.conversions.empty())
+            {
                 note += " takes " + std::to_string(member.parameters.size()) + " argument(s)";
+            }
             else if (failed != candidate.conversions.end())
+            {
                 note += ": argument " + std::to_string(failed - candidate.conversions.begin() + 1) + " of type '" +
-                    readable(failed->sourceTypeKey) + "' does not convert to '" + readable(failed->targetTypeKey) + "'";
+                        readable(failed->sourceTypeKey) + "' does not convert to '" + readable(failed->targetTypeKey) +
+                        "'";
+            }
             else
+            {
                 note += " does not accept these arguments";
+            }
         }
-        if (std::find(notes.begin(), notes.end(), note) == notes.end()) notes.push_back(std::move(note));
+        if (std::find(notes.begin(), notes.end(), note) == notes.end())
+        {
+            notes.push_back(std::move(note));
+        }
     }
     return notes;
 }
-}
+} // namespace nativesharp::frontend

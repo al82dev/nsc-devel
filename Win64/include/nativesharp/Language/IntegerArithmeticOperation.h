@@ -11,4 +11,4 @@ enum class IntegerArithmeticOperation
     ShiftLeft,
     ShiftRight
 };
-}
+} // namespace nativesharp::language

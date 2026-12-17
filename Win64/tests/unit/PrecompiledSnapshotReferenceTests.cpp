@@ -27,16 +27,15 @@ namespace
 {
 using namespace nativesharp;
 
-constexpr const char* kSource =
-    "namespace Sample\n"
-    "{\n"
-    "    public class Box<T>\n"
-    "    {\n"
-    "        public int Count;\n"
-    "        public T Get(int index) { return default; }\n"
-    "    }\n"
-    "}\n";
-}
+constexpr const char* kSource = "namespace Sample\n"
+                                "{\n"
+                                "    public class Box<T>\n"
+                                "    {\n"
+                                "        public int Count;\n"
+                                "        public T Get(int index) { return default; }\n"
+                                "    }\n"
+                                "}\n";
+} // namespace
 
 int main()
 {
@@ -52,7 +51,10 @@ int main()
     frontend::PrecompiledSyntaxNodeIndex index;
     index.build(root);
     tests.expect(index.nodes().size() > 3U && !index.types().empty(), "the sample tree is indexed");
-    if (index.nodes().size() <= 3U || index.types().empty()) return tests.result();
+    if (index.nodes().size() <= 3U || index.types().empty())
+    {
+        return tests.result();
+    }
 
     const ast::AstNode* lastNode = index.nodes().back();
     const ast::TypeSyntax* firstType = index.types().front();
@@ -74,17 +76,16 @@ int main()
 
     frontend::PrecompiledSnapshotReader reader(bytes, index);
     tests.expect(reader.node() == root && reader.node() == lastNode && reader.node() == nullptr,
-        "syntax nodes and a null node come back as the same pointers");
+                 "syntax nodes and a null node come back as the same pointers");
     tests.expect(reader.type() == firstType && reader.type() == nullptr,
-        "type syntaxes and a null type come back as the same pointers");
+                 "type syntaxes and a null type come back as the same pointers");
     tests.expect(reader.typeKey() == "type:Sample::Sample.Box`1", "a type key comes back");
     std::string declaringType;
     std::string signature;
     reader.memberSignature(declaringType, signature);
     tests.expect(declaringType == "type:Sample::Sample.Box`1" && signature == "Get(int)",
-        "a member signature comes back");
-    tests.expect(reader.namespaceSymbol() == "function:Sample::Sample.Helper()",
-        "a namespace symbol key comes back");
+                 "a member signature comes back");
+    tests.expect(reader.namespaceSymbol() == "function:Sample::Sample.Helper()", "a namespace symbol key comes back");
     tests.expect(reader.specialization() == "Box__g1__int", "a specialization key comes back");
     tests.expect(reader.unitOrdinal() == 7U, "a unit ordinal comes back");
     tests.expect(reader.u32() == 42U && reader.text() == "tail", "scalars come back");
@@ -100,12 +101,14 @@ int main()
     tests.expect(outside.node() == nullptr && outside.failed(), "a node index outside the unit fails");
 
     frontend::PrecompiledSnapshotReader truncated(bytes.substr(0, bytes.size() - 2), index);
-    for (int step = 0; step < 32 && !truncated.failed(); ++step) (void)truncated.u64();
+    for (int step = 0; step < 32 && !truncated.failed(); ++step)
+    {
+        (void)truncated.u64();
+    }
     tests.expect(truncated.failed(), "truncated bytes fail");
 
     ast::AstArena foreignArena;
-    const ast::AstNode* foreign =
-        foreignArena.make<ast::AstNode>(root->kind(), SourceRange{});
+    const ast::AstNode* foreign = foreignArena.make<ast::AstNode>(root->kind(), SourceRange{});
     frontend::PrecompiledSnapshotWriter foreignWriter(index);
     foreignWriter.node(foreign);
     tests.expect(foreignWriter.failed(), "a pointer outside the index makes the writer fail");

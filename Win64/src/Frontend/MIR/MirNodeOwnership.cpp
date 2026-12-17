@@ -16,17 +16,21 @@ void destroyChildrenIteratively(ProjectOopMirNode& root) noexcept
     {
         if (work.empty())
         {
-            std::unique_ptr<ProjectOopMirNode> child =
-                std::move(root.children[nextRootChild++]);
-            if (child != nullptr) work.emplace_back(std::move(child), 0U);
+            std::unique_ptr<ProjectOopMirNode> child = std::move(root.children[nextRootChild++]);
+            if (child != nullptr)
+            {
+                work.emplace_back(std::move(child), 0U);
+            }
             continue;
         }
         auto& [node, nextChild] = work.back();
         if (nextChild < node->children.size())
         {
-            std::unique_ptr<ProjectOopMirNode> child =
-                std::move(node->children[nextChild++]);
-            if (child != nullptr) work.emplace_back(std::move(child), 0U);
+            std::unique_ptr<ProjectOopMirNode> child = std::move(node->children[nextChild++]);
+            if (child != nullptr)
+            {
+                work.emplace_back(std::move(child), 0U);
+            }
             continue;
         }
         node->children.clear();
@@ -34,10 +38,10 @@ void destroyChildrenIteratively(ProjectOopMirNode& root) noexcept
     }
     root.children.clear();
 }
-}
+} // namespace
 
 ProjectOopMirNode::~ProjectOopMirNode() noexcept
 {
     destroyChildrenIteratively(*this);
 }
-}
+} // namespace nativesharp::frontend

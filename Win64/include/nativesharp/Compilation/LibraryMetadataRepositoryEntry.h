@@ -45,4 +45,4 @@ private:
     mutable bool verified_ = false;
     mutable bool restoredVerified_ = false;
 };
-}
+} // namespace nativesharp::compilation

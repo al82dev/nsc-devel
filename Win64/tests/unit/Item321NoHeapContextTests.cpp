@@ -20,8 +20,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output,
-                                std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -34,27 +33,23 @@ nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std
 
 void writeProject(const std::filesystem::path& root, std::string_view source)
 {
-    writeFile(root / "NoHeap.nsproj",
-              "<Project><PropertyGroup><Name>NoHeapItem321</Name></PropertyGroup>"
-              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(root / "NoHeap.nsproj", "<Project><PropertyGroup><Name>NoHeapItem321</Name></PropertyGroup>"
+                                      "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", source);
 }
 
-void expectAllocationReject(nativesharp::tests::TestContext& tests,
-                            const std::filesystem::path& root, std::string_view name,
-                            std::string_view body, std::string_view allocationKind)
+void expectAllocationReject(nativesharp::tests::TestContext& tests, const std::filesystem::path& root,
+                            std::string_view name, std::string_view body, std::string_view allocationKind)
 {
     const auto caseRoot = root / std::string(name);
-    const std::string source =
-        "public delegate int Worker();\n"
-        "public class Box { public int Value; }\n"
-        "public class Big { public byte[2097152] Data; }\n"
-        "public class Program { public static noheap int Work() { " + std::string(body) +
-        " } public static int Main() { return 0; } }\n";
+    const std::string source = "public delegate int Worker();\n"
+                               "public class Box { public int Value; }\n"
+                               "public class Big { public byte[2097152] Data; }\n"
+                               "public class Program { public static noheap int Work() { " +
+                               std::string(body) + " } public static int Main() { return 0; } }\n";
     writeProject(caseRoot, source);
     const std::string project = (caseRoot / "NoHeap.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     tests.expect(runDriver(arguments, output, error) != nativesharp::ExitCode::Success,
@@ -63,8 +58,7 @@ void expectAllocationReject(nativesharp::tests::TestContext& tests,
                      error.find("noheap callable 'Work' cannot contain direct heap allocation '") !=
                          std::string::npos &&
                      error.find(allocationKind) != std::string::npos,
-                 std::string(name) + " reports NS3030 and names its direct heap operation (" +
-                     error + ")");
+                 std::string(name) + " reports NS3030 and names its direct heap operation (" + error + ")");
 }
 } // namespace
 
@@ -102,8 +96,7 @@ public class Program
     std::string output;
     std::string error;
 
-    const std::array<std::string_view, 3> memberArguments = {
-        "--dump-project-members", project, "-O0"};
+    const std::array<std::string_view, 3> memberArguments = {"--dump-project-members", project, "-O0"};
     const bool members = runDriver(memberArguments, output, error) == ExitCode::Success;
     tests.expect(members, "noheap is accepted as an ordinary method contract (" + error + ")");
     if (members)
@@ -111,15 +104,14 @@ public class Program
         const std::size_t method = output.find(" method Work ");
         const std::size_t lineEnd = output.find('\n', method);
         const std::string_view methodLine = method == std::string::npos
-            ? std::string_view{}
-            : std::string_view(output).substr(method, lineEnd - method);
+                                                ? std::string_view{}
+                                                : std::string_view(output).substr(method, lineEnd - method);
         tests.expect(methodLine.find("noheap=true") != std::string::npos &&
                          methodLine.find("effects=16") != std::string::npos,
                      "the member model exposes noheap through the canonical effect set");
     }
 
-    const std::array<std::string_view, 3> hirArguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> hirArguments = {"--dump-project-oop-hir", project, "-O0"};
     output.clear();
     error.clear();
     const bool hir = runDriver(hirArguments, output, error) == ExitCode::Success;
@@ -135,17 +127,12 @@ public class Program
     //     callable may use; an object too large to promote stays a direct heap allocation.
     // ES: El elemento 323 promueve al marco un objeto que no escapa de hasta 1 MiB, que un
     //     callable noheap puede usar; un objeto demasiado grande sigue siendo asignacion de heap.
-    expectAllocationReject(tests, root, "class_new", "Big value = new Big(); return 0;",
-                           "object-construction");
-    expectAllocationReject(tests, root, "raw_new", "int* value = new int; return 0;",
-                           "raw-allocation");
-    expectAllocationReject(tests, root, "array_new", "int[] value = new int[4]; return 0;",
-                           "array-allocation");
-    expectAllocationReject(tests, root, "string_concat",
-                           "raii string value = \"a\" + \"b\"; return value.Length;",
+    expectAllocationReject(tests, root, "class_new", "Big value = new Big(); return 0;", "object-construction");
+    expectAllocationReject(tests, root, "raw_new", "int* value = new int; return 0;", "raw-allocation");
+    expectAllocationReject(tests, root, "array_new", "int[] value = new int[4]; return 0;", "array-allocation");
+    expectAllocationReject(tests, root, "string_concat", "raii string value = \"a\" + \"b\"; return value.Length;",
                            "string-concat");
-    expectAllocationReject(tests, root, "lambda",
-                           "raii Worker value = () => 1; return 0;", "lambda-create");
+    expectAllocationReject(tests, root, "lambda", "raii Worker value = () => 1; return 0;", "lambda-create");
 
     const auto duplicateRoot = root / "duplicate";
     writeProject(duplicateRoot, R"NS(
@@ -156,12 +143,10 @@ public class Program
 }
 )NS");
     const std::string duplicateProject = (duplicateRoot / "NoHeap.nsproj").string();
-    const std::array<std::string_view, 3> duplicateArguments = {
-        "--dump-project-oop-hir", duplicateProject, "-O0"};
+    const std::array<std::string_view, 3> duplicateArguments = {"--dump-project-oop-hir", duplicateProject, "-O0"};
     output.clear();
     error.clear();
-    tests.expect(runDriver(duplicateArguments, output, error) != ExitCode::Success,
-                 "duplicate noheap is rejected");
+    tests.expect(runDriver(duplicateArguments, output, error) != ExitCode::Success, "duplicate noheap is rejected");
     tests.expect(error.find("duplicate noheap modifier") != std::string::npos,
                  "duplicate noheap reports the modifier contract");
 

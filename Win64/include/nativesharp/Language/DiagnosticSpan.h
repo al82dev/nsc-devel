@@ -13,4 +13,4 @@ struct DiagnosticSpan final
     std::size_t endLine = 0;
     std::size_t endColumn = 0;
 };
-}
+} // namespace nativesharp::language

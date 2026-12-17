@@ -17,4 +17,4 @@ enum class SymbolKind
 };
 
 std::string_view symbolKindName(SymbolKind kind) noexcept;
-}
+} // namespace nativesharp::sema

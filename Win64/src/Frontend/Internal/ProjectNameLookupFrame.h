@@ -10,4 +10,4 @@ struct ProjectNameLookup::Frame final
     const LookupEnvironment* environment = nullptr;
     Stage stage = Stage::Enter;
 };
-}
+} // namespace nativesharp::frontend

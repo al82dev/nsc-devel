@@ -7,4 +7,4 @@ enum class WindowsExecutableSubsystem
     Console,
     Windows,
 };
-}
+} // namespace nativesharp::linker

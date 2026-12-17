@@ -4,7 +4,6 @@
 #include "Support/IntegralConstantArithmetic.h"
 #include "Support/OwnershipFlowSnapshotQueries.h"
 
-
 #include "MethodBodyInternals.h"
 #include "../Internal/Stage37ConstantValue.h"
 
@@ -49,11 +48,11 @@
 
 namespace nativesharp::frontend
 {
+using lexer::TokenKind;
 using method_body_detail::pointerContract;
 using method_body_detail::Stage37ConstantKind;
 using method_body_detail::Stage37ConstantValue;
 using method_body_detail::writeMethodBodyTrace;
-using lexer::TokenKind;
 
 // ID 82. La clase de expresiones que se puede bajar DOS VECES sin que se note. El porque esta en
 // la declaracion (ProjectMethodBodyModel.h); aqui esta el que.
@@ -76,10 +75,8 @@ using lexer::TokenKind;
 // regla que se puede DEMOSTRAR es esta, y ampliarla pide una demostracion nueva por cada forma.
 // El diagnostico dice literalmente que hay que subir el subnodo a un local, que es la
 // transformacion que el usuario haria a mano y que vuelve el caso aceptable.
-bool ProjectMethodBodyModel::isAccessorDestinationReevaluable(
-    const ast::AstNode* expression,
-    std::size_t scopeOrdinal,
-    const ast::AstNode*& offender) const
+bool ProjectMethodBodyModel::isAccessorDestinationReevaluable(const ast::AstNode* expression, std::size_t scopeOrdinal,
+                                                              const ast::AstNode*& offender) const
 {
     if (expression == nullptr)
     {
@@ -87,57 +84,53 @@ bool ProjectMethodBodyModel::isAccessorDestinationReevaluable(
     }
     switch (expression->kind())
     {
-        case ast::AstNodeKind::ThisExpression:
-        case ast::AstNodeKind::BaseExpression:
-        case ast::AstNodeKind::IntegerLiteralExpression:
-        case ast::AstNodeKind::FloatingLiteralExpression:
-        case ast::AstNodeKind::CharacterLiteralExpression:
-        case ast::AstNodeKind::StringLiteralExpression:
-        case ast::AstNodeKind::BooleanLiteralExpression:
-        case ast::AstNodeKind::NullLiteralExpression:
-        case ast::AstNodeKind::SizeofTypeExpression:
-        case ast::AstNodeKind::AlignofTypeExpression:
-        case ast::AstNodeKind::OffsetofExpression:
-        case ast::AstNodeKind::DefaultValueExpression:
+    case ast::AstNodeKind::ThisExpression:
+    case ast::AstNodeKind::BaseExpression:
+    case ast::AstNodeKind::IntegerLiteralExpression:
+    case ast::AstNodeKind::FloatingLiteralExpression:
+    case ast::AstNodeKind::CharacterLiteralExpression:
+    case ast::AstNodeKind::StringLiteralExpression:
+    case ast::AstNodeKind::BooleanLiteralExpression:
+    case ast::AstNodeKind::NullLiteralExpression:
+    case ast::AstNodeKind::SizeofTypeExpression:
+    case ast::AstNodeKind::AlignofTypeExpression:
+    case ast::AstNodeKind::OffsetofExpression:
+    case ast::AstNodeKind::DefaultValueExpression:
+        return true;
+
+    case ast::AstNodeKind::IdentifierExpression:
+    {
+        const std::optional<ScopeName> name = lookupScopeName(scopeOrdinal, expression->text());
+        if (name.has_value() && (name->kind == ScopeNameKind::Local || name->kind == ScopeNameKind::Parameter))
+        {
             return true;
+        }
+        offender = expression;
+        return false;
+    }
 
-        case ast::AstNodeKind::IdentifierExpression:
+    case ast::AstNodeKind::UnaryExpression:
+    {
+        if (expression->tokenKind() == TokenKind::PlusPlus || expression->tokenKind() == TokenKind::MinusMinus)
         {
-            const std::optional<ScopeName> name = lookupScopeName(scopeOrdinal, expression->text());
-            if (name.has_value() &&
-                (name->kind == ScopeNameKind::Local || name->kind == ScopeNameKind::Parameter))
-            {
-                return true;
-            }
             offender = expression;
             return false;
         }
+        return isAccessorDestinationReevaluable(expression->first(), scopeOrdinal, offender);
+    }
 
-        case ast::AstNodeKind::UnaryExpression:
-        {
-            if (expression->tokenKind() == TokenKind::PlusPlus ||
-                expression->tokenKind() == TokenKind::MinusMinus)
-            {
-                offender = expression;
-                return false;
-            }
-            return isAccessorDestinationReevaluable(expression->first(), scopeOrdinal, offender);
-        }
+    case ast::AstNodeKind::BinaryExpression:
+        return isAccessorDestinationReevaluable(expression->first(), scopeOrdinal, offender) &&
+               isAccessorDestinationReevaluable(expression->second(), scopeOrdinal, offender);
 
-        case ast::AstNodeKind::BinaryExpression:
-            return isAccessorDestinationReevaluable(expression->first(), scopeOrdinal, offender) &&
-                isAccessorDestinationReevaluable(expression->second(), scopeOrdinal, offender);
-
-        default:
-            offender = expression;
-            return false;
+    default:
+        offender = expression;
+        return false;
     }
 }
 
-
-bool ProjectMethodBodyModel::isCompileTimeConstantExpression(
-    const ast::AstNode* expression,
-    std::size_t contextMemberOrdinal) const
+bool ProjectMethodBodyModel::isCompileTimeConstantExpression(const ast::AstNode* expression,
+                                                             std::size_t contextMemberOrdinal) const
 {
     if (expression == nullptr || memberModel_ == nullptr)
     {
@@ -149,8 +142,7 @@ bool ProjectMethodBodyModel::isCompileTimeConstantExpression(
     std::unordered_set<std::size_t> evaluatingFields;
     evaluatingFields.insert(contextMemberOrdinal);
 
-    return evaluateStage37Constant(
-        *this, memberModel_, expression, contextMemberOrdinal, evaluatingFields).has_value();
+    return evaluateStage37Constant(*this, memberModel_, expression, contextMemberOrdinal, evaluatingFields).has_value();
 }
 
-}
+} // namespace nativesharp::frontend

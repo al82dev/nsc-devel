@@ -22,4 +22,4 @@ struct StrongNumericDefinition final
     std::size_t constGenericArity = 0;
     std::vector<StrongNumericOperator> operators;
 };
-}
+} // namespace nativesharp::language

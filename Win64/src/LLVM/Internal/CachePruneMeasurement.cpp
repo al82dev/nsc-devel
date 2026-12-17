@@ -14,7 +14,6 @@ CachePruneMeasurement::CachePruneMeasurement(CachePruneTelemetry& telemetry)
 CachePruneMeasurement::~CachePruneMeasurement()
 {
     telemetry_.elapsedMicros = static_cast<std::uint64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            std::chrono::steady_clock::now() - started_).count());
+        std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - started_).count());
 }
-}
+} // namespace nativesharp::llvm_backend

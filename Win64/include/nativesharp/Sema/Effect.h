@@ -13,4 +13,4 @@ enum class Effect : std::uint32_t
     NoHeap = 1U << 4U,
     Generator = 1U << 5U
 };
-}
+} // namespace nativesharp::sema

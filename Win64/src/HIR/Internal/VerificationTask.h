@@ -26,4 +26,4 @@ struct VerificationTask final
     int loopDepth = 0;
     std::size_t childIndex = 0;
 };
-}
+} // namespace nativesharp::hir::internal

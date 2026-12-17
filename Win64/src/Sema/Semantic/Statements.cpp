@@ -25,7 +25,7 @@ using semantic_analyzer::isNegativeConstant;
 using semantic_analyzer::maskForWidth;
 using semantic_analyzer::signedFromBits;
 using semantic_analyzer::underlyingBinaryOperator;
-}
+} // namespace
 
 void SemanticAnalyzer::analyzeBlock(ast::AstNode* node, bool createNestedScope)
 {
@@ -52,50 +52,48 @@ void SemanticAnalyzer::analyzeStatement(ast::AstNode* node)
 {
     switch (node->kind())
     {
-        case ast::AstNodeKind::BlockStatement:
-            analyzeBlock(node, node->auxiliaryText() != "declaration-list");
-            break;
-        case ast::AstNodeKind::VariableDeclarationStatement:
-            analyzeVariable(node);
-            break;
-        case ast::AstNodeKind::IfStatement:
-            analyzeIf(node);
-            break;
-        case ast::AstNodeKind::WhileStatement:
-            analyzeWhile(node);
-            break;
-        case ast::AstNodeKind::ForStatement:
-            analyzeFor(node);
-            break;
-        case ast::AstNodeKind::BreakStatement:
-            if (loopDepth_ == 0)
-            {
-                report(node->range(), diagnostics::DiagnosticId::BreakOutsideLoop, "break is only valid inside a loop");
-            }
-            break;
-        case ast::AstNodeKind::ContinueStatement:
-            if (loopDepth_ == 0)
-            {
-                report(
-                    node->range(),
-                    diagnostics::DiagnosticId::ContinueOutsideLoop,
-                    "continue is only valid inside a loop");
-            }
-            break;
-        case ast::AstNodeKind::ReturnStatement:
-            analyzeReturn(node);
-            break;
-        case ast::AstNodeKind::StaticAssertStatement:
-            analyzeStaticAssert(node);
-            break;
-        case ast::AstNodeKind::InlineAssemblyStatement:
-            analyzeInlineAssemblyStatement(node);
-            break;
-        case ast::AstNodeKind::ExpressionStatement:
-            analyzeExpression(node->first());
-            break;
-        default:
-            break;
+    case ast::AstNodeKind::BlockStatement:
+        analyzeBlock(node, node->auxiliaryText() != "declaration-list");
+        break;
+    case ast::AstNodeKind::VariableDeclarationStatement:
+        analyzeVariable(node);
+        break;
+    case ast::AstNodeKind::IfStatement:
+        analyzeIf(node);
+        break;
+    case ast::AstNodeKind::WhileStatement:
+        analyzeWhile(node);
+        break;
+    case ast::AstNodeKind::ForStatement:
+        analyzeFor(node);
+        break;
+    case ast::AstNodeKind::BreakStatement:
+        if (loopDepth_ == 0)
+        {
+            report(node->range(), diagnostics::DiagnosticId::BreakOutsideLoop, "break is only valid inside a loop");
+        }
+        break;
+    case ast::AstNodeKind::ContinueStatement:
+        if (loopDepth_ == 0)
+        {
+            report(node->range(), diagnostics::DiagnosticId::ContinueOutsideLoop,
+                   "continue is only valid inside a loop");
+        }
+        break;
+    case ast::AstNodeKind::ReturnStatement:
+        analyzeReturn(node);
+        break;
+    case ast::AstNodeKind::StaticAssertStatement:
+        analyzeStaticAssert(node);
+        break;
+    case ast::AstNodeKind::InlineAssemblyStatement:
+        analyzeInlineAssemblyStatement(node);
+        break;
+    case ast::AstNodeKind::ExpressionStatement:
+        analyzeExpression(node->first());
+        break;
+    default:
+        break;
     }
 }
 
@@ -103,57 +101,41 @@ void SemanticAnalyzer::analyzeInlineAssemblyStatement(ast::AstNode* node)
 {
     for (ast::AstNode* child : node->children())
     {
-        if (child->kind() == ast::AstNodeKind::InlineAssemblyInputOperand &&
-            child->first() != nullptr)
+        if (child->kind() == ast::AstNodeKind::InlineAssemblyInputOperand && child->first() != nullptr)
         {
             const ExpressionInfo input = analyzeExpression(child->first());
-            if (child->auxiliaryText() == "i" && input.type != nullptr &&
-                input.type->kind() != TypeKind::Error &&
+            if (child->auxiliaryText() == "i" && input.type != nullptr && input.type->kind() != TypeKind::Error &&
                 (!input.isConstant || !isInteger(input.type)))
             {
-                report(
-                    child->first()->range(),
-                    diagnostics::DiagnosticId::InvalidInlineAssemblyConstraint,
-                    "asm immediate input requires a compile-time integral constant");
+                report(child->first()->range(), diagnostics::DiagnosticId::InvalidInlineAssemblyConstraint,
+                       "asm immediate input requires a compile-time integral constant");
             }
-            else if (child->auxiliaryText() == "m" && input.type != nullptr &&
-                input.type->kind() != TypeKind::Error && !input.addressable)
+            else if (child->auxiliaryText() == "m" && input.type != nullptr && input.type->kind() != TypeKind::Error &&
+                     !input.addressable)
             {
-                report(
-                    child->first()->range(),
-                    diagnostics::DiagnosticId::InvalidInlineAssemblyConstraint,
-                    "asm memory input requires an addressable storage location");
+                report(child->first()->range(), diagnostics::DiagnosticId::InvalidInlineAssemblyConstraint,
+                       "asm memory input requires an addressable storage location");
             }
         }
-        else if (child->kind() == ast::AstNodeKind::InlineAssemblyOutputOperand &&
-            child->first() != nullptr)
+        else if (child->kind() == ast::AstNodeKind::InlineAssemblyOutputOperand && child->first() != nullptr)
         {
             const ExpressionInfo target = analyzeExpression(child->first());
-            if (target.type != nullptr && target.type->kind() != TypeKind::Error &&
-                !target.modifiable)
+            if (target.type != nullptr && target.type->kind() != TypeKind::Error && !target.modifiable)
             {
-                report(
-                    child->first()->range(),
-                    diagnostics::DiagnosticId::InvalidAssignmentTarget,
-                    "asm output must be a modifiable lvalue");
+                report(child->first()->range(), diagnostics::DiagnosticId::InvalidAssignmentTarget,
+                       "asm output must be a modifiable lvalue");
             }
-            else if ((child->auxiliaryText() == "=m" ||
-                      child->auxiliaryText() == "+m") &&
-                target.type != nullptr && target.type->kind() != TypeKind::Error &&
-                !target.addressable)
+            else if ((child->auxiliaryText() == "=m" || child->auxiliaryText() == "+m") && target.type != nullptr &&
+                     target.type->kind() != TypeKind::Error && !target.addressable)
             {
-                report(
-                    child->first()->range(),
-                    diagnostics::DiagnosticId::InvalidInlineAssemblyConstraint,
-                    "asm memory output requires an addressable storage location");
+                report(child->first()->range(), diagnostics::DiagnosticId::InvalidInlineAssemblyConstraint,
+                       "asm memory output requires an addressable storage location");
             }
         }
     }
-    report(
-        node->range(),
-        diagnostics::DiagnosticId::InlineAssemblyNotAvailable,
-            "integrated assembly is recognized but is not executable until its operand and lowering contracts "
-            "are complete");
+    report(node->range(), diagnostics::DiagnosticId::InlineAssemblyNotAvailable,
+           "integrated assembly is recognized but is not executable until its operand and lowering contracts "
+           "are complete");
 }
 
 void SemanticAnalyzer::analyzeStaticAssert(ast::AstNode* node)
@@ -161,10 +143,8 @@ void SemanticAnalyzer::analyzeStaticAssert(ast::AstNode* node)
     ExpressionInfo condition = analyzeExpression(node->first());
     if (condition.type->kind() != TypeKind::Bool && condition.type->kind() != TypeKind::Error)
     {
-        report(
-            node->first()->range(),
-            diagnostics::DiagnosticId::InvalidCondition,
-            "static_assert condition must have type bool");
+        report(node->first()->range(), diagnostics::DiagnosticId::InvalidCondition,
+               "static_assert condition must have type bool");
         return;
     }
     if (condition.type->kind() == TypeKind::Error)
@@ -173,16 +153,17 @@ void SemanticAnalyzer::analyzeStaticAssert(ast::AstNode* node)
     }
     if (!condition.isConstant || condition.constantValue.kind() != ConstantKind::Boolean)
     {
-        report(
-            node->first()->range(),
-            diagnostics::DiagnosticId::ConstRequiresConstant,
-            "static_assert condition must be a compile-time constant");
+        report(node->first()->range(), diagnostics::DiagnosticId::ConstRequiresConstant,
+               "static_assert condition must be a compile-time constant");
         return;
     }
     if (!condition.constantValue.boolean())
     {
         std::string message = "static assertion failed";
-        if (!node->text().empty()) message += ": " + node->text();
+        if (!node->text().empty())
+        {
+            message += ": " + node->text();
+        }
         report(node->range(), diagnostics::DiagnosticId::StaticAssertionFailed, std::move(message));
     }
 }
@@ -204,11 +185,9 @@ void SemanticAnalyzer::analyzeVariable(ast::AstNode* node)
         initializerConvertible = type->kind() != TypeKind::Array && canImplicitlyConvert(initializer, type);
         if (!initializerConvertible)
         {
-            report(
-                node->first()->range(),
-                diagnostics::DiagnosticId::InvalidConversion,
-                "cannot initialize local '" + node->text() + "' of type '" + type->displayName() +
-                    "' from '" + initializer.type->displayName() + "'");
+            report(node->first()->range(), diagnostics::DiagnosticId::InvalidConversion,
+                   "cannot initialize local '" + node->text() + "' of type '" + type->displayName() + "' from '" +
+                       initializer.type->displayName() + "'");
         }
         else
         {
@@ -218,10 +197,8 @@ void SemanticAnalyzer::analyzeVariable(ast::AstNode* node)
 
     if (node->flag() && (node->first() == nullptr || !initializer.isConstant))
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::ConstRequiresConstant,
-            "const local requires a constant expression initializer");
+        report(node->range(), diagnostics::DiagnosticId::ConstRequiresConstant,
+               "const local requires a constant expression initializer");
     }
 
     Symbol* symbol = createSymbol(SymbolKind::Variable, node, type, false);
@@ -259,10 +236,8 @@ void SemanticAnalyzer::analyzeWhile(ast::AstNode* node)
     ExpressionInfo condition = analyzeExpression(node->first());
     if (condition.type->kind() != TypeKind::Bool && condition.type->kind() != TypeKind::Error)
     {
-        report(
-            node->first()->range(),
-            diagnostics::DiagnosticId::InvalidCondition,
-            "while condition must have type bool");
+        report(node->first()->range(), diagnostics::DiagnosticId::InvalidCondition,
+               "while condition must have type bool");
     }
 
     ++loopDepth_;
@@ -297,10 +272,8 @@ void SemanticAnalyzer::analyzeFor(ast::AstNode* node)
         ExpressionInfo condition = analyzeExpression(node->second());
         if (condition.type->kind() != TypeKind::Bool && condition.type->kind() != TypeKind::Error)
         {
-            report(
-                node->second()->range(),
-                diagnostics::DiagnosticId::InvalidCondition,
-                "for condition must have type bool");
+            report(node->second()->range(), diagnostics::DiagnosticId::InvalidCondition,
+                   "for condition must have type bool");
         }
     }
 
@@ -346,11 +319,9 @@ void SemanticAnalyzer::analyzeReturn(ast::AstNode* node)
     ExpressionInfo value = analyzeExpression(node->first());
     if (!canImplicitlyConvert(value, returnType))
     {
-        report(
-            node->first()->range(),
-            diagnostics::DiagnosticId::InvalidConversion,
-            "cannot convert return expression from '" + value.type->displayName() + "' to '" +
-                returnType->displayName() + "'");
+        report(node->first()->range(), diagnostics::DiagnosticId::InvalidConversion,
+               "cannot convert return expression from '" + value.type->displayName() + "' to '" +
+                   returnType->displayName() + "'");
     }
     else
     {
@@ -358,5 +329,4 @@ void SemanticAnalyzer::analyzeReturn(ast::AstNode* node)
     }
 }
 
-
-}
+} // namespace nativesharp::sema

@@ -27,4 +27,4 @@ private:
     DominatorTree* dominatorTree_ = nullptr;
     DominanceFrontier* dominanceFrontier_ = nullptr;
 };
-}
+} // namespace nativesharp::dominance

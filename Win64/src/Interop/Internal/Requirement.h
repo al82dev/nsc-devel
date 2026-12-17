@@ -13,5 +13,5 @@ struct Requirement final
     std::string_view name;
     std::span<const std::string_view> types;
 };
-}
-}
+} // namespace
+} // namespace nativesharp::interop

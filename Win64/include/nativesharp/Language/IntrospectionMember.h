@@ -12,4 +12,4 @@ struct IntrospectionMember final
     bool isPublic = false;
     std::size_t sourceOrdinal = 0;
 };
-}
+} // namespace nativesharp::language

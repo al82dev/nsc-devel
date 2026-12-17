@@ -20,4 +20,4 @@ private:
     std::string_view canonicalKey_;
     std::chrono::steady_clock::time_point started_;
 };
-}
+} // namespace nativesharp::frontend::internal

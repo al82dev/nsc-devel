@@ -53,9 +53,6 @@ bool genericLambdaUsesErasedDispatch() noexcept;
 
 BoundMethodLayout windowsX64BoundMethodLayout() noexcept;
 
-bool validateMustTail(
-    const FunctionType& caller,
-    const FunctionType& callee,
-    bool hasPendingCleanup,
-    std::string& error);
-}
+bool validateMustTail(const FunctionType& caller, const FunctionType& callee, bool hasPendingCleanup,
+                      std::string& error);
+} // namespace nativesharp::language

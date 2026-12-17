@@ -95,10 +95,12 @@ public:
 
     void addChild(AstNode* node);
     void prependChild(AstNode* node);
+
     void prependChildren(const std::vector<AstNode*>& nodes)
     {
         children_.insert(children_.begin(), nodes.begin(), nodes.end());
     }
+
     // Replaces an existing child while retaining its ordinal. The caller must
     // supply an index smaller than children().size(); the arena owns both nodes.
     void replaceChild(std::size_t index, AstNode* node) noexcept;
@@ -171,4 +173,4 @@ private:
     std::uint64_t integerValue_ = 0;
     double floatingValue_ = 0.0;
 };
-}
+} // namespace nativesharp::ast

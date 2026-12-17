@@ -137,13 +137,17 @@ void writeNodeCall(IdentityWriter& output, const frontend::ProjectOopMirNode& no
     output.text(node.resultErrorConversionCalleeName);
     output.texts(node.argumentTypeKeys);
     const auto plan = node.cppVariadicCallPlan
-        ? interop::abi_plan::encodeVariadicCallPlanForCache(*node.cppVariadicCallPlan) : std::nullopt;
-    output.text(!node.cppVariadicCallPlan ? std::string_view{} :
-        plan ? std::string_view(*plan) : std::string_view("\0", 1));
+                          ? interop::abi_plan::encodeVariadicCallPlanForCache(*node.cppVariadicCallPlan)
+                          : std::nullopt;
+    output.text(!node.cppVariadicCallPlan ? std::string_view{}
+                : plan                    ? std::string_view(*plan)
+                                          : std::string_view("\0", 1));
     const auto pointerPlan = node.cppFunctionPointerPlan
-        ? interop::abi_plan::encodeFunctionPointerPlanForCache(*node.cppFunctionPointerPlan) : std::nullopt;
-    output.text(!node.cppFunctionPointerPlan ? std::string_view{} :
-        pointerPlan ? std::string_view(*pointerPlan) : std::string_view("\0", 1));
+                                 ? interop::abi_plan::encodeFunctionPointerPlanForCache(*node.cppFunctionPointerPlan)
+                                 : std::nullopt;
+    output.text(!node.cppFunctionPointerPlan ? std::string_view{}
+                : pointerPlan                ? std::string_view(*pointerPlan)
+                                             : std::string_view("\0", 1));
     output.scalar(node.children.size());
 }
 
@@ -156,14 +160,19 @@ void writeNode(IdentityWriter& output, const frontend::ProjectOopMirNode* node)
         node = work.back();
         work.pop_back();
         output.scalar(node != nullptr);
-        if (node == nullptr) continue;
+        if (node == nullptr)
+        {
+            continue;
+        }
         writeNodeIdentity(output, *node);
         writeNodeOrdinals(output, *node);
         writeNodeValues(output, *node);
         writeNodeFlags(output, *node);
         writeNodeCall(output, *node);
         for (auto child = node->children.rbegin(); child != node->children.rend(); ++child)
+        {
             work.push_back(child->get());
+        }
     }
 }
 
@@ -178,9 +187,7 @@ void writeFieldLayout(IdentityWriter& output, const frontend::ObjectFieldLayout&
     output.optional(field.bitWidth);
 }
 
-void writeFunctionIdentity(
-    IdentityWriter& output,
-    const frontend::ProjectOopMirFunction& function)
+void writeFunctionIdentity(IdentityWriter& output, const frontend::ProjectOopMirFunction& function)
 {
     output.scalar(function.memberOrdinal);
     output.optional(function.namespaceFunctionOrdinal);
@@ -205,7 +212,10 @@ void writeFunctionIdentity(
     output.scalar(function.cppPreserveAll);
     // C3-02: the `_BitInt(N)` widths change the declaration. / Los anchos cambian la declaracion.
     output.scalar(function.cppBitIntWidths.size());
-    for (const auto width : function.cppBitIntWidths) output.scalar(width);
+    for (const auto width : function.cppBitIntWidths)
+    {
+        output.scalar(width);
+    }
     output.scalar(function.isTransportedInlineBody);
     output.scalar(function.isSyntheticImplicitConstructor);
     output.text(function.importDllName);
@@ -214,9 +224,7 @@ void writeFunctionIdentity(
     output.text(function.cppMirrorSymbols); // MM1
 }
 
-void writeFunctionClosure(
-    IdentityWriter& output,
-    const frontend::ProjectOopMirFunction& function)
+void writeFunctionClosure(IdentityWriter& output, const frontend::ProjectOopMirFunction& function)
 {
     output.scalar(function.isLambda);
     output.optional(function.lambdaOrdinal);
@@ -237,9 +245,7 @@ void writeFunctionClosure(
     output.text(function.debugDisplayName);
 }
 
-void writeFunctionSignature(
-    IdentityWriter& output,
-    const frontend::ProjectOopMirFunction& function)
+void writeFunctionSignature(IdentityWriter& output, const frontend::ProjectOopMirFunction& function)
 {
     output.text(function.returnTypeKey);
     output.text(function.errorTypeKey);
@@ -254,14 +260,14 @@ void writeFunctionSignature(
     output.scalars(function.abi.parameterPhysicalOrdinals);
     output.scalar(function.abi.physicalParameterCount);
     const auto plan = function.cppVariadicBasePlan
-        ? interop::abi_plan::encodeVariadicCallPlanForCache(*function.cppVariadicBasePlan) : std::nullopt;
-    output.text(!function.cppVariadicBasePlan ? std::string_view{} :
-        plan ? std::string_view(*plan) : std::string_view("\0", 1));
+                          ? interop::abi_plan::encodeVariadicCallPlanForCache(*function.cppVariadicBasePlan)
+                          : std::nullopt;
+    output.text(!function.cppVariadicBasePlan ? std::string_view{}
+                : plan                        ? std::string_view(*plan)
+                                              : std::string_view("\0", 1));
 }
 
-void writeFunctionCleanupRegions(
-    IdentityWriter& output,
-    const frontend::ProjectOopMirFunction& function)
+void writeFunctionCleanupRegions(IdentityWriter& output, const frontend::ProjectOopMirFunction& function)
 {
     output.scalar(function.cleanupRegions.size());
     for (const frontend::ProjectOopMirCleanupRegion& cleanup : function.cleanupRegions)
@@ -277,9 +283,7 @@ void writeFunctionCleanupRegions(
     }
 }
 
-void writeFunctionExceptionFlow(
-    IdentityWriter& output,
-    const frontend::ProjectOopMirFunction& function)
+void writeFunctionExceptionFlow(IdentityWriter& output, const frontend::ProjectOopMirFunction& function)
 {
     output.scalar(function.exceptionFlow.requiresPersonality);
     output.scalars(function.exceptionFlow.protectedRegionOrdinals);
@@ -297,16 +301,16 @@ void writeFunctionExceptionFlow(
     }
 }
 
-void writeFunction(
-    IdentityWriter& output,
-    const frontend::ProjectOopMirFunction& function,
-    bool definition)
+void writeFunction(IdentityWriter& output, const frontend::ProjectOopMirFunction& function, bool definition)
 {
     writeFunctionIdentity(output, function);
     writeFunctionClosure(output, function);
     writeFunctionSignature(output, function);
     output.scalar(definition);
-    if (!definition) return;
+    if (!definition)
+    {
+        return;
+    }
     output.scalars(function.localOrdinals);
     // EN: LKF-502: the coroutine frame shape is derived from the body and the layouts, both already
     //     in the identity; writing it as well keeps a change in the derivation from reusing code
@@ -336,14 +340,23 @@ void writeStructLayouts(IdentityWriter& output, const frontend::ProjectOopMirMod
     output.scalar(model.structLayouts().size());
     for (const auto& layout : model.structLayouts())
     {
-        output.scalar(layout.typeOrdinal); output.text(layout.typeKey);
-        output.scalar(layout.size); output.scalar(layout.alignment);
-        output.scalar(layout.isUnion); output.scalar(layout.pack);
-        output.scalar(layout.minimumAlignment); output.scalar(layout.hasExplicitFieldOffsets);
-        output.scalar(layout.abiPassing); output.scalar(layout.isImported);
-        output.scalar(layout.requiresDrop); output.text(layout.dropGlueEntryName);
+        output.scalar(layout.typeOrdinal);
+        output.text(layout.typeKey);
+        output.scalar(layout.size);
+        output.scalar(layout.alignment);
+        output.scalar(layout.isUnion);
+        output.scalar(layout.pack);
+        output.scalar(layout.minimumAlignment);
+        output.scalar(layout.hasExplicitFieldOffsets);
+        output.scalar(layout.abiPassing);
+        output.scalar(layout.isImported);
+        output.scalar(layout.requiresDrop);
+        output.text(layout.dropGlueEntryName);
         output.scalar(layout.fields.size());
-        for (const auto& field : layout.fields) writeFieldLayout(output, field);
+        for (const auto& field : layout.fields)
+        {
+            writeFieldLayout(output, field);
+        }
     }
 }
 
@@ -352,12 +365,20 @@ void writeClassLayouts(IdentityWriter& output, const frontend::ProjectOopMirMode
     output.scalar(model.classLayouts().size());
     for (const auto& layout : model.classLayouts())
     {
-        output.scalar(layout.typeOrdinal); output.text(layout.typeKey);
-        output.scalar(layout.size); output.scalar(layout.alignment); output.scalar(layout.headerSize);
-        output.optional(layout.baseTypeOrdinal); output.scalar(layout.baseSubobjectSize);
-        output.scalar(layout.referenceSize); output.scalar(layout.referenceAlignment);
+        output.scalar(layout.typeOrdinal);
+        output.text(layout.typeKey);
+        output.scalar(layout.size);
+        output.scalar(layout.alignment);
+        output.scalar(layout.headerSize);
+        output.optional(layout.baseTypeOrdinal);
+        output.scalar(layout.baseSubobjectSize);
+        output.scalar(layout.referenceSize);
+        output.scalar(layout.referenceAlignment);
         output.scalar(layout.fields.size());
-        for (const auto& field : layout.fields) writeFieldLayout(output, field);
+        for (const auto& field : layout.fields)
+        {
+            writeFieldLayout(output, field);
+        }
     }
 }
 
@@ -366,9 +387,14 @@ void writeStaticFields(IdentityWriter& output, const frontend::ProjectOopMirMode
     output.scalar(model.staticFields().size());
     for (const auto& field : model.staticFields())
     {
-        output.scalar(field.memberOrdinal); output.scalar(field.declaringTypeOrdinal);
-        output.text(field.name); output.text(field.typeKey); output.scalar(field.isReadonly);
-        output.scalar(field.isVolatile); output.scalar(field.isConst); output.scalar(field.isImported);
+        output.scalar(field.memberOrdinal);
+        output.scalar(field.declaringTypeOrdinal);
+        output.text(field.name);
+        output.text(field.typeKey);
+        output.scalar(field.isReadonly);
+        output.scalar(field.isVolatile);
+        output.scalar(field.isConst);
+        output.scalar(field.isImported);
         output.scalar(field.isCppExternal);
         output.scalar(field.cppDllImport);
         output.scalar(field.cppThreadLocal);
@@ -378,17 +404,26 @@ void writeStaticFields(IdentityWriter& output, const frontend::ProjectOopMirMode
         output.text(field.cppTlsRuntimeIdentity);
         output.scalar(field.cppCBoolStorage);
         output.scalar(field.cppMacroValue);
-        output.text(field.genericSpecializationKey); output.text(field.storageSymbol);
-        output.text(field.accessorName); output.scalar(field.hasConstantInitializer);
+        output.text(field.genericSpecializationKey);
+        output.text(field.storageSymbol);
+        output.text(field.accessorName);
+        output.scalar(field.hasConstantInitializer);
         output.scalar(field.constantIntegerValue);
         output.scalar(std::bit_cast<std::uint64_t>(field.constantFloatingValue));
-        output.scalar(field.constantBooleanValue); output.text(field.constantStringValue);
+        output.scalar(field.constantBooleanValue);
+        output.text(field.constantStringValue);
         output.scalar(field.constantStringPointer);
         output.scalar(field.constantArrayInitializer);
         output.scalar(field.constantArrayIntegers.size());
-        for (const std::uint64_t value : field.constantArrayIntegers) output.scalar(value);
+        for (const std::uint64_t value : field.constantArrayIntegers)
+        {
+            output.scalar(value);
+        }
         output.scalar(field.constantArrayFloatings.size());
-        for (const double value : field.constantArrayFloatings) output.scalar(std::bit_cast<std::uint64_t>(value));
+        for (const double value : field.constantArrayFloatings)
+        {
+            output.scalar(std::bit_cast<std::uint64_t>(value));
+        }
         output.scalar(field.isEnumConstant);
         output.optional(field.namespaceStateOrdinal);
         output.text(field.debugDisplayName);
@@ -400,32 +435,48 @@ void writeDispatchTables(IdentityWriter& output, const frontend::ProjectOopMirMo
     output.scalar(model.dispatchTables().size());
     for (const auto& table : model.dispatchTables())
     {
-        output.scalar(table.isImported); output.text(table.genericSpecializationKey);
-        output.scalar(table.typeOrdinal); output.optional(table.baseTypeOrdinal);
-        output.text(table.typeKey); output.text(table.descriptorName);
-        output.text(table.descriptorAccessorName); output.text(table.vtableName);
-        output.scalar(table.stableTypeId); output.text(table.typeDisplayName);
-        output.text(table.typeNameGlobalName); output.scalars(table.slotMemberOrdinals);
-        output.texts(table.slotCalleeNames); output.text(table.destructionEntryName);
-        output.text(table.objectDestructionEntryName); output.scalars(table.destructorMemberOrdinals);
+        output.scalar(table.isImported);
+        output.text(table.genericSpecializationKey);
+        output.scalar(table.typeOrdinal);
+        output.optional(table.baseTypeOrdinal);
+        output.text(table.typeKey);
+        output.text(table.descriptorName);
+        output.text(table.descriptorAccessorName);
+        output.text(table.vtableName);
+        output.scalar(table.stableTypeId);
+        output.text(table.typeDisplayName);
+        output.text(table.typeNameGlobalName);
+        output.scalars(table.slotMemberOrdinals);
+        output.texts(table.slotCalleeNames);
+        output.text(table.destructionEntryName);
+        output.text(table.objectDestructionEntryName);
+        output.scalars(table.destructorMemberOrdinals);
         output.texts(table.destructorCalleeNames);
         output.optional(table.delegatedBaseDestructionTypeOrdinal);
         output.scalar(table.ownedFields.size());
         for (const auto& field : table.ownedFields)
         {
-            output.scalar(field.memberOrdinal); output.scalar(field.offset); output.scalar(field.isNativeString);
-            output.scalar(field.isNativeArray); output.text(field.arrayTypeKey);
+            output.scalar(field.memberOrdinal);
+            output.scalar(field.offset);
+            output.scalar(field.isNativeString);
+            output.scalar(field.isNativeArray);
+            output.text(field.arrayTypeKey);
         }
         output.scalar(table.destructionSteps.size());
         for (const auto& step : table.destructionSteps)
         {
-            output.text(step.destructorCalleeName); output.scalar(step.ownedField.memberOrdinal);
-            output.scalar(step.ownedField.offset); output.scalar(step.ownedField.isNativeString);
-            output.scalar(step.ownedField.isNativeArray); output.text(step.ownedField.arrayTypeKey);
+            output.text(step.destructorCalleeName);
+            output.scalar(step.ownedField.memberOrdinal);
+            output.scalar(step.ownedField.offset);
+            output.scalar(step.ownedField.isNativeString);
+            output.scalar(step.ownedField.isNativeArray);
+            output.text(step.ownedField.arrayTypeKey);
             output.scalar(step.isFieldRelease);
-            output.scalar(step.isValueFieldDrop); output.text(step.valueFieldTypeKey);
+            output.scalar(step.isValueFieldDrop);
+            output.text(step.valueFieldTypeKey);
         }
-        output.text(table.interfaceMapName); output.scalar(table.interfaceTables.size());
+        output.text(table.interfaceMapName);
+        output.scalar(table.interfaceTables.size());
         for (const auto& interfaceTable : table.interfaceTables)
         {
             output.scalar(interfaceTable.interfaceTypeOrdinal);
@@ -444,10 +495,14 @@ void writeInterfaceBindings(IdentityWriter& output, const frontend::ProjectOopMi
     output.scalar(model.interfaceBindings().size());
     for (const auto& binding : model.interfaceBindings())
     {
-        output.scalar(binding.implementingTypeOrdinal); output.scalar(binding.interfaceTypeOrdinal);
-        output.text(binding.interfaceTypeKey); output.scalar(binding.stableInterfaceTypeId);
-        output.text(binding.methodTableName); output.scalars(binding.interfaceMemberOrdinals);
-        output.scalars(binding.implementationMemberOrdinals); output.texts(binding.calleeNames);
+        output.scalar(binding.implementingTypeOrdinal);
+        output.scalar(binding.interfaceTypeOrdinal);
+        output.text(binding.interfaceTypeKey);
+        output.scalar(binding.stableInterfaceTypeId);
+        output.text(binding.methodTableName);
+        output.scalars(binding.interfaceMemberOrdinals);
+        output.scalars(binding.implementationMemberOrdinals);
+        output.texts(binding.calleeNames);
     }
 }
 
@@ -456,7 +511,8 @@ void writeGenericSpecializations(IdentityWriter& output, const frontend::Project
     output.scalar(model.genericSpecializations().size());
     for (const auto& specialization : model.genericSpecializations())
     {
-        output.text(specialization.key); output.scalars(specialization.functionIndices);
+        output.text(specialization.key);
+        output.scalars(specialization.functionIndices);
         output.scalars(specialization.staticFieldIndices);
         output.scalars(specialization.dispatchTableIndices);
     }
@@ -467,8 +523,10 @@ void writeFieldInitializers(IdentityWriter& output, const frontend::ProjectOopMi
     output.scalar(model.fieldInitializers().size());
     for (const auto& initializer : model.fieldInitializers())
     {
-        output.scalar(initializer.memberOrdinal); output.scalar(initializer.declaringTypeOrdinal);
-        output.scalar(initializer.isStatic); output.scalar(initializer.isConst);
+        output.scalar(initializer.memberOrdinal);
+        output.scalar(initializer.declaringTypeOrdinal);
+        output.scalar(initializer.isStatic);
+        output.scalar(initializer.isConst);
         writeNode(output, initializer.value.get());
     }
 }
@@ -488,21 +546,19 @@ void writeCommonModel(IdentityWriter& output, const frontend::ProjectOopMirModel
 
 std::string identityDigest(std::string_view identity)
 {
-    const auto bytes = std::span<const std::uint8_t>(
-        reinterpret_cast<const std::uint8_t*>(identity.data()), identity.size());
+    const auto bytes =
+        std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(identity.data()), identity.size());
     return basic::sha256Hex(basic::sha256(bytes));
 }
-}
+} // namespace
 
-ProjectOopMirCacheIdentityIndex::ProjectOopMirCacheIdentityIndex(
-    const frontend::ProjectOopMirModel& model)
+ProjectOopMirCacheIdentityIndex::ProjectOopMirCacheIdentityIndex(const frontend::ProjectOopMirModel& model)
     : ProjectOopMirCacheIdentityIndex(model, nullptr)
 {
 }
 
-ProjectOopMirCacheIdentityIndex::ProjectOopMirCacheIdentityIndex(
-    const frontend::ProjectOopMirModel& model,
-    driver::CompilationWorkerPool* workerPool)
+ProjectOopMirCacheIdentityIndex::ProjectOopMirCacheIdentityIndex(const frontend::ProjectOopMirModel& model,
+                                                                 driver::CompilationWorkerPool* workerPool)
 {
     // EN: Every function owns its two slots, so each digest is computed exactly as in the
     //     sequential loop no matter which worker writes it; the model is only read.
@@ -512,16 +568,17 @@ ProjectOopMirCacheIdentityIndex::ProjectOopMirCacheIdentityIndex(
     const std::size_t functionCount = model.functions().size();
     declarationDigests_.resize(functionCount);
     definitionDigests_.resize(functionCount);
-    const bool parallel = workerPool != nullptr && workerPool->workerCount() > 1 &&
-        functionCount > kFunctionsPerTask;
+    const bool parallel = workerPool != nullptr && workerPool->workerCount() > 1 && functionCount > kFunctionsPerTask;
     if (parallel)
     {
         for (std::size_t begin = 0; begin < functionCount; begin += kFunctionsPerTask)
         {
             const std::size_t end = std::min(functionCount, begin + kFunctionsPerTask);
-            workerPool->submit([this, &model, begin, end](std::size_t) {
-                computeFunctionDigests(model, begin, end);
-            });
+            workerPool->submit(
+                [this, &model, begin, end](std::size_t)
+                {
+                    computeFunctionDigests(model, begin, end);
+                });
         }
     }
 
@@ -540,17 +597,29 @@ ProjectOopMirCacheIdentityIndex::ProjectOopMirCacheIdentityIndex(
     {
         if (parallel)
         {
-            try { workerPool->wait(); } catch (...) {}
+            try
+            {
+                workerPool->wait();
+            }
+            catch (...)
+            {
+            }
         }
         throw;
     }
 
-    if (parallel) workerPool->wait();
-    else computeFunctionDigests(model, 0, functionCount);
+    if (parallel)
+    {
+        workerPool->wait();
+    }
+    else
+    {
+        computeFunctionDigests(model, 0, functionCount);
+    }
 }
 
-void ProjectOopMirCacheIdentityIndex::computeFunctionDigests(
-    const frontend::ProjectOopMirModel& model, std::size_t begin, std::size_t end)
+void ProjectOopMirCacheIdentityIndex::computeFunctionDigests(const frontend::ProjectOopMirModel& model,
+                                                             std::size_t begin, std::size_t end)
 {
     const std::span<const frontend::ProjectOopMirFunction> functions = model.functions();
     for (std::size_t ordinal = begin; ordinal < end; ++ordinal)
@@ -568,9 +637,8 @@ void ProjectOopMirCacheIdentityIndex::computeFunctionDigests(
     }
 }
 
-std::string ProjectOopMirCacheIdentityIndex::identity(
-    std::span<const std::size_t> definitionOrdinals,
-    std::span<const std::size_t> declarationOrdinals) const
+std::string ProjectOopMirCacheIdentityIndex::identity(std::span<const std::size_t> definitionOrdinals,
+                                                      std::span<const std::size_t> declarationOrdinals) const
 {
     IdentityWriter output;
     output.text("NativeSharp.ProjectOopMirCacheIdentity.Indexed.v1");
@@ -579,28 +647,27 @@ std::string ProjectOopMirCacheIdentityIndex::identity(
     for (const std::size_t ordinal : declarationOrdinals)
     {
         output.scalar(ordinal);
-        if (ordinal >= declarationDigests_.size()) continue;
-        const bool definition = std::binary_search(
-            definitionOrdinals.begin(), definitionOrdinals.end(), ordinal);
+        if (ordinal >= declarationDigests_.size())
+        {
+            continue;
+        }
+        const bool definition = std::binary_search(definitionOrdinals.begin(), definitionOrdinals.end(), ordinal);
         output.scalar(definition);
         output.text(definition ? definitionDigests_[ordinal] : declarationDigests_[ordinal]);
     }
     return output.take();
 }
 
-std::string projectOopMirCacheIdentity(
-    const frontend::ProjectOopMirModel& model,
-    std::span<const std::size_t> definitionOrdinals,
-    std::span<const std::size_t> declarationOrdinals)
+std::string projectOopMirCacheIdentity(const frontend::ProjectOopMirModel& model,
+                                       std::span<const std::size_t> definitionOrdinals,
+                                       std::span<const std::size_t> declarationOrdinals)
 {
-    return ProjectOopMirCacheIdentityIndex(model).identity(
-        definitionOrdinals, declarationOrdinals);
+    return ProjectOopMirCacheIdentityIndex(model).identity(definitionOrdinals, declarationOrdinals);
 }
 
-std::string projectOopLineTableSourceIdentity(
-    const source::SourceManager& sourceManager,
-    std::span<const DebugPrefixMap> debugPrefixMaps,
-    std::span<const SourceRange> ranges)
+std::string projectOopLineTableSourceIdentity(const source::SourceManager& sourceManager,
+                                              std::span<const DebugPrefixMap> debugPrefixMaps,
+                                              std::span<const SourceRange> ranges)
 {
     IdentityWriter output;
     output.text("NativeSharp.ProjectOopLineTableSourceIdentity.v1");
@@ -616,7 +683,10 @@ std::string projectOopLineTableSourceIdentity(
     for (const SourceRange range : ranges)
     {
         output.scalar(range.isValid());
-        if (!range.isValid()) continue;
+        if (!range.isValid())
+        {
+            continue;
+        }
         output.scalar(range.begin().fileId().value());
         output.scalar(range.begin().offset());
         output.scalar(range.end().offset());
@@ -631,11 +701,14 @@ std::string projectOopLineTableSourceIdentity(
         output.scalar(fileId);
         const source::SourceFile* sourceFile = sourceManager.getFile(FileId(fileId));
         output.scalar(sourceFile != nullptr);
-        if (sourceFile == nullptr) continue;
+        if (sourceFile == nullptr)
+        {
+            continue;
+        }
         output.text(sourceFile->path().lexically_normal().generic_string());
         output.scalar(sourceFile->buffer().size());
         output.text(identityDigest(sourceFile->buffer()));
     }
     return output.take();
 }
-}
+} // namespace nativesharp::llvm_backend

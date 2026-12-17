@@ -27,6 +27,7 @@ class DiagnosticEngine;
 namespace nativesharp::frontend
 {
 class ProjectGenericModel;
+
 struct NamespaceStateReferenceBinding final
 {
     const ast::AstNode* expressionSyntax = nullptr;
@@ -37,4 +38,4 @@ struct NamespaceStateReferenceBinding final
     bool qualified = false;
     std::vector<std::size_t> candidateStateOrdinals;
 };
-}
+} // namespace nativesharp::frontend

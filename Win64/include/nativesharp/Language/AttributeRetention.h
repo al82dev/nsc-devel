@@ -2,5 +2,9 @@
 
 namespace nativesharp::language
 {
-enum class AttributeRetention { CompileTime, NativeRuntimeSection };
-}
+enum class AttributeRetention
+{
+    CompileTime,
+    NativeRuntimeSection
+};
+} // namespace nativesharp::language

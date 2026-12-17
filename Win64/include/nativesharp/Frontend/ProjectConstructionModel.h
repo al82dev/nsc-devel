@@ -45,38 +45,42 @@ class ProjectVirtualDispatchModel;
 class ProjectConstructionModel final
 {
 public:
-    bool build(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectInheritanceModel& inheritanceModel,
-        const ProjectInterfaceModel& interfaceModel,
-        const ProjectMethodBodyModel& methodBodyModel,
-        const ProjectNamespaceFunctionModel& namespaceFunctionModel,
-        std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
-        diagnostics::DiagnosticEngine& diagnostics);
+    bool build(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+               const ProjectInheritanceModel& inheritanceModel, const ProjectInterfaceModel& interfaceModel,
+               const ProjectMethodBodyModel& methodBodyModel,
+               const ProjectNamespaceFunctionModel& namespaceFunctionModel,
+               std::span<const std::unique_ptr<ProjectSyntaxUnit>> units, diagnostics::DiagnosticEngine& diagnostics);
 
     std::span<const ObjectConstructionBinding> constructions() const noexcept;
-    const ObjectConstructionBinding* uniqueClassLocalConstruction(
-        const ast::AstNode* syntax, std::size_t callableOrdinal) const noexcept;
+    const ObjectConstructionBinding* uniqueClassLocalConstruction(const ast::AstNode* syntax,
+                                                                  std::size_t callableOrdinal) const noexcept;
     void setVirtualDispatchModel(const ProjectVirtualDispatchModel* model) noexcept;
+
     // Indexed by resolved type ordinal; populated only from a guarded exact API unit.
-    void setGuardedReceiverContracts(std::vector<bool> constructors, std::vector<bool> destructors) {
+    void setGuardedReceiverContracts(std::vector<bool> constructors, std::vector<bool> destructors)
+    {
         guardedReceiverConstructors_ = std::move(constructors);
         guardedReceiverDestructors_ = std::move(destructors);
     }
-    bool hasGuardedReceiverConstructor(std::size_t typeOrdinal) const noexcept {
+
+    bool hasGuardedReceiverConstructor(std::size_t typeOrdinal) const noexcept
+    {
         return typeOrdinal < guardedReceiverConstructors_.size() && guardedReceiverConstructors_[typeOrdinal];
     }
-    bool hasGuardedReceiverDestructor(std::size_t typeOrdinal) const noexcept {
+
+    bool hasGuardedReceiverDestructor(std::size_t typeOrdinal) const noexcept
+    {
         return typeOrdinal < guardedReceiverDestructors_.size() && guardedReceiverDestructors_[typeOrdinal];
     }
+
     std::span<const ClassConstructorReceiverAssessment> classConstructorReceiverAssessments() const noexcept;
     std::vector<bool> classLocalConstructionIsProvenSafe(std::span<const std::size_t> localOrdinals) const;
     std::span<const ConstructorInitializerBinding> constructorInitializerBindings() const noexcept;
-    const ConstructorInitializerBinding* constructorInitializerBindingForMember(std::size_t memberOrdinal) const noexcept;
+    const ConstructorInitializerBinding*
+    constructorInitializerBindingForMember(std::size_t memberOrdinal) const noexcept;
     std::span<const ImplicitDefaultConstructorBinding> implicitDefaultConstructorBindings() const noexcept;
-    const ImplicitDefaultConstructorBinding* implicitDefaultConstructorBindingForType(
-        std::size_t typeOrdinal) const noexcept;
+    const ImplicitDefaultConstructorBinding*
+    implicitDefaultConstructorBindingForType(std::size_t typeOrdinal) const noexcept;
     const ProjectConstructionStatistics& statistics() const noexcept;
     bool isBuilt() const noexcept;
 
@@ -106,13 +110,11 @@ public:
     //     sobrecarga que build(). No reporta nada: build() sigue enlazando y diagnosticando cada sitio.
     //     Un resultado vacio significa "ningun constructor explicito elegido" (default implicito, ningun
     //     candidato viable o ambiguo).
-    void attachDemandResolver(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectInheritanceModel& inheritanceModel,
-        const ProjectInterfaceModel& interfaceModel,
-        const ProjectMethodBodyModel& methodBodyModel,
-        const ProjectNamespaceFunctionModel& namespaceFunctionModel) noexcept;
+    void attachDemandResolver(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                              const ProjectInheritanceModel& inheritanceModel,
+                              const ProjectInterfaceModel& interfaceModel,
+                              const ProjectMethodBodyModel& methodBodyModel,
+                              const ProjectNamespaceFunctionModel& namespaceFunctionModel) noexcept;
     std::optional<std::size_t> previewConstructionConstructor(const ProjectConstructionSite& site) const;
     std::optional<std::size_t> previewInitializerConstructor(std::size_t constructorMemberOrdinal) const;
     std::optional<std::size_t> previewImplicitChainConstructor(std::size_t typeOrdinal) const;
@@ -120,170 +122,114 @@ public:
 private:
     friend struct ProjectOopHirModelTestAccess;
 
-    void scanUnsupportedContexts(
-        const ast::AstNode* node,
-        diagnostics::DiagnosticEngine& diagnostics);
+    void scanUnsupportedContexts(const ast::AstNode* node, diagnostics::DiagnosticEngine& diagnostics);
     void bindImplicitDefaultConstructors(diagnostics::DiagnosticEngine& diagnostics);
-    void bindImplicitDefaultConstructor(
-        std::size_t typeOrdinal,
-        diagnostics::DiagnosticEngine& diagnostics);
+    void bindImplicitDefaultConstructor(std::size_t typeOrdinal, diagnostics::DiagnosticEngine& diagnostics);
     void readSnapshotConstruction();
     bool readSnapshotImplicitDefault(PrecompiledSnapshotReader& reader);
     bool installSnapshotImplicitDefault(std::size_t typeOrdinal);
-    void bindExplicitBaseDefaultConstructor(
-        std::size_t typeOrdinal,
-        std::span<const std::size_t> baseConstructors,
-        ImplicitDefaultConstructorBinding& binding,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void bindImplicitBaseDefaultConstructor(
-        std::size_t typeOrdinal,
-        std::size_t baseTypeOrdinal,
-        ImplicitDefaultConstructorBinding& binding,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void bindConstructorInitializer(
-        std::size_t constructorMemberOrdinal,
-        diagnostics::DiagnosticEngine& diagnostics);
-    bool resolveConstructorInitializerTarget(
-        ConstructorInitializerBinding& binding,
-        const ClassMemberSymbol& constructor,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    bool collectConstructorInitializerArgumentTypes(
-        const ConstructorInitializerBinding& binding,
-        std::size_t constructorMemberOrdinal,
-        std::vector<MethodExpressionTypeBinding>& argumentTypes) const;
-    void bindImplicitConstructorInitializer(
-        ConstructorInitializerBinding& binding,
-        const ClassMemberSymbol& constructor,
-        std::span<const MethodExpressionTypeBinding> argumentTypes,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void evaluateConstructorInitializerCandidates(
-        ConstructorInitializerBinding& binding,
-        std::size_t constructorMemberOrdinal,
-        std::span<const MethodExpressionTypeBinding> argumentTypes,
-        bool& anyAccessible,
-        bool& anyMatchingArity,
-        bool& accessibleMatchingArity) const;
-    void resolveConstructorInitializerCandidates(
-        ConstructorInitializerBinding& binding,
-        const ClassMemberSymbol& constructor,
-        std::span<const MethodExpressionTypeBinding> argumentTypes,
-        bool anyAccessible,
-        bool anyMatchingArity,
-        bool accessibleMatchingArity,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void selectConstructorInitializerCandidate(
-        ConstructorInitializerBinding& binding,
-        std::size_t selectedIndex) const;
-    void storeConstructorInitializerBinding(
-        std::size_t constructorMemberOrdinal,
-        ConstructorInitializerBinding&& binding);
+    void bindExplicitBaseDefaultConstructor(std::size_t typeOrdinal, std::span<const std::size_t> baseConstructors,
+                                            ImplicitDefaultConstructorBinding& binding,
+                                            diagnostics::DiagnosticEngine& diagnostics);
+    void bindImplicitBaseDefaultConstructor(std::size_t typeOrdinal, std::size_t baseTypeOrdinal,
+                                            ImplicitDefaultConstructorBinding& binding,
+                                            diagnostics::DiagnosticEngine& diagnostics);
+    void bindConstructorInitializer(std::size_t constructorMemberOrdinal, diagnostics::DiagnosticEngine& diagnostics);
+    bool resolveConstructorInitializerTarget(ConstructorInitializerBinding& binding,
+                                             const ClassMemberSymbol& constructor,
+                                             diagnostics::DiagnosticEngine& diagnostics) const;
+    bool collectConstructorInitializerArgumentTypes(const ConstructorInitializerBinding& binding,
+                                                    std::size_t constructorMemberOrdinal,
+                                                    std::vector<MethodExpressionTypeBinding>& argumentTypes) const;
+    void bindImplicitConstructorInitializer(ConstructorInitializerBinding& binding,
+                                            const ClassMemberSymbol& constructor,
+                                            std::span<const MethodExpressionTypeBinding> argumentTypes,
+                                            diagnostics::DiagnosticEngine& diagnostics) const;
+    void evaluateConstructorInitializerCandidates(ConstructorInitializerBinding& binding,
+                                                  std::size_t constructorMemberOrdinal,
+                                                  std::span<const MethodExpressionTypeBinding> argumentTypes,
+                                                  bool& anyAccessible, bool& anyMatchingArity,
+                                                  bool& accessibleMatchingArity) const;
+    void resolveConstructorInitializerCandidates(ConstructorInitializerBinding& binding,
+                                                 const ClassMemberSymbol& constructor,
+                                                 std::span<const MethodExpressionTypeBinding> argumentTypes,
+                                                 bool anyAccessible, bool anyMatchingArity,
+                                                 bool accessibleMatchingArity,
+                                                 diagnostics::DiagnosticEngine& diagnostics) const;
+    void selectConstructorInitializerCandidate(ConstructorInitializerBinding& binding, std::size_t selectedIndex) const;
+    void storeConstructorInitializerBinding(std::size_t constructorMemberOrdinal,
+                                            ConstructorInitializerBinding&& binding);
     void validateThisConstructorCycles(diagnostics::DiagnosticEngine& diagnostics);
-    void bindConstruction(
-        const ProjectConstructionSite& site,
-        diagnostics::DiagnosticEngine& diagnostics);
+    void bindConstruction(const ProjectConstructionSite& site, diagnostics::DiagnosticEngine& diagnostics);
     void indexClassLocalConstruction(std::size_t bindingOrdinal);
     void markUnprovenConstructorChildren(std::vector<bool>& unclosedChildConstructor) const;
     bool classLocalChildConstructionIsClosed(const ObjectConstructionBinding& binding) const;
-    bool initializeConstructionBinding(
-        const ProjectConstructionSite& site,
-        ObjectConstructionBinding& binding,
-        std::optional<std::size_t>& targetOrdinal,
-        bool& targetIsStruct,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void initializeConstructionAllocator(
-        const ProjectConstructionSite& site,
-        ObjectConstructionBinding& binding) const;
-    void bindImplicitConstruction(
-        ObjectConstructionBinding& binding,
-        std::size_t targetOrdinal,
-        std::size_t callerMemberOrdinal,
-        std::span<const MethodExpressionTypeBinding> argumentTypes,
-        bool targetIsStruct,
-        const ast::AstNode* expression,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void evaluateConstructionCandidates(
-        ObjectConstructionBinding& binding,
-        std::size_t callerMemberOrdinal,
-        std::span<const MethodExpressionTypeBinding> argumentTypes,
-        std::size_t constructorArgumentCount,
-        bool& anyAccessible,
-        bool& anyMatchingArity,
-        bool& accessibleMatchingArity) const;
-    bool resolveConstructionAccessibility(
-        ObjectConstructionBinding& binding,
-        std::span<const MethodExpressionTypeBinding> argumentTypes,
-        bool anyAccessible,
-        bool anyMatchingArity,
-        bool accessibleMatchingArity,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void resolveConstructionCandidates(
-        ObjectConstructionBinding& binding,
-        std::span<const MethodExpressionTypeBinding> argumentTypes,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void selectConstructionCandidate(
-        ObjectConstructionBinding& binding,
-        std::size_t selectedIndex) const;
-    void rejectNewToOrdinaryConstructorParameters(
-        const ConstructorCandidateBinding& selected,
-        std::span<const MethodExpressionTypeBinding> argumentTypes,
-        diagnostics::DiagnosticEngine& diagnostics) const;
+    bool initializeConstructionBinding(const ProjectConstructionSite& site, ObjectConstructionBinding& binding,
+                                       std::optional<std::size_t>& targetOrdinal, bool& targetIsStruct,
+                                       diagnostics::DiagnosticEngine& diagnostics) const;
+    void initializeConstructionAllocator(const ProjectConstructionSite& site, ObjectConstructionBinding& binding) const;
+    void bindImplicitConstruction(ObjectConstructionBinding& binding, std::size_t targetOrdinal,
+                                  std::size_t callerMemberOrdinal,
+                                  std::span<const MethodExpressionTypeBinding> argumentTypes, bool targetIsStruct,
+                                  const ast::AstNode* expression, diagnostics::DiagnosticEngine& diagnostics) const;
+    void evaluateConstructionCandidates(ObjectConstructionBinding& binding, std::size_t callerMemberOrdinal,
+                                        std::span<const MethodExpressionTypeBinding> argumentTypes,
+                                        std::size_t constructorArgumentCount, bool& anyAccessible,
+                                        bool& anyMatchingArity, bool& accessibleMatchingArity) const;
+    bool resolveConstructionAccessibility(ObjectConstructionBinding& binding,
+                                          std::span<const MethodExpressionTypeBinding> argumentTypes,
+                                          bool anyAccessible, bool anyMatchingArity, bool accessibleMatchingArity,
+                                          diagnostics::DiagnosticEngine& diagnostics) const;
+    void resolveConstructionCandidates(ObjectConstructionBinding& binding,
+                                       std::span<const MethodExpressionTypeBinding> argumentTypes,
+                                       diagnostics::DiagnosticEngine& diagnostics);
+    void selectConstructionCandidate(ObjectConstructionBinding& binding, std::size_t selectedIndex) const;
+    void rejectNewToOrdinaryConstructorParameters(const ConstructorCandidateBinding& selected,
+                                                  std::span<const MethodExpressionTypeBinding> argumentTypes,
+                                                  diagnostics::DiagnosticEngine& diagnostics) const;
     // EN: Freeze C-13: a selected `throws E` constructor must be caught or propagated.
     // ES: Congelamiento C-13: un constructor `throws E` elegido debe atraparse o propagarse.
-    void requireConstructorErrorHandled(
-        std::optional<std::size_t> constructorMemberOrdinal,
-        const ast::AstNode* site,
-        std::span<const std::string> handlers,
-        std::string_view enclosingErrorTypeKey,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    ConstructorCandidateBinding evaluateConstructorCandidate(
-        const ClassMemberSymbol& constructor,
-        std::size_t constructorOrdinal,
-        bool accessible,
-        std::span<ast::AstNode* const> arguments,
-        std::span<const MethodExpressionTypeBinding> argumentTypes,
-        const ProjectConversionClassifier& conversions,
-        bool& matchingArity) const;
-    void preferWholeParameterPackConversion(
-        const ClassMemberSymbol& constructor,
-        std::span<const MethodExpressionTypeBinding> argumentTypes,
-        const ProjectConversionClassifier& conversions,
-        ConstructorCandidateBinding& candidate) const;
-    void evaluateConstructorArgument(
-        const ClassMemberSymbol& constructor,
-        std::span<const MethodExpressionTypeBinding> argumentTypes,
-        std::size_t argumentOrdinal,
-        const ProjectConversionClassifier& conversions,
-        ConstructorCandidateBinding& candidate) const;
-    std::optional<std::size_t> previewSelectedCandidate(
-        const std::vector<ConstructorCandidateBinding>& candidates) const;
+    void requireConstructorErrorHandled(std::optional<std::size_t> constructorMemberOrdinal, const ast::AstNode* site,
+                                        std::span<const std::string> handlers, std::string_view enclosingErrorTypeKey,
+                                        diagnostics::DiagnosticEngine& diagnostics) const;
+    ConstructorCandidateBinding evaluateConstructorCandidate(const ClassMemberSymbol& constructor,
+                                                             std::size_t constructorOrdinal, bool accessible,
+                                                             std::span<ast::AstNode* const> arguments,
+                                                             std::span<const MethodExpressionTypeBinding> argumentTypes,
+                                                             const ProjectConversionClassifier& conversions,
+                                                             bool& matchingArity) const;
+    void preferWholeParameterPackConversion(const ClassMemberSymbol& constructor,
+                                            std::span<const MethodExpressionTypeBinding> argumentTypes,
+                                            const ProjectConversionClassifier& conversions,
+                                            ConstructorCandidateBinding& candidate) const;
+    void evaluateConstructorArgument(const ClassMemberSymbol& constructor,
+                                     std::span<const MethodExpressionTypeBinding> argumentTypes,
+                                     std::size_t argumentOrdinal, const ProjectConversionClassifier& conversions,
+                                     ConstructorCandidateBinding& candidate) const;
+    std::optional<std::size_t>
+    previewSelectedCandidate(const std::vector<ConstructorCandidateBinding>& candidates) const;
     void reportUndemandedConstructors(diagnostics::DiagnosticEngine& diagnostics) const;
-    std::vector<std::size_t> viableConstructorCandidates(
-        const std::vector<ConstructorCandidateBinding>& candidates) const;
+    std::vector<std::size_t>
+    viableConstructorCandidates(const std::vector<ConstructorCandidateBinding>& candidates) const;
     // EN: Freeze P1: drops a viable candidate whose member clause fails for its closed type,
     //     and reports those clauses at `site` when no candidate survived. Report returns true when
     //     it emitted something.
     // ES: Congelamiento P1: descarta un candidato viable cuya clausula de miembro falla en su
     //     tipo cerrado, e informa esas clausulas en `site` cuando no sobrevivio ningun candidato.
     //     Report devuelve true si emitio algo.
-    void rejectConstraintFailedCandidate(
-        const ClassMemberSymbol& constructor,
-        ConstructorCandidateBinding& candidate) const;
+    void rejectConstraintFailedCandidate(const ClassMemberSymbol& constructor,
+                                         ConstructorCandidateBinding& candidate) const;
     // EN: T7. Whether the selected candidate is an inaccessible C++ constructor, which C++ ranked and then rejects
     //     for access; reports it at `range` when it is.
-    bool rejectInaccessibleSelection(
-        const ConstructorCandidateBinding& selected,
-        SourceRange range,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    bool reportConstraintRejectedCandidates(
-        const std::vector<ConstructorCandidateBinding>& candidates,
-        const ast::AstNode* site,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    std::vector<std::size_t> nonDominatedConstructorCandidates(
-        const std::vector<ConstructorCandidateBinding>& candidates,
-        std::span<const std::size_t> viable) const;
-    std::optional<MethodExpressionTypeBinding> expressionType(
-        const ast::AstNode* syntax,
-        std::size_t callerMemberOrdinal) const;
+    bool rejectInaccessibleSelection(const ConstructorCandidateBinding& selected, SourceRange range,
+                                     diagnostics::DiagnosticEngine& diagnostics) const;
+    bool reportConstraintRejectedCandidates(const std::vector<ConstructorCandidateBinding>& candidates,
+                                            const ast::AstNode* site, diagnostics::DiagnosticEngine& diagnostics) const;
+    std::vector<std::size_t>
+    nonDominatedConstructorCandidates(const std::vector<ConstructorCandidateBinding>& candidates,
+                                      std::span<const std::size_t> viable) const;
+    std::optional<MethodExpressionTypeBinding> expressionType(const ast::AstNode* syntax,
+                                                              std::size_t callerMemberOrdinal) const;
     // NSC-LIMIT-010. Cuando ningun candidato es viable, dice si la unica objecion fue el contrato
     // de propiedad -- y si lo fue, la explica: que argumento, contra que parametro, y cual de los
     // tres incumplimientos. Devuelve true si emitio algo; false deja el diagnostico generico al
@@ -294,37 +240,24 @@ private:
     //
     // Solo habla con UN candidato de la aridad correcta: con dos o mas, «al argumento 1 le falta
     // move» seria falso para el otro, y nombrar una causa equivocada es peor que ser vago.
-    bool explainOwnershipRejection(
-        const std::vector<ConstructorCandidateBinding>& candidates,
-        std::size_t argumentCount,
-        const ast::AstNode* argumentListSyntax,
-        const ast::AstNode* fallbackSyntax,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    bool constructorAccessible(
-        const ClassMemberSymbol& constructor,
-        std::size_t callerMemberOrdinal,
-        bool baseInitializer) const noexcept;
-    bool constructorAccessibleFromType(
-        const ClassMemberSymbol& constructor,
-        std::size_t callerTypeOrdinal,
-        bool baseInitializer) const noexcept;
-    bool constructorAccessibleFromProject(
-        const ClassMemberSymbol& constructor,
-        std::size_t callerProjectOrdinal) const noexcept;
-    bool implicitDefaultAccessible(
-        std::size_t targetTypeOrdinal,
-        std::size_t callerMemberOrdinal,
-        bool baseInitializer) const noexcept;
-    bool implicitDefaultAccessibleFromType(
-        std::size_t targetTypeOrdinal,
-        std::size_t callerTypeOrdinal,
-        bool baseInitializer) const noexcept;
-    bool implicitDefaultAccessibleFromProject(
-        std::size_t targetTypeOrdinal,
-        std::size_t callerProjectOrdinal) const noexcept;
-    bool betterCandidate(
-        const ConstructorCandidateBinding& left,
-        const ConstructorCandidateBinding& right) const noexcept;
+    bool explainOwnershipRejection(const std::vector<ConstructorCandidateBinding>& candidates,
+                                   std::size_t argumentCount, const ast::AstNode* argumentListSyntax,
+                                   const ast::AstNode* fallbackSyntax,
+                                   diagnostics::DiagnosticEngine& diagnostics) const;
+    bool constructorAccessible(const ClassMemberSymbol& constructor, std::size_t callerMemberOrdinal,
+                               bool baseInitializer) const noexcept;
+    bool constructorAccessibleFromType(const ClassMemberSymbol& constructor, std::size_t callerTypeOrdinal,
+                                       bool baseInitializer) const noexcept;
+    bool constructorAccessibleFromProject(const ClassMemberSymbol& constructor,
+                                          std::size_t callerProjectOrdinal) const noexcept;
+    bool implicitDefaultAccessible(std::size_t targetTypeOrdinal, std::size_t callerMemberOrdinal,
+                                   bool baseInitializer) const noexcept;
+    bool implicitDefaultAccessibleFromType(std::size_t targetTypeOrdinal, std::size_t callerTypeOrdinal,
+                                           bool baseInitializer) const noexcept;
+    bool implicitDefaultAccessibleFromProject(std::size_t targetTypeOrdinal,
+                                              std::size_t callerProjectOrdinal) const noexcept;
+    bool betterCandidate(const ConstructorCandidateBinding& left,
+                         const ConstructorCandidateBinding& right) const noexcept;
 
     const ProjectNameLookup* nameLookup_ = nullptr;
     const ProjectMemberModel* memberModel_ = nullptr;
@@ -355,6 +288,5 @@ private:
 const char* constructionResolutionKindName(ConstructionResolutionKind kind) noexcept;
 const char* constructorInitializerKindName(ConstructorInitializerKind kind) noexcept;
 const char* constructorInitializerResolutionKindName(ConstructorInitializerResolutionKind kind) noexcept;
-const char* implicitDefaultConstructorResolutionKindName(
-    ImplicitDefaultConstructorResolutionKind kind) noexcept;
-}
+const char* implicitDefaultConstructorResolutionKindName(ImplicitDefaultConstructorResolutionKind kind) noexcept;
+} // namespace nativesharp::frontend

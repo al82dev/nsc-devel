@@ -81,7 +81,7 @@ struct Fixture
     CfgFunction* cfgFunction = nullptr;
     CfgNode* cfgNode = nullptr;
 };
-}
+} // namespace
 
 int main()
 {
@@ -98,9 +98,9 @@ int main()
         Fixture fixture;
         CfgVerifier verifier;
         tests.expect(!verifier.verify(fixture.cfgArena.makeModule(fixture.mirModule)),
-            "verifier rejects CFG module missing a defined MIR function graph");
+                     "verifier rejects CFG module missing a defined MIR function graph");
         tests.expect(verifier.error().find("missing its CFG") != std::string::npos,
-            "missing-function CFG test fails for the intended invariant");
+                     "missing-function CFG test fails for the intended invariant");
     }
 
     {
@@ -110,7 +110,7 @@ int main()
         CfgVerifier verifier;
         tests.expect(!verifier.verify(module), "verifier rejects stale CFG reachability metadata");
         tests.expect(verifier.error().find("reachable flag") != std::string::npos,
-            "reachability negative test fails for the intended invariant");
+                     "reachability negative test fails for the intended invariant");
     }
 
     {
@@ -120,7 +120,7 @@ int main()
         CfgVerifier verifier;
         tests.expect(!verifier.verify(module), "verifier rejects incorrect reverse postorder metadata");
         tests.expect(verifier.error().find("reverse postorder") != std::string::npos,
-            "RPO negative test fails for the intended invariant");
+                     "RPO negative test fails for the intended invariant");
     }
 
     {
@@ -171,10 +171,9 @@ int main()
         cfgFunction->addReachableExitNode(targetNode);
 
         CfgVerifier verifier;
-        tests.expect(!verifier.verify(cfgModule),
-            "verifier rejects edge not registered in target incoming list");
+        tests.expect(!verifier.verify(cfgModule), "verifier rejects edge not registered in target incoming list");
         tests.expect(verifier.error().find("registered exactly once") != std::string::npos,
-            "edge-registration negative test fails for the intended invariant");
+                     "edge-registration negative test fails for the intended invariant");
     }
 
     {
@@ -228,9 +227,9 @@ int main()
 
         CfgVerifier verifier;
         tests.expect(!verifier.verify(cfgModule),
-            "verifier rejects branch edges whose true/false identities do not match MIR targets");
+                     "verifier rejects branch edges whose true/false identities do not match MIR targets");
         tests.expect(verifier.error().find("true/false") != std::string::npos,
-            "branch-identity negative test fails for the intended invariant");
+                     "branch-identity negative test fails for the intended invariant");
     }
 
     {
@@ -240,9 +239,8 @@ int main()
         CfgVerifier verifier;
         tests.expect(!verifier.verify(module), "verifier rejects duplicate/stale CFG exit metadata");
         tests.expect(verifier.error().find("exit node set") != std::string::npos,
-            "exit-set negative test fails for the intended invariant");
+                     "exit-set negative test fails for the intended invariant");
     }
-
 
     {
         TypeContext types;
@@ -291,11 +289,10 @@ int main()
 
         CfgVerifier verifier;
         tests.expect(!verifier.verify(cfgModule),
-            "verifier rejects CFG edge whose target node belongs to another function");
+                     "verifier rejects CFG edge whose target node belongs to another function");
         tests.expect(verifier.error().find("endpoints") != std::string::npos,
-            "cross-function edge test fails for the intended endpoint invariant");
+                     "cross-function edge test fails for the intended endpoint invariant");
     }
-
 
     {
         Fixture fixture;
@@ -303,7 +300,7 @@ int main()
         module->addFunction(fixture.cfgFunction);
         CfgVerifier verifier;
         tests.expect(!verifier.verify(module),
-            "verifier rejects duplicate CFG function entries for one MIR definition");
+                     "verifier rejects duplicate CFG function entries for one MIR definition");
     }
 
     {
@@ -318,9 +315,9 @@ int main()
         fixture.cfgFunction->addExitNode(fixture.cfgNode);
         CfgVerifier verifier;
         tests.expect(!verifier.verify(fixture.cfgModule),
-            "verifier rejects reachable sink omitted from reachable-exit metadata");
+                     "verifier rejects reachable sink omitted from reachable-exit metadata");
         tests.expect(verifier.error().find("reachable exit") != std::string::npos,
-            "reachable-exit negative test fails for the intended invariant");
+                     "reachable-exit negative test fails for the intended invariant");
     }
 
     {
@@ -361,9 +358,9 @@ int main()
 
         CfgVerifier verifier;
         tests.expect(!verifier.verify(cfgModule),
-            "verifier rejects CFG edge kind that does not match a MIR jump terminator");
+                     "verifier rejects CFG edge kind that does not match a MIR jump terminator");
         tests.expect(verifier.error().find("jump terminator") != std::string::npos,
-            "jump-edge-kind negative test fails for the intended invariant");
+                     "jump-edge-kind negative test fails for the intended invariant");
     }
 
     {
@@ -381,10 +378,9 @@ int main()
         cfgModule->addFunction(cfgFunction);
 
         CfgVerifier verifier;
-        tests.expect(!verifier.verify(cfgModule),
-            "verifier rejects CFG function materialized for a MIR prototype");
+        tests.expect(!verifier.verify(cfgModule), "verifier rejects CFG function materialized for a MIR prototype");
         tests.expect(verifier.error().find("prototype") != std::string::npos,
-            "prototype-CFG negative test fails for the intended invariant");
+                     "prototype-CFG negative test fails for the intended invariant");
     }
 
     return tests.result();

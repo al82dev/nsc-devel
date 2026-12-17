@@ -24,7 +24,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 struct ProjectOopMirNode final
@@ -190,4 +189,4 @@ struct ProjectOopMirNode final
     std::shared_ptr<const interop::abi_plan::Plan> cppFunctionPointerPlan;
     std::vector<std::unique_ptr<ProjectOopMirNode>> children;
 };
-}
+} // namespace nativesharp::frontend

@@ -12,4 +12,4 @@ enum class TypeModifierSyntaxKind
     // C T[]: unknown bound, not a flexible struct member and not a zero-sized object.
     IncompleteArray
 };
-}
+} // namespace nativesharp::ast

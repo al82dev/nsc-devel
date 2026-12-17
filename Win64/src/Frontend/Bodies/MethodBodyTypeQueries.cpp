@@ -39,15 +39,16 @@ bool ProjectMethodBodyModel::typeKeyHasDefinedDefaultStorage(std::string_view ty
     {
         return true;
     }
-    if (ProjectTypeConversion::isTuple(typeKey)) return true;
+    if (ProjectTypeConversion::isTuple(typeKey))
+    {
+        return true;
+    }
     if (!typeKey.starts_with("type:") || nameLookup_ == nullptr)
     {
         return false;
     }
-    const std::optional<std::size_t> ordinal =
-        nameLookup_->typeOrdinalForIdentity(typeKey.substr(5));
-    const NamedTypeDeclaration* type = ordinal.has_value()
-        ? nameLookup_->typeForOrdinal(*ordinal) : nullptr;
+    const std::optional<std::size_t> ordinal = nameLookup_->typeOrdinalForIdentity(typeKey.substr(5));
+    const NamedTypeDeclaration* type = ordinal.has_value() ? nameLookup_->typeForOrdinal(*ordinal) : nullptr;
     return type != nullptr && type->kind == NamedTypeDeclarationKind::Struct;
 }
 
@@ -55,12 +56,16 @@ bool ProjectMethodBodyModel::typeKeyHasDefinedDefaultStorage(std::string_view ty
 // justo debajo, pero mirando la CLASE de la declaracion en vez de su texto auxiliar.
 bool ProjectMethodBodyModel::typeKeyIsStruct(std::string_view typeKey) const noexcept
 {
-    if (ProjectTypeConversion::isTuple(typeKey)) return true;
-    if (nameLookup_ == nullptr || !typeKey.starts_with("type:")) return false;
-    const std::optional<std::size_t> ordinal =
-        nameLookup_->typeOrdinalForIdentity(typeKey.substr(5));
-    const NamedTypeDeclaration* type = ordinal.has_value()
-        ? nameLookup_->typeForOrdinal(*ordinal) : nullptr;
+    if (ProjectTypeConversion::isTuple(typeKey))
+    {
+        return true;
+    }
+    if (nameLookup_ == nullptr || !typeKey.starts_with("type:"))
+    {
+        return false;
+    }
+    const std::optional<std::size_t> ordinal = nameLookup_->typeOrdinalForIdentity(typeKey.substr(5));
+    const NamedTypeDeclaration* type = ordinal.has_value() ? nameLookup_->typeForOrdinal(*ordinal) : nullptr;
     return type != nullptr && type->kind == NamedTypeDeclarationKind::Struct;
 }
 
@@ -73,13 +78,21 @@ bool ProjectMethodBodyModel::typeKeyIsStruct(std::string_view typeKey) const noe
 bool ProjectMethodBodyModel::typeKeyIsViewLike(std::string_view typeKey) const noexcept
 {
     std::string_view key = typeKey;
-    while (key.ends_with("[]")) key = key.substr(0, key.size() - 2);
+    while (key.ends_with("[]"))
+    {
+        key = key.substr(0, key.size() - 2);
+    }
     return aggregateIsBorrowedView(key);
 }
 
 bool ProjectMethodBodyModel::tupleTypeKeyContainsView(std::string_view typeKey) const
 {
-    struct Item { std::string type; bool insideTuple; };
+    struct Item
+    {
+        std::string type;
+        bool insideTuple;
+    };
+
     std::vector<Item> pending{{std::string(typeKey), false}};
     std::unordered_set<std::string> visitedOutside;
     std::unordered_set<std::string> visitedInside;
@@ -87,57 +100,88 @@ bool ProjectMethodBodyModel::tupleTypeKeyContainsView(std::string_view typeKey) 
     {
         Item current = std::move(pending.back());
         pending.pop_back();
-        if (!(current.insideTuple ? visitedInside : visitedOutside).insert(current.type).second) continue;
-        if (current.insideTuple && typeKeyIsViewLike(current.type)) return true;
+        if (!(current.insideTuple ? visitedInside : visitedOutside).insert(current.type).second)
+        {
+            continue;
+        }
+        if (current.insideTuple && typeKeyIsViewLike(current.type))
+        {
+            return true;
+        }
         if (auto elements = ProjectTypeConversion::tupleElementTypeKeys(current.type); elements.has_value())
         {
-            for (std::string& element : *elements) pending.push_back({std::move(element), true});
+            for (std::string& element : *elements)
+            {
+                pending.push_back({std::move(element), true});
+            }
             continue;
         }
         const auto ordinal = namedTypeOrdinalForTypeKey(current.type);
-        const NamedTypeDeclaration* type = ordinal.has_value() && nameLookup_ != nullptr
-            ? nameLookup_->typeForOrdinal(*ordinal) : nullptr;
-        if (type == nullptr || type->kind != NamedTypeDeclarationKind::Struct || memberModel_ == nullptr) continue;
+        const NamedTypeDeclaration* type =
+            ordinal.has_value() && nameLookup_ != nullptr ? nameLookup_->typeForOrdinal(*ordinal) : nullptr;
+        if (type == nullptr || type->kind != NamedTypeDeclarationKind::Struct || memberModel_ == nullptr)
+        {
+            continue;
+        }
         for (const std::size_t index : memberModel_->membersOfType(*ordinal))
+        {
             if (index < memberModel_->members().size())
             {
                 const ClassMemberSymbol& member = memberModel_->members()[index];
                 if (member.kind == ClassMemberKind::Field && !member.isStatic)
+                {
                     pending.push_back({member.declaredTypeKey, current.insideTuple});
+                }
             }
+        }
     }
     return false;
 }
 
 bool ProjectMethodBodyModel::typeKeyCarriesLifetime(std::string_view typeKey) const noexcept
 {
-    if (typeKey.empty() || typeKey == "<error>") return false;
-    if (typeKey.ends_with("*")) return true;
-    if (typeKey.ends_with("[]")) return true;
-    if (typeKey == "builtin:string") return true;
-    if (typeKeyIsViewLike(typeKey)) return true;
+    if (typeKey.empty() || typeKey == "<error>")
+    {
+        return false;
+    }
+    if (typeKey.ends_with("*"))
+    {
+        return true;
+    }
+    if (typeKey.ends_with("[]"))
+    {
+        return true;
+    }
+    if (typeKey == "builtin:string")
+    {
+        return true;
+    }
+    if (typeKeyIsViewLike(typeKey))
+    {
+        return true;
+    }
     return isReferenceTypeKey(typeKey);
 }
 
-bool ProjectMethodBodyModel::expressionUsesExpandedParameterPack(
-    const ast::AstNode* expression,
-    std::size_t callableOrdinal) const
+bool ProjectMethodBodyModel::expressionUsesExpandedParameterPack(const ast::AstNode* expression,
+                                                                 std::size_t callableOrdinal) const
 {
-    if (expression == nullptr) return false;
+    if (expression == nullptr)
+    {
+        return false;
+    }
     std::vector<const ast::AstNode*> pending{expression};
     for (std::size_t cursor = 0; cursor < pending.size(); ++cursor)
     {
         const ast::AstNode* current = pending[cursor];
         const MethodCallBinding* methodCall = callBinding(current, callableOrdinal);
-        if (methodCall != nullptr &&
-            methodCall->resolution == MethodCallResolutionKind::Resolved &&
+        if (methodCall != nullptr && methodCall->resolution == MethodCallResolutionKind::Resolved &&
             methodCall->selectedUsesExpandedParameterPack)
         {
             return true;
         }
         const NamespaceFunctionCallBinding* functionCall = namespaceFunctionCall(current);
-        if (functionCall != nullptr &&
-            functionCall->resolution == MethodCallResolutionKind::Resolved &&
+        if (functionCall != nullptr && functionCall->resolution == MethodCallResolutionKind::Resolved &&
             functionCall->selectedUsesExpandedParameterPack)
         {
             return true;
@@ -187,4 +231,4 @@ bool ProjectMethodBodyModel::expressionUsesExpandedParameterPack(
 // aunque la llamada no lo use. Es conservador a proposito: de los dos errores posibles, rechazar
 // un programa correcto se ve al compilar y se arregla; aceptar uno incorrecto es un
 // uso-despues-de-liberar que no se ve nunca.
-}
+} // namespace nativesharp::frontend

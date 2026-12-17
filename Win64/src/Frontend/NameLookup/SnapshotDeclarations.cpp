@@ -20,7 +20,10 @@ const std::string* declarationsSection(const PrecompiledSnapshotUnit& snapshot) 
 {
     for (const compilation::PrecompiledSnapshotSection& section : snapshot.snapshot.sections)
     {
-        if (section.model == kDeclarationsSection) return &section.payload;
+        if (section.model == kDeclarationsSection)
+        {
+            return &section.payload;
+        }
     }
     return nullptr;
 }
@@ -29,14 +32,13 @@ const std::string* declarationsSection(const PrecompiledSnapshotUnit& snapshot) 
 //     from its own unit and syntax node: ordinals, FileId, precompiled flag and the node's range.
 // ES: True si una declaración registrada por la referencia lleva exactamente lo que el consumidor
 //     deriva de su propia unidad y nodo: ordinales, FileId, marca de precompilado y el rango del nodo.
-template <typename Declaration>
-bool derivableFromUnit(const Declaration& declaration, const ProjectSyntaxUnit& unit)
+template <typename Declaration> bool derivableFromUnit(const Declaration& declaration, const ProjectSyntaxUnit& unit)
 {
     return declaration.syntax != nullptr && declaration.projectOrdinal == unit.projectOrdinal() &&
-        declaration.sourceOrdinal == unit.sourceOrdinal() && declaration.fileId == unit.fileId() &&
-        declaration.isPrecompiled == unit.isPrecompiled() &&
-        declaration.range.begin() == declaration.syntax->range().begin() &&
-        declaration.range.end() == declaration.syntax->range().end();
+           declaration.sourceOrdinal == unit.sourceOrdinal() && declaration.fileId == unit.fileId() &&
+           declaration.isPrecompiled == unit.isPrecompiled() &&
+           declaration.range.begin() == declaration.syntax->range().begin() &&
+           declaration.range.end() == declaration.syntax->range().end();
 }
 
 // EN: Fills the fields every declaration takes from the consumer unit, as the predeclare functions do.
@@ -56,23 +58,27 @@ void deriveFromUnit(Declaration& declaration, const ProjectSyntaxUnit& unit, con
 void writeSegments(PrecompiledSnapshotWriter& writer, const std::vector<std::string>& segments)
 {
     writer.u32(static_cast<std::uint32_t>(segments.size()));
-    for (const std::string& segment : segments) writer.text(segment);
+    for (const std::string& segment : segments)
+    {
+        writer.text(segment);
+    }
 }
 
 std::vector<std::string> readSegments(PrecompiledSnapshotReader& reader)
 {
     std::vector<std::string> segments;
     const std::uint32_t count = reader.u32();
-    for (std::uint32_t index = 0; index < count && !reader.failed(); ++index) segments.push_back(reader.text());
+    for (std::uint32_t index = 0; index < count && !reader.failed(); ++index)
+    {
+        segments.push_back(reader.text());
+    }
     return segments;
 }
 
 // EN: Writes one predeclared type part: its identity components, kind, accessibility and flags.
 // ES: Escribe una parte de tipo predeclarada: componentes de identidad, tipo, accesibilidad y marcas.
-void writeTypePart(
-    PrecompiledSnapshotWriter& writer,
-    const compilation::TypeIdentity& identity,
-    const NamedTypeDeclarationPart& part)
+void writeTypePart(PrecompiledSnapshotWriter& writer, const compilation::TypeIdentity& identity,
+                   const NamedTypeDeclarationPart& part)
 {
     writer.node(part.syntax);
     writeSegments(writer, identity.namespaceSegments());
@@ -86,17 +92,17 @@ void writeTypePart(
     writer.u32(identity.arity());
     writer.byte(static_cast<std::uint8_t>(part.kind));
     writer.byte(static_cast<std::uint8_t>(part.accessibility));
-    for (const bool flag : {part.hasExplicitAccessibility, part.isNested, part.isPartial, part.isAbstract,
-             part.isSealed, part.isStatic})
+    for (const bool flag :
+         {part.hasExplicitAccessibility, part.isNested, part.isPartial, part.isAbstract, part.isSealed, part.isStatic})
+    {
         writer.byte(flag ? 1U : 0U);
+    }
 }
 
 // EN: Reads one type part written by writeTypePart; the identity's module is the consumer unit's.
 // ES: Lee una parte de tipo escrita por writeTypePart; el módulo de la identidad es el de la unidad.
-std::optional<compilation::TypeIdentity> readTypePart(
-    PrecompiledSnapshotReader& reader,
-    const ProjectSyntaxUnit& unit,
-    NamedTypeDeclarationPart& part)
+std::optional<compilation::TypeIdentity> readTypePart(PrecompiledSnapshotReader& reader, const ProjectSyntaxUnit& unit,
+                                                      NamedTypeDeclarationPart& part)
 {
     part.syntax = reader.node();
     std::vector<std::string> namespaceSegments = readSegments(reader);
@@ -112,12 +118,16 @@ std::optional<compilation::TypeIdentity> readTypePart(
     part.kind = static_cast<NamedTypeDeclarationKind>(reader.byte());
     part.accessibility = static_cast<NamedTypeAccessibility>(reader.byte());
     for (bool* const flag : {&part.hasExplicitAccessibility, &part.isNested, &part.isPartial, &part.isAbstract,
-             &part.isSealed, &part.isStatic})
+                             &part.isSealed, &part.isStatic})
+    {
         *flag = reader.byte() != 0U;
-    if (reader.failed() || part.syntax == nullptr) return std::nullopt;
-    return compilation::TypeIdentity(
-        std::string(unit.moduleName()), std::move(namespaceSegments), std::move(containingTypes), std::move(name),
-        arity);
+    }
+    if (reader.failed() || part.syntax == nullptr)
+    {
+        return std::nullopt;
+    }
+    return compilation::TypeIdentity(std::string(unit.moduleName()), std::move(namespaceSegments),
+                                     std::move(containingTypes), std::move(name), arity);
 }
 
 // EN: Writes one namespace function or state: accessibility, node, namespace, name and its flag.
@@ -135,24 +145,23 @@ void writeNamespaceMember(PrecompiledSnapshotWriter& writer, const Declaration& 
 // EN: Reads one namespace member written by writeNamespaceMember into `declaration` and `flag`.
 // ES: Lee un miembro de namespace escrito por writeNamespaceMember en `declaration` y `flag`.
 template <typename Declaration>
-bool readNamespaceMember(
-    PrecompiledSnapshotReader& reader,
-    const ProjectSyntaxUnit& unit,
-    const std::string& sourcePath,
-    Declaration& declaration,
-    bool& flag)
+bool readNamespaceMember(PrecompiledSnapshotReader& reader, const ProjectSyntaxUnit& unit,
+                         const std::string& sourcePath, Declaration& declaration, bool& flag)
 {
     declaration.accessibility = static_cast<NamespaceFunctionAccessibility>(reader.byte());
     declaration.syntax = reader.node();
     declaration.namespaceName = reader.text();
     declaration.name = reader.text();
     flag = reader.byte() != 0U;
-    if (reader.failed() || declaration.syntax == nullptr) return false;
+    if (reader.failed() || declaration.syntax == nullptr)
+    {
+        return false;
+    }
     deriveFromUnit(declaration, unit, sourcePath);
     declaration.moduleName = std::string(unit.moduleName());
     return true;
 }
-}
+} // namespace
 
 std::size_t ProjectNameLookup::installedDeclarationUnitCount() const noexcept
 {
@@ -171,11 +180,9 @@ void ProjectNameLookup::setPrecompiledSnapshotCaptureUnit(std::size_t unitOrdina
 //     consumidor deriva de su propia unidad (ordinales, FileId, rango, módulo, marca de precompilado)
 //     se comprueba aquí en lugar de escribirse, para que el índice instalado sea exactamente el que
 //     construiría indexUnitDeclarations.
-bool ProjectNameLookup::writePrecompiledSnapshotDeclarations(
-    const PrecompiledSyntaxNodeIndex& index,
-    const ProjectSyntaxUnit& unit,
-    std::string& payload,
-    std::string& error) const
+bool ProjectNameLookup::writePrecompiledSnapshotDeclarations(const PrecompiledSyntaxNodeIndex& index,
+                                                             const ProjectSyntaxUnit& unit, std::string& payload,
+                                                             std::string& error) const
 {
     if (!capturedDeclarations_.has_value())
     {
@@ -186,12 +193,15 @@ bool ProjectNameLookup::writePrecompiledSnapshotDeclarations(
     PrecompiledSnapshotWriter writer(index);
     bool derivable = true;
     writer.u32(static_cast<std::uint32_t>(declarations.namespaces.size()));
-    for (const std::vector<std::string>& namespacePath : declarations.namespaces) writeSegments(writer, namespacePath);
+    for (const std::vector<std::string>& namespacePath : declarations.namespaces)
+    {
+        writeSegments(writer, namespacePath);
+    }
     writer.u64(declarations.pendingTypes.size());
     for (const PendingTypeDeclaration& pending : declarations.pendingTypes)
     {
-        derivable = derivable && derivableFromUnit(pending.part, unit) &&
-            pending.identity.moduleName() == unit.moduleName();
+        derivable =
+            derivable && derivableFromUnit(pending.part, unit) && pending.identity.moduleName() == unit.moduleName();
         writeTypePart(writer, pending.identity, pending.part);
     }
     writer.u64(declarations.namespaceFunctions.size());
@@ -219,25 +229,31 @@ bool ProjectNameLookup::writePrecompiledSnapshotDeclarations(
 //     `index` is only written when the whole section reads.
 // ES: Instala el índice de declaraciones que el productor calculó para esta unidad, en el orden del
 //     productor. `index` solo se escribe si la sección completa se lee.
-bool ProjectNameLookup::installUnitDeclarations(
-    const ProjectSyntaxUnit& unit,
-    const std::string& sourcePath,
-    const PrecompiledSnapshotUnit& snapshot,
-    UnitDeclarationIndex& index) const
+bool ProjectNameLookup::installUnitDeclarations(const ProjectSyntaxUnit& unit, const std::string& sourcePath,
+                                                const PrecompiledSnapshotUnit& snapshot,
+                                                UnitDeclarationIndex& index) const
 {
     const std::string* const payload = declarationsSection(snapshot);
-    if (payload == nullptr) return false;
+    if (payload == nullptr)
+    {
+        return false;
+    }
     PrecompiledSnapshotReader reader(*payload, snapshot.index);
     UnitDeclarationIndex installed;
     const std::uint32_t namespaceCount = reader.u32();
     for (std::uint32_t entry = 0; entry < namespaceCount && !reader.failed(); ++entry)
+    {
         installed.namespaces.push_back(readSegments(reader));
+    }
     const std::uint64_t typeCount = reader.u64();
     for (std::uint64_t entry = 0; entry < typeCount && !reader.failed(); ++entry)
     {
         NamedTypeDeclarationPart part;
         std::optional<compilation::TypeIdentity> identity = readTypePart(reader, unit, part);
-        if (!identity.has_value()) return false;
+        if (!identity.has_value())
+        {
+            return false;
+        }
         deriveFromUnit(part, unit, sourcePath);
         installed.pendingTypes.push_back(PendingTypeDeclaration{std::move(*identity), std::move(part)});
     }
@@ -245,18 +261,27 @@ bool ProjectNameLookup::installUnitDeclarations(
     for (std::uint64_t entry = 0; entry < functionCount && !reader.failed(); ++entry)
     {
         NamespaceFunctionDeclaration function;
-        if (!readNamespaceMember(reader, unit, sourcePath, function, function.hasBody)) return false;
+        if (!readNamespaceMember(reader, unit, sourcePath, function, function.hasBody))
+        {
+            return false;
+        }
         installed.namespaceFunctions.push_back(std::move(function));
     }
     const std::uint64_t stateCount = reader.u64();
     for (std::uint64_t entry = 0; entry < stateCount && !reader.failed(); ++entry)
     {
         NamespaceStateDeclaration state;
-        if (!readNamespaceMember(reader, unit, sourcePath, state, state.isConst)) return false;
+        if (!readNamespaceMember(reader, unit, sourcePath, state, state.isConst))
+        {
+            return false;
+        }
         installed.namespaceStates.push_back(std::move(state));
     }
-    if (reader.failed() || !reader.atEnd()) return false;
+    if (reader.failed() || !reader.atEnd())
+    {
+        return false;
+    }
     index = std::move(installed);
     return true;
 }
-}
+} // namespace nativesharp::frontend

@@ -33,21 +33,22 @@ namespace
 {
 using lexer::TokenKind;
 
-void applyFloatingPointModeToTree(
-    ast::AstNode* node,
-    ast::FloatingPointModeSyntaxKind mode)
+void applyFloatingPointModeToTree(ast::AstNode* node, ast::FloatingPointModeSyntaxKind mode)
 {
     std::vector<ast::AstNode*> pending{node};
     while (!pending.empty())
     {
         ast::AstNode* current = pending.back();
         pending.pop_back();
-        if (current == nullptr || current->floatingPointMode() !=
-                ast::FloatingPointModeSyntaxKind::Inherit)
+        if (current == nullptr || current->floatingPointMode() != ast::FloatingPointModeSyntaxKind::Inherit)
+        {
             continue;
+        }
         current->setFloatingPointMode(mode);
         for (auto child = current->children().rbegin(); child != current->children().rend(); ++child)
+        {
             pending.push_back(*child);
+        }
         pending.push_back(current->third());
         pending.push_back(current->second());
         pending.push_back(current->first());
@@ -58,9 +59,11 @@ ast::AstNode* cloneParsedNode(ast::AstArena& arena, const ast::AstNode* source);
 
 ast::TypeSyntax* cloneParsedType(ast::AstArena& arena, const ast::TypeSyntax* source)
 {
-    if (source == nullptr) return nullptr;
-    ast::TypeSyntax* result = arena.make<ast::TypeSyntax>(
-        source->range(), source->baseTokenKind(), source->baseName());
+    if (source == nullptr)
+    {
+        return nullptr;
+    }
+    ast::TypeSyntax* result = arena.make<ast::TypeSyntax>(source->range(), source->baseTokenKind(), source->baseName());
     result->setOwnershipQualifier(source->ownershipQualifier());
     result->setLifetimeName(source->lifetimeName());
     result->setDynamicTrait(source->isDynamicTrait());
@@ -89,11 +92,14 @@ ast::TypeSyntax* cloneParsedType(ast::AstArena& arena, const ast::TypeSyntax* so
         ast::TypeSyntax* argument = cloneParsedType(arena, source->typeArguments()[index]);
         if (source->isTuple())
         {
-            const std::string name = index < source->tupleElementNames().size()
-                ? source->tupleElementNames()[index] : std::string{};
+            const std::string name =
+                index < source->tupleElementNames().size() ? source->tupleElementNames()[index] : std::string{};
             result->addTupleElement(argument, name);
         }
-        else result->addTypeArgument(argument);
+        else
+        {
+            result->addTypeArgument(argument);
+        }
     }
     for (const ast::TypeModifierSyntax& modifier : source->modifiers())
     {
@@ -102,15 +108,22 @@ ast::TypeSyntax* cloneParsedType(ast::AstArena& arena, const ast::TypeSyntax* so
         result->addModifier(std::move(copy));
     }
     if (source->originProjectOrdinal().has_value())
+    {
         result->setOriginProjectOrdinal(*source->originProjectOrdinal());
+    }
     if (source->originNamespace().has_value())
+    {
         result->setOriginNamespace(*source->originNamespace());
+    }
     return result;
 }
 
 ast::AstNode* cloneParsedNode(ast::AstArena& arena, const ast::AstNode* source)
 {
-    if (source == nullptr) return nullptr;
+    if (source == nullptr)
+    {
+        return nullptr;
+    }
     ast::AstNode* result = arena.make<ast::AstNode>(source->kind(), source->range());
     result->setText(source->text());
     result->setAuxiliaryText(source->auxiliaryText());
@@ -125,11 +138,16 @@ ast::AstNode* cloneParsedNode(ast::AstArena& arena, const ast::AstNode* source)
     result->setFfiUnwindPolicy(source->ffiUnwindPolicy());
     result->setIntegerValue(source->integerValue());
     result->setFloatingValue(source->floatingValue());
-    for (const TokenKind modifier : source->modifiers()) result->addModifier(modifier);
+    for (const TokenKind modifier : source->modifiers())
+    {
+        result->addModifier(modifier);
+    }
     result->setTypeSyntax(cloneParsedType(arena, source->typeSyntax()));
     result->setThrowsTypeSyntax(cloneParsedType(arena, source->throwsTypeSyntax()));
     for (const ast::TypeSyntax* syntax : source->typeSyntaxes())
+    {
         result->addTypeSyntax(cloneParsedType(arena, syntax));
+    }
     for (const ast::GenericParameterSyntax& parameter : source->genericParameterSyntaxes())
     {
         ast::GenericParameterSyntax copy = parameter;
@@ -137,9 +155,13 @@ ast::AstNode* cloneParsedNode(ast::AstArena& arena, const ast::AstNode* source)
         result->addGenericParameter(std::move(copy));
     }
     for (const ast::LifetimeParameterSyntax& parameter : source->lifetimeParameters())
+    {
         result->addLifetimeParameter(parameter);
+    }
     for (const ast::LifetimeOutlivesConstraint& constraint : source->lifetimeOutlivesConstraints())
+    {
         result->addLifetimeOutlivesConstraint(constraint);
+    }
     for (const ast::GenericConstraintClause& clause : source->genericConstraints())
     {
         ast::GenericConstraintClause copy = clause;
@@ -148,14 +170,18 @@ ast::AstNode* cloneParsedNode(ast::AstArena& arena, const ast::AstNode* source)
         copy.substitutedArgument = cloneParsedType(arena, clause.substitutedArgument);
         copy.typeConstraints.clear();
         for (const ast::TypeSyntax* constraint : clause.typeConstraints)
+        {
             copy.typeConstraints.push_back(cloneParsedType(arena, constraint));
+        }
         result->addGenericConstraint(std::move(copy));
     }
     result->setFirst(cloneParsedNode(arena, source->first()));
     result->setSecond(cloneParsedNode(arena, source->second()));
     result->setThird(cloneParsedNode(arena, source->third()));
     for (const ast::AstNode* child : source->children())
+    {
         result->addChild(cloneParsedNode(arena, child));
+    }
     return result;
 }
 
@@ -167,46 +193,45 @@ bool isInvalidVoidObjectType(const ast::TypeSyntax* type) noexcept
     }
 
     const auto& modifiers = type->modifiers();
-    return modifiers.empty() ||
-        modifiers.front().kind == ast::TypeModifierSyntaxKind::Array ||
-        modifiers.front().kind == ast::TypeModifierSyntaxKind::DynamicArray ||
-        modifiers.front().kind == ast::TypeModifierSyntaxKind::RangeArray ||
-        modifiers.front().kind == ast::TypeModifierSyntaxKind::FlexibleArray;
+    return modifiers.empty() || modifiers.front().kind == ast::TypeModifierSyntaxKind::Array ||
+           modifiers.front().kind == ast::TypeModifierSyntaxKind::DynamicArray ||
+           modifiers.front().kind == ast::TypeModifierSyntaxKind::RangeArray ||
+           modifiers.front().kind == ast::TypeModifierSyntaxKind::FlexibleArray;
 }
 
 bool isAccessibilityToken(TokenKind kind) noexcept
 {
-    return kind == TokenKind::KwPublic || kind == TokenKind::KwInternal ||
-        kind == TokenKind::KwProtected || kind == TokenKind::KwPrivate;
+    return kind == TokenKind::KwPublic || kind == TokenKind::KwInternal || kind == TokenKind::KwProtected ||
+           kind == TokenKind::KwPrivate;
 }
 
 bool isStage38OperatorToken(TokenKind kind) noexcept
 {
     switch (kind)
     {
-        case TokenKind::Plus:
-        case TokenKind::Minus:
-        case TokenKind::Star:
-        case TokenKind::Slash:
-        case TokenKind::Percent:
-        case TokenKind::Bang:
-        case TokenKind::Tilde:
-        case TokenKind::Amp:
-        case TokenKind::Pipe:
-        case TokenKind::Caret:
-        case TokenKind::LessLess:
-        case TokenKind::GreaterGreater:
-        case TokenKind::EqualEqual:
-        case TokenKind::BangEqual:
-        case TokenKind::Less:
-        case TokenKind::LessEqual:
-        case TokenKind::Greater:
-        case TokenKind::GreaterEqual:
-        case TokenKind::PlusPlus:
-        case TokenKind::MinusMinus:
-            return true;
-        default:
-            return false;
+    case TokenKind::Plus:
+    case TokenKind::Minus:
+    case TokenKind::Star:
+    case TokenKind::Slash:
+    case TokenKind::Percent:
+    case TokenKind::Bang:
+    case TokenKind::Tilde:
+    case TokenKind::Amp:
+    case TokenKind::Pipe:
+    case TokenKind::Caret:
+    case TokenKind::LessLess:
+    case TokenKind::GreaterGreater:
+    case TokenKind::EqualEqual:
+    case TokenKind::BangEqual:
+    case TokenKind::Less:
+    case TokenKind::LessEqual:
+    case TokenKind::Greater:
+    case TokenKind::GreaterEqual:
+    case TokenKind::PlusPlus:
+    case TokenKind::MinusMinus:
+        return true;
+    default:
+        return false;
     }
 }
 
@@ -214,41 +239,67 @@ std::string_view operatorSpelling(TokenKind kind) noexcept
 {
     switch (kind)
     {
-        case TokenKind::Plus: return "+";
-        case TokenKind::Minus: return "-";
-        case TokenKind::Star: return "*";
-        case TokenKind::Slash: return "/";
-        case TokenKind::Percent: return "%";
-        case TokenKind::Bang: return "!";
-        case TokenKind::Tilde: return "~";
-        case TokenKind::Amp: return "&";
-        case TokenKind::Pipe: return "|";
-        case TokenKind::Caret: return "^";
-        case TokenKind::LessLess: return "<<";
-        case TokenKind::GreaterGreater: return ">>";
-        case TokenKind::EqualEqual: return "==";
-        case TokenKind::BangEqual: return "!=";
-        case TokenKind::Less: return "<";
-        case TokenKind::LessEqual: return "<=";
-        case TokenKind::Greater: return ">";
-        case TokenKind::GreaterEqual: return ">=";
-        case TokenKind::AmpAmp: return "&&";
-        case TokenKind::PipePipe: return "||";
-        case TokenKind::QuestionQuestion: return "??";
-        default: return {};
+    case TokenKind::Plus:
+        return "+";
+    case TokenKind::Minus:
+        return "-";
+    case TokenKind::Star:
+        return "*";
+    case TokenKind::Slash:
+        return "/";
+    case TokenKind::Percent:
+        return "%";
+    case TokenKind::Bang:
+        return "!";
+    case TokenKind::Tilde:
+        return "~";
+    case TokenKind::Amp:
+        return "&";
+    case TokenKind::Pipe:
+        return "|";
+    case TokenKind::Caret:
+        return "^";
+    case TokenKind::LessLess:
+        return "<<";
+    case TokenKind::GreaterGreater:
+        return ">>";
+    case TokenKind::EqualEqual:
+        return "==";
+    case TokenKind::BangEqual:
+        return "!=";
+    case TokenKind::Less:
+        return "<";
+    case TokenKind::LessEqual:
+        return "<=";
+    case TokenKind::Greater:
+        return ">";
+    case TokenKind::GreaterEqual:
+        return ">=";
+    case TokenKind::AmpAmp:
+        return "&&";
+    case TokenKind::PipePipe:
+        return "||";
+    case TokenKind::QuestionQuestion:
+        return "??";
+    default:
+        return {};
     }
 }
 
 std::string operatorMethodName(TokenKind kind, std::size_t arity)
 {
     if (kind == TokenKind::PlusPlus)
+    {
         return arity == 1 ? "op_Increment" : "op_Invalid";
+    }
     if (kind == TokenKind::MinusMinus)
+    {
         return arity == 1 ? "op_Decrement" : "op_Invalid";
+    }
     const std::string_view method = language::operatorMethodName(operatorSpelling(kind), arity);
     return method.empty() ? "op_Invalid" : std::string(method);
 }
-}
+} // namespace
 
 ast::AstNode* cloneSyntaxSubtree(ast::AstArena& arena, const ast::AstNode* node)
 {
@@ -290,9 +341,7 @@ std::string Parser::memberOperatorMethodName(TokenKind kind, std::size_t arity) 
     return operatorMethodName(kind, arity);
 }
 
-void Parser::applyMemberFloatingPointMode(
-    ast::AstNode* node,
-    ast::FloatingPointModeSyntaxKind mode)
+void Parser::applyMemberFloatingPointMode(ast::AstNode* node, ast::FloatingPointModeSyntaxKind mode)
 {
     applyFloatingPointModeToTree(node, mode);
 }
@@ -309,8 +358,7 @@ bool Parser::looksLikeVariableDeclaration() const noexcept
     std::size_t cursor = index_;
     // NativeSharp item 312: `ref` is contextual and introduces a reference-local
     // declaration only when a real type follows it. Skip it for the ordinary type/name lookahead.
-    if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Identifier &&
-        tokens_[cursor].lexeme() == "ref")
+    if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Identifier && tokens_[cursor].lexeme() == "ref")
     {
         ++cursor;
     }
@@ -323,7 +371,9 @@ bool Parser::looksLikeVariableDeclaration() const noexcept
         // semicolon.  This deliberately accepts only the unambiguous declaration prefix needed
         // here: identifier, optional pointer/empty-array suffixes, then identifier.
         if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Identifier)
+        {
             return false;
+        }
         ++cursor;
         // EN: QD1. A qualified name the parser does not know (a nested C++ type, `btGjkPairDetector.ClosestPointInput
         //     input = ...;`) and a `const` pointee (`btConvexHullComputer.Edge const* edge = ...;`) are declaration
@@ -335,9 +385,9 @@ bool Parser::looksLikeVariableDeclaration() const noexcept
         {
             cursor += 2U;
         }
-        // L-099: unknown generic C++ template type with optional nested member type (`std.map<T, U>.const_iterator kv`).
-        if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Less &&
-            scanGenericTypeArgumentsAt(cursor))
+        // L-099: unknown generic C++ template type with optional nested member type (`std.map<T, U>.const_iterator
+        // kv`).
+        if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Less && scanGenericTypeArgumentsAt(cursor))
         {
             while (cursor + 1U < tokens_.size() && tokens_[cursor].kind() == TokenKind::Dot &&
                    tokens_[cursor + 1U].kind() == TokenKind::Identifier)
@@ -348,16 +398,24 @@ bool Parser::looksLikeVariableDeclaration() const noexcept
         if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::KwConst)
         {
             ++cursor;
-            if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Star) return false;
-            while (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Star) ++cursor;
+            if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Star)
+            {
+                return false;
+            }
+            while (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Star)
+            {
+                ++cursor;
+            }
             return cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Identifier;
         }
         // C-style declaration/expression disambiguation needs a typedef-like known name for
         // pointer declarators. If the leading identifier is unknown, `x * x;` is multiplication,
         // not a declaration of the second x. Known types already take the scanTypeAt path above.
-        if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Star) return false;
-        while (cursor + 1U < tokens_.size() &&
-               tokens_[cursor].kind() == TokenKind::LeftBracket &&
+        if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Star)
+        {
+            return false;
+        }
+        while (cursor + 1U < tokens_.size() && tokens_[cursor].kind() == TokenKind::LeftBracket &&
                tokens_[cursor + 1U].kind() == TokenKind::RightBracket)
         {
             cursor += 2U;
@@ -366,8 +424,7 @@ bool Parser::looksLikeVariableDeclaration() const noexcept
     }
     cursor = afterType;
 
-    return cursor < tokens_.size() &&
-        tokens_[cursor].kind() == TokenKind::Identifier;
+    return cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Identifier;
 }
 
 // EN: D-001. The single rule for "a reference local starts here". `ref` is contextual, so it opens a
@@ -383,13 +440,13 @@ bool Parser::looksLikeVariableDeclaration() const noexcept
 //     tres lugares despues.
 bool Parser::referenceLocalDeclarationStarts() const noexcept
 {
-    if (!atContextualKeyword("ref")) return false;
-    return canStartTypeAt(index_ + 1) ||
-        peek().kind() == TokenKind::KwVar ||
-        peek().kind() == TokenKind::KwConst ||
-        peek().kind() == TokenKind::KwRaii ||
-        peek().kind() == TokenKind::KwReadonly ||
-        looksLikeVariableDeclaration();
+    if (!atContextualKeyword("ref"))
+    {
+        return false;
+    }
+    return canStartTypeAt(index_ + 1) || peek().kind() == TokenKind::KwVar || peek().kind() == TokenKind::KwConst ||
+           peek().kind() == TokenKind::KwRaii || peek().kind() == TokenKind::KwReadonly ||
+           looksLikeVariableDeclaration();
 }
 
 // NS304-T04-F06: `type name (...)` al principio de una sentencia es una funcion local. Se
@@ -399,17 +456,25 @@ bool Parser::looksLikeLocalFunction() const noexcept
     std::size_t cursor = index_;
     std::size_t afterType = cursor;
     // NS304-T04-F05: `static` local function — el modificador no participa en el escaneo del tipo.
-    if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::KwStatic) ++cursor;
+    if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::KwStatic)
+    {
+        ++cursor;
+    }
     // NS304-T04-F06: un identificador suelto (posible parámetro genérico) es un tipo de retorno
     // plausible; scanTypeAt rechaza nombres desconocidos, así que se acepta `T name (...)`.
     if (!scanTypeAt(cursor, afterType))
     {
         if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Identifier)
+        {
             return false;
+        }
         afterType = cursor + 1;
     }
     cursor = afterType;
-    if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Identifier) return false;
+    if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Identifier)
+    {
+        return false;
+    }
     ++cursor;
     // NS304-T04-F06: salta la lista de parámetros genéricos `<T, U>` tras el nombre.
     if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Less)
@@ -418,7 +483,10 @@ bool Parser::looksLikeLocalFunction() const noexcept
         ++cursor;
         for (; cursor < tokens_.size(); ++cursor)
         {
-            if (tokens_[cursor].kind() == TokenKind::Less) ++depth;
+            if (tokens_[cursor].kind() == TokenKind::Less)
+            {
+                ++depth;
+            }
             else if (tokens_[cursor].kind() == TokenKind::Greater)
             {
                 if (--depth == 0)
@@ -440,24 +508,26 @@ ast::AstNode* Parser::parseLocalFunctionAsLambda()
     const std::size_t beginIndex = index_;
     // NS304-T04-F05: `static` local function — sin captura; el marcador viaja al lambda.
     const bool isStaticLocal = at(TokenKind::KwStatic);
-    if (isStaticLocal) consume();
+    if (isStaticLocal)
+    {
+        consume();
+    }
     ast::AstNode* function = parseFunctionOrGlobalVariable();
     return lowerLocalFunctionDeclaration(function, isStaticLocal, beginIndex);
 }
 
 // Converts one fully parsed local function to the existing lambda-backed declaration contract.
-ast::AstNode* Parser::lowerLocalFunctionDeclaration(
-    ast::AstNode* function,
-    bool isStaticLocal,
-    std::size_t beginIndex)
+ast::AstNode* Parser::lowerLocalFunctionDeclaration(ast::AstNode* function, bool isStaticLocal, std::size_t beginIndex)
 {
     if (function == nullptr || function->kind() != ast::AstNodeKind::FunctionDeclaration)
     {
         return function;
     }
-    ast::AstNode* lambda = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::LambdaExpression, function->range());
-    if (isStaticLocal) lambda->addModifier(TokenKind::KwStatic);
+    ast::AstNode* lambda = arena_.make<ast::AstNode>(ast::AstNodeKind::LambdaExpression, function->range());
+    if (isStaticLocal)
+    {
+        lambda->addModifier(TokenKind::KwStatic);
+    }
     // NS304-T04-F06: conserva los parámetros genéricos de la función local en el lambda.
     for (const ast::GenericParameterSyntax& generic : function->genericParameterSyntaxes())
     {
@@ -475,9 +545,8 @@ ast::AstNode* Parser::lowerLocalFunctionDeclaration(
     // Un lambda natural no-convertido exige cuerpo de EXPRESION (el retorno se infiere del
     // cuerpo). Si el cuerpo es `{ return expr; }` (un solo return), se usa `expr` como cuerpo.
     ast::AstNode* body = function->first();
-    if (body != nullptr && body->kind() == ast::AstNodeKind::BlockStatement &&
-        body->children().size() == 1U && body->children()[0] != nullptr &&
-        body->children()[0]->kind() == ast::AstNodeKind::ReturnStatement)
+    if (body != nullptr && body->kind() == ast::AstNodeKind::BlockStatement && body->children().size() == 1U &&
+        body->children()[0] != nullptr && body->children()[0]->kind() == ast::AstNodeKind::ReturnStatement)
     {
         lambda->setFirst(cloneParsedNode(arena_, body->children()[0]->first()));
         lambda->setFlag(false);
@@ -485,14 +554,11 @@ ast::AstNode* Parser::lowerLocalFunctionDeclaration(
     else
     {
         lambda->setFirst(cloneParsedNode(arena_, body));
-        lambda->setFlag(body != nullptr &&
-            body->kind() == ast::AstNodeKind::BlockStatement);
+        lambda->setFlag(body != nullptr && body->kind() == ast::AstNodeKind::BlockStatement);
     }
 
-    ast::TypeSyntax* varType = arena_.make<ast::TypeSyntax>(
-        function->range(), TokenKind::KwVar, "var");
-    ast::AstNode* declaration = makeVariableDeclaration(
-        varType, function->text(), lambda, false, false);
+    ast::TypeSyntax* varType = arena_.make<ast::TypeSyntax>(function->range(), TokenKind::KwVar, "var");
+    ast::AstNode* declaration = makeVariableDeclaration(varType, function->text(), lambda, false, false);
     declaration->setAuxiliaryText("local-function");
     declaration->setRange(tokenRangeFrom(beginIndex));
     return declaration;
@@ -506,15 +572,20 @@ ast::AstNode* Parser::lowerLocalFunctionDeclaration(
 bool Parser::looksLikeConditionDeclaration() const noexcept
 {
     std::size_t cursor = index_;
-    if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Identifier &&
-        tokens_[cursor].lexeme() == "ref")
+    if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Identifier && tokens_[cursor].lexeme() == "ref")
     {
         ++cursor;
     }
     std::size_t afterType = cursor;
-    if (!scanTypeAt(cursor, afterType)) return false;
+    if (!scanTypeAt(cursor, afterType))
+    {
+        return false;
+    }
     cursor = afterType;
-    if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Identifier) return false;
+    if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Identifier)
+    {
+        return false;
+    }
     ++cursor;
     return cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Equal;
 }
@@ -528,7 +599,9 @@ bool Parser::looksLikeParenthesizedType() const noexcept
 
     std::size_t afterType = index_ + 1U;
     if (scanTypeAt(index_ + 1U, afterType))
+    {
         return afterType < tokens_.size() && tokens_[afterType].kind() == TokenKind::RightParen;
+    }
     // EN: QC1. `(Bullet.btMultiBodyDoubleData*)bf->m_multiBodies[i]`: a qualified name the parser does not know (a C++
     //     namespace type) followed only by pointers before `)` is a cast, as QD1 reads it in a declaration;
     //     `(a.b*)` and `(a.b const*)` are never expressions, the product has no right operand.
@@ -538,7 +611,10 @@ bool Parser::looksLikeParenthesizedType() const noexcept
     //     know yet): `(a*)` is never an expression either.
     // ES: QC2. Tambien un nombre simple (un tipo C++ que el parser aun no conoce): `(a*)` tampoco es expresion.
     std::size_t cursor = index_ + 1U;
-    if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Identifier) return false;
+    if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Identifier)
+    {
+        return false;
+    }
     ++cursor;
     while (cursor + 1U < tokens_.size() && tokens_[cursor].kind() == TokenKind::Dot &&
            tokens_[cursor + 1U].kind() == TokenKind::Identifier)
@@ -555,8 +631,8 @@ bool Parser::looksLikeParenthesizedType() const noexcept
         tokens_[cursor + 1U].kind() == TokenKind::Identifier)
     {
         const std::string_view next = tokens_[cursor + 1U].lexeme();
-        return next != "as" && next != "is" && next != "with" && next != "when" && next != "and" &&
-            next != "or" && next != "switch";
+        return next != "as" && next != "is" && next != "with" && next != "when" && next != "and" && next != "or" &&
+               next != "switch";
     }
     // EN: QC3. `(std.map<T, U>)v`: a name the parser does not know closed by type arguments before `)` is a cast;
     //     `(a.b<c, d>)` and `(a<b>)` are never expressions (a relational chain cannot end in `>`).
@@ -564,19 +640,37 @@ bool Parser::looksLikeParenthesizedType() const noexcept
     //     `(a.b<c, d>)` nunca es expresion (una cadena relacional no puede terminar en `>`).
     if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Less)
     {
-        if (!scanGenericTypeArgumentsAt(cursor)) return false;
+        if (!scanGenericTypeArgumentsAt(cursor))
+        {
+            return false;
+        }
         while (cursor + 1U < tokens_.size() && tokens_[cursor].kind() == TokenKind::Dot &&
                tokens_[cursor + 1U].kind() == TokenKind::Identifier)
         {
             cursor += 2U;
         }
-        if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::KwConst) ++cursor;
-        while (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Star) ++cursor;
+        if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::KwConst)
+        {
+            ++cursor;
+        }
+        while (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Star)
+        {
+            ++cursor;
+        }
         return cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::RightParen;
     }
-    if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::KwConst) ++cursor;
-    if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Star) return false;
-    while (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Star) ++cursor;
+    if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::KwConst)
+    {
+        ++cursor;
+    }
+    if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Star)
+    {
+        return false;
+    }
+    while (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Star)
+    {
+        ++cursor;
+    }
     return cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::RightParen;
 }
 
@@ -594,24 +688,18 @@ ast::AstNode* Parser::parseInterfaceMember(bool isTrait)
 // asi que se reconoce igual que en `parseGlobalDeclaration`: por lo que viene detras.
 bool Parser::atNestedTypeDeclaration() const noexcept
 {
-    return at(TokenKind::KwClass) || at(TokenKind::KwStruct) || at(TokenKind::KwInterface) ||
-        at(TokenKind::KwEnum) || at(TokenKind::KwDelegate) ||
-        (atContextualKeyword("union") && peek().kind() == TokenKind::Identifier) ||
-        (atContextualKeyword("record") && peek().kind() == TokenKind::KwStruct) ||
-        (atContextualKeyword("variant") && peek().kind() == TokenKind::Identifier);
+    return at(TokenKind::KwClass) || at(TokenKind::KwStruct) || at(TokenKind::KwInterface) || at(TokenKind::KwEnum) ||
+           at(TokenKind::KwDelegate) || (atContextualKeyword("union") && peek().kind() == TokenKind::Identifier) ||
+           (atContextualKeyword("record") && peek().kind() == TokenKind::KwStruct) ||
+           (atContextualKeyword("variant") && peek().kind() == TokenKind::Identifier);
 }
 
-ast::AstNode* Parser::parseNestedTypeDeclaration(
-    const NestedTypeModifiers& modifiers,
-    std::size_t beginIndex)
+ast::AstNode* Parser::parseNestedTypeDeclaration(const NestedTypeModifiers& modifiers, std::size_t beginIndex)
 {
     return parseNestedTypeDeclarationImpl(modifiers, beginIndex);
 }
 
-ast::AstNode* Parser::parseClassMember(
-    std::string_view className,
-    bool allowUnresolvedNamedTypes,
-    bool structContext)
+ast::AstNode* Parser::parseClassMember(std::string_view className, bool allowUnresolvedNamedTypes, bool structContext)
 {
     return parseClassMemberImpl(className, allowUnresolvedNamedTypes, structContext);
 }
@@ -625,6 +713,7 @@ ast::AstNode* Parser::parseStatement()
 {
     return parseWithContinuation(ContinuationRequestKind::Statement);
 }
+
 // C7 "aggregate initializer". The C form, deliberately: `{}`, `{1, 2}`, a trailing comma, and
 // nested braces for a nested aggregate (`Matrix m = { {1, 0}, {0, 1} };`). Semantic analysis is
 // what decides whether the target type accepts one and how the elements line up with its fields
@@ -633,8 +722,7 @@ ast::AstNode* Parser::parseAggregateInitializer()
 {
     const std::size_t beginIndex = index_;
     const lexer::Token& open = consume();
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::AggregateInitializerExpression, open.range());
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::AggregateInitializerExpression, open.range());
     while (!at(TokenKind::RightBrace) && !at(TokenKind::EndOfFile))
     {
         ast::AstNode* element = nullptr;
@@ -642,9 +730,8 @@ ast::AstNode* Parser::parseAggregateInitializer()
         {
             const SourceRange spread = consume().range();
             ast::AstNode* value = parseExpression();
-            element = arena_.make<ast::AstNode>(
-                ast::AstNodeKind::SpreadElementExpression,
-                join(spread, value != nullptr ? value->range() : spread));
+            element = arena_.make<ast::AstNode>(ast::AstNodeKind::SpreadElementExpression,
+                                                join(spread, value != nullptr ? value->range() : spread));
             element->setTokenKind(TokenKind::DotDot);
             element->setFirst(value);
         }
@@ -654,7 +741,10 @@ ast::AstNode* Parser::parseAggregateInitializer()
             consume();
             consume(); // '='
             element = at(TokenKind::LeftBrace) ? parseAggregateInitializer() : parseExpression();
-            if (element != nullptr) element->setArgumentName(memberName);
+            if (element != nullptr)
+            {
+                element->setArgumentName(memberName);
+            }
         }
         else
         {
@@ -679,4 +769,4 @@ ast::AstNode* Parser::parseExpression()
 {
     return parseWithContinuation(ContinuationRequestKind::Expression);
 }
-}
+} // namespace nativesharp::parser

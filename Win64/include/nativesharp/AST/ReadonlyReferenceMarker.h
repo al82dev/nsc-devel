@@ -28,10 +28,16 @@ inline bool hasReadonlyReferenceMarker(const AstNode& node)
 
 inline void addReadonlyReferenceMarker(AstNode& node)
 {
-    if (hasReadonlyReferenceMarker(node)) return;
+    if (hasReadonlyReferenceMarker(node))
+    {
+        return;
+    }
     std::string marker = node.auxiliaryText();
-    if (!marker.empty()) marker += ';';
+    if (!marker.empty())
+    {
+        marker += ';';
+    }
     marker += kReadonlyReferenceMarker;
     node.setAuxiliaryText(std::move(marker));
 }
-}
+} // namespace nativesharp::ast

@@ -16,4 +16,4 @@ struct LibraryMetadataGenericParameterContract final
     std::string associatedProjectionKey;
     std::vector<std::string> typeConstraintKeys;
 };
-}
+} // namespace nativesharp::interop

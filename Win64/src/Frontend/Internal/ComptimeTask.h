@@ -6,7 +6,10 @@
 #include <string>
 #include <unordered_map>
 
-namespace nativesharp::ast { class AstNode; }
+namespace nativesharp::ast
+{
+class AstNode;
+}
 
 namespace nativesharp::frontend::internal
 {
@@ -22,4 +25,4 @@ struct ComptimeTask final
     std::string nameSpace;
     std::string ownerClass;
 };
-}
+} // namespace nativesharp::frontend::internal

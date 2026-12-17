@@ -13,8 +13,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -24,24 +24,17 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source,
-    std::string_view language = "legacy-a")
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source,
+                  std::string_view language = "legacy-a")
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><Language>" + std::string(language) + "</Language></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) + "</Name><Language>" + std::string(language) +
+                  "</Language></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -52,18 +45,13 @@ ExitCode runDriver(
     return result;
 }
 
-bool rejected(
-    const std::filesystem::path& directory,
-    std::string_view source,
-    std::string_view expected,
-    std::string& diagnostic,
-    std::string_view language = "legacy-a")
+bool rejected(const std::filesystem::path& directory, std::string_view source, std::string_view expected,
+              std::string& diagnostic, std::string_view language = "legacy-a")
 {
     writeProject(directory, "RejectedConditionalPattern", source, language);
     const std::string project = (directory / "RejectedConditionalPattern.nsproj").string();
     const std::string executable = (directory / "RejectedConditionalPattern.exe").string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", project, "-O0", "-o", executable};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", project, "-O0", "-o", executable};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
@@ -82,13 +70,12 @@ std::size_t countOccurrences(std::string_view text, std::string_view needle)
     }
     return count;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t03_conditional_patterns";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t03_conditional_patterns";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
@@ -176,66 +163,59 @@ namespace ConditionalPatterns
 )NS");
     const std::string project = (direct / "ConditionalPatterns.nsproj").string();
     const std::string executable = (direct / "ConditionalPatterns.exe").string();
-    const std::array<std::string_view, 5> emitArguments = {
-        "--emit-project-oop-exe", project, "-O0", "-o", executable};
+    const std::array<std::string_view, 5> emitArguments = {"--emit-project-oop-exe", project, "-O0", "-o", executable};
     std::string output;
     std::string error;
     const ExitCode emitResult = runDriver(emitArguments, output, error);
-    tests.expect(
-        emitResult == ExitCode::Success,
-        "if let, while let, nested bindings, and let else compile at O0 (" +
-            error + output + ")");
+    tests.expect(emitResult == ExitCode::Success,
+                 "if let, while let, nested bindings, and let else compile at O0 (" + error + output + ")");
     if (emitResult == ExitCode::Success)
     {
-        tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
-            "conditional patterns preserve binding scopes and evaluate each source once");
+        tests.expect(std::system(("\"" + executable + "\"").c_str()) == 42,
+                     "conditional patterns preserve binding scopes and evaluate each source once");
     }
 
-    const std::array<std::string_view, 3> mirArguments = {
-        "--dump-project-oop-mir", project, "-O0"};
+    const std::array<std::string_view, 3> mirArguments = {"--dump-project-oop-mir", project, "-O0"};
     output.clear();
     error.clear();
     const ExitCode mirResult = runDriver(mirArguments, output, error);
-    tests.expect(
-        mirResult == ExitCode::Success &&
-            output.find("ViaIfLet") != std::string::npos &&
-            output.find("ViaMatch") != std::string::npos &&
-            countOccurrences(output, "IsSome") >= 2 &&
-            countOccurrences(output, "__nsc_variant_extract_Some") >= 2,
-        "if let and match reach O0 MIR through the same case-test and payload-extraction "
-        "primitives (" + error + ")");
+    tests.expect(mirResult == ExitCode::Success && output.find("ViaIfLet") != std::string::npos &&
+                     output.find("ViaMatch") != std::string::npos && countOccurrences(output, "IsSome") >= 2 &&
+                     countOccurrences(output, "__nsc_variant_extract_Some") >= 2,
+                 "if let and match reach O0 MIR through the same case-test and payload-extraction "
+                 "primitives (" +
+                     error + ")");
 
     std::string diagnostic;
-    tests.expect(
-        rejected(root / "scope", R"NS(
+    tests.expect(rejected(root / "scope", R"NS(
 variant Maybe { Some(int), None }
 class Program { public static int Main() {
     if (let Some(var value) = Maybe.Some(42)) { int inside = value; }
     return value;
 } }
-)NS", "unknown identifier 'value'", diagnostic),
-        "if-let bindings do not escape the success branch (" + diagnostic + ")");
+)NS",
+                          "unknown identifier 'value'", diagnostic),
+                 "if-let bindings do not escape the success branch (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "nondivergent", R"NS(
+    tests.expect(rejected(root / "nondivergent", R"NS(
 variant Maybe { Some(int), None }
 class Program { public static int Main() {
     let Some(var value) = Maybe.None() else { int fallback = 0; };
     return value;
 } }
-)NS", "else body of a let-else statement must diverge", diagnostic),
-        "a non-divergent let-else continuation is rejected causally (" + diagnostic + ")");
+)NS",
+                          "else body of a let-else statement must diverge", diagnostic),
+                 "a non-divergent let-else continuation is rejected causally (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(
-        !rejected(root / "edition", R"NS(
+    tests.expect(!rejected(root / "edition", R"NS(
 variant Maybe { Some(int), None }
 class Program { public static int Main() {
     if (let Some(var value) = Maybe.Some(42)) return value;
     return 0;
 } }
-)NS", "", diagnostic, "legacy-b"),
-        "conditional pattern syntax is independent of historical edition input (" + diagnostic + ")");
+)NS",
+                           "", diagnostic, "legacy-b"),
+                 "conditional pattern syntax is independent of historical edition input (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

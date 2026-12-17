@@ -12,4 +12,4 @@ enum class SmartPointerFamily : std::uint8_t
     Arc,
     WeakArc
 };
-}
+} // namespace nativesharp::language

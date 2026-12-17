@@ -17,4 +17,4 @@ struct CandidateConformanceManifest final
     bool shardRetryEquivalent = false;
     bool hermeticRunPassed = false;
 };
-}
+} // namespace nativesharp::language

@@ -13,4 +13,4 @@ struct PrecompiledSnapshotDependency final
     std::string moduleName;
     std::string metadataDigest;
 };
-}
+} // namespace nativesharp::compilation

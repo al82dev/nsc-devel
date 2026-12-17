@@ -11,7 +11,10 @@ namespace nativesharp::llvm_backend
 CacheEntryLock::~CacheEntryLock()
 {
 #if defined(_WIN32)
-    if (handle_ != INVALID_HANDLE_VALUE) ::CloseHandle(handle_);
+    if (handle_ != INVALID_HANDLE_VALUE)
+    {
+        ::CloseHandle(handle_);
+    }
 #endif
 }
 
@@ -24,7 +27,7 @@ namespace
     const std::u8string encoded = path.u8string();
     return std::string(reinterpret_cast<const char*>(encoded.data()), encoded.size());
 }
-}
+} // namespace
 
 bool CacheEntryLock::acquire(const std::filesystem::path& path, std::string& error)
 {
@@ -35,10 +38,12 @@ bool CacheEntryLock::acquire(const std::filesystem::path& path, std::string& err
     constexpr unsigned attempts = 3000;
     for (unsigned attempt = 0; attempt < attempts; ++attempt)
     {
-        handle_ = ::CreateFileW(lockPath.c_str(),
-            GENERIC_READ | GENERIC_WRITE, 0,
-            nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-        if (handle_ != INVALID_HANDLE_VALUE) return true;
+        handle_ = ::CreateFileW(lockPath.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
+                                FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+        if (handle_ != INVALID_HANDLE_VALUE)
+        {
+            return true;
+        }
         const unsigned long failure = ::GetLastError();
         // During the last close Windows can briefly report access denied instead
         // of a sharing violation. Attribute queries can also fail while the
@@ -56,8 +61,8 @@ bool CacheEntryLock::acquire(const std::filesystem::path& path, std::string& err
         }
         if (failure != ERROR_SHARING_VIOLATION && failure != ERROR_LOCK_VIOLATION)
         {
-            error = "cannot lock artifact-cache entry '" + lockPathText(path) +
-                "' (Win32 error " + std::to_string(failure) + ")";
+            error = "cannot lock artifact-cache entry '" + lockPathText(path) + "' (Win32 error " +
+                    std::to_string(failure) + ")";
             return false;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -71,4 +76,4 @@ bool CacheEntryLock::acquire(const std::filesystem::path& path, std::string& err
     return true;
 #endif
 }
-}
+} // namespace nativesharp::llvm_backend

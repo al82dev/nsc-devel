@@ -55,11 +55,11 @@ std::filesystem::path cppBasePchPath(const std::filesystem::path& directory, con
 
 // T211: the base .pch of `plan` at `path`, built once (when the file is not there yet) and published in the cache.
 // `built` tells whether this call built it.
-bool ensureCppBasePch(const CppSessionOptions& options, const CppBasePchPlan& plan,
-                      const std::filesystem::path& path, bool& built, std::string& error);
+bool ensureCppBasePch(const CppSessionOptions& options, const CppBasePchPlan& plan, const std::filesystem::path& path,
+                      bool& built, std::string& error);
 
 // T212: the group .pch generated from the rest of the buffer on top of the base (`-include-pch <base>`).
 bool emitStackedCppGroupPch(const CppSessionOptions& options, const CppBasePchPlan& plan,
                             const std::filesystem::path& basePath, const std::filesystem::path& groupPath,
                             std::string& error);
-}
+} // namespace nativesharp::interop

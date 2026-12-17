@@ -2,5 +2,9 @@
 
 namespace nativesharp::language
 {
-enum class PromotionStatus { NotReady, Ready };
-}
+enum class PromotionStatus
+{
+    NotReady,
+    Ready
+};
+} // namespace nativesharp::language

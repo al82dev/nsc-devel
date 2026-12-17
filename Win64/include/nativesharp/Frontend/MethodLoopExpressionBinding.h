@@ -47,4 +47,4 @@ struct MethodLoopExpressionBinding final
     std::string label;
     std::string resultTypeKey;
 };
-}
+} // namespace nativesharp::frontend

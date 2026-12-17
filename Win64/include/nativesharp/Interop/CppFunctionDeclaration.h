@@ -12,11 +12,25 @@
 
 namespace nativesharp::interop
 {
-enum class CppLanguageLinkage { None, C, Cpp };
+enum class CppLanguageLinkage
+{
+    None,
+    C,
+    Cpp
+};
 
 // T10-010: how a default argument is known. Unevaluated means Clang did not reduce it to one of the
 // constant kinds below, so a NativeSharp call keeps supplying that argument.
-enum class CppDefaultArgumentKind : std::uint8_t { None, Unevaluated, Signed, Unsigned, Floating, Boolean, NullPointer };
+enum class CppDefaultArgumentKind : std::uint8_t
+{
+    None,
+    Unevaluated,
+    Signed,
+    Unsigned,
+    Floating,
+    Boolean,
+    NullPointer
+};
 
 // Textual spellings support identification and diagnostics; they are not an ABI classification.
 struct CppFunctionParameter
@@ -116,4 +130,4 @@ struct CppFunctionDeclaration
     std::optional<std::string> cppByValueDirectSymbol;
     bool cppByValueDirectDllImport = false;
 };
-}
+} // namespace nativesharp::interop

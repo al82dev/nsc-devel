@@ -37,57 +37,81 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view text)
 {
-    return std::ranges::any_of(
-        compilation.diagnostics().diagnostics(),
-        [text](const auto& diagnostic) { return diagnostic.message().find(text) != std::string::npos; });
+    return std::ranges::any_of(compilation.diagnostics().diagnostics(),
+                               [text](const auto& diagnostic)
+                               {
+                                   return diagnostic.message().find(text) != std::string::npos;
+                               });
 }
 
 std::optional<std::size_t> findType(const ProjectCompilation& compilation, std::string_view simpleName)
 {
-    if (compilation.nameLookup() == nullptr) return std::nullopt;
+    if (compilation.nameLookup() == nullptr)
+    {
+        return std::nullopt;
+    }
     const std::string suffix = "." + std::string(simpleName);
     for (std::size_t i = 0; i < compilation.nameLookup()->namedTypes().size(); ++i)
     {
         const auto& type = compilation.nameLookup()->namedTypes()[i];
-        if (type.identity.fullyQualifiedName() == simpleName ||
-            type.identity.fullyQualifiedName().ends_with(suffix)) return i;
+        if (type.identity.fullyQualifiedName() == simpleName || type.identity.fullyQualifiedName().ends_with(suffix))
+        {
+            return i;
+        }
     }
     return std::nullopt;
 }
 
-std::optional<std::size_t> findMember(
-    const ProjectCompilation& compilation, std::size_t typeOrdinal, std::string_view name)
+std::optional<std::size_t> findMember(const ProjectCompilation& compilation, std::size_t typeOrdinal,
+                                      std::string_view name)
 {
-    if (compilation.memberModel() == nullptr) return std::nullopt;
+    if (compilation.memberModel() == nullptr)
+    {
+        return std::nullopt;
+    }
     for (const std::size_t ordinal : compilation.memberModel()->membersOfType(typeOrdinal))
     {
         if (ordinal < compilation.memberModel()->members().size() &&
-            compilation.memberModel()->members()[ordinal].name == name) return ordinal;
+            compilation.memberModel()->members()[ordinal].name == name)
+        {
+            return ordinal;
+        }
     }
     return std::nullopt;
 }
 
 std::size_t countMirKind(const ProjectOopMirNode* node, ProjectOopMirNodeKind kind)
 {
-    if (node == nullptr) return 0;
+    if (node == nullptr)
+    {
+        return 0;
+    }
     std::size_t count = node->kind == kind ? 1U : 0U;
-    for (const auto& child : node->children) count += countMirKind(child.get(), kind);
+    for (const auto& child : node->children)
+    {
+        count += countMirKind(child.get(), kind);
+    }
     return count;
 }
 
 std::size_t countMirKind(const ProjectCompilation& compilation, ProjectOopMirNodeKind kind)
 {
-    if (compilation.oopMirModel() == nullptr) return 0;
+    if (compilation.oopMirModel() == nullptr)
+    {
+        return 0;
+    }
     std::size_t count = 0;
-    for (const auto& function : compilation.oopMirModel()->functions()) count += countMirKind(function.body.get(), kind);
+    for (const auto& function : compilation.oopMirModel()->functions())
+    {
+        count += countMirKind(function.body.get(), kind);
+    }
     return count;
 }
 
@@ -150,24 +174,30 @@ namespace Demo
     tests.expect(compilation.objectLayoutModel() != nullptr, "Stage 40 builds value layouts");
     tests.expect(compilation.oopMirModel() != nullptr, "Stage 40 builds OOP MIR with struct metadata");
     if (!ok || compilation.memberModel() == nullptr || compilation.objectLayoutModel() == nullptr ||
-        compilation.oopMirModel() == nullptr || compilation.nameLookup() == nullptr) return;
+        compilation.oopMirModel() == nullptr || compilation.nameLookup() == nullptr)
+    {
+        return;
+    }
 
     const auto pair = findType(compilation, "Pair");
     const auto word = findType(compilation, "Word");
     const auto nested = findType(compilation, "Nested");
     const auto harness = findType(compilation, "Harness");
     tests.expect(pair.has_value() && word.has_value() && nested.has_value() && harness.has_value(),
-        "all Stage 40 named types resolve");
-    if (!pair || !word || !nested || !harness) return;
+                 "all Stage 40 named types resolve");
+    if (!pair || !word || !nested || !harness)
+    {
+        return;
+    }
 
     tests.expect(compilation.nameLookup()->namedTypes()[*pair].kind == NamedTypeDeclarationKind::Struct,
-        "Pair remains nominally a struct, not a synthetic class");
+                 "Pair remains nominally a struct, not a synthetic class");
     tests.expect(compilation.memberModel()->membersOfType(*pair).size() == 5,
-        "Pair exposes two fields and three methods in the project member model");
+                 "Pair exposes two fields and three methods in the project member model");
     for (const auto memberOrdinal : compilation.memberModel()->membersOfType(*pair))
     {
         tests.expect(compilation.memberModel()->members()[memberOrdinal].declaringTypeIsStruct,
-            "every Pair member records a struct declaring type");
+                     "every Pair member records a struct declaring type");
     }
 
     const auto* pairLayout = compilation.objectLayoutModel()->structLayoutForType(*pair);
@@ -175,21 +205,20 @@ namespace Demo
     const auto* nestedLayout = compilation.objectLayoutModel()->structLayoutForType(*nested);
     const auto* classLayout = compilation.objectLayoutModel()->layoutForType(*harness);
     tests.expect(pairLayout != nullptr && pairLayout->size == 8 && pairLayout->alignment == 4,
-        "Pair has inline Windows x64 layout size 8 align 4");
-    tests.expect(pairLayout != nullptr && pairLayout->fields.size() == 2 &&
-            pairLayout->fields[0].offset == 0 && pairLayout->fields[1].offset == 4,
-        "Pair field offsets are 0 and 4");
+                 "Pair has inline Windows x64 layout size 8 align 4");
+    tests.expect(pairLayout != nullptr && pairLayout->fields.size() == 2 && pairLayout->fields[0].offset == 0 &&
+                     pairLayout->fields[1].offset == 4,
+                 "Pair field offsets are 0 and 4");
     tests.expect(wordLayout != nullptr && wordLayout->size == 4 && wordLayout->alignment == 2,
-        "Word has inline size 4 align 2");
+                 "Word has inline size 4 align 2");
     tests.expect(nestedLayout != nullptr && nestedLayout->size == 8 && nestedLayout->alignment == 2,
-        "Nested lays two Word values inline without object references");
-    tests.expect(nestedLayout != nullptr && nestedLayout->fields.size() == 2 &&
-            nestedLayout->fields[0].offset == 0 && nestedLayout->fields[1].offset == 4,
-        "nested struct field offsets use physical value layout");
+                 "Nested lays two Word values inline without object references");
+    tests.expect(nestedLayout != nullptr && nestedLayout->fields.size() == 2 && nestedLayout->fields[0].offset == 0 &&
+                     nestedLayout->fields[1].offset == 4,
+                 "nested struct field offsets use physical value layout");
     tests.expect(classLayout != nullptr && classLayout->headerSize == 8,
-        "class layout still carries its ClassDescriptor header independently of structs");
-    tests.expect(compilation.oopMirModel()->structLayouts().size() == 3,
-        "MIR retains all three struct value layouts");
+                 "class layout still carries its ClassDescriptor header independently of structs");
+    tests.expect(compilation.oopMirModel()->structLayouts().size() == 3, "MIR retains all three struct value layouts");
 
     const auto setA = findMember(compilation, *pair, "SetA");
     const auto echo = findMember(compilation, *pair, "Echo");
@@ -199,27 +228,25 @@ namespace Demo
         const auto& setMember = compilation.memberModel()->members()[*setA];
         const auto& echoMember = compilation.memberModel()->members()[*echo];
         tests.expect(setMember.kind == ClassMemberKind::Method && setMember.hasImplicitThis && !setMember.isStatic,
-            "struct instance method retains hidden this receiver");
+                     "struct instance method retains hidden this receiver");
         tests.expect(echoMember.kind == ClassMemberKind::Method && echoMember.isStatic && !echoMember.hasImplicitThis,
-            "struct static method has no hidden receiver");
+                     "struct static method has no hidden receiver");
         const auto* setFunction = compilation.oopMirModel()->functionForMember(*setA);
         const auto* echoFunction = compilation.oopMirModel()->functionForMember(*echo);
-        tests.expect(setFunction != nullptr && !setFunction->isStatic,
-            "MIR marks SetA as an instance callable");
-        tests.expect(echoFunction != nullptr && echoFunction->isStatic &&
-                echoFunction->parameterTypeKeys.size() == 1 &&
-                echoFunction->returnTypeKey == echoMember.declaredTypeKey,
-            "MIR preserves Pair-by-value parameter and return identity for Echo");
+        tests.expect(setFunction != nullptr && !setFunction->isStatic, "MIR marks SetA as an instance callable");
+        tests.expect(echoFunction != nullptr && echoFunction->isStatic && echoFunction->parameterTypeKeys.size() == 1 &&
+                         echoFunction->returnTypeKey == echoMember.declaredTypeKey,
+                     "MIR preserves Pair-by-value parameter and return identity for Echo");
     }
 
     tests.expect(countMirKind(compilation, ProjectOopMirNodeKind::LocalAddress) >= 5,
-        "struct locals become explicit addressable storage when used as receivers/field bases");
+                 "struct locals become explicit addressable storage when used as receivers/field bases");
     tests.expect(countMirKind(compilation, ProjectOopMirNodeKind::FieldAddress) >= 8,
-        "struct mutation and nested access preserve explicit field addresses");
+                 "struct mutation and nested access preserve explicit field addresses");
     tests.expect(countMirKind(compilation, ProjectOopMirNodeKind::DirectInstanceCall) >= 3,
-        "struct instance calls lower as ordinary direct calls");
+                 "struct instance calls lower as ordinary direct calls");
     tests.expect(countMirKind(compilation, ProjectOopMirNodeKind::DirectStaticCall) >= 1,
-        "struct static call lowers as an ordinary direct static call");
+                 "struct static call lowers as an ordinary direct static call");
 }
 
 void testDirectAbiCarriers(TestContext& tests, const std::filesystem::path& root)
@@ -250,12 +277,18 @@ namespace Demo
     std::string error;
     const bool ok = compilation.compileProjectOopMir(directory / "Stage40Abi.nsproj", error);
     tests.expect(ok && error.empty(), "1/2/4/8-byte struct ABI fixture reaches MIR");
-    if (!ok || compilation.nameLookup() == nullptr || compilation.oopMirModel() == nullptr) return;
+    if (!ok || compilation.nameLookup() == nullptr || compilation.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*compilation.nameLookup(), *compilation.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(), "Stage 40 direct struct ABI lowers to LLVM");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "Stage 40 direct carrier LLVM verifies before optimization");
     const std::string llvm = module->text();
@@ -268,38 +301,42 @@ namespace Demo
     // Y la de `Mutate` lleva ademas la comilla de cierre: el nombre va entrecomillado, asi que el
     // `(` de la lista de parametros no viene pegado al nombre sino a la comilla.
     tests.expect(llvm.find("Demo$2ES1__Echo__") != std::string::npos && llvm.find("define i8 @") != std::string::npos,
-        "1-byte struct uses an i8 direct carrier");
+                 "1-byte struct uses an i8 direct carrier");
     tests.expect(llvm.find("Demo$2ES2__Echo__") != std::string::npos && llvm.find("define i16 @") != std::string::npos,
-        "2-byte struct uses an i16 direct carrier");
+                 "2-byte struct uses an i16 direct carrier");
     tests.expect(llvm.find("Demo$2ES4__Echo__") != std::string::npos && llvm.find("define i32 @") != std::string::npos,
-        "4-byte struct uses an i32 direct carrier");
+                 "4-byte struct uses an i32 direct carrier");
     tests.expect(llvm.find("Demo$2ES8__Echo__") != std::string::npos && llvm.find("define i64 @") != std::string::npos,
-        "8-byte struct uses an i64 direct carrier");
+                 "8-byte struct uses an i64 direct carrier");
     tests.expect(llvm.find("Demo$2ES8__Mutate__builtin$3Aint\"(ptr %this, i32 %p0)") != std::string::npos,
-        "struct instance receiver ABI is an address-first ptr, not a copied value");
+                 "struct instance receiver ABI is an address-first ptr, not a copied value");
     tests.expect(llvm.find("%p0.addr = alloca i64") != std::string::npos &&
-            llvm.find("store i64 %p0, ptr %p0.addr") != std::string::npos,
-        "by-value S8 parameter is copied into callee-owned addressable storage");
+                     llvm.find("store i64 %p0, ptr %p0.addr") != std::string::npos,
+                 "by-value S8 parameter is copied into callee-owned addressable storage");
     // ESTA ERA UN VERDE FALSO Y NADIE LO VIO. Buscaba la AUSENCIA de `classdesc_Stage40Abi__Demo_S8`
     // --la forma vieja--, que desde el cambio de codificacion no puede aparecer jamas: la
     // comprobacion pasaba sola, sobre una cadena imposible, y habria seguido pasando aunque un
     // struct SI recibiera descriptor. Con el nombre real vuelve a medir lo que dice medir.
     tests.expect(llvm.find("classdesc_Stage40Abi$3A$3ADemo$2ES8") == std::string::npos,
-        "struct values do not receive a ClassDescriptor");
+                 "struct values do not receive a ClassDescriptor");
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(
         nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError);
     tests.expect(target != nullptr && targetError.empty(), "Stage 40 obtains Windows x64 target machine");
-    if (target == nullptr) return;
+    if (target == nullptr)
+    {
+        return;
+    }
     tests.expect(target->configureModuleForTarget(*module, targetError), "Stage 40 applies Windows x64 target layout");
     nativesharp::llvm_backend::LlvmOptimizer optimizer;
-    tests.expect(optimizer.optimize(*module, *target, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError),
+    tests.expect(
+        optimizer.optimize(*module, *target, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError),
         "Stage 40 direct struct ABI survives LLVM O2");
     tests.expect(module->verify(verifyError), "optimized Stage 40 LLVM remains verifier-clean");
     const auto object = directory / "stage40.obj";
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Stage 40 emits Windows x64 COFF with direct struct values");
+                 "Stage 40 emits Windows x64 COFF with direct struct values");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "Stage 40 object passes structural COFF verification");
     tests.expect(verifier.info().machine == 0x8664, "Stage 40 object machine is AMD64 / 0x8664");
@@ -314,8 +351,7 @@ void testExplicitBoundaries(TestContext& tests, const std::filesystem::path& roo
     // -- they change nothing about a struct's layout or its ABI, which is why they were never a
     // real restriction. Virtual dispatch and protected inheritance access remain invalid. A
     // destructor now makes an ordinary struct move-only; T06-F02 verifies its complete drop path.
-    const auto expectSyntaxInvalid =
-        [&](std::string_view name, std::string_view source, std::string_view reason)
+    const auto expectSyntaxInvalid = [&](std::string_view name, std::string_view source, std::string_view reason)
     {
         const auto directory = root / std::string(name);
         writeProject(directory, name);
@@ -325,15 +361,12 @@ void testExplicitBoundaries(TestContext& tests, const std::filesystem::path& roo
         const bool ok = compilation.compileProjectSyntax(directory / (std::string(name) + ".nsproj"), error);
         tests.expect(!ok, std::string(name) + " is rejected at syntax/member-shape boundary");
         tests.expect(hasDiagnosticText(compilation, reason),
-            std::string(name) + " explains why, rather than only that it is unsupported");
+                     std::string(name) + " explains why, rather than only that it is unsupported");
     };
 
-    expectSyntaxInvalid(
-        "StructVirtual", "struct S { public virtual int F() { return 0; } }",
-        "a struct method cannot be virtual, override, abstract or sealed");
-    expectSyntaxInvalid(
-        "StructProtected", "struct S { protected int X; }",
-        "a struct member cannot be protected");
+    expectSyntaxInvalid("StructVirtual", "struct S { public virtual int F() { return 0; } }",
+                        "a struct method cannot be virtual, override, abstract or sealed");
+    expectSyntaxInvalid("StructProtected", "struct S { protected int X; }", "a struct member cannot be protected");
 
     const auto expectSyntaxValid = [&](std::string_view name, std::string_view source)
     {
@@ -342,15 +375,13 @@ void testExplicitBoundaries(TestContext& tests, const std::filesystem::path& roo
         writeFile(directory / "Main.ns", source);
         ProjectCompilation compilation;
         std::string error;
-        tests.expect(
-            compilation.compileProjectSyntax(directory / (std::string(name) + ".nsproj"), error),
-            std::string(name) + " is accepted: it changes neither layout nor ABI");
+        tests.expect(compilation.compileProjectSyntax(directory / (std::string(name) + ".nsproj"), error),
+                     std::string(name) + " is accepted: it changes neither layout nor ABI");
     };
 
     expectSyntaxValid("StructConstructor", "struct S { public int X; public S(int x) { X = x; } }");
     expectSyntaxValid("StructProperty", "struct S { public int X { get; set; } }");
-    expectSyntaxValid(
-        "StructIndexer", "struct S { public int A; public int this[int i] { get { return A; } } }");
+    expectSyntaxValid("StructIndexer", "struct S { public int A; public int this[int i] { get { return A; } } }");
     expectSyntaxValid(
         "StructOperator",
         "struct S { public int A; public static S operator+(S l, S r) { S o; o.A = l.A + r.A; return o; } }");
@@ -364,15 +395,14 @@ void testExplicitBoundaries(TestContext& tests, const std::filesystem::path& roo
         const bool ok = compilation.compileProjectObjectLayouts(directory / "Recursive.nsproj", error);
         tests.expect(!ok, "recursive by-value struct is rejected as physically incomplete");
         tests.expect(hasDiagnosticText(compilation, "recursive by-value struct field"),
-            "recursive struct rejection identifies the by-value cycle");
+                     "recursive struct rejection identifies the by-value cycle");
     }
 
     {
         const auto directory = root / "Large";
         writeProject(directory, "Large");
-        writeFile(directory / "Main.ns",
-            "struct Large { public int A; public int B; public int Z; } "
-            "class H { public static Large Echo(Large value) { return value; } }");
+        writeFile(directory / "Main.ns", "struct Large { public int A; public int B; public int Z; } "
+                                         "class H { public static Large Echo(Large value) { return value; } }");
         ProjectCompilation compilation;
         std::string error;
         const bool ok = compilation.compileProjectOopMir(directory / "Large.nsproj", error);
@@ -381,8 +411,8 @@ void testExplicitBoundaries(TestContext& tests, const std::filesystem::path& roo
         {
             const auto large = findType(compilation, "Large");
             tests.expect(large.has_value() && compilation.objectLayoutModel() != nullptr &&
-                    compilation.objectLayoutModel()->structLayoutForType(*large)->size == 12,
-                "large struct layout is computed exactly before ABI classification");
+                             compilation.objectLayoutModel()->structLayoutForType(*large)->size == 12,
+                         "large struct layout is computed exactly before ABI classification");
             nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
             auto module = lowerer.lower(*compilation.nameLookup(), *compilation.oopMirModel());
             // HISTORY: this used to assert REJECTION ("supports only 1, 2, 4 or 8-byte
@@ -391,12 +421,12 @@ void testExplicitBoundaries(TestContext& tests, const std::filesystem::path& roo
             // ground truth): the 12-byte struct lowers with a pointer parameter and an
             // sret([12 x i8]) return, and the direct 1/2/4/8 classification above stays intact.
             tests.expect(module != nullptr && lowerer.error().empty(),
-                "12-byte struct now lowers through the Win64 indirect ABI (" + lowerer.error() + ")");
+                         "12-byte struct now lowers through the Win64 indirect ABI (" + lowerer.error() + ")");
             if (module != nullptr)
             {
                 const std::string llvm = module->text();
                 tests.expect(llvm.find("sret([12 x i8])") != std::string::npos,
-                    "the 12-byte return travels through an sret([12 x i8]) slot");
+                             "the 12-byte return travels through an sret([12 x i8]) slot");
             }
         }
     }
@@ -435,13 +465,12 @@ class H
         // which methods write, which is effect analysis this compiler does not do -- and the same
         // rule would have to reject `(a + b).LengthSquared`, which is exactly the code the round
         // exists to make writable.
-        tests.expect(
-            compilation.compileProjectOopHir(directory / "TemporaryReceiver.nsproj", error),
-            "a struct temporary receiver is materialized rather than refused");
+        tests.expect(compilation.compileProjectOopHir(directory / "TemporaryReceiver.nsproj", error),
+                     "a struct temporary receiver is materialized rather than refused");
         tests.expect(error.empty(), "materializing a temporary receiver reports no error");
     }
 }
-}
+} // namespace
 
 int main()
 {

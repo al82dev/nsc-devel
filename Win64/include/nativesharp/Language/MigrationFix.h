@@ -12,4 +12,4 @@ struct MigrationFix final
     std::string replacement;
     bool meaningProvenEquivalent = false;
 };
-}
+} // namespace nativesharp::language

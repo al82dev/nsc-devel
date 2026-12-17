@@ -26,4 +26,4 @@ private:
     const DominatorTree* tree_;
     std::unordered_map<const cfg::CfgNode*, std::vector<const cfg::CfgNode*>> frontiers_;
 };
-}
+} // namespace nativesharp::dominance

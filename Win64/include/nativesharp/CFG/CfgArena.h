@@ -9,7 +9,7 @@ namespace nativesharp::mir
 class MirBlock;
 class MirFunction;
 class MirModule;
-}
+} // namespace nativesharp::mir
 
 namespace nativesharp::cfg
 {
@@ -37,4 +37,4 @@ private:
     std::vector<CfgNode*> nodes_;
     std::vector<CfgEdge*> edges_;
 };
-}
+} // namespace nativesharp::cfg

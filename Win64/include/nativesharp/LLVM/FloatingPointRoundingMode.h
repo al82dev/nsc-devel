@@ -10,4 +10,4 @@ enum class FloatingPointRoundingMode
     Upward,
     Downward
 };
-}
+} // namespace nativesharp::llvm_backend

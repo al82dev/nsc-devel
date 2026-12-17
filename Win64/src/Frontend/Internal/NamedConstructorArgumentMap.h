@@ -16,4 +16,4 @@ struct NamedConstructorArgumentMap final
     bool usesExpandedParameterPack = false;
     bool synthesizesEmptyParameterPack = false;
 };
-}
+} // namespace nativesharp::frontend::internal

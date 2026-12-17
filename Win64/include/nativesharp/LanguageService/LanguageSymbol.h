@@ -17,4 +17,4 @@ struct LanguageSymbol final
     TextRange selectionRange;
     bool renameable = false;
 };
-}
+} // namespace nativesharp::language_service

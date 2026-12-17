@@ -11,4 +11,4 @@ enum class ProjectNameLookup::Stage : std::uint8_t
     Enter,
     AfterArrayCounts
 };
-}
+} // namespace nativesharp::frontend

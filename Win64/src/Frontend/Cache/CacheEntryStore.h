@@ -13,28 +13,18 @@ namespace nativesharp::frontend::internal
 class CacheEntryStore final
 {
 public:
-    CacheEntryStore(
-        std::atomic<unsigned long long>& temporaryOrdinal,
-        std::string_view metadataHeader,
-        std::string_view metadataLabel,
-        std::string_view publicationLabel,
-        bool writeThrough,
-        bool extendedWindowsPaths) noexcept;
+    CacheEntryStore(std::atomic<unsigned long long>& temporaryOrdinal, std::string_view metadataHeader,
+                    std::string_view metadataLabel, std::string_view publicationLabel, bool writeThrough,
+                    bool extendedWindowsPaths) noexcept;
 
     static bool validKey(std::string_view key) noexcept;
 
     std::filesystem::path temporarySibling(const std::filesystem::path& destination) const;
-    bool replaceFileAtomically(
-        const std::filesystem::path& temporary,
-        const std::filesystem::path& destination,
-        std::string& error) const;
+    bool replaceFileAtomically(const std::filesystem::path& temporary, const std::filesystem::path& destination,
+                               std::string& error) const;
     bool readMetadata(const std::filesystem::path& path, CacheMetadata& metadata) const;
-    bool writeMetadataAtomically(
-        const std::filesystem::path& destination,
-        std::string_view key,
-        std::string_view digest,
-        std::uintmax_t size,
-        std::string& error) const;
+    bool writeMetadataAtomically(const std::filesystem::path& destination, std::string_view key,
+                                 std::string_view digest, std::uintmax_t size, std::string& error) const;
 
 private:
     std::filesystem::path filesystemPath(const std::filesystem::path& path) const;
@@ -46,4 +36,4 @@ private:
     bool writeThrough_;
     bool extendedWindowsPaths_;
 };
-}
+} // namespace nativesharp::frontend::internal

@@ -11,9 +11,8 @@
 namespace nativesharp::parser
 {
 using lexer::TokenKind;
-Parser::PatternIterationParser::PatternIterationParser(
-    Parser& parser,
-    bool implicitBinding)
+
+Parser::PatternIterationParser::PatternIterationParser(Parser& parser, bool implicitBinding)
     : parser_(parser), implicitBinding_(implicitBinding)
 {
 }
@@ -30,10 +29,7 @@ Parser::Pattern Parser::PatternIterationParser::run()
     return takeValue();
 }
 
-void Parser::PatternIterationParser::schedule(
-    WorkKind kind,
-    bool implicitBinding,
-    std::size_t begin)
+void Parser::PatternIterationParser::schedule(WorkKind kind, bool implicitBinding, std::size_t begin)
 {
     Work work;
     work.kind = kind;
@@ -58,24 +54,36 @@ void Parser::PatternIterationParser::dispatch(Work work)
 {
     switch (work.kind)
     {
-        case WorkKind::ParseOr: return parseOr(work.implicitBinding);
-        case WorkKind::FinishOr: return finishOr(std::move(work));
-        case WorkKind::ParseAnd: return parseAnd(work.implicitBinding);
-        case WorkKind::FinishAnd: return finishAnd(std::move(work));
-        case WorkKind::ParsePrimary: return parsePrimary(work.implicitBinding);
-        case WorkKind::FinishNot: return finishNot(work.begin);
-        case WorkKind::ContinueList: return continueList(std::move(work));
-        case WorkKind::FinishListChild: return finishListChild(std::move(work));
-        case WorkKind::FinishParenthesizedFirst:
-            return finishParenthesizedFirst(work.begin);
-        case WorkKind::ContinueTuple: return continueTuple(std::move(work));
-        case WorkKind::FinishTupleChild: return finishTupleChild(std::move(work));
-        case WorkKind::ContinueStruct: return continueStruct(std::move(work));
-        case WorkKind::FinishStructChild: return finishStructChild(std::move(work));
-        case WorkKind::ContinueNamedPayload:
-            return continueNamedPayload(std::move(work));
-        case WorkKind::FinishNamedPayloadChild:
-            return finishNamedPayloadChild(std::move(work));
+    case WorkKind::ParseOr:
+        return parseOr(work.implicitBinding);
+    case WorkKind::FinishOr:
+        return finishOr(std::move(work));
+    case WorkKind::ParseAnd:
+        return parseAnd(work.implicitBinding);
+    case WorkKind::FinishAnd:
+        return finishAnd(std::move(work));
+    case WorkKind::ParsePrimary:
+        return parsePrimary(work.implicitBinding);
+    case WorkKind::FinishNot:
+        return finishNot(work.begin);
+    case WorkKind::ContinueList:
+        return continueList(std::move(work));
+    case WorkKind::FinishListChild:
+        return finishListChild(std::move(work));
+    case WorkKind::FinishParenthesizedFirst:
+        return finishParenthesizedFirst(work.begin);
+    case WorkKind::ContinueTuple:
+        return continueTuple(std::move(work));
+    case WorkKind::FinishTupleChild:
+        return finishTupleChild(std::move(work));
+    case WorkKind::ContinueStruct:
+        return continueStruct(std::move(work));
+    case WorkKind::FinishStructChild:
+        return finishStructChild(std::move(work));
+    case WorkKind::ContinueNamedPayload:
+        return continueNamedPayload(std::move(work));
+    case WorkKind::FinishNamedPayloadChild:
+        return finishNamedPayloadChild(std::move(work));
     }
 }
 
@@ -111,8 +119,8 @@ void Parser::PatternIterationParser::finishOr(Work work)
         schedule(WorkKind::ParseAnd, implicitBinding);
         return;
     }
-    work.pattern.range = SourceRange(
-        work.pattern.children.front().range.begin(), work.pattern.children.back().range.end());
+    work.pattern.range =
+        SourceRange(work.pattern.children.front().range.begin(), work.pattern.children.back().range.end());
     values_.push_back(std::move(work.pattern));
 }
 
@@ -148,8 +156,8 @@ void Parser::PatternIterationParser::finishAnd(Work work)
         schedule(WorkKind::ParsePrimary, implicitBinding);
         return;
     }
-    work.pattern.range = SourceRange(
-        work.pattern.children.front().range.begin(), work.pattern.children.back().range.end());
+    work.pattern.range =
+        SourceRange(work.pattern.children.front().range.begin(), work.pattern.children.back().range.end());
     values_.push_back(std::move(work.pattern));
 }
 
@@ -182,14 +190,14 @@ void Parser::PatternIterationParser::parsePrimary(bool implicitBinding)
         schedule(std::move(list));
         return;
     }
-    if (parser_.at(TokenKind::KwVar) || parser_.at(TokenKind::KwMove) ||
-        parser_.atContextualKeyword("copy") || parser_.atContextualKeyword("ref"))
+    if (parser_.at(TokenKind::KwVar) || parser_.at(TokenKind::KwMove) || parser_.atContextualKeyword("copy") ||
+        parser_.atContextualKeyword("ref"))
     {
         values_.push_back(parser_.parseBindingPattern(begin));
         return;
     }
-    if (parser_.at(TokenKind::Less) || parser_.at(TokenKind::LessEqual) ||
-        parser_.at(TokenKind::Greater) || parser_.at(TokenKind::GreaterEqual))
+    if (parser_.at(TokenKind::Less) || parser_.at(TokenKind::LessEqual) || parser_.at(TokenKind::Greater) ||
+        parser_.at(TokenKind::GreaterEqual))
     {
         values_.push_back(parser_.parseRelationalPattern(begin));
         return;
@@ -224,12 +232,13 @@ void Parser::PatternIterationParser::parsePrimary(bool implicitBinding)
         parseNamed(begin, implicitBinding);
         return;
     }
-    parser_.diagnostics_.report(
-        diagnostics::DiagnosticId::ExpectedToken,
-        diagnostics::DiagnosticSeverity::Error,
-        parser_.current().range(),
-        "expected wildcard, literal, binding, tuple, struct, variant, range, or list pattern");
-    if (!parser_.at(TokenKind::EndOfFile)) parser_.consume();
+    parser_.diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                                parser_.current().range(),
+                                "expected wildcard, literal, binding, tuple, struct, variant, range, or list pattern");
+    if (!parser_.at(TokenKind::EndOfFile))
+    {
+        parser_.consume();
+    }
     Pattern error;
     error.range = start;
     values_.push_back(std::move(error));
@@ -256,13 +265,15 @@ void Parser::PatternIterationParser::continueList(Work work)
     if (parser_.consumeIf(TokenKind::DotDot))
     {
         if (work.pattern.restIndex.has_value())
+        {
             parser_.diagnostics_.report(
-                diagnostics::DiagnosticId::InvalidOperand,
-                diagnostics::DiagnosticSeverity::Error,
-                parser_.tokens_[parser_.index_ - 1].range(),
-                "a list pattern accepts at most one rest element");
+                diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
+                parser_.tokens_[parser_.index_ - 1].range(), "a list pattern accepts at most one rest element");
+        }
         else
+        {
             work.pattern.restIndex = work.pattern.children.size();
+        }
         if (parser_.at(TokenKind::Comma) || parser_.at(TokenKind::RightBracket))
         {
             Pattern rest;
@@ -376,11 +387,10 @@ void Parser::PatternIterationParser::continueStruct(Work work)
     const lexer::Token& field = parser_.consume();
     const std::string fieldName(field.lexeme());
     if (!work.fields.insert(fieldName).second)
-        parser_.diagnostics_.report(
-            diagnostics::DiagnosticId::DuplicateSymbol,
-            diagnostics::DiagnosticSeverity::Error,
-            field.range(),
-            "duplicate field '" + fieldName + "' in struct pattern");
+    {
+        parser_.diagnostics_.report(diagnostics::DiagnosticId::DuplicateSymbol, diagnostics::DiagnosticSeverity::Error,
+                                    field.range(), "duplicate field '" + fieldName + "' in struct pattern");
+    }
     work.pattern.fieldNames.push_back(fieldName);
     if (parser_.consumeIf(TokenKind::Colon))
     {
@@ -415,9 +425,7 @@ void Parser::PatternIterationParser::finishStructElement(Work work, Pattern chil
     values_.push_back(std::move(work.pattern));
 }
 
-void Parser::PatternIterationParser::parseNamed(
-    std::size_t begin,
-    bool implicitBinding)
+void Parser::PatternIterationParser::parseNamed(std::size_t begin, bool implicitBinding)
 {
     Pattern result;
     const lexer::Token& name = parser_.consume();
@@ -468,10 +476,8 @@ void Parser::PatternIterationParser::finishNamedPayloadChild(Work work)
 void Parser::PatternIterationParser::finishNamedPayload(Work work)
 {
     parser_.expect(TokenKind::RightParen, "')' after variant/positional payload pattern");
-    work.pattern.kind = parser_.isKnownTypeName(work.pattern.name)
-        ? PatternKind::Positional
-        : PatternKind::Variant;
+    work.pattern.kind = parser_.isKnownTypeName(work.pattern.name) ? PatternKind::Positional : PatternKind::Variant;
     work.pattern.range = parser_.tokenRangeFrom(work.begin);
     values_.push_back(std::move(work.pattern));
 }
-}
+} // namespace nativesharp::parser

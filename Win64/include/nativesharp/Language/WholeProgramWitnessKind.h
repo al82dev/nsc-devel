@@ -11,4 +11,4 @@ enum class WholeProgramWitnessKind
     DllHostPlugin,
     AsyncServer
 };
-}
+} // namespace nativesharp::language

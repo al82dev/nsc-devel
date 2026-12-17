@@ -18,12 +18,17 @@ namespace nativesharp::interop
 inline std::optional<CppType> cAtomicPointeeCarrier(const CppType& type)
 {
     if (type.kind != CppTypeKind::Pointer || !type.element || type.element->kind != CppTypeKind::Atomic ||
-        !type.element->element) return std::nullopt;
+        !type.element->element)
+    {
+        return std::nullopt;
+    }
     const auto kind = type.element->element->kind;
     if (kind != CppTypeKind::Boolean && kind != CppTypeKind::SignedInteger && kind != CppTypeKind::UnsignedInteger &&
         kind != CppTypeKind::Floating && kind != CppTypeKind::Pointer && kind != CppTypeKind::Enumeration &&
         kind != CppTypeKind::Record)
+    {
         return std::nullopt;
+    }
     CppType mapped = type;
     auto element = std::make_shared<CppType>(*type.element->element);
     element->isConst = element->isConst || type.element->isConst;
@@ -31,4 +36,4 @@ inline std::optional<CppType> cAtomicPointeeCarrier(const CppType& type)
     mapped.element = std::move(element);
     return mapped;
 }
-}
+} // namespace nativesharp::interop

@@ -12,4 +12,4 @@ struct PublicApiSymbol final
     std::string layoutContract;
     bool isPublic = true;
 };
-}
+} // namespace nativesharp::language

@@ -10,4 +10,4 @@ enum class MonitorCoreCallFrameStage : std::uint8_t
     Timeout,
     Ready,
 };
-}
+} // namespace nativesharp::frontend::internal

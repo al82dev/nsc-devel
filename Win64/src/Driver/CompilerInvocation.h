@@ -29,19 +29,16 @@ struct CompilerInvocation final
     std::vector<std::string_view> arguments;
     std::string projectConfiguredOutput;
 
-    llvm_backend::LlvmOptimizationLevel optimizationLevel =
-        llvm_backend::LlvmOptimizationLevel::O0;
+    llvm_backend::LlvmOptimizationLevel optimizationLevel = llvm_backend::LlvmOptimizationLevel::O0;
     std::optional<CompilationProfile> compilationProfile;
     bool optimizationLevelSeen = false;
     bool compilationProfileSeen = false;
 
-    llvm_backend::DebugInformationKind debugInformation =
-        llvm_backend::DebugInformationKind::None;
+    llvm_backend::DebugInformationKind debugInformation = llvm_backend::DebugInformationKind::None;
     std::vector<llvm_backend::DebugPrefixMap> debugPrefixMaps;
     bool debugInformationSeen = false;
 
-    llvm_backend::LinkTimeOptimizationMode linkTimeOptimization =
-        llvm_backend::LinkTimeOptimizationMode::None;
+    llvm_backend::LinkTimeOptimizationMode linkTimeOptimization = llvm_backend::LinkTimeOptimizationMode::None;
     bool linkTimeOptimizationSeen = false;
     bool incrementalLink = false;
     bool addressSanitizer = false;
@@ -58,16 +55,13 @@ struct CompilerInvocation final
     // ES: T19-036. --cpu-level=<nivel>, o el CpuLevel del proyecto raiz si falta la opcion.
     std::optional<std::string> cpuLevel;
     bool cpuLevelSeen = false;
-    linker::WindowsExecutableSubsystem subsystem =
-        linker::WindowsExecutableSubsystem::Console;
+    linker::WindowsExecutableSubsystem subsystem = linker::WindowsExecutableSubsystem::Console;
     bool subsystemSeen = false;
     std::vector<std::filesystem::path> extraLinkLibraries;
     std::string linkerSelection;
 
-    llvm_backend::FloatingPointMode floatingPointMode =
-        llvm_backend::FloatingPointMode::Precise;
-    llvm_backend::FmaContractPolicy fmaContractPolicy =
-        llvm_backend::FmaContractPolicy::Off;
+    llvm_backend::FloatingPointMode floatingPointMode = llvm_backend::FloatingPointMode::Precise;
+    llvm_backend::FmaContractPolicy fmaContractPolicy = llvm_backend::FmaContractPolicy::Off;
     llvm_backend::FloatingPointRoundingMode floatingPointRoundingMode =
         llvm_backend::FloatingPointRoundingMode::Dynamic;
     llvm_backend::FloatingPointDenormalMode floatingPointDenormalMode =
@@ -93,7 +87,7 @@ struct CompilerInvocation final
     bool libraryReferenceRootSeen = false;
     bool genericInstantiationDepthSeen = false;
     bool genericInstantiationCountSeen = false;
-#if 0 // INSTRUMENTATION CODE: parser state for parked generics breadcrumbs.
+#if 0  // INSTRUMENTATION CODE: parser state for parked generics breadcrumbs.
     bool genericsTraceSeen = false;
 #endif // INSTRUMENTATION CODE
 
@@ -109,7 +103,7 @@ struct CompilerInvocation final
     std::uintmax_t artifactCacheMaximumBytes = 0;
 };
 
-#if 0 // INSTRUMENTATION CODE: exact trace-opening hook, intentionally disabled.
+#if 0  // INSTRUMENTATION CODE: exact trace-opening hook, intentionally disabled.
 ExitCode openCompilerGenericsTrace(
     const std::filesystem::path& path,
     std::string_view displayPath,
@@ -119,28 +113,19 @@ ExitCode openCompilerGenericsTrace(
 
 // Parses options and applies root-project defaults without dispatching an action. Diagnostics and
 // exit codes deliberately retain the existing Driver::run contract.
-ExitCode parseCompilerInvocation(
-    std::span<const std::string_view> arguments,
-    compilation::ProjectLoader& projectLoader,
-    CompilerInvocation& invocation,
-    std::ostream& error);
+ExitCode parseCompilerInvocation(std::span<const std::string_view> arguments, compilation::ProjectLoader& projectLoader,
+                                 CompilerInvocation& invocation, std::ostream& error);
 
 // Internal linear argv pass. Project/profile defaults remain in parseCompilerInvocation so this
 // operation owns only option recognition and normalized positional arguments.
-ExitCode parseCompilerOptions(
-    std::span<const std::string_view> arguments,
-    CompilerInvocation& invocation,
-    std::ostream& error);
+ExitCode parseCompilerOptions(std::span<const std::string_view> arguments, CompilerInvocation& invocation,
+                              std::ostream& error);
 
 // Validates option/action combinations after Driver installs and reports the floating-point
 // contract, preserving the historical ordering of observable output.
-ExitCode validateCompilerInvocation(
-    CompilerInvocation& invocation,
-    std::ostream& error);
+ExitCode validateCompilerInvocation(CompilerInvocation& invocation, std::ostream& error);
 
 // Link-only validation deliberately remains a second step: the established driver contract
 // prunes/reports the artifact cache before rejecting an unsupported LTO or incremental-link mode.
-ExitCode validateCompilerLinkOptions(
-    const CompilerInvocation& invocation,
-    std::ostream& error);
-}
+ExitCode validateCompilerLinkOptions(const CompilerInvocation& invocation, std::ostream& error);
+} // namespace nativesharp::driver

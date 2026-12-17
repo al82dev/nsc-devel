@@ -51,7 +51,7 @@ std::vector<std::string> splitQualifiedName(const std::string& name)
     }
     return segments;
 }
-}
+} // namespace
 
 bool ProjectNameLookup::installImportedNamespaces(diagnostics::DiagnosticEngine& diagnostics)
 {
@@ -60,9 +60,8 @@ bool ProjectNameLookup::installImportedNamespaces(diagnostics::DiagnosticEngine&
         if (owner >= modules_.size() || name.empty() || name.front() == '.' || name.back() == '.' ||
             name.find("..") != std::string::npos)
         {
-            diagnostics.report(diagnostics::DiagnosticId::InvalidType,
-                diagnostics::DiagnosticSeverity::Error, SourceRange{},
-                "invalid imported C/C++ namespace owner or name");
+            diagnostics.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error,
+                               SourceRange{}, "invalid imported C/C++ namespace owner or name");
             return false;
         }
         modules_[owner]->globalNamespace().ensureNamespace(splitQualifiedName(name));
@@ -78,35 +77,29 @@ void ProjectNameLookup::finalizeNamespaceDeclarations()
     {
         const NamespaceFunctionDeclaration& function = namespaceFunctions_[ordinal];
         std::vector<std::string> segments = splitQualifiedName(function.namespaceName);
-        modules_[function.projectOrdinal]->globalNamespace()
-            .ensureNamespace(segments).addFunctionOrdinal(ordinal);
+        modules_[function.projectOrdinal]->globalNamespace().ensureNamespace(segments).addFunctionOrdinal(ordinal);
     }
 }
 
-void ProjectNameLookup::predeclareNamespace(
-    const ProjectSyntaxUnit& unit,
-    const ast::AstNode* node,
-    const std::vector<std::string>& namespaceSegments,
-    const std::vector<compilation::TypeNameSegment>& containingTypes,
-    const std::string& sourcePath,
-    UnitDeclarationIndex& index) const
+void ProjectNameLookup::predeclareNamespace(const ProjectSyntaxUnit& unit, const ast::AstNode* node,
+                                            const std::vector<std::string>& namespaceSegments,
+                                            const std::vector<compilation::TypeNameSegment>& containingTypes,
+                                            const std::string& sourcePath, UnitDeclarationIndex& index) const
 {
     std::vector<std::string> nestedNamespace = namespaceSegments;
     const std::vector<std::string> declaredSegments = splitQualifiedName(node->text());
-    nestedNamespace.insert(
-        nestedNamespace.end(), declaredSegments.begin(), declaredSegments.end());
+    nestedNamespace.insert(nestedNamespace.end(), declaredSegments.begin(), declaredSegments.end());
     index.namespaces.push_back(nestedNamespace);
     for (const ast::AstNode* child : node->children())
+    {
         predeclareNode(unit, child, nestedNamespace, containingTypes, sourcePath, index);
+    }
 }
 
-void ProjectNameLookup::bindScope(
-    const ProjectSyntaxUnit& unit,
-    const ast::AstNode* scopeNode,
-    const std::vector<std::string>& namespaceSegments,
-    const LookupEnvironment& inheritedEnvironment,
-    diagnostics::DiagnosticEngine& diagnostics,
-    UnitBindingIndex& index)
+void ProjectNameLookup::bindScope(const ProjectSyntaxUnit& unit, const ast::AstNode* scopeNode,
+                                  const std::vector<std::string>& namespaceSegments,
+                                  const LookupEnvironment& inheritedEnvironment,
+                                  diagnostics::DiagnosticEngine& diagnostics, UnitBindingIndex& index)
 {
     LookupEnvironment environment = inheritedEnvironment;
     diagnostics::DiagnosticEngine prepassDiagnostics(diagnostics.errorLimit());
@@ -132,15 +125,15 @@ void ProjectNameLookup::bindScope(
     }
 }
 
-bool ProjectNameLookup::bindNamespaceDeclaration(
-    const ProjectSyntaxUnit& unit,
-    const ast::AstNode* node,
-    const std::vector<std::string>& namespaceSegments,
-    const LookupEnvironment& environment,
-    diagnostics::DiagnosticEngine& diagnostics,
-    UnitBindingIndex& index)
+bool ProjectNameLookup::bindNamespaceDeclaration(const ProjectSyntaxUnit& unit, const ast::AstNode* node,
+                                                 const std::vector<std::string>& namespaceSegments,
+                                                 const LookupEnvironment& environment,
+                                                 diagnostics::DiagnosticEngine& diagnostics, UnitBindingIndex& index)
 {
-    if (node->kind() != ast::AstNodeKind::NamespaceDeclaration) return false;
+    if (node->kind() != ast::AstNodeKind::NamespaceDeclaration)
+    {
+        return false;
+    }
     std::vector<std::string> nestedNamespace = namespaceSegments;
     const std::vector<std::string> segments = splitQualifiedName(node->text());
     nestedNamespace.insert(nestedNamespace.end(), segments.begin(), segments.end());
@@ -148,45 +141,56 @@ bool ProjectNameLookup::bindNamespaceDeclaration(
     return true;
 }
 
-std::vector<std::string> ProjectNameLookup::effectiveTypeNamespace(
-    const ast::TypeSyntax* syntax,
-    const std::vector<std::string>& namespaceSegments)
+std::vector<std::string> ProjectNameLookup::effectiveTypeNamespace(const ast::TypeSyntax* syntax,
+                                                                   const std::vector<std::string>& namespaceSegments)
 {
     // Companion override for the lexical namespace -- see TypeSyntax::originNamespace. Without
     // this, "Payload" would still be searched under the TEMPLATE's own namespace (e.g.
     // "NativeSharp.Core.Collections.Generic"), never finding a type declared only in the
     // requesting project's OWN namespace (e.g. "Stage52LibTest").
     if (syntax->originNamespace().has_value())
+    {
         return splitQualifiedName(syntax->originNamespace().value());
+    }
     // Older/current clones from a consumer in the global namespace carry the project
     // override but no namespace string. That still means "global namespace of the origin
     // project", never "template namespace".
-    if (syntax->originProjectOrdinal().has_value()) return {};
+    if (syntax->originProjectOrdinal().has_value())
+    {
+        return {};
+    }
     return namespaceSegments;
 }
 
-std::vector<std::size_t> ProjectNameLookup::resolveTypeCandidates(
-    std::size_t projectOrdinal,
-    const std::vector<std::string>& namespaceSegments,
-    const LookupEnvironment& environment,
-    const std::string& writtenName) const
+std::vector<std::size_t> ProjectNameLookup::resolveTypeCandidates(std::size_t projectOrdinal,
+                                                                  const std::vector<std::string>& namespaceSegments,
+                                                                  const LookupEnvironment& environment,
+                                                                  const std::string& writtenName) const
 {
     const std::size_t moduleSeparator = writtenName.find("::");
-    const auto canonicalize = [&](std::vector<std::size_t> values) {
+    const auto canonicalize = [&](std::vector<std::size_t> values)
+    {
         std::vector<std::size_t> result;
         for (const auto value : values)
         {
             const auto canonical = canonicalCppTypeOrdinal(value);
-            if (std::find(result.begin(), result.end(), canonical) == result.end()) result.push_back(canonical);
+            if (std::find(result.begin(), result.end(), canonical) == result.end())
+            {
+                result.push_back(canonical);
+            }
         }
         return result;
     };
     if (moduleSeparator != std::string::npos)
-        return canonicalize(resolveModuleQualifiedTypeCandidates(
-            projectOrdinal, writtenName, moduleSeparator));
+    {
+        return canonicalize(resolveModuleQualifiedTypeCandidates(projectOrdinal, writtenName, moduleSeparator));
+    }
 
     const std::vector<std::string> nameSegments = splitQualifiedName(writtenName);
-    if (nameSegments.empty() || projectOrdinal >= typesByModule_.size()) return {};
+    if (nameSegments.empty() || projectOrdinal >= typesByModule_.size())
+    {
+        return {};
+    }
 
     // LA ESCALA VIENE DE FUERA, de `qualifiedNameLadder`. Este bucle NO decide el orden: lo
     // recorre. Lo que decide, y lo que sigue viviendo aqui, es COMO se sondea cada escalon --que
@@ -196,8 +200,8 @@ std::vector<std::size_t> ProjectNameLookup::resolveTypeCandidates(
     // Antes el orden estaba escrito aqui y COPIADO, mas simple y por tanto distinto, dentro de
     // `ProjectGenericModel`. Ver QualifiedNameLadder.h.
     const std::vector<std::string> enclosing = enclosingTypeSpellings(environment);
-    const bool simpleName = nameSegments.size() == 1 &&
-        environment.aliases.find(nameSegments.front()) == environment.aliases.end();
+    const bool simpleName =
+        nameSegments.size() == 1 && environment.aliases.find(nameSegments.front()) == environment.aliases.end();
     QualifiedNameSite site;
     site.namespaceSegments = namespaceSegments;
     site.enclosingTypeNames = enclosing;
@@ -207,16 +211,18 @@ std::vector<std::size_t> ProjectNameLookup::resolveTypeCandidates(
     {
         std::vector<std::size_t> found;
         for (const std::string& candidate : rung.spellings)
-            appendQualifiedTypeCandidate(
-                found, projectOrdinal, environment, candidate, rung.tier, simpleName);
-        if (!found.empty()) return canonicalize(std::move(found));
+        {
+            appendQualifiedTypeCandidate(found, projectOrdinal, environment, candidate, rung.tier, simpleName);
+        }
+        if (!found.empty())
+        {
+            return canonicalize(std::move(found));
+        }
     }
     return {};
 }
 
-bool ProjectNameLookup::namespaceExistsVisible(
-    std::size_t projectOrdinal,
-    const std::string& namespaceName) const
+bool ProjectNameLookup::namespaceExistsVisible(std::size_t projectOrdinal, const std::string& namespaceName) const
 {
     const std::vector<std::string> segments = splitQualifiedName(namespaceName);
     if (projectOrdinal >= modules_.size())
@@ -238,4 +244,4 @@ bool ProjectNameLookup::namespaceExistsVisible(
     return false;
 }
 
-}
+} // namespace nativesharp::frontend

@@ -135,15 +135,22 @@ std::string extractFunctionBody(const std::string& llvm, std::string_view nameFr
     while (true)
     {
         const std::size_t defineAt = llvm.find("\ndefine ", searchFrom);
-        if (defineAt == std::string::npos) return {};
+        if (defineAt == std::string::npos)
+        {
+            return {};
+        }
         const std::size_t lineEnd = llvm.find('\n', defineAt + 1);
-        const std::string headerLine = llvm.substr(defineAt, lineEnd == std::string::npos ? std::string::npos : lineEnd - defineAt);
+        const std::string headerLine =
+            llvm.substr(defineAt, lineEnd == std::string::npos ? std::string::npos : lineEnd - defineAt);
         const std::size_t bodyEnd = llvm.find("\n}", defineAt);
         if (headerLine.find(nameFragment) != std::string::npos && bodyEnd != std::string::npos)
         {
             return llvm.substr(defineAt, bodyEnd + 2 - defineAt);
         }
-        if (bodyEnd == std::string::npos) return {};
+        if (bodyEnd == std::string::npos)
+        {
+            return {};
+        }
         searchFrom = bodyEnd + 2;
     }
 }
@@ -157,26 +164,22 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 // Same as writeProject, but with a <ProjectReference> to another project's .nsproj file --
 // used by the Fix 6/7 cross-project fixtures (a shared "library" project referenced by a
 // consuming "application" project, exactly like NativeSharp.Core.Collections.Generic and the
 // application code that uses it).
-void writeProjectWithReference(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    const std::filesystem::path& referencedNsproj)
+void writeProjectWithReference(const std::filesystem::path& directory, std::string_view name,
+                               const std::filesystem::path& referencedNsproj)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /><ProjectReference Include=\"" +
-            referencedNsproj.generic_string() + "\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /><ProjectReference Include=\"" +
+                  referencedNsproj.generic_string() + "\" /></ItemGroup></Project>");
 }
 
 std::string diagnosticsText(const ProjectCompilation& compilation)
@@ -184,7 +187,10 @@ std::string diagnosticsText(const ProjectCompilation& compilation)
     std::string result;
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (!result.empty()) result += " | ";
+        if (!result.empty())
+        {
+            result += " | ";
+        }
         result += diagnostic.message();
     }
     return result;
@@ -193,27 +199,30 @@ std::string diagnosticsText(const ProjectCompilation& compilation)
 // Compiles a fixture all the way to a verified, emitted COFF object, exactly like a real build.
 // Returns the generated LLVM IR text (for callers that want to inspect specific instructions),
 // or an empty string on any failure (with a diagnostic already reported via `tests.expect`).
-std::string compileAndEmitObject(
-    TestContext& tests,
-    const std::filesystem::path& directory,
-    std::string_view label)
+std::string compileAndEmitObject(TestContext& tests, const std::filesystem::path& directory, std::string_view label)
 {
     ProjectCompilation mir;
     std::string error;
     const bool lowered = mir.compileProjectOopMir(directory / (directory.filename().string() + ".nsproj"), error);
-    tests.expect(lowered, std::string(label) + ": lowers to OOP MIR (" + error +
-        diagnosticsText(mir) + ")");
+    tests.expect(lowered, std::string(label) + ": lowers to OOP MIR (" + error + diagnosticsText(mir) + ")");
     tests.expect(error.empty(), std::string(label) + ": no MIR lowering error (" + error + ")");
-    if (!lowered || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return {};
+    if (!lowered || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return {};
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(),
-        std::string(label) + ": lowers to LLVM (" + lowerer.error() + ")");
-    if (module == nullptr) return {};
+                 std::string(label) + ": lowers to LLVM (" + lowerer.error() + ")");
+    if (module == nullptr)
+    {
+        return {};
+    }
 
     std::string verifyError;
-    tests.expect(module->verify(verifyError), std::string(label) + ": LLVM module verifies clean (" + verifyError + ")");
+    tests.expect(module->verify(verifyError),
+                 std::string(label) + ": LLVM module verifies clean (" + verifyError + ")");
 
     const std::string llvm = module->text();
 
@@ -223,17 +232,19 @@ std::string compileAndEmitObject(
 #else
     constexpr auto optimizationLevel = nativesharp::llvm_backend::LlvmOptimizationLevel::O2;
 #endif
-    auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(
-        optimizationLevel, targetError);
+    auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(optimizationLevel, targetError);
     tests.expect(target != nullptr && targetError.empty(), std::string(label) + ": obtains Windows x64 target machine");
-    if (target == nullptr) return llvm;
-    tests.expect(target->configureModuleForTarget(*module, targetError), std::string(label) + ": applies Windows x64 data layout");
+    if (target == nullptr)
+    {
+        return llvm;
+    }
+    tests.expect(target->configureModuleForTarget(*module, targetError),
+                 std::string(label) + ": applies Windows x64 data layout");
 
-    const auto object = std::filesystem::temp_directory_path() /
-        ("nativesharp_stage52_" + directory.filename().string() + ".obj");
-    tests.expect(
-        target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        std::string(label) + ": emits a real Windows x64 COFF object");
+    const auto object =
+        std::filesystem::temp_directory_path() / ("nativesharp_stage52_" + directory.filename().string() + ".obj");
+    tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
+                 std::string(label) + ": emits a real Windows x64 COFF object");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), std::string(label) + ": object passes structural COFF verification");
     std::error_code cleanupError;
@@ -336,8 +347,12 @@ namespace BoxAddClear
 }
 )NS");
 
-    const std::string llvm = compileAndEmitObject(tests, directory, "generic owned-array Add/Clear (ref T and value T)");
-    if (llvm.empty()) return;
+    const std::string llvm =
+        compileAndEmitObject(tests, directory, "generic owned-array Add/Clear (ref T and value T)");
+    if (llvm.empty())
+    {
+        return;
+    }
 
     // Fix 1's actual runtime effect: the reference-typed Box<Payload>.Clear() must call the
     // allocator-free hook at least once (one per Add'ed element), while nothing about the
@@ -345,7 +360,7 @@ namespace BoxAddClear
     // this is a coarse but meaningful sanity check that value-typed deletion did not silently
     // start freeing raw integers.
     tests.expect(llvm.find("__nativesharp_free") != std::string::npos,
-        "reference-typed Box<Payload>.Clear() still emits a real free call for each deleted element");
+                 "reference-typed Box<Payload>.Clear() still emits a real free call for each deleted element");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -412,10 +427,13 @@ namespace MoveArrayElement
 )NS");
 
     const std::string llvm = compileAndEmitObject(tests, directory, "move(items[i]) for ref T and value T");
-    if (llvm.empty()) return;
+    if (llvm.empty())
+    {
+        return;
+    }
 
     tests.expect(llvm.find("store ptr null") != std::string::npos,
-        "reference-typed move(items[i]) nulls the vacated slot to prevent later double-use/double-free");
+                 "reference-typed move(items[i]) nulls the vacated slot to prevent later double-use/double-free");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -477,16 +495,15 @@ namespace MoveRejectsIndexer
     bool foundExpectedMessage = false;
     for (const nativesharp::diagnostics::Diagnostic& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (diagnostic.message().find(
-                "move(...) array-element source must be a direct native array, fixed array, or raw pointer element access") !=
-            std::string::npos)
+        if (diagnostic.message().find("move(...) array-element source must be a direct native array, fixed array, or "
+                                      "raw pointer element access") != std::string::npos)
         {
             foundExpectedMessage = true;
             break;
         }
     }
     tests.expect(foundExpectedMessage,
-        "the rejection names the specific move()-array-element restriction, not an unrelated error");
+                 "the rejection names the specific move()-array-element restriction, not an unrelated error");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -548,8 +565,7 @@ namespace CrossProjectLibA
 )NS");
 
     const auto appDirectory = root / "CrossProjectAppB";
-    writeProjectWithReference(
-        appDirectory, "CrossProjectAppB", libDirectory / "CrossProjectLibA.nsproj");
+    writeProjectWithReference(appDirectory, "CrossProjectAppB", libDirectory / "CrossProjectLibA.nsproj");
     writeFile(appDirectory / "Main.ns", R"NS(
 using CrossProjectLibA;
 
@@ -602,8 +618,8 @@ namespace CrossProjectAppB
     const std::string llvm = compileAndEmitObject(
         tests, appDirectory, "cross-project generic delegate + class instantiation (fix 6 + fix 7)");
     tests.expect(!llvm.empty(),
-        "AppB referencing CrossProjectLibA's Predicate<T>/Holder<T> reaches LLVM IR "
-        "(both builtin- and consumer-type-closed instantiations resolve and specialize identically)");
+                 "AppB referencing CrossProjectLibA's Predicate<T>/Holder<T> reaches LLVM IR "
+                 "(both builtin- and consumer-type-closed instantiations resolve and specialize identically)");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -613,9 +629,7 @@ namespace CrossProjectAppB
 // must therefore share one monomorphization, despite being written in different projects.
 // ---------------------------------------------------------------------------------------
 
-void testCrossProjectClosedGenericReturnKeepsOneIdentity(
-    TestContext& tests,
-    const std::filesystem::path& root)
+void testCrossProjectClosedGenericReturnKeepsOneIdentity(TestContext& tests, const std::filesystem::path& root)
 {
     const auto genericDirectory = root / "Limit022GenericLib";
     writeProject(genericDirectory, "Limit022GenericLib");
@@ -630,10 +644,7 @@ namespace Limit022GenericLib
 )NS");
 
     const auto producerDirectory = root / "Limit022Producer";
-    writeProjectWithReference(
-        producerDirectory,
-        "Limit022Producer",
-        genericDirectory / "Limit022GenericLib.nsproj");
+    writeProjectWithReference(producerDirectory, "Limit022Producer", genericDirectory / "Limit022GenericLib.nsproj");
     writeFile(producerDirectory / "FontParser.ns", R"NS(
 using Limit022GenericLib;
 
@@ -657,13 +668,13 @@ namespace Saru
 )NS");
 
     const auto consumerDirectory = root / "Limit022Consumer";
-    writeFile(
-        consumerDirectory / "Limit022Consumer.nsproj",
-        "<Project><PropertyGroup><Name>Limit022Consumer</Name></PropertyGroup><ItemGroup>"
-        "<Compile Include=\"**/*.ns\" /><ProjectReference Include=\"" +
-            producerDirectory.generic_string() + "/Limit022Producer.nsproj\" />"
-        "<ProjectReference Include=\"" + genericDirectory.generic_string() +
-            "/Limit022GenericLib.nsproj\" /></ItemGroup></Project>");
+    writeFile(consumerDirectory / "Limit022Consumer.nsproj",
+              "<Project><PropertyGroup><Name>Limit022Consumer</Name></PropertyGroup><ItemGroup>"
+              "<Compile Include=\"**/*.ns\" /><ProjectReference Include=\"" +
+                  producerDirectory.generic_string() +
+                  "/Limit022Producer.nsproj\" />"
+                  "<ProjectReference Include=\"" +
+                  genericDirectory.generic_string() + "/Limit022GenericLib.nsproj\" /></ItemGroup></Project>");
     writeFile(consumerDirectory / "Main.ns", R"NS(
 using Limit022GenericLib;
 
@@ -683,11 +694,10 @@ namespace Saru
 
     ProjectCompilation identityCompilation;
     std::string identityError;
-    const bool identitiesBuilt = identityCompilation.compileProjectGenerics(
-        consumerDirectory / "Limit022Consumer.nsproj", identityError);
-    tests.expect(identitiesBuilt && identityError.empty() &&
-            identityCompilation.genericModel() != nullptr,
-        "cross-project closed generic return builds its specialization model");
+    const bool identitiesBuilt =
+        identityCompilation.compileProjectGenerics(consumerDirectory / "Limit022Consumer.nsproj", identityError);
+    tests.expect(identitiesBuilt && identityError.empty() && identityCompilation.genericModel() != nullptr,
+                 "cross-project closed generic return builds its specialization model");
     if (identitiesBuilt && identityCompilation.genericModel() != nullptr)
     {
         std::size_t carrierCount = 0;
@@ -695,30 +705,29 @@ namespace Saru
         bool containsWritingSiteFallback = false;
         for (const auto& specialization : identityCompilation.genericModel()->specializations())
         {
-            if (specialization.templateKey.find(
-                    "Limit022GenericLib::Limit022GenericLib.Carrier`1") == std::string::npos)
+            if (specialization.templateKey.find("Limit022GenericLib::Limit022GenericLib.Carrier`1") ==
+                std::string::npos)
             {
                 continue;
             }
             ++carrierCount;
-            namesProducerDeclaration = namesProducerDeclaration ||
-                specialization.specializationKey.find(
-                    "type:Limit022Producer::Saru.FontChar") != std::string::npos;
+            namesProducerDeclaration =
+                namesProducerDeclaration ||
+                specialization.specializationKey.find("type:Limit022Producer::Saru.FontChar") != std::string::npos;
             containsWritingSiteFallback = containsWritingSiteFallback ||
-                specialization.specializationKey.find("@origin-module") != std::string::npos;
+                                          specialization.specializationKey.find("@origin-module") != std::string::npos;
         }
-        tests.expect(carrierCount == 1,
-            "producer and consumer share exactly one Carrier<FontChar> monomorphization");
+        tests.expect(carrierCount == 1, "producer and consumer share exactly one Carrier<FontChar> monomorphization");
         tests.expect(namesProducerDeclaration,
-            "the specialization key names FontChar's declaring module, not its writing site");
+                     "the specialization key names FontChar's declaring module, not its writing site");
         tests.expect(!containsWritingSiteFallback,
-            "a resolved cross-project type argument does not use the origin-module fallback");
+                     "a resolved cross-project type argument does not use the origin-module fallback");
     }
 
-    const std::string llvm = compileAndEmitObject(
-        tests, consumerDirectory, "cross-project closed generic return identity (NSC-LIMIT-022)");
+    const std::string llvm =
+        compileAndEmitObject(tests, consumerDirectory, "cross-project closed generic return identity (NSC-LIMIT-022)");
     tests.expect(!llvm.empty(),
-        "a closed generic returned by a producer is assignable to the identical type in its consumer");
+                 "a closed generic returned by a producer is assignable to the identical type in its consumer");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -729,9 +738,8 @@ namespace Saru
 // generic library and reports them as unknown there.
 // ---------------------------------------------------------------------------------------
 
-void testFirstExternalGenericSpecializationKeepsArgumentDeclarationOrigin(
-    TestContext& tests,
-    const std::filesystem::path& root)
+void testFirstExternalGenericSpecializationKeepsArgumentDeclarationOrigin(TestContext& tests,
+                                                                          const std::filesystem::path& root)
 {
     const auto genericDirectory = root / "Limit023GenericLib";
     writeProject(genericDirectory, "Limit023GenericLib");
@@ -775,8 +783,7 @@ namespace Limit023.Assets
     // The consumer sees Limit023Types only through this project. This guards the same failure
     // when the type declaration is reached through more than one ProjectReference level.
     const auto bridgeDirectory = root / "Limit023Bridge";
-    writeProjectWithReference(
-        bridgeDirectory, "Limit023Bridge", typesDirectory / "Limit023Types.nsproj");
+    writeProjectWithReference(bridgeDirectory, "Limit023Bridge", typesDirectory / "Limit023Types.nsproj");
     writeFile(bridgeDirectory / "Bridge.ns", R"NS(
 namespace Limit023.Bridge
 {
@@ -785,13 +792,13 @@ namespace Limit023.Bridge
 )NS");
 
     const auto consumerDirectory = root / "Limit023Consumer";
-    writeFile(
-        consumerDirectory / "Limit023Consumer.nsproj",
-        "<Project><PropertyGroup><Name>Limit023Consumer</Name></PropertyGroup><ItemGroup>"
-        "<Compile Include=\"**/*.ns\" /><ProjectReference Include=\"" +
-            genericDirectory.generic_string() + "/Limit023GenericLib.nsproj\" />"
-        "<ProjectReference Include=\"" + bridgeDirectory.generic_string() +
-            "/Limit023Bridge.nsproj\" /></ItemGroup></Project>");
+    writeFile(consumerDirectory / "Limit023Consumer.nsproj",
+              "<Project><PropertyGroup><Name>Limit023Consumer</Name></PropertyGroup><ItemGroup>"
+              "<Compile Include=\"**/*.ns\" /><ProjectReference Include=\"" +
+                  genericDirectory.generic_string() +
+                  "/Limit023GenericLib.nsproj\" />"
+                  "<ProjectReference Include=\"" +
+                  bridgeDirectory.generic_string() + "/Limit023Bridge.nsproj\" /></ItemGroup></Project>");
     writeFile(consumerDirectory / "Main.ns", R"NS(
 using Limit023.Assets;
 using Limit023.Collections;
@@ -813,18 +820,20 @@ namespace Limit023.Game
 }
 )NS");
 
-    const std::string llvm = compileAndEmitObject(
-        tests,
-        consumerDirectory,
-        "first Dictionary<string, T> specialization with externally declared T (NSC-LIMIT-023)");
+    const std::string llvm =
+        compileAndEmitObject(tests, consumerDirectory,
+                             "first Dictionary<string, T> specialization with externally declared T (NSC-LIMIT-023)");
     tests.expect(!llvm.empty(),
-        "a consumer can create the first specialization over external class, struct, interface, "
-        "and nested project types");
+                 "a consumer can create the first specialization over external class, struct, interface, "
+                 "and nested project types");
 }
 
 std::size_t countOccurrences(std::string_view text, std::string_view needle)
 {
-    if (needle.empty()) return 0;
+    if (needle.empty())
+    {
+        return 0;
+    }
     std::size_t count = 0;
     std::size_t offset = 0;
     while ((offset = text.find(needle, offset)) != std::string_view::npos)
@@ -921,11 +930,10 @@ namespace Limit011Game
 }
 )NS");
 
-    const std::string llvm = compileAndEmitObject(
-        tests, appDirectory, "cross-project generic constraint with consumer-owned argument type");
-    tests.expect(!llvm.empty(),
-        "a library constraint resolves its declaration in the library and its substituted "
-        "argument in the consuming project");
+    const std::string llvm =
+        compileAndEmitObject(tests, appDirectory, "cross-project generic constraint with consumer-owned argument type");
+    tests.expect(!llvm.empty(), "a library constraint resolves its declaration in the library and its substituted "
+                                "argument in the consuming project");
 }
 
 void testCrossProjectGenericConstraintWithGlobalConsumerType(TestContext& tests, const std::filesystem::path& root)
@@ -965,13 +973,13 @@ public class GlobalRunner
 
     const std::string llvm = compileAndEmitObject(
         tests, appDirectory, "cross-project generic constraint from the consumer global namespace");
-    tests.expect(!llvm.empty(),
+    tests.expect(
+        !llvm.empty(),
         "an explicit empty origin namespace resolves in the consumer global namespace, not in the library namespace");
 }
 
-void testCrossProjectGenericConstraintKeepsHomonymousConsumersDistinct(
-    TestContext& tests,
-    const std::filesystem::path& root)
+void testCrossProjectGenericConstraintKeepsHomonymousConsumersDistinct(TestContext& tests,
+                                                                       const std::filesystem::path& root)
 {
     const auto libDirectory = root / "Limit011HomonymLib";
     writeProject(libDirectory, "Limit011HomonymLib");
@@ -1023,13 +1031,13 @@ namespace Limit011SharedGame
 )NS");
 
     const auto hostDirectory = root / "Limit011Host";
-    writeFile(
-        hostDirectory / "Limit011Host.nsproj",
-        "<Project><PropertyGroup><Name>Limit011Host</Name></PropertyGroup><ItemGroup>"
-        "<Compile Include=\"**/*.ns\" /><ProjectReference Include=\"" +
-            firstDirectory.generic_string() + "/Limit011ConsumerA.nsproj\" />"
-        "<ProjectReference Include=\"" + secondDirectory.generic_string() +
-            "/Limit011ConsumerB.nsproj\" /></ItemGroup></Project>");
+    writeFile(hostDirectory / "Limit011Host.nsproj",
+              "<Project><PropertyGroup><Name>Limit011Host</Name></PropertyGroup><ItemGroup>"
+              "<Compile Include=\"**/*.ns\" /><ProjectReference Include=\"" +
+                  firstDirectory.generic_string() +
+                  "/Limit011ConsumerA.nsproj\" />"
+                  "<ProjectReference Include=\"" +
+                  secondDirectory.generic_string() + "/Limit011ConsumerB.nsproj\" /></ItemGroup></Project>");
     writeFile(hostDirectory / "Main.ns", R"NS(
 using Limit011SharedGame;
 public class HostRunner
@@ -1038,19 +1046,19 @@ public class HostRunner
 }
 )NS");
 
-    const std::string llvm = compileAndEmitObject(
-        tests, hostDirectory, "homonymous consumer arguments of one library generic constraint");
-    tests.expect(!llvm.empty(),
-        "two consumers may close one library template over distinct same-spelled types");
-    tests.expect(countOccurrences(llvm, "Read__g1__Payload__h") >= 2,
+    const std::string llvm =
+        compileAndEmitObject(tests, hostDirectory, "homonymous consumer arguments of one library generic constraint");
+    tests.expect(!llvm.empty(), "two consumers may close one library template over distinct same-spelled types");
+    tests.expect(
+        countOccurrences(llvm, "Read__g1__Payload__h") >= 2,
         "homonymous consumer types produce distinct specializations instead of sharing the first consumer's clone");
 
     ProjectCompilation identityCompilation;
     std::string identityError;
-    const bool identitiesBuilt = identityCompilation.compileProjectGenerics(
-        hostDirectory / "Limit011Host.nsproj", identityError);
+    const bool identitiesBuilt =
+        identityCompilation.compileProjectGenerics(hostDirectory / "Limit011Host.nsproj", identityError);
     tests.expect(identitiesBuilt && identityError.empty() && identityCompilation.genericModel() != nullptr,
-        "the homonymous-consumer project exposes its specialization identities");
+                 "the homonymous-consumer project exposes its specialization identities");
     if (identitiesBuilt && identityCompilation.genericModel() != nullptr)
     {
         bool foundConsumerA = false;
@@ -1063,17 +1071,17 @@ public class HostRunner
             {
                 continue;
             }
-            foundConsumerA = foundConsumerA ||
-                specialization.specializationKey.find("Limit011ConsumerA") != std::string::npos;
-            foundConsumerB = foundConsumerB ||
-                specialization.specializationKey.find("Limit011ConsumerB") != std::string::npos;
-            foundGraphOrdinal = foundGraphOrdinal ||
-                specialization.specializationKey.find("origin-project=") != std::string::npos;
+            foundConsumerA =
+                foundConsumerA || specialization.specializationKey.find("Limit011ConsumerA") != std::string::npos;
+            foundConsumerB =
+                foundConsumerB || specialization.specializationKey.find("Limit011ConsumerB") != std::string::npos;
+            foundGraphOrdinal =
+                foundGraphOrdinal || specialization.specializationKey.find("origin-project=") != std::string::npos;
         }
         tests.expect(foundConsumerA && foundConsumerB,
-            "specialization identity records the stable module identity of each homonymous consumer");
+                     "specialization identity records the stable module identity of each homonymous consumer");
         tests.expect(!foundGraphOrdinal,
-            "specialization identity never exposes the graph-order-dependent project ordinal");
+                     "specialization identity never exposes the graph-order-dependent project ordinal");
     }
 }
 
@@ -1112,8 +1120,7 @@ namespace Limit011RejectGame
 
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectGenericConstraints(
-        appDirectory / "Limit011RejectApp.nsproj", error);
+    const bool ok = compilation.compileProjectGenericConstraints(appDirectory / "Limit011RejectApp.nsproj", error);
     tests.expect(!ok, "an invalid consumer type is rejected by the library's interface constraint");
     tests.expect(error.empty(), "the semantic constraint rejection is not reported as a project-load failure");
 
@@ -1126,17 +1133,17 @@ namespace Limit011RejectGame
         }
         ++matchingDiagnostics;
         tests.expect(diagnostic.message().find("Limit011RejectLib") != std::string::npos,
-            "the cross-project constraint diagnostic names the library module that owns the contract");
+                     "the cross-project constraint diagnostic names the library module that owns the contract");
         tests.expect(compilation.sourceManager().getPath(diagnostic.location()).find("Limit011RejectApp") !=
-                std::string_view::npos,
-            "the cross-project constraint diagnostic points into the consuming project");
+                         std::string_view::npos,
+                     "the cross-project constraint diagnostic points into the consuming project");
         tests.expect(diagnostic.range().has_value() &&
-                compilation.sourceManager().getText(*diagnostic.range()).find("Catalog.Read<Wrong>(wrong)") !=
-                    std::string_view::npos,
-            "the cross-project constraint diagnostic highlights the invalid consumer call");
+                         compilation.sourceManager().getText(*diagnostic.range()).find("Catalog.Read<Wrong>(wrong)") !=
+                             std::string_view::npos,
+                     "the cross-project constraint diagnostic highlights the invalid consumer call");
     }
     tests.expect(matchingDiagnostics == 1,
-        "the invalid cross-project specialization emits exactly one relevant constraint diagnostic");
+                 "the invalid cross-project specialization emits exactly one relevant constraint diagnostic");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1219,12 +1226,15 @@ namespace MoveIntoArrayElementTarget
 }
 )NS");
 
-    const std::string llvm = compileAndEmitObject(
-        tests, directory, "move() into a native array element assignment target (fix 8)");
-    if (llvm.empty()) return;
+    const std::string llvm =
+        compileAndEmitObject(tests, directory, "move() into a native array element assignment target (fix 8)");
+    if (llvm.empty())
+    {
+        return;
+    }
 
     tests.expect(llvm.find("store ptr null") != std::string::npos,
-        "reference-typed grown[i] = move(items[i]) nulls the vacated source slot");
+                 "reference-typed grown[i] = move(items[i]) nulls the vacated source slot");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1268,16 +1278,19 @@ namespace DefaultValueExpression
 )NS");
 
     const std::string llvm = compileAndEmitObject(tests, directory, "default(T) for ref T and value T (fix 9)");
-    if (llvm.empty()) return;
+    if (llvm.empty())
+    {
+        return;
+    }
 
     const std::string refDefaultBody = extractFunctionBody(llvm, "Box__g1__Payload");
     tests.expect(refDefaultBody.find("ret ptr null") != std::string::npos ||
-        refDefaultBody.find("null") != std::string::npos,
-        "default(T) for a reference-typed T lowers to a null value");
+                     refDefaultBody.find("null") != std::string::npos,
+                 "default(T) for a reference-typed T lowers to a null value");
 
     const std::string valueDefaultBody = extractFunctionBody(llvm, "Box__g1__int");
     tests.expect(valueDefaultBody.find("ret i32 0") != std::string::npos,
-        "default(T) for a value-typed T (int) lowers to numeric zero");
+                 "default(T) for a value-typed T (int) lowers to numeric zero");
 }
 
 void testDefaultOfVoidIsRejected(TestContext& tests, const std::filesystem::path& root)
@@ -1317,7 +1330,8 @@ namespace DefaultOfVoid
 // not verify without the MoveValue load/store type fix).
 // ---------------------------------------------------------------------------------------
 
-void testMoveOfOwnedParameterAsCallArgumentForBothValueAndReferenceT(TestContext& tests, const std::filesystem::path& root)
+void testMoveOfOwnedParameterAsCallArgumentForBothValueAndReferenceT(TestContext& tests,
+                                                                     const std::filesystem::path& root)
 {
     const auto directory = root / "MoveOwnedParameterAsCallArgument";
     writeProject(directory, "MoveOwnedParameterAsCallArgument");
@@ -1376,9 +1390,8 @@ namespace MoveOwnedParameterAsCallArgument
 }
 )NS");
 
-    compileAndEmitObject(
-        tests, directory,
-        "move() of an owned value-typed parameter as a call argument, nested generic (fix 10)");
+    compileAndEmitObject(tests, directory,
+                         "move() of an owned value-typed parameter as a call argument, nested generic (fix 10)");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1422,7 +1435,10 @@ namespace DeleteBoundsCheck
 )NS");
 
     const std::string llvm = compileAndEmitObject(tests, directory, "delete on value-typed array element");
-    if (llvm.empty()) return;
+    if (llvm.empty())
+    {
+        return;
+    }
 
     // Scope the check to DeleteAt() itself -- the module as a whole legitimately declares and
     // may call __nativesharp_free elsewhere (e.g. the constructor's own exception-cleanup path
@@ -1430,9 +1446,9 @@ namespace DeleteBoundsCheck
     const std::string deleteAtBody = extractFunctionBody(llvm, "DeleteAt");
     tests.expect(!deleteAtBody.empty(), "DeleteAt() function body found in the emitted LLVM IR");
     tests.expect(deleteAtBody.find("native.index") != std::string::npos,
-        "delete on a value-typed array element still emits the array bounds check");
+                 "delete on a value-typed array element still emits the array bounds check");
     tests.expect(deleteAtBody.find("__nativesharp_free") == std::string::npos,
-        "delete on a value-typed array element emits no spurious free call inside DeleteAt() itself");
+                 "delete on a value-typed array element emits no spurious free call inside DeleteAt() itself");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1455,7 +1471,8 @@ namespace DeleteBoundsCheck
 // is general struct-representation behavior, not anything specific to generics or ownership.
 // ---------------------------------------------------------------------------------------
 
-void testOversizedStructWorksAsArrayElementButNotAsAStandaloneValue(TestContext& tests, const std::filesystem::path& root)
+void testOversizedStructWorksAsArrayElementButNotAsAStandaloneValue(TestContext& tests,
+                                                                    const std::filesystem::path& root)
 {
     {
         const auto directory = root / "OversizedStructArrayElement";
@@ -1488,10 +1505,10 @@ namespace OversizedStructArrayElement
 }
 )NS");
 
-        const std::string llvm = compileAndEmitObject(
-            tests, directory, "over-8-byte struct as an array element, field access only");
+        const std::string llvm =
+            compileAndEmitObject(tests, directory, "over-8-byte struct as an array element, field access only");
         tests.expect(!llvm.empty(),
-            "an over-8-byte struct used only via array-element field access compiles and lowers cleanly");
+                     "an over-8-byte struct used only via array-element field access compiles and lowers cleanly");
     }
 
     {
@@ -1522,7 +1539,8 @@ namespace OversizedStructStandaloneLocal
         ProjectCompilation mir;
         std::string error;
         const bool lowered = mir.compileProjectOopMir(directory / "OversizedStructStandaloneLocal.nsproj", error);
-        tests.expect(lowered, "an over-8-byte struct standalone local still reaches OOP MIR (no earlier-stage rejection)");
+        tests.expect(lowered,
+                     "an over-8-byte struct standalone local still reaches OOP MIR (no earlier-stage rejection)");
         if (lowered && mir.nameLookup() != nullptr && mir.oopMirModel() != nullptr)
         {
             nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
@@ -1533,8 +1551,8 @@ namespace OversizedStructStandaloneLocal
             // is memory-homed in a [16 x i8] carrier and lowers cleanly (Win64 indirect
             // aggregate ABI round), so the assertion flips to acceptance.
             tests.expect(module != nullptr && lowerer.error().empty(),
-                "an over-8-byte struct standalone local now lowers through the [N x i8] carrier (" +
-                    lowerer.error() + ")");
+                         "an over-8-byte struct standalone local now lowers through the [N x i8] carrier (" +
+                             lowerer.error() + ")");
         }
     }
 }
@@ -1607,7 +1625,8 @@ namespace ReturnInTryCatch
 )NS");
 
     const std::string llvm = compileAndEmitObject(tests, directory, "return inside try/catch (fix 5)");
-    tests.expect(!llvm.empty(), "return-inside-try/catch fixture reaches LLVM IR without the Stage 45.10 spill-slot crash");
+    tests.expect(!llvm.empty(),
+                 "return-inside-try/catch fixture reaches LLVM IR without the Stage 45.10 spill-slot crash");
 }
 
 void testGenericOwnedRawSlotLayoutAndMoves(TestContext& tests, const std::filesystem::path& root)
@@ -1660,17 +1679,17 @@ namespace GenericOwnedRawSlot
 }
 )NS");
 
-    const std::string llvm = compileAndEmitObject(
-        tests, directory, "generic owned raw slot layout and move closure");
+    const std::string llvm = compileAndEmitObject(tests, directory, "generic owned raw slot layout and move closure");
     tests.expect(!llvm.empty(),
-        "a generic T* slot supports canonical sizeof/alignof and ownership moves for value and reference T");
+                 "a generic T* slot supports canonical sizeof/alignof and ownership moves for value and reference T");
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const auto root = std::filesystem::temp_directory_path() / "nativesharp_stage52_generic_collections_compiler_fixes_tests";
+    const auto root =
+        std::filesystem::temp_directory_path() / "nativesharp_stage52_generic_collections_compiler_fixes_tests";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);

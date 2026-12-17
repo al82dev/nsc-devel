@@ -54,8 +54,7 @@ struct CppGraphReferenceDemands
 };
 
 // Read-only, parallel AST demand scanner over already-parsed ProjectSyntaxUnits (zero AST cloning).
-CppGraphReferenceDemands scanCppReferenceDemands(
-    const compilation::ProjectGraph& graph,
-    std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
-    driver::CompilationWorkerPool* workerPool = nullptr);
-}
+CppGraphReferenceDemands scanCppReferenceDemands(const compilation::ProjectGraph& graph,
+                                                 std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
+                                                 driver::CompilationWorkerPool* workerPool = nullptr);
+} // namespace nativesharp::frontend

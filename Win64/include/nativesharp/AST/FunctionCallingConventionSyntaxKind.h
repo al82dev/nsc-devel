@@ -21,4 +21,4 @@ enum class FunctionCallingConventionSyntaxKind
     SwiftAsync,
     IntelOclBicc
 };
-}
+} // namespace nativesharp::ast

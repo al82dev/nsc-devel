@@ -18,4 +18,4 @@ struct MethodEscapeOrigin final
     // T06-F04. `this`, `static`, a declared name, or a synthetic `$pN` produced by elision.
     std::string lifetimeName;
 };
-}
+} // namespace nativesharp::frontend

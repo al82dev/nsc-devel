@@ -4,7 +4,7 @@ namespace nativesharp::mir
 {
 class MirArena;
 class MirModule;
-}
+} // namespace nativesharp::mir
 
 namespace nativesharp::passes
 {
@@ -13,10 +13,7 @@ class AnalysisManager;
 class PassContext final
 {
 public:
-    PassContext(
-        mir::MirModule* module,
-        mir::MirArena& arena,
-        AnalysisManager& analyses) noexcept;
+    PassContext(mir::MirModule* module, mir::MirArena& arena, AnalysisManager& analyses) noexcept;
 
     mir::MirModule* module() const noexcept;
     mir::MirArena& arena() const noexcept;
@@ -27,4 +24,4 @@ private:
     mir::MirArena* arena_;
     AnalysisManager* analyses_;
 };
-}
+} // namespace nativesharp::passes

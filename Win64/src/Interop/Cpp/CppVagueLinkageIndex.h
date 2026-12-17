@@ -32,9 +32,12 @@ namespace clang
 {
 class ASTContext;
 class Decl;
-}
+} // namespace clang
 
-namespace llvm { class Module; }
+namespace llvm
+{
+class Module;
+}
 
 namespace nativesharp::interop
 {
@@ -75,10 +78,10 @@ public:
     // definition that are deferred definitions of this index, offers those too and emits again with a new
     // generator. `emit` builds one module from the declarations it is given (a new CodeGenerator each time).
     // Returns the last module, or null when `emit` fails. Not wired into emission (bounded option, T102).
-    std::unique_ptr<llvm::Module> emitReachableFixedPoint(
-        std::vector<clang::Decl*> requested,
-        const std::function<std::unique_ptr<llvm::Module>(const std::vector<clang::Decl*>&)>& emit,
-        std::size_t maxRounds = 64);
+    std::unique_ptr<llvm::Module>
+    emitReachableFixedPoint(std::vector<clang::Decl*> requested,
+                            const std::function<std::unique_ptr<llvm::Module>(const std::vector<clang::Decl*>&)>& emit,
+                            std::size_t maxRounds = 64);
 
 private:
     struct Key
@@ -107,4 +110,4 @@ private:
     std::optional<std::vector<const clang::Decl*>> functionTemplates_;
     std::optional<std::unordered_map<std::string, clang::Decl*>> mangled_;
 };
-}
+} // namespace nativesharp::interop

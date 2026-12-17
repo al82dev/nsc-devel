@@ -20,6 +20,7 @@
 namespace nativesharp::parser
 {
 using lexer::TokenKind;
+
 void Parser::ParseContinuationCoordinator::startExpression(const Work& work)
 {
     if (!parser_.lambdaBlockBodyStartsHere())
@@ -46,19 +47,15 @@ void Parser::ParseContinuationCoordinator::startComprehensionExpression(const Wo
     startExpressionContinuation(work, ContinuationRequestKind::ComprehensionExpression);
 }
 
-void Parser::ParseContinuationCoordinator::startExpressionContinuation(
-    const Work& work,
-    ContinuationRequestKind rootKind)
+void Parser::ParseContinuationCoordinator::startExpressionContinuation(const Work& work,
+                                                                       ContinuationRequestKind rootKind)
 {
     const std::size_t frameIndex = expressionFrames_.size();
-    expressionFrames_.push_back(
-        {work.resultSlot, parser_.makeExpressionContinuation(rootKind)});
+    expressionFrames_.push_back({work.resultSlot, parser_.makeExpressionContinuation(rootKind)});
     advanceExpression(frameIndex, nullptr);
 }
 
-void Parser::ParseContinuationCoordinator::advanceExpression(
-    std::size_t frameIndex,
-    ast::AstNode* completedBlock)
+void Parser::ParseContinuationCoordinator::advanceExpression(std::size_t frameIndex, ast::AstNode* completedBlock)
 {
     ExpressionFrame& frame = expressionFrames_[frameIndex];
     const ExpressionContinuationStatus status = frame.continuation->advance(completedBlock);
@@ -102,4 +99,4 @@ void Parser::ParseContinuationCoordinator::finishLambdaBlock(const Work& work)
 }
 
 // Creates one lexical block frame and schedules its first bounded continuation.
-}
+} // namespace nativesharp::parser

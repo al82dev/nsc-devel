@@ -30,33 +30,23 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source,
-    std::string_view panicProfile = {},
-    std::string_view panicHandler = {})
+std::filesystem::path writeProject(const std::filesystem::path& directory, std::string_view name,
+                                   std::string_view source, std::string_view panicProfile = {},
+                                   std::string_view panicHandler = {})
 {
     const std::filesystem::path project = directory / (std::string(name) + ".nsproj");
     const std::string panicProperties =
-        (panicProfile.empty() ? std::string{} :
-            "<PanicProfile>" + std::string(panicProfile) + "</PanicProfile>") +
-        (panicHandler.empty() ? std::string{} :
-            "<PanicHandler>" + std::string(panicHandler) + "</PanicHandler>");
-    writeFile(project,
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><OutputType>Exe</OutputType>"
-        + panicProperties +
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-        "</ItemGroup></Project>");
+        (panicProfile.empty() ? std::string{} : "<PanicProfile>" + std::string(panicProfile) + "</PanicProfile>") +
+        (panicHandler.empty() ? std::string{} : "<PanicHandler>" + std::string(panicHandler) + "</PanicHandler>");
+    writeFile(project, "<Project><PropertyGroup><Name>" + std::string(name) + "</Name><OutputType>Exe</OutputType>" +
+                           panicProperties +
+                           "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                           "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return project;
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -67,31 +57,28 @@ ExitCode runDriver(
     return result;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& project,
-    int expected,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& project, int expected, std::string& diagnostic)
 {
-    const std::filesystem::path executable = project.parent_path() /
-        (project.stem().string() + ".exe");
+    const std::filesystem::path executable = project.parent_path() / (project.stem().string() + ".exe");
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, "-O0", "-o",
+                                                       executableText};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
     if (result != ExitCode::Success)
     {
-        diagnostic += "driver exit code " +
-            std::to_string(static_cast<int>(result));
+        diagnostic += "driver exit code " + std::to_string(static_cast<int>(result));
         return false;
     }
     const int observed = std::system(("\"" + executableText + "\"").c_str());
-    if (observed == expected) return true;
-    diagnostic += "process exit code " + std::to_string(observed) +
-        ", expected " + std::to_string(expected);
+    if (observed == expected)
+    {
+        return true;
+    }
+    diagnostic += "process exit code " + std::to_string(observed) + ", expected " + std::to_string(expected);
     return false;
 }
 
@@ -110,79 +97,73 @@ CompilationEvidence compileMir(const std::filesystem::path& project)
     evidence.succeeded = compilation.compileProjectOopMir(project, evidence.error);
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (!evidence.diagnostics.empty()) evidence.diagnostics += " | ";
+        if (!evidence.diagnostics.empty())
+        {
+            evidence.diagnostics += " | ";
+        }
         evidence.diagnostics += diagnostic.message();
     }
     if (evidence.succeeded && compilation.oopMirModel() != nullptr)
-        evidence.mir = nativesharp::frontend::ProjectOopMirModelDumper::dump(
-            *compilation.oopMirModel());
+    {
+        evidence.mir = nativesharp::frontend::ProjectOopMirModelDumper::dump(*compilation.oopMirModel());
+    }
     return evidence;
 }
-}
+} // namespace
 
 int main()
 {
     nativesharp::tests::TestContext tests;
     const std::string developmentRuntime =
-        (std::filesystem::path(NSC_BINARY_DIR) /
-            "generated/NativeSharp.Runtime.Win32.lib").string();
+        (std::filesystem::path(NSC_BINARY_DIR) / "generated/NativeSharp.Runtime.Win32.lib").string();
     _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", developmentRuntime.c_str());
     using namespace nativesharp::language;
     std::string error;
     const ResultProtocol result{"type:Packet", "type:IoError"};
     tests.expect(supportsQuestionPropagation(result, error),
-        "? accepts a complete static Result protocol without runtime identity");
+                 "? accepts a complete static Result protocol without runtime identity");
     ResultProtocol incomplete = result;
     incomplete.hasTakeError = false;
-    tests.expect(!supportsQuestionPropagation(incomplete, error),
-        "? rejects incomplete protocols before lowering");
-    tests.expect(errorConversionIsExplicit("E", "E", false) &&
-            errorConversionIsExplicit("E1", "E2", true) &&
-            !errorConversionIsExplicit("E1", "E2", false),
-        "error propagation never invents an implicit cross-error conversion");
+    tests.expect(!supportsQuestionPropagation(incomplete, error), "? rejects incomplete protocols before lowering");
+    tests.expect(errorConversionIsExplicit("E", "E", false) && errorConversionIsExplicit("E1", "E2", true) &&
+                     !errorConversionIsExplicit("E1", "E2", false),
+                 "error propagation never invents an implicit cross-error conversion");
 
     tests.expect(validateThrowContract({"type:IoError", ThrowAbi::DualReturn, false, false}, error) &&
-            !validateThrowContract({"type:IoError", ThrowAbi::DualReturn, true, false}, error),
-        "typed throws has a native ABI and requires adapters at C boundaries");
-    tests.expect(catchesAllDeclaredErrors(
-            std::array<std::string, 2>{"Io", "Parse"},
-            std::array<std::string, 2>{"Parse", "Io"}, false) &&
-            !catchesAllDeclaredErrors(
-                std::array<std::string, 2>{"Io", "Parse"},
-                std::array<std::string, 1>{"Io"}, false),
-        "typed catch coverage is checked without managed RTTI");
+                     !validateThrowContract({"type:IoError", ThrowAbi::DualReturn, true, false}, error),
+                 "typed throws has a native ABI and requires adapters at C boundaries");
+    tests.expect(catchesAllDeclaredErrors(std::array<std::string, 2>{"Io", "Parse"},
+                                          std::array<std::string, 2>{"Parse", "Io"}, false) &&
+                     !catchesAllDeclaredErrors(std::array<std::string, 2>{"Io", "Parse"},
+                                               std::array<std::string, 1>{"Io"}, false),
+                 "typed catch coverage is checked without managed RTTI");
     tests.expect(neverCoercesTo("builtin:int") && neverCoercesTo("type:Packet"),
-        "never coerces to every inhabited result type without producing a value");
-    const auto neverToInt = nativesharp::frontend::ProjectTypeConversion::classifyImplicit(
-        "builtin:never", "builtin:int");
+                 "never coerces to every inhabited result type without producing a value");
+    const auto neverToInt =
+        nativesharp::frontend::ProjectTypeConversion::classifyImplicit("builtin:never", "builtin:int");
     const auto neverToTuple = nativesharp::frontend::ProjectTypeConversion::classifyImplicit(
         "builtin:never", "tuple:2:11:builtin:int,12:builtin:long");
-    tests.expect(
-        neverToInt.kind == nativesharp::frontend::ProjectConversionKind::Never &&
-            neverToInt.rank == 0 &&
-            neverToTuple.kind == nativesharp::frontend::ProjectConversionKind::Never &&
-            std::string(nativesharp::frontend::projectConversionKindName(neverToInt.kind)) ==
-                "never",
-        "the production conversion classifier exposes never as one bottom conversion, not a fabricated structural value");
+    tests.expect(neverToInt.kind == nativesharp::frontend::ProjectConversionKind::Never && neverToInt.rank == 0 &&
+                     neverToTuple.kind == nativesharp::frontend::ProjectConversionKind::Never &&
+                     std::string(nativesharp::frontend::projectConversionKindName(neverToInt.kind)) == "never",
+                 "the production conversion classifier exposes never as one bottom conversion, not a fabricated "
+                 "structural value");
     tests.expect(unifyLoopBreakTypes(std::array<std::string, 3>{"never", "builtin:int", "builtin:int"}) ==
-            "builtin:int" && !unifyLoopBreakTypes(
-                std::array<std::string, 2>{"builtin:int", "builtin:long"}).has_value(),
-        "loop expressions unify break values while ignoring diverging paths");
+                         "builtin:int" &&
+                     !unifyLoopBreakTypes(std::array<std::string, 2>{"builtin:int", "builtin:long"}).has_value(),
+                 "loop expressions unify break values while ignoring diverging paths");
     const PanicContract abort = panicContract(PanicProfile::Abort);
     const PanicContract unwind = panicContract(PanicProfile::NativeUnwind);
     tests.expect(!abort.runsCleanup && unwind.runsCleanup && !abort.mayCrossFfi && !unwind.mayCrossFfi,
-        "panic profiles define cleanup and forbid implicit unwind across FFI");
-    tests.expect(assertionRequiresUnsafe(AssertionKind::Assume) &&
-            !assertionRequiresUnsafe(AssertionKind::Assert),
-        "assume is unsafe because a false premise may introduce undefined behavior");
+                 "panic profiles define cleanup and forbid implicit unwind across FFI");
+    tests.expect(assertionRequiresUnsafe(AssertionKind::Assume) && !assertionRequiresUnsafe(AssertionKind::Assert),
+                 "assume is unsafe because a false premise may introduce undefined behavior");
 
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t07_result_propagation";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t07_result_propagation";
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
     std::filesystem::create_directories(root);
-    const std::filesystem::path project = writeProject(
-        root, "ResultPropagation", R"NS(
+    const std::filesystem::path project = writeProject(root, "ResultPropagation", R"NS(
 public variant Result<T, E> { Ok(T), Error(E) }
 
 public class State
@@ -244,31 +225,30 @@ public class Program
     std::string semanticDiagnostics;
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (!semanticDiagnostics.empty()) semanticDiagnostics += " | ";
+        if (!semanticDiagnostics.empty())
+        {
+            semanticDiagnostics += " | ";
+        }
         semanticDiagnostics += "@" + std::to_string(diagnostic.location().offset()) + ": ";
         semanticDiagnostics += diagnostic.message();
     }
     const std::string mir = mirBuilt && compilation.oopMirModel() != nullptr
-        ? nativesharp::frontend::ProjectOopMirModelDumper::dump(*compilation.oopMirModel())
-        : std::string();
-    tests.expect(
-        mirBuilt && compilationError.empty() &&
-            mir.find("schema=1.30") != std::string::npos &&
-            mir.find("result-propagation") != std::string::npos &&
-            mir.find("conversion=__nsc_method_") != std::string::npos &&
-            mir.find("continuation=return") != std::string::npos,
-        "postfix '?' publishes its branch, explicit error conversion, and cleanup return in MIR (" +
-            compilationError + semanticDiagnostics + mir + ")");
+                                ? nativesharp::frontend::ProjectOopMirModelDumper::dump(*compilation.oopMirModel())
+                                : std::string();
+    tests.expect(mirBuilt && compilationError.empty() && mir.find("schema=1.30") != std::string::npos &&
+                     mir.find("result-propagation") != std::string::npos &&
+                     mir.find("conversion=__nsc_method_") != std::string::npos &&
+                     mir.find("continuation=return") != std::string::npos,
+                 "postfix '?' publishes its branch, explicit error conversion, and cleanup return in MIR (" +
+                     compilationError + semanticDiagnostics + mir + ")");
 
     std::string executionDiagnostic;
     const bool executed = compileAndRun(project, 42, executionDiagnostic);
-    tests.expect(executed,
-        "O0/NSLink executes Ok continuation and converted Error propagation with defer cleanup (" +
-            executionDiagnostic + ")");
+    tests.expect(executed, "O0/NSLink executes Ok continuation and converted Error propagation with defer cleanup (" +
+                               executionDiagnostic + ")");
 
     const std::filesystem::path typedRoot = root / "typed";
-    const std::filesystem::path typedProject = writeProject(
-        typedRoot, "TypedThrows", R"NS(
+    const std::filesystem::path typedProject = writeProject(typedRoot, "TypedThrows", R"NS(
 namespace NativeSharp.Core
 {
     public class Exception {}
@@ -397,23 +377,20 @@ namespace TypedThrows
 }
 )NS");
     const CompilationEvidence typed = compileMir(typedProject);
-    tests.expect(
-        typed.succeeded && typed.error.empty() &&
-            typed.mir.find("schema=1.30") != std::string::npos &&
-            typed.mir.find("throws=type:TypedThrows::TypedThrows.Error") != std::string::npos &&
-            typed.mir.find("throws=type:TypedThrows::TypedThrows.ParseError") != std::string::npos &&
-            typed.mir.find("pattern=type:TypedThrows::TypedThrows.Error filter=true exhaustive=false") != std::string::npos &&
-            typed.mir.find("pattern=type:TypedThrows::TypedThrows.Error filter=false") != std::string::npos,
-        "throws E and source-ordered filtered catches retain exact error identity in MIR (" +
-            typed.error + typed.diagnostics + typed.mir + ")");
+    tests.expect(typed.succeeded && typed.error.empty() && typed.mir.find("schema=1.30") != std::string::npos &&
+                     typed.mir.find("throws=type:TypedThrows::TypedThrows.Error") != std::string::npos &&
+                     typed.mir.find("throws=type:TypedThrows::TypedThrows.ParseError") != std::string::npos &&
+                     typed.mir.find("pattern=type:TypedThrows::TypedThrows.Error filter=true exhaustive=false") !=
+                         std::string::npos &&
+                     typed.mir.find("pattern=type:TypedThrows::TypedThrows.Error filter=false") != std::string::npos,
+                 "throws E and source-ordered filtered catches retain exact error identity in MIR (" + typed.error +
+                     typed.diagnostics + typed.mir + ")");
     executionDiagnostic.clear();
-    tests.expect(
-        compileAndRun(typedProject, 42, executionDiagnostic),
-        "O0/NSLink executes typed propagation through a delegate and runs defer during native unwind (" +
-            executionDiagnostic + ")");
+    tests.expect(compileAndRun(typedProject, 42, executionDiagnostic),
+                 "O0/NSLink executes typed propagation through a delegate and runs defer during native unwind (" +
+                     executionDiagnostic + ")");
 
-    const std::filesystem::path accessorProject = writeProject(
-        root / "accessors", "AccessorThrows", R"NS(
+    const std::filesystem::path accessorProject = writeProject(root / "accessors", "AccessorThrows", R"NS(
 namespace NativeSharp.Core { public class Exception {} }
 public class Error : NativeSharp.Core.Exception {}
 public class Accessors
@@ -468,45 +445,36 @@ public class Program
 }
 )NS");
     const CompilationEvidence accessorEvidence = compileMir(accessorProject);
-    tests.expect(
-        accessorEvidence.succeeded && accessorEvidence.error.empty() &&
-            accessorEvidence.mir.find("throws=type:AccessorThrows::Error") != std::string::npos,
-        "property and indexer accessors retain typed throws in MIR (" +
-            accessorEvidence.error + accessorEvidence.diagnostics + accessorEvidence.mir + ")");
+    tests.expect(accessorEvidence.succeeded && accessorEvidence.error.empty() &&
+                     accessorEvidence.mir.find("throws=type:AccessorThrows::Error") != std::string::npos,
+                 "property and indexer accessors retain typed throws in MIR (" + accessorEvidence.error +
+                     accessorEvidence.diagnostics + accessorEvidence.mir + ")");
     executionDiagnostic.clear();
-    tests.expect(
-        compileAndRun(accessorProject, 42, executionDiagnostic),
-        "O0/NSLink executes checked property and indexer get/set accessors (" +
-            executionDiagnostic + ")");
+    tests.expect(compileAndRun(accessorProject, 42, executionDiagnostic),
+                 "O0/NSLink executes checked property and indexer get/set accessors (" + executionDiagnostic + ")");
 
     const std::string typedProjectText = typedProject.string();
-    const std::array<std::string_view, 2> llvmArguments = {
-        "--dump-project-oop-llvm", typedProjectText};
+    const std::array<std::string_view, 2> llvmArguments = {"--dump-project-oop-llvm", typedProjectText};
     std::string llvmOutput;
     std::string llvmError;
     const ExitCode llvmResult = runDriver(llvmArguments, llvmOutput, llvmError);
     const std::size_t nestedName = llvmOutput.find("Nested");
-    const std::size_t nestedBegin = nestedName == std::string::npos
-        ? std::string::npos
-        : llvmOutput.rfind("define ", nestedName);
-    const std::size_t nestedEnd = nestedBegin == std::string::npos
-        ? std::string::npos
-        : llvmOutput.find("\n}", nestedBegin);
+    const std::size_t nestedBegin =
+        nestedName == std::string::npos ? std::string::npos : llvmOutput.rfind("define ", nestedName);
+    const std::size_t nestedEnd =
+        nestedBegin == std::string::npos ? std::string::npos : llvmOutput.find("\n}", nestedBegin);
     const std::string nestedLlvm = nestedBegin == std::string::npos || nestedEnd == std::string::npos
-        ? std::string()
-        : llvmOutput.substr(nestedBegin, nestedEnd - nestedBegin);
-    tests.expect(
-        llvmResult == ExitCode::Success &&
-            nestedLlvm.find("eh.catch.test.0") != std::string::npos &&
-            nestedLlvm.find("__nativesharp_rtti_is_class") != std::string::npos &&
-            nestedLlvm.find("__nativesharp_alloc") == std::string::npos &&
-            nestedLlvm.find("clr") == std::string::npos,
-        "catch filtering lowers to ordered native RTTI branches without hidden heap or CLR machinery (" +
-            llvmError + nestedLlvm + ")");
+                                       ? std::string()
+                                       : llvmOutput.substr(nestedBegin, nestedEnd - nestedBegin);
+    tests.expect(llvmResult == ExitCode::Success && nestedLlvm.find("eh.catch.test.0") != std::string::npos &&
+                     nestedLlvm.find("__nativesharp_rtti_is_class") != std::string::npos &&
+                     nestedLlvm.find("__nativesharp_alloc") == std::string::npos &&
+                     nestedLlvm.find("clr") == std::string::npos,
+                 "catch filtering lowers to ordered native RTTI branches without hidden heap or CLR machinery (" +
+                     llvmError + nestedLlvm + ")");
 
     const std::filesystem::path neverRoot = root / "never";
-    const std::filesystem::path neverProject = writeProject(
-        neverRoot, "NeverType", R"NS(
+    const std::filesystem::path neverProject = writeProject(neverRoot, "NeverType", R"NS(
 public variant Decision { Value, Stop }
 
 public class Program
@@ -556,48 +524,40 @@ public class Program
 }
 )NS");
     const CompilationEvidence neverEvidence = compileMir(neverProject);
-    tests.expect(
-        neverEvidence.succeeded && neverEvidence.error.empty() &&
-            neverEvidence.mir.find("builtin:never") != std::string::npos &&
-            neverEvidence.mir.find("panic") != std::string::npos,
-        "conditional inference, explicit constrained generics, match arms, inferred locals, and proven infinite loops preserve never in MIR (" +
-            neverEvidence.error + neverEvidence.diagnostics + neverEvidence.mir + ")");
+    tests.expect(neverEvidence.succeeded && neverEvidence.error.empty() &&
+                     neverEvidence.mir.find("builtin:never") != std::string::npos &&
+                     neverEvidence.mir.find("panic") != std::string::npos,
+                 "conditional inference, explicit constrained generics, match arms, inferred locals, and proven "
+                 "infinite loops preserve never in MIR (" +
+                     neverEvidence.error + neverEvidence.diagnostics + neverEvidence.mir + ")");
     executionDiagnostic.clear();
-    tests.expect(
-        compileAndRun(neverProject, 42, executionDiagnostic),
-        "O0/NSLink executes the reachable sides of conditional, generic, and match joins with never (" +
-            executionDiagnostic + ")");
+    tests.expect(compileAndRun(neverProject, 42, executionDiagnostic),
+                 "O0/NSLink executes the reachable sides of conditional, generic, and match joins with never (" +
+                     executionDiagnostic + ")");
 
     const std::string neverProjectText = neverProject.string();
-    const std::array<std::string_view, 2> neverLlvmArguments = {
-        "--dump-project-oop-llvm", neverProjectText};
+    const std::array<std::string_view, 2> neverLlvmArguments = {"--dump-project-oop-llvm", neverProjectText};
     std::string neverLlvmOutput;
     std::string neverLlvmError;
-    const ExitCode neverLlvmResult = runDriver(
-        neverLlvmArguments, neverLlvmOutput, neverLlvmError);
+    const ExitCode neverLlvmResult = runDriver(neverLlvmArguments, neverLlvmOutput, neverLlvmError);
     const std::size_t neverLocalName = neverLlvmOutput.find("NeverLocal");
-    const std::size_t neverLocalBegin = neverLocalName == std::string::npos
-        ? std::string::npos
-        : neverLlvmOutput.rfind("define ", neverLocalName);
-    const std::size_t neverLocalEnd = neverLocalBegin == std::string::npos
-        ? std::string::npos
-        : neverLlvmOutput.find("\n}", neverLocalBegin);
-    const std::string neverLocalLlvm =
-        neverLocalBegin == std::string::npos || neverLocalEnd == std::string::npos
-        ? std::string()
-        : neverLlvmOutput.substr(neverLocalBegin, neverLocalEnd - neverLocalBegin);
-    tests.expect(
-        neverLlvmResult == ExitCode::Success &&
-            neverLocalLlvm.find("__nativesharp_trap") != std::string::npos &&
-            neverLocalLlvm.find("unreachable") != std::string::npos &&
-            neverLocalLlvm.find("alloca") == std::string::npos &&
-            neverLocalLlvm.find("store i1 false") == std::string::npos,
-        "an inferred never local has no alloca, layout, store, or fabricated runtime value (" +
-            neverLlvmError + neverLocalLlvm + ")");
+    const std::size_t neverLocalBegin =
+        neverLocalName == std::string::npos ? std::string::npos : neverLlvmOutput.rfind("define ", neverLocalName);
+    const std::size_t neverLocalEnd =
+        neverLocalBegin == std::string::npos ? std::string::npos : neverLlvmOutput.find("\n}", neverLocalBegin);
+    const std::string neverLocalLlvm = neverLocalBegin == std::string::npos || neverLocalEnd == std::string::npos
+                                           ? std::string()
+                                           : neverLlvmOutput.substr(neverLocalBegin, neverLocalEnd - neverLocalBegin);
+    tests.expect(neverLlvmResult == ExitCode::Success &&
+                     neverLocalLlvm.find("__nativesharp_trap") != std::string::npos &&
+                     neverLocalLlvm.find("unreachable") != std::string::npos &&
+                     neverLocalLlvm.find("alloca") == std::string::npos &&
+                     neverLocalLlvm.find("store i1 false") == std::string::npos,
+                 "an inferred never local has no alloca, layout, store, or fabricated runtime value (" +
+                     neverLlvmError + neverLocalLlvm + ")");
 
     const std::filesystem::path loopRoot = root / "loop-expression";
-    const std::filesystem::path loopProject = writeProject(
-        loopRoot, "LoopExpression", R"NS(
+    const std::filesystem::path loopProject = writeProject(loopRoot, "LoopExpression", R"NS(
 public class State
 {
     public static int Cleanups = 0;
@@ -670,41 +630,34 @@ public class Program
 }
 )NS");
     const CompilationEvidence loopEvidence = compileMir(loopProject);
-    tests.expect(
-        loopEvidence.succeeded && loopEvidence.error.empty() &&
-            loopEvidence.mir.find("schema=1.30") != std::string::npos &&
-            loopEvidence.mir.find("loop-expression type=builtin:int") != std::string::npos &&
-            loopEvidence.mir.find("label=outer break-result=builtin:int") != std::string::npos &&
-            loopEvidence.mir.find("target-label=outer") != std::string::npos &&
-            loopEvidence.mir.find("target-label=retry") != std::string::npos &&
-            loopEvidence.mir.find("continuation=break") != std::string::npos,
-        "loop expressions publish typed values, labelled exits, and cleanup edges in MIR 1.29 (" +
-            loopEvidence.error + loopEvidence.diagnostics + loopEvidence.mir + ")");
+    tests.expect(loopEvidence.succeeded && loopEvidence.error.empty() &&
+                     loopEvidence.mir.find("schema=1.30") != std::string::npos &&
+                     loopEvidence.mir.find("loop-expression type=builtin:int") != std::string::npos &&
+                     loopEvidence.mir.find("label=outer break-result=builtin:int") != std::string::npos &&
+                     loopEvidence.mir.find("target-label=outer") != std::string::npos &&
+                     loopEvidence.mir.find("target-label=retry") != std::string::npos &&
+                     loopEvidence.mir.find("continuation=break") != std::string::npos,
+                 "loop expressions publish typed values, labelled exits, and cleanup edges in MIR 1.29 (" +
+                     loopEvidence.error + loopEvidence.diagnostics + loopEvidence.mir + ")");
     executionDiagnostic.clear();
-    tests.expect(
-        compileAndRun(loopProject, 42, executionDiagnostic),
-        "O0/NSLink executes loop values, labelled break/continue, never inner loops, and defer cleanup (" +
-            executionDiagnostic + ")");
+    tests.expect(compileAndRun(loopProject, 42, executionDiagnostic),
+                 "O0/NSLink executes loop values, labelled break/continue, never inner loops, and defer cleanup (" +
+                     executionDiagnostic + ")");
 
-    const auto expectRejected = [&](std::string_view name, std::string_view source,
-                                    std::string_view expectedText)
+    const auto expectRejected = [&](std::string_view name, std::string_view source, std::string_view expectedText)
     {
         const std::filesystem::path projectPath = writeProject(root / std::string(name), name, source);
         const CompilationEvidence evidence = compileMir(projectPath);
         tests.expect(
-            !evidence.succeeded &&
-                (evidence.error + evidence.diagnostics).find(expectedText) != std::string::npos,
-            std::string(name) + " is rejected by the T07 contract (" +
-                evidence.error + evidence.diagnostics + ")");
+            !evidence.succeeded && (evidence.error + evidence.diagnostics).find(expectedText) != std::string::npos,
+            std::string(name) + " is rejected by the T07 contract (" + evidence.error + evidence.diagnostics + ")");
     };
     const auto expectAccepted = [&](std::string_view name, std::string_view source)
     {
         const std::filesystem::path projectPath = writeProject(root / std::string(name), name, source);
         const CompilationEvidence evidence = compileMir(projectPath);
-        tests.expect(
-            evidence.succeeded,
-            std::string(name) + " compiles without forcing typed-exception handling (" +
-                evidence.error + evidence.diagnostics + ")");
+        tests.expect(evidence.succeeded, std::string(name) + " compiles without forcing typed-exception handling (" +
+                                             evidence.error + evidence.diagnostics + ")");
     };
     // EN: Freeze C-13: a call or an accessor access that reaches `throws E` must be caught or
     //     propagated; a written `throw` stays unchecked, as UnhandledThrow shows.
@@ -718,13 +671,15 @@ public class Program
     private static int Risk() throws Error { throw new Error(); }
     public static int Main() { return Risk(); }
 }
-)NS", "which is neither caught here nor declared");
+)NS",
+                   "which is neither caught here nor declared");
     // Freeze (checked throw): a written `throw` follows the same rule as a call now.
     expectRejected("UnhandledThrow", R"NS(
 namespace NativeSharp.Core { public class Exception {} }
 public class Error : NativeSharp.Core.Exception {}
 public class Program { public static int Main() { throw new Error(); } }
-)NS", "is neither caught here nor declared");
+)NS",
+                   "is neither caught here nor declared");
     expectAccepted("HandledThrow", R"NS(
 namespace NativeSharp.Core { public class Exception {} }
 public class Error : NativeSharp.Core.Exception {}
@@ -744,7 +699,8 @@ public class Program
 {
     public static int Main() { owned Source source = new Source(); return source.Value; }
 }
-)NS", "which is neither caught here nor declared");
+)NS",
+                   "which is neither caught here nor declared");
     expectRejected("UnhandledIndexerSet", R"NS(
 namespace NativeSharp.Core { public class Exception {} }
 public class Error : NativeSharp.Core.Exception {}
@@ -760,7 +716,8 @@ public class Program
 {
     public static int Main() { owned Source source = new Source(); source[0] = 1; return 42; }
 }
-)NS", "which is neither caught here nor declared");
+)NS",
+                   "which is neither caught here nor declared");
     expectRejected("DelegateMismatch", R"NS(
 namespace NativeSharp.Core { public class Exception {} }
 public class Error : NativeSharp.Core.Exception {}
@@ -770,7 +727,8 @@ public class Program
     private static int Plain() { return 42; }
     public static int Main() throws Error { Work work = Plain; return work(); }
 }
-)NS", "method group");
+)NS",
+                   "method group");
     expectRejected("OverrideWidening", R"NS(
 namespace NativeSharp.Core { public class Exception {} }
 public class Error : NativeSharp.Core.Exception {}
@@ -778,13 +736,15 @@ public class Narrow : Error {}
 public class Base { public virtual int Run() throws Narrow { return 1; } }
 public class Derived : Base { public override int Run() throws Error { return 2; } }
 public class Program { public static int Main() { return 0; } }
-)NS", "outside inherited contract");
+)NS",
+                   "outside inherited contract");
     expectRejected("ExternBoundary", R"NS(
 namespace NativeSharp.Core { public class Exception {} }
 public class Error : NativeSharp.Core.Exception {}
 public extern C delegate int NativeWork() throws Error;
 public class Program { public static int Main() { return 0; } }
-)NS", "cannot declare throws");
+)NS",
+                   "cannot declare throws");
     expectRejected("UnrelatedCatchPattern", R"NS(
 namespace NativeSharp.Core { public class Exception {} }
 public class Error : NativeSharp.Core.Exception {}
@@ -799,7 +759,8 @@ public class Program
         return 42;
     }
 }
-)NS", "which is neither caught here nor declared");
+)NS",
+                   "which is neither caught here nor declared");
     expectRejected("NonExhaustiveCatch", R"NS(
 namespace NativeSharp.Core { public class Exception {} }
 public class Error : NativeSharp.Core.Exception {}
@@ -814,7 +775,8 @@ public class Program
         return 42;
     }
 }
-)NS", "which is neither caught here nor declared");
+)NS",
+                   "which is neither caught here nor declared");
     expectRejected("CatchFilterType", R"NS(
 namespace NativeSharp.Core { public class Exception {} }
 public class Error : NativeSharp.Core.Exception {}
@@ -828,7 +790,8 @@ public class Program
         catch (Error problem) { return 42; }
     }
 }
-)NS", "catch filter expression must have type bool");
+)NS",
+                   "catch filter expression must have type bool");
     expectRejected("CatchFilterFalse", R"NS(
 namespace NativeSharp.Core { public class Exception {} }
 public class Error : NativeSharp.Core.Exception {}
@@ -842,7 +805,8 @@ public class Program
         catch (Error problem) { return 42; }
     }
 }
-)NS", "catch filter is unreachable because its condition is always false");
+)NS",
+                   "catch filter is unreachable because its condition is always false");
     expectRejected("ReturnFromFinally", R"NS(
 public class Program
 {
@@ -852,7 +816,8 @@ public class Program
         finally { return 42; }
     }
 }
-)NS", "return cannot leave a finally block");
+)NS",
+                   "return cannot leave a finally block");
     expectRejected("NeverOverloadAmbiguity", R"NS(
 public class Program
 {
@@ -862,7 +827,8 @@ public class Program
     private static int Pick(Right value) { return 2; }
     public static int Main() { return Pick(panic()); }
 }
-)NS", "ambiguous");
+)NS",
+                   "ambiguous");
     expectRejected("NeverDoesNotHideDeadErrors", R"NS(
 public class Program
 {
@@ -873,19 +839,22 @@ public class Program
         return value;
     }
 }
-)NS", "use of unassigned local variable 'value'");
+)NS",
+                   "use of unassigned local variable 'value'");
     expectRejected("BreakValueOutsideLoopExpression", R"NS(
 public class Program
 {
     public static int Main() { while (true) { break 42; } return 0; }
 }
-)NS", "break with a value may target only a loop expression");
+)NS",
+                   "break with a value may target only a loop expression");
     expectRejected("UnknownLoopLabel", R"NS(
 public class Program
 {
     public static int Main() { return loop { break missing: 42; }; }
 }
-)NS", "targets unknown loop label 'missing'");
+)NS",
+                   "targets unknown loop label 'missing'");
     expectRejected("MixedLoopBreakTypes", R"NS(
 public class Program
 {
@@ -894,7 +863,8 @@ public class Program
         return loop { if (true) { break true; } break 42; };
     }
 }
-)NS", "loop expression break values have no common type");
+)NS",
+                   "loop expression break values have no common type");
     expectRejected("DuplicateLoopLabel", R"NS(
 public class Program
 {
@@ -903,7 +873,8 @@ public class Program
         return loop same { int value = loop same { break 1; }; break value; };
     }
 }
-)NS", "nested loop label 'same' is already active");
+)NS",
+                   "nested loop label 'same' is already active");
     expectRejected("LoopBorrowEscape", R"NS(
 public class Resource {}
 public class Program
@@ -919,15 +890,14 @@ public class Program
         return escaped == null ? 1 : 42;
     }
 }
-)NS", "whose lifetime ends when the loop expression exits");
+)NS",
+                   "whose lifetime ends when the loop expression exits");
 
     const std::filesystem::path contextualIdentifiers = root / "contextual-identifiers";
-    const std::filesystem::path contextualProject =
-        contextualIdentifiers / "ContextualIdentifiers.nsproj";
-    writeFile(contextualProject,
-        "<Project><PropertyGroup><Name>ContextualIdentifiers</Name>"
-        "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-        "<Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    const std::filesystem::path contextualProject = contextualIdentifiers / "ContextualIdentifiers.nsproj";
+    writeFile(contextualProject, "<Project><PropertyGroup><Name>ContextualIdentifiers</Name>"
+                                 "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                 "<Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(contextualIdentifiers / "Main.ns", R"NS(
 public class Program
 {
@@ -937,18 +907,16 @@ public class Program
 }
 )NS");
     executionDiagnostic.clear();
-    tests.expect(
-        compileAndRun(contextualProject, 42, executionDiagnostic),
-        "throws and match remain contextual identifiers without an edition gate (" +
-            executionDiagnostic + ")");
+    tests.expect(compileAndRun(contextualProject, 42, executionDiagnostic),
+                 "throws and match remain contextual identifiers without an edition gate (" + executionDiagnostic +
+                     ")");
 
     const std::filesystem::path producer = root / "producer";
     const std::filesystem::path producerProject = producer / "ThrowsApi.nsproj";
     const std::filesystem::path producerLibrary = producer / "ThrowsApi.lib";
-    writeFile(producerProject,
-        "<Project><PropertyGroup><Name>ThrowsApi</Name>"
-        "<OutputType>StaticLibrary</OutputType></PropertyGroup><ItemGroup>"
-        "<Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(producerProject, "<Project><PropertyGroup><Name>ThrowsApi</Name>"
+                               "<OutputType>StaticLibrary</OutputType></PropertyGroup><ItemGroup>"
+                               "<Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(producer / "Api.ns", R"NS(
 namespace NativeSharp.Core { public class Exception {} }
 namespace ThrowsApi
@@ -985,44 +953,44 @@ namespace ThrowsApi
 )NS");
     const std::string producerProjectText = producerProject.string();
     const std::string producerLibraryText = producerLibrary.string();
-    const std::array<std::string_view, 5> producerArguments = {
-        "--emit-project-oop-lib", producerProjectText, "-O0", "-o", producerLibraryText};
+    const std::array<std::string_view, 5> producerArguments = {"--emit-project-oop-lib", producerProjectText, "-O0",
+                                                               "-o", producerLibraryText};
     std::string producerOutput;
     std::string producerError;
     const ExitCode producerResult = runDriver(producerArguments, producerOutput, producerError);
     nativesharp::interop::LibraryMetadata metadata;
     std::string metadataError;
-    const bool metadataRead = producerResult == ExitCode::Success &&
-        nativesharp::interop::LibraryMetadataCodec{}.read(
-            producer / "ThrowsApi.nsmeta", metadata, metadataError);
-    const auto delegate = std::ranges::find_if(metadata.types, [](const auto& type)
-    {
-        return type.fullyQualifiedName == "ThrowsApi.Operation";
-    });
-    const auto method = std::ranges::find_if(metadata.members, [](const auto& member)
-    {
-        return member.name == "Execute";
-    });
-    const auto accessor = std::ranges::find_if(metadata.members, [](const auto& member)
-    {
-        return member.name == "get_Item";
-    });
-    const auto freeFunction = std::ranges::find_if(
-        metadata.namespaceFunctions, [](const auto& function)
-        {
-            return function.name == "ExecuteFree";
-        });
-    tests.expect(
-        metadataRead &&
-            delegate != metadata.types.end() &&
-            method != metadata.members.end() && accessor != metadata.members.end() &&
-            freeFunction != metadata.namespaceFunctions.end() &&
-            delegate->delegateErrorTypeKey == method->declaredErrorTypeKey &&
-            delegate->delegateErrorTypeKey == accessor->declaredErrorTypeKey &&
-            delegate->delegateErrorTypeKey == freeFunction->declaredErrorTypeKey &&
-            delegate->delegateErrorTypeKey.ends_with("::ThrowsApi.Error"),
-        "current NSMETA round-trips typed throws for delegates, methods, accessors, and free functions (" +
-            metadataError + producerError + producerOutput + ")");
+    const bool metadataRead =
+        producerResult == ExitCode::Success &&
+        nativesharp::interop::LibraryMetadataCodec{}.read(producer / "ThrowsApi.nsmeta", metadata, metadataError);
+    const auto delegate = std::ranges::find_if(metadata.types,
+                                               [](const auto& type)
+                                               {
+                                                   return type.fullyQualifiedName == "ThrowsApi.Operation";
+                                               });
+    const auto method = std::ranges::find_if(metadata.members,
+                                             [](const auto& member)
+                                             {
+                                                 return member.name == "Execute";
+                                             });
+    const auto accessor = std::ranges::find_if(metadata.members,
+                                               [](const auto& member)
+                                               {
+                                                   return member.name == "get_Item";
+                                               });
+    const auto freeFunction = std::ranges::find_if(metadata.namespaceFunctions,
+                                                   [](const auto& function)
+                                                   {
+                                                       return function.name == "ExecuteFree";
+                                                   });
+    tests.expect(metadataRead && delegate != metadata.types.end() && method != metadata.members.end() &&
+                     accessor != metadata.members.end() && freeFunction != metadata.namespaceFunctions.end() &&
+                     delegate->delegateErrorTypeKey == method->declaredErrorTypeKey &&
+                     delegate->delegateErrorTypeKey == accessor->declaredErrorTypeKey &&
+                     delegate->delegateErrorTypeKey == freeFunction->declaredErrorTypeKey &&
+                     delegate->delegateErrorTypeKey.ends_with("::ThrowsApi.Error"),
+                 "current NSMETA round-trips typed throws for delegates, methods, accessors, and free functions (" +
+                     metadataError + producerError + producerOutput + ")");
     if (metadataRead)
     {
         // NSC-META-001: a reserved header bytes used to make the writer refuse typed throws. It selects nothing
@@ -1032,7 +1000,7 @@ namespace ThrowsApi
         const bool throwsSurvive = nativesharp::tests::metadataSurvivesReservedBytes(
             throwsCodec, metadata, 36, producer / "labelled-sample-36.nsmeta", downgradeError);
         tests.expect(throwsSurvive,
-            "a reserved header bytes neither refuses nor erases typed throws (" + downgradeError + ")");
+                     "a reserved header bytes neither refuses nor erases typed throws (" + downgradeError + ")");
     }
     else
     {
@@ -1041,11 +1009,10 @@ namespace ThrowsApi
 
     const std::filesystem::path consumer = root / "consumer";
     const std::filesystem::path consumerProject = consumer / "ThrowsConsumer.nsproj";
-    writeFile(consumerProject,
-        "<Project><PropertyGroup><Name>ThrowsConsumer</Name>"
-        "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-        "<Compile Include=\"**/*.ns\" /><LibraryReference Include=\"" +
-        producerLibrary.generic_string() + "\" /></ItemGroup></Project>");
+    writeFile(consumerProject, "<Project><PropertyGroup><Name>ThrowsConsumer</Name>"
+                               "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                               "<Compile Include=\"**/*.ns\" /><LibraryReference Include=\"" +
+                                   producerLibrary.generic_string() + "\" /></ItemGroup></Project>");
     writeFile(consumer / "Main.ns", R"NS(
 using ThrowsApi;
 public class Program
@@ -1066,15 +1033,12 @@ public class Program
 }
 )NS");
     executionDiagnostic.clear();
-    tests.expect(
-        producerResult == ExitCode::Success &&
-            compileAndRun(consumerProject, 42, executionDiagnostic),
-        "a metadata consumer reconstructs throws E and catches the producer's native exception (" +
-            producerError + producerOutput + executionDiagnostic + ")");
+    tests.expect(producerResult == ExitCode::Success && compileAndRun(consumerProject, 42, executionDiagnostic),
+                 "a metadata consumer reconstructs throws E and catches the producer's native exception (" +
+                     producerError + producerOutput + executionDiagnostic + ")");
 
     const std::filesystem::path assertionsRoot = root / "assertions";
-    const std::filesystem::path assertionsProject = writeProject(
-        assertionsRoot, "Assertions", R"NS(
+    const std::filesystem::path assertionsProject = writeProject(assertionsRoot, "Assertions", R"NS(
 public class Program
 {
     private static int Impossible()
@@ -1091,21 +1055,17 @@ public class Program
 }
 )NS");
     const CompilationEvidence assertionsEvidence = compileMir(assertionsProject);
-    tests.expect(
-        assertionsEvidence.succeeded && assertionsEvidence.error.empty() &&
-            assertionsEvidence.mir.find("assert type=builtin:void") != std::string::npos &&
-            assertionsEvidence.mir.find("assume type=builtin:void") != std::string::npos &&
-            assertionsEvidence.mir.find("unreachable type=builtin:never") != std::string::npos,
-        "assert, assume, and unreachable are explicit productive MIR operations (" +
-            assertionsEvidence.error + assertionsEvidence.diagnostics + assertionsEvidence.mir + ")");
+    tests.expect(assertionsEvidence.succeeded && assertionsEvidence.error.empty() &&
+                     assertionsEvidence.mir.find("assert type=builtin:void") != std::string::npos &&
+                     assertionsEvidence.mir.find("assume type=builtin:void") != std::string::npos &&
+                     assertionsEvidence.mir.find("unreachable type=builtin:never") != std::string::npos,
+                 "assert, assume, and unreachable are explicit productive MIR operations (" + assertionsEvidence.error +
+                     assertionsEvidence.diagnostics + assertionsEvidence.mir + ")");
     std::string assertionExecutionDiagnostic;
-    tests.expect(
-        compileAndRun(assertionsProject, 42, assertionExecutionDiagnostic),
-        "assert(true) and assume(true) preserve O0/NSLink execution (" +
-            assertionExecutionDiagnostic + ")");
+    tests.expect(compileAndRun(assertionsProject, 42, assertionExecutionDiagnostic),
+                 "assert(true) and assume(true) preserve O0/NSLink execution (" + assertionExecutionDiagnostic + ")");
 
-    const std::filesystem::path falseAssertProject = writeProject(
-        root / "assert-false", "AssertFalse", R"NS(
+    const std::filesystem::path falseAssertProject = writeProject(root / "assert-false", "AssertFalse", R"NS(
 public class Program
 {
     public static int Main()
@@ -1116,13 +1076,11 @@ public class Program
 }
 )NS");
     std::string falseAssertDiagnostic;
-    tests.expect(
-        compileAndRun(falseAssertProject, 143, falseAssertDiagnostic),
-        "assert(false) terminates through the dedicated assertion trap reason (" +
-            falseAssertDiagnostic + ")");
+    tests.expect(compileAndRun(falseAssertProject, 143, falseAssertDiagnostic),
+                 "assert(false) terminates through the dedicated assertion trap reason (" + falseAssertDiagnostic +
+                     ")");
 
-    const std::filesystem::path unwindProject = writeProject(
-        root / "panic-unwind", "PanicUnwind", R"NS(
+    const std::filesystem::path unwindProject = writeProject(root / "panic-unwind", "PanicUnwind", R"NS(
 using NativeSharp.Core;
 namespace NativeSharp.Core
 {
@@ -1140,23 +1098,20 @@ public class Program
     }
     public static int Main() { Trigger(); return 1; }
 }
-)NS", "unwind-native");
+)NS",
+                                                             "unwind-native");
     const CompilationEvidence unwindEvidence = compileMir(unwindProject);
-    tests.expect(
-        unwindEvidence.succeeded && unwindEvidence.error.empty() &&
-            unwindEvidence.mir.find("panic-profile=unwind-native") != std::string::npos &&
-            unwindEvidence.mir.find("nonlocal-exit kind=panic") != std::string::npos &&
-            unwindEvidence.mir.find("cleanup-path=#") != std::string::npos,
-        "unwind-native publishes panic and its cleanup path in MIR (" +
-            unwindEvidence.error + unwindEvidence.diagnostics + unwindEvidence.mir + ")");
+    tests.expect(unwindEvidence.succeeded && unwindEvidence.error.empty() &&
+                     unwindEvidence.mir.find("panic-profile=unwind-native") != std::string::npos &&
+                     unwindEvidence.mir.find("nonlocal-exit kind=panic") != std::string::npos &&
+                     unwindEvidence.mir.find("cleanup-path=#") != std::string::npos,
+                 "unwind-native publishes panic and its cleanup path in MIR (" + unwindEvidence.error +
+                     unwindEvidence.diagnostics + unwindEvidence.mir + ")");
     std::string unwindDiagnostic;
-    tests.expect(
-        compileAndRun(unwindProject, 42, unwindDiagnostic),
-        "unwind-native executes defer cleanup before the top-level panic boundary (" +
-            unwindDiagnostic + ")");
+    tests.expect(compileAndRun(unwindProject, 42, unwindDiagnostic),
+                 "unwind-native executes defer cleanup before the top-level panic boundary (" + unwindDiagnostic + ")");
 
-    const std::filesystem::path handlerProject = writeProject(
-        root / "panic-handler", "PanicHandler", R"NS(
+    const std::filesystem::path handlerProject = writeProject(root / "panic-handler", "PanicHandler", R"NS(
 using NativeSharp.Core;
 namespace NativeSharp.Core
 {
@@ -1180,22 +1135,20 @@ public class Program
 {
     public static int Main() { panic("handled"); }
 }
-)NS", "abort", "Hooks.OnPanic");
+)NS",
+                                                              "abort", "Hooks.OnPanic");
     const CompilationEvidence handlerEvidence = compileMir(handlerProject);
-    tests.expect(
-        handlerEvidence.succeeded && handlerEvidence.error.empty() &&
-            handlerEvidence.mir.find("panic-handler=Hooks.OnPanic") != std::string::npos,
-        "a project resolves and publishes its typed custom panic handler (" +
-            handlerEvidence.error + handlerEvidence.diagnostics + handlerEvidence.mir + ")");
+    tests.expect(handlerEvidence.succeeded && handlerEvidence.error.empty() &&
+                     handlerEvidence.mir.find("panic-handler=Hooks.OnPanic") != std::string::npos,
+                 "a project resolves and publishes its typed custom panic handler (" + handlerEvidence.error +
+                     handlerEvidence.diagnostics + handlerEvidence.mir + ")");
     std::string handlerDiagnostic;
     const bool handlerRan = compileAndRun(handlerProject, 42, handlerDiagnostic);
-    tests.expect(
-        handlerRan,
-        "the custom panic handler receives payload and source location before abort (" +
-            handlerDiagnostic + ")");
+    tests.expect(handlerRan, "the custom panic handler receives payload and source location before abort (" +
+                                 handlerDiagnostic + ")");
 
-    const std::filesystem::path assumeProject = writeProject(
-        root / "AssumeWithoutPermission", "AssumeWithoutPermission", R"NS(
+    const std::filesystem::path assumeProject =
+        writeProject(root / "AssumeWithoutPermission", "AssumeWithoutPermission", R"NS(
 public class Program
 {
     public static int Main() { assume(true); return 0; }
@@ -1203,50 +1156,50 @@ public class Program
 )NS");
     const CompilationEvidence assumeEvidence = compileMir(assumeProject);
     tests.expect(assumeEvidence.succeeded && assumeEvidence.error.empty(),
-        "assume is available without an unsafe permission wrapper (" +
-            assumeEvidence.error + assumeEvidence.diagnostics + ")");
+                 "assume is available without an unsafe permission wrapper (" + assumeEvidence.error +
+                     assumeEvidence.diagnostics + ")");
     expectRejected("AssertionConditionMustBeBool", R"NS(
 public class Program
 {
     public static int Main() { assert(42); return 0; }
 }
-)NS", "assert() condition must have type bool");
+)NS",
+                   "assert() condition must have type bool");
     expectRejected("UnreachableHasNoArguments", R"NS(
 public class Program
 {
     public static int Main() { unreachable(true); }
 }
-)NS", "unreachable() requires exactly 0 value arguments");
+)NS",
+                   "unreachable() requires exactly 0 value arguments");
     expectRejected("PanicPayloadMustBeString", R"NS(
 public class Program
 {
     public static int Main() { panic(42); }
 }
-)NS", "panic() payload must have type string");
+)NS",
+                   "panic() payload must have type string");
 
-    const std::filesystem::path invalidProfileProject = writeProject(
-        root / "invalid-panic-profile", "InvalidPanicProfile",
-        "public class Program { public static int Main() { return 0; } }",
-        "managed-unwind");
+    const std::filesystem::path invalidProfileProject =
+        writeProject(root / "invalid-panic-profile", "InvalidPanicProfile",
+                     "public class Program { public static int Main() { return 0; } }", "managed-unwind");
     const CompilationEvidence invalidProfile = compileMir(invalidProfileProject);
-    tests.expect(
-        !invalidProfile.succeeded &&
-            invalidProfile.error.find("PanicProfile must be 'abort' or 'unwind-native'") !=
-                std::string::npos,
-        "project loading rejects unknown panic profiles (" + invalidProfile.error + ")");
+    tests.expect(!invalidProfile.succeeded &&
+                     invalidProfile.error.find("PanicProfile must be 'abort' or 'unwind-native'") != std::string::npos,
+                 "project loading rejects unknown panic profiles (" + invalidProfile.error + ")");
 
-    const std::filesystem::path invalidHandlerProject = writeProject(
-        root / "invalid-panic-handler", "InvalidPanicHandler", R"NS(
+    const std::filesystem::path invalidHandlerProject =
+        writeProject(root / "invalid-panic-handler", "InvalidPanicHandler", R"NS(
 namespace Hooks { public int Wrong(string message) { return 0; } }
 public class Program { public static int Main() { panic(); } }
-)NS", "abort", "Hooks.Wrong");
+)NS",
+                     "abort", "Hooks.Wrong");
     const CompilationEvidence invalidHandler = compileMir(invalidHandlerProject);
-    tests.expect(
-        !invalidHandler.succeeded &&
-            (invalidHandler.error + invalidHandler.diagnostics).find(
-                "must be a non-throwing free function with signature") != std::string::npos,
-        "project compilation rejects an invalid custom panic-handler signature (" +
-            invalidHandler.error + invalidHandler.diagnostics + ")");
+    tests.expect(!invalidHandler.succeeded &&
+                     (invalidHandler.error + invalidHandler.diagnostics)
+                             .find("must be a non-throwing free function with signature") != std::string::npos,
+                 "project compilation rejects an invalid custom panic-handler signature (" + invalidHandler.error +
+                     invalidHandler.diagnostics + ")");
 
     std::filesystem::remove_all(root, ignored);
     return tests.result();

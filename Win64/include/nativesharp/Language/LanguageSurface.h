@@ -11,28 +11,28 @@
 
 namespace nativesharp::language
 {
-constexpr std::string_view staticInitializationStateName(
-    StaticInitializationState state) noexcept
+constexpr std::string_view staticInitializationStateName(StaticInitializationState state) noexcept
 {
     switch (state)
     {
-        case StaticInitializationState::Uninitialized: return "uninitialized";
-        case StaticInitializationState::Initializing: return "initializing";
-        case StaticInitializationState::Initialized: return "initialized";
-        case StaticInitializationState::Failed: return "failed";
+    case StaticInitializationState::Uninitialized:
+        return "uninitialized";
+    case StaticInitializationState::Initializing:
+        return "initializing";
+    case StaticInitializationState::Initialized:
+        return "initialized";
+    case StaticInitializationState::Failed:
+        return "failed";
     }
     return "unknown";
 }
 
-constexpr bool staticInitializationStateIsTerminal(
-    StaticInitializationState state) noexcept
+constexpr bool staticInitializationStateIsTerminal(StaticInitializationState state) noexcept
 {
-    return state == StaticInitializationState::Initialized ||
-        state == StaticInitializationState::Failed;
+    return state == StaticInitializationState::Initialized || state == StaticInitializationState::Failed;
 }
 
-constexpr bool staticInitializationStateMayRetry(
-    StaticInitializationState state) noexcept
+constexpr bool staticInitializationStateMayRetry(StaticInitializationState state) noexcept
 {
     return state == StaticInitializationState::Uninitialized;
 }
@@ -47,4 +47,4 @@ std::span<const LanguageSurfaceEntry> languageSurface() noexcept;
 const LanguageSurfaceEntry& languageSurfaceEntry(LanguageFeature feature) noexcept;
 std::string languageSurfaceManifest();
 std::string languageSurfaceDiagnostic(LanguageFeature feature);
-}
+} // namespace nativesharp::language

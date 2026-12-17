@@ -17,4 +17,4 @@ struct GeneratorLocal final
     std::size_t firstLiveState = 0;
     std::size_t lastLiveState = 0;
 };
-}
+} // namespace nativesharp::language

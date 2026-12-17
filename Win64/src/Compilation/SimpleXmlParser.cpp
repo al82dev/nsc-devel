@@ -59,7 +59,9 @@ bool SimpleXmlParser::parseElementStart(SimpleXmlElement& element, std::size_t d
 {
     constexpr std::size_t kMaximumXmlDepth = 128U;
     if (depth > kMaximumXmlDepth)
+    {
         return fail("XML nesting exceeds the 128-element safety limit");
+    }
     if (!consume('<'))
     {
         return fail("expected '<' to begin an element");
@@ -95,13 +97,11 @@ bool SimpleXmlParser::parseElementAttributes(SimpleXmlElement& element, bool& se
         {
             return false;
         }
-        const auto duplicate = std::find_if(
-            element.attributes.begin(),
-            element.attributes.end(),
-            [&attributeName](const auto& attribute)
-            {
-                return attribute.first == attributeName;
-            });
+        const auto duplicate = std::find_if(element.attributes.begin(), element.attributes.end(),
+                                            [&attributeName](const auto& attribute)
+                                            {
+                                                return attribute.first == attributeName;
+                                            });
         if (duplicate != element.attributes.end())
         {
             return fail("duplicate XML attribute '" + attributeName + "'");
@@ -149,8 +149,7 @@ bool SimpleXmlParser::parseElementContent(SimpleXmlElement& element, std::size_t
             }
             if (closingName != element.name)
             {
-                return fail(
-                    "closing element '" + closingName + "' does not match '" + element.name + "'");
+                return fail("closing element '" + closingName + "' does not match '" + element.name + "'");
             }
             return true;
         }
@@ -335,12 +334,30 @@ bool SimpleXmlParser::decodeEntity(std::string& output)
         return fail("unterminated XML entity");
     }
     const std::string_view entity = source_.substr(offset_, end - offset_);
-    if (entity == "amp") output.push_back('&');
-    else if (entity == "lt") output.push_back('<');
-    else if (entity == "gt") output.push_back('>');
-    else if (entity == "quot") output.push_back('"');
-    else if (entity == "apos") output.push_back('\'');
-    else return fail("unsupported XML entity '&" + std::string(entity) + ";'");
+    if (entity == "amp")
+    {
+        output.push_back('&');
+    }
+    else if (entity == "lt")
+    {
+        output.push_back('<');
+    }
+    else if (entity == "gt")
+    {
+        output.push_back('>');
+    }
+    else if (entity == "quot")
+    {
+        output.push_back('"');
+    }
+    else if (entity == "apos")
+    {
+        output.push_back('\'');
+    }
+    else
+    {
+        return fail("unsupported XML entity '&" + std::string(entity) + ";'");
+    }
     offset_ = end + 1;
     return true;
 }
@@ -405,4 +422,4 @@ std::string SimpleXmlParser::location() const
     }
     return "XML " + std::to_string(line) + ":" + std::to_string(column);
 }
-}
+} // namespace nativesharp::compilation

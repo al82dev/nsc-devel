@@ -4,8 +4,14 @@
 
 namespace nativesharp::dominance
 {
-DominanceModule::DominanceModule(const cfg::CfgModule* cfgModule) : cfgModule_(cfgModule) {}
-const cfg::CfgModule* DominanceModule::cfgModule() const noexcept { return cfgModule_; }
+DominanceModule::DominanceModule(const cfg::CfgModule* cfgModule) : cfgModule_(cfgModule)
+{
+}
+
+const cfg::CfgModule* DominanceModule::cfgModule() const noexcept
+{
+    return cfgModule_;
+}
 
 void DominanceModule::addFunction(DominanceFunction* function)
 {
@@ -16,11 +22,14 @@ void DominanceModule::addFunction(DominanceFunction* function)
     }
 }
 
-const std::vector<DominanceFunction*>& DominanceModule::functions() const noexcept { return functions_; }
+const std::vector<DominanceFunction*>& DominanceModule::functions() const noexcept
+{
+    return functions_;
+}
 
 DominanceFunction* DominanceModule::findFunction(const cfg::CfgFunction* function) const noexcept
 {
     const auto found = functionsByCfg_.find(function);
     return found == functionsByCfg_.end() ? nullptr : found->second;
 }
-}
+} // namespace nativesharp::dominance

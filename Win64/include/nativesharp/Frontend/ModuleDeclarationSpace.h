@@ -59,4 +59,4 @@ private:
     std::vector<std::size_t> typeOrdinals_;
     std::vector<std::size_t> visibleProjectOrdinals_;
 };
-}
+} // namespace nativesharp::frontend

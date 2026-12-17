@@ -13,7 +13,12 @@ namespace nativesharp::interop
 // ES: T13-022. El valor que da el evaluador de constantes de Clang a una variable C++ constante escalar.
 struct CppConstantValue
 {
-    enum class Kind { Integer, Floating, Boolean };
+    enum class Kind
+    {
+        Integer,
+        Floating,
+        Boolean
+    };
     Kind kind = Kind::Integer;
     // Two's complement bits, sign-extended for a signed type. / Bits en complemento a dos, con signo extendido.
     std::uint64_t integerBits = 0;
@@ -55,4 +60,4 @@ struct CppGlobalDeclaration
     //     inline que la evalua y devuelve su direccion; la global se alcanza con ella. Vacio en otro caso.
     std::string cMacroAccessor;
 };
-}
+} // namespace nativesharp::interop

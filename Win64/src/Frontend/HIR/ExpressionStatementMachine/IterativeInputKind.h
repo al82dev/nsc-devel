@@ -9,4 +9,4 @@ enum class IterativeInputKind : std::uint8_t
     Expression,
     LoopBlock,
 };
-}
+} // namespace nativesharp::frontend::internal

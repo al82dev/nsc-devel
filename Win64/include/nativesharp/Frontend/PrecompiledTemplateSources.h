@@ -30,8 +30,8 @@ inline std::string encodePrecompiledTemplateSources(const std::vector<std::strin
     return result;
 }
 
-inline bool decodePrecompiledTemplateSources(
-    std::string_view frame, std::vector<std::string>& sources, std::string& error)
+inline bool decodePrecompiledTemplateSources(std::string_view frame, std::vector<std::string>& sources,
+                                             std::string& error)
 {
     sources.clear();
     if (!isPrecompiledTemplateFrame(frame))
@@ -72,4 +72,4 @@ inline bool decodePrecompiledTemplateSources(
     }
     return true;
 }
-}
+} // namespace nativesharp::frontend

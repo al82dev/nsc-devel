@@ -2,5 +2,10 @@
 
 namespace nativesharp::language
 {
-enum class PollOutcome { Pending, ReadyValue, ReadyError };
-}
+enum class PollOutcome
+{
+    Pending,
+    ReadyValue,
+    ReadyError
+};
+} // namespace nativesharp::language

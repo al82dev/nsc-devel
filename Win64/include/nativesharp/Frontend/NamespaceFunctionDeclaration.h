@@ -46,4 +46,4 @@ struct NamespaceFunctionDeclaration final
     bool hasBody = false;
     bool isPrecompiled = false;
 };
-}
+} // namespace nativesharp::frontend

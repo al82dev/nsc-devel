@@ -10,4 +10,4 @@ struct SignatureInformation final
     std::string label;
     std::vector<std::string> parameters;
 };
-}
+} // namespace nativesharp::language_service

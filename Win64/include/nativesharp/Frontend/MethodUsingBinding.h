@@ -52,4 +52,4 @@ struct MethodUsingBinding final
     std::optional<std::size_t> disposeImplementationMemberOrdinal;
     bool interfaceDispatch = false;
 };
-}
+} // namespace nativesharp::frontend

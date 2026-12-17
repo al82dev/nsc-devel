@@ -21,10 +21,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -38,31 +35,26 @@ nativesharp::ExitCode runDriver(
 void writeProject(const std::filesystem::path& root, std::string_view program)
 {
     writeFile(root / "ReferenceLocals.nsproj",
-        "<Project><PropertyGroup><Name>ReferenceLocalsItem312</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>ReferenceLocalsItem312</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", program);
 }
 
-void expectReject(
-    nativesharp::tests::TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view program,
-    std::string_view diagnostic)
+void expectReject(nativesharp::tests::TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                  std::string_view program, std::string_view diagnostic)
 {
     const auto caseRoot = root / std::string(name);
     writeProject(caseRoot, program);
     const std::string project = (caseRoot / "ReferenceLocals.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     tests.expect(runDriver(arguments, output, error) != nativesharp::ExitCode::Success,
-        std::string(name) + " is rejected");
+                 std::string(name) + " is rejected");
     tests.expect(error.find(diagnostic) != std::string::npos,
-        std::string(name) + " reports the reference-local contract (" + error + ")");
+                 std::string(name) + " reports the reference-local contract (" + error + ")");
 }
-}
+} // namespace
 
 int main()
 {
@@ -138,19 +130,17 @@ public class Program
     std::string output;
     std::string error;
 
-    const std::array<std::string_view, 3> bodyArguments = {
-        "--dump-project-method-bodies", project, "-O0"};
+    const std::array<std::string_view, 3> bodyArguments = {"--dump-project-method-bodies", project, "-O0"};
     const bool bodies = runDriver(bodyArguments, output, error) == ExitCode::Success;
     tests.expect(bodies, "reference locals pass semantic analysis (" + error + ")");
     if (bodies)
     {
         tests.expect(output.find("name=alias type=builtin:int ref=true") != std::string::npos &&
-                output.find("name=chained type=builtin:int ref=true") != std::string::npos,
-            "method model preserves reference-local identity and logical element type");
+                         output.find("name=chained type=builtin:int ref=true") != std::string::npos,
+                     "method model preserves reference-local identity and logical element type");
     }
 
-    const std::array<std::string_view, 3> hirArguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> hirArguments = {"--dump-project-oop-hir", project, "-O0"};
     output.clear();
     error.clear();
     const bool hir = runDriver(hirArguments, output, error) == ExitCode::Success;
@@ -158,14 +148,13 @@ public class Program
     if (hir)
     {
         tests.expect(output.find("local-declaration type=builtin:int local=#") != std::string::npos &&
-                output.find("reference-local=true") != std::string::npos,
-            "HIR marks reference storage explicitly");
+                         output.find("reference-local=true") != std::string::npos,
+                     "HIR marks reference storage explicitly");
         tests.expect(output.find("pointer-load type=builtin:int") != std::string::npos,
-            "HIR reads reference locals through their stored address");
+                     "HIR reads reference locals through their stored address");
     }
 
-    const std::array<std::string_view, 3> mirArguments = {
-        "--dump-project-oop-mir", project, "-O0"};
+    const std::array<std::string_view, 3> mirArguments = {"--dump-project-oop-mir", project, "-O0"};
     output.clear();
     error.clear();
     const bool mir = runDriver(mirArguments, output, error) == ExitCode::Success;
@@ -173,12 +162,11 @@ public class Program
     if (mir)
     {
         tests.expect(output.find("reference-local=true") != std::string::npos &&
-                output.find("pointer-load type=builtin:int") != std::string::npos,
-            "MIR transports alias identity without a new pointer operation");
+                         output.find("pointer-load type=builtin:int") != std::string::npos,
+                     "MIR transports alias identity without a new pointer operation");
     }
 
-    const std::array<std::string_view, 3> llvmArguments = {
-        "--dump-project-oop-llvm", project, "-O0"};
+    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", project, "-O0"};
     output.clear();
     error.clear();
     const bool llvm = runDriver(llvmArguments, output, error) == ExitCode::Success;
@@ -186,14 +174,13 @@ public class Program
     if (llvm)
     {
         writeFile(validRoot / "ReferenceLocals.ll", output);
-        tests.expect(output.find("alloca ptr") != std::string::npos &&
-                output.find("local.load") != std::string::npos,
-            "LLVM stores alias addresses in pointer-sized local slots");
+        tests.expect(output.find("alloca ptr") != std::string::npos && output.find("local.load") != std::string::npos,
+                     "LLVM stores alias addresses in pointer-sized local slots");
     }
 
     const std::string executable = (validRoot / "ReferenceLocals.exe").string();
-    const std::array<std::string_view, 5> executableArguments = {
-        "-O0", "--emit-project-oop-exe", project, "-o", executable};
+    const std::array<std::string_view, 5> executableArguments = {"-O0", "--emit-project-oop-exe", project, "-o",
+                                                                 executable};
     output.clear();
     error.clear();
     const bool emitted = runDriver(executableArguments, output, error) == ExitCode::Success;
@@ -202,7 +189,7 @@ public class Program
     {
         const std::string command = "\"" + executable + "\"";
         tests.expect(std::system(command.c_str()) == 0,
-            "aliases mutate locals, ref parameters, struct fields, raw elements, and object fields");
+                     "aliases mutate locals, ref parameters, struct fields, raw elements, and object fields");
     }
 
     // EN: L-166. `ref readonly T x = ref place;` is the declared form of the readonly reference the
@@ -248,43 +235,46 @@ public class Program
 )NS");
 
     const std::string readonlyProject = (readonlyRoot / "ReferenceLocals.nsproj").string();
-    const std::array<std::string_view, 3> readonlyBodyArguments = {
-        "--dump-project-method-bodies", readonlyProject, "-O0"};
+    const std::array<std::string_view, 3> readonlyBodyArguments = {"--dump-project-method-bodies", readonlyProject,
+                                                                   "-O0"};
     output.clear();
     error.clear();
     tests.expect(runDriver(readonlyBodyArguments, output, error) == ExitCode::Success,
-        "readonly reference locals pass semantic analysis (" + error + ")");
+                 "readonly reference locals pass semantic analysis (" + error + ")");
 
     const std::string readonlyExecutable = (readonlyRoot / "ReferenceLocals.exe").string();
-    const std::array<std::string_view, 5> readonlyExecutableArguments = {
-        "-O0", "--emit-project-oop-exe", readonlyProject, "-o", readonlyExecutable};
+    const std::array<std::string_view, 5> readonlyExecutableArguments = {"-O0", "--emit-project-oop-exe",
+                                                                         readonlyProject, "-o", readonlyExecutable};
     output.clear();
     error.clear();
-    const bool readonlyEmitted =
-        runDriver(readonlyExecutableArguments, output, error) == ExitCode::Success;
+    const bool readonlyEmitted = runDriver(readonlyExecutableArguments, output, error) == ExitCode::Success;
     tests.expect(readonlyEmitted, "readonly reference-local fixture links at O0 (" + error + ")");
     if (readonlyEmitted)
     {
         const std::string readonlyCommand = "\"" + readonlyExecutable + "\"";
         tests.expect(std::system(readonlyCommand.c_str()) == 0,
-            "readonly aliases read places, ref-returning calls, and later writes to the place");
+                     "readonly aliases read places, ref-returning calls, and later writes to the place");
     }
 
     expectReject(tests, root, "literal", R"NS(
 public class Program { public static int Main() { ref int value = ref 1; return 0; } }
-)NS", "reference-local initializer must be a mutable addressable storage location");
+)NS",
+                 "reference-local initializer must be a mutable addressable storage location");
 
     expectReject(tests, root, "readonly", R"NS(
 public class Program { public static int Main() { const int source = 1; ref int value = ref source; return value; } }
-)NS", "reference-local initializer must be a mutable addressable storage location");
+)NS",
+                 "reference-local initializer must be a mutable addressable storage location");
 
     expectReject(tests, root, "mismatch", R"NS(
 public class Program { public static int Main() { long source = 1; ref int value = ref source; return value; } }
-)NS", "must exactly match declared type 'builtin:int'");
+)NS",
+                 "must exactly match declared type 'builtin:int'");
 
     expectReject(tests, root, "missing_ref", R"NS(
 public class Program { public static int Main() { int source = 1; ref int value = source; return value; } }
-)NS", "expected 'ref' before the reference-local initializer");
+)NS",
+                 "expected 'ref' before the reference-local initializer");
 
     expectReject(tests, root, "capture", R"NS(
 public delegate int Getter();
@@ -298,11 +288,13 @@ public class Program
         return getter();
     }
 }
-)NS", "cannot be captured by a lambda because the delegate may outlive the referenced storage");
+)NS",
+                 "cannot be captured by a lambda because the delegate may outlive the referenced storage");
 
     expectReject(tests, root, "ref_var", R"NS(
 public class Program { public static int Main() { int source = 1; ref var value = ref source; return value; } }
-)NS", "reference locals require an explicit element type");
+)NS",
+                 "reference locals require an explicit element type");
 
     expectReject(tests, root, "readonly_reference_write", R"NS(
 public class Program
@@ -315,7 +307,8 @@ public class Program
         return value;
     }
 }
-)NS", "left side of assignment is not assignable");
+)NS",
+                 "left side of assignment is not assignable");
 
     // EN: D-001. A name the parser does not know yet is still a type name: the three shapes below must
     //     report the cause, "unknown type name 'Nope'", and not a stray token several places later.
@@ -329,7 +322,8 @@ public class Program
     private static S shared;
     public static int Main() { ref Nope value = ref shared; return 0; }
 }
-)NS", "unknown type name 'Nope'");
+)NS",
+                 "unknown type name 'Nope'");
 
     expectReject(tests, root, "unknown_reference_generic_argument", R"NS(
 public class Box<T> { public T item; }
@@ -338,16 +332,19 @@ public class Program
     private static Box<int> shared = new Box<int>();
     public static int Main() { ref Box<Nope> value = ref shared; return 0; }
 }
-)NS", "unknown type name 'Nope'");
+)NS",
+                 "unknown type name 'Nope'");
 
     expectReject(tests, root, "unknown_base_class", R"NS(
 public class Derived : Nope { }
 public class Program { public static int Main() { return 0; } }
-)NS", "unknown type name 'Nope'");
+)NS",
+                 "unknown type name 'Nope'");
 
     expectReject(tests, root, "readonly_ref_var", R"NS(
 public class Program { public static int Main() { int source = 1; ref readonly var value = ref source; return value; } }
-)NS", "reference locals require an explicit element type");
+)NS",
+                 "reference locals require an explicit element type");
 
     return tests.resultKeeping(root);
 }

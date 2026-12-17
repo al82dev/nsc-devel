@@ -576,4 +576,4 @@ enum class MethodCoreOperationKind
     VaCopy,
     VaArg
 };
-}
+} // namespace nativesharp::frontend

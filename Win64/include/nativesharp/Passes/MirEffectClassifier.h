@@ -15,4 +15,4 @@ public:
     static MirEffectInfo classify(const mir::MirInstruction* instruction) noexcept;
     static bool removableWhenUnused(const mir::MirInstruction* instruction) noexcept;
 };
-}
+} // namespace nativesharp::passes

@@ -12,4 +12,4 @@ struct ExhaustivenessResult final
     std::vector<std::string> missingCases;
     std::vector<std::size_t> unreachableArms;
 };
-}
+} // namespace nativesharp::language

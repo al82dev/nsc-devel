@@ -15,4 +15,4 @@ struct ClassInterfaceTablePlan final
     std::vector<std::size_t> interfaceMethodMemberOrdinals;
     std::vector<std::optional<std::size_t>> implementationMemberOrdinals;
 };
-}
+} // namespace nativesharp::frontend

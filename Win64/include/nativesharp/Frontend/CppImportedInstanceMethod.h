@@ -53,7 +53,12 @@ struct CppImportedInstanceMethod
     std::vector<bool> parameterPointeeWideCharacter = {};
 };
 
-enum class CppImportedLifetimeKind { Constructor, Destructor };
+enum class CppImportedLifetimeKind
+{
+    Constructor,
+    Destructor
+};
+
 struct CppImportedLifetimeMethod
 {
     std::size_t projectOrdinal;
@@ -89,4 +94,4 @@ struct CppImportedLifetimeMethod
     // L11: true when the C++ constructor is declared `explicit`.
     bool isExplicit = false;
 };
-}
+} // namespace nativesharp::frontend

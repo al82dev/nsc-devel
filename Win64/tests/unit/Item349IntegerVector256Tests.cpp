@@ -34,12 +34,12 @@ ExitCode run(std::span<const std::string_view> args, std::string& output, std::s
 }
 
 bool execute(const std::filesystem::path& project, const std::filesystem::path& executable,
-    std::string_view optimization, std::string& diagnostic)
+             std::string_view optimization, std::string& diagnostic)
 {
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, optimization, "-o", executableText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, optimization, "-o",
+                                                  executableText};
     std::string out;
     std::string err;
     if (run(args, out, err) != ExitCode::Success)
@@ -51,13 +51,12 @@ bool execute(const std::filesystem::path& project, const std::filesystem::path& 
     diagnostic = result == 42 ? std::string{} : "process result " + std::to_string(result);
     return result == 42;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "item349_integer_vectors_256";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "item349_integer_vectors_256";
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
@@ -65,10 +64,12 @@ int main()
         (std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/NativeSharp.Core.nsproj")
             .generic_string();
     writeFile(root / "IntegerVectors256.nsproj",
-        "<Project><PropertyGroup><Name>IntegerVectors256</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/>"
-        "<ProjectReference Include=\"" + coreProject + "\"/>"
-        "</ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>IntegerVectors256</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\"/>"
+              "<ProjectReference Include=\"" +
+                  coreProject +
+                  "\"/>"
+                  "</ItemGroup></Project>");
     writeFile(root / "Main.ns", R"NS(
 using NativeSharp.Core.Numerics;
 
@@ -96,12 +97,10 @@ public class Program
 )NS");
 
     std::string diagnostic;
-    const bool o0 = execute(root / "IntegerVectors256.nsproj",
-        root / "IntegerVectors256O0.exe", "-O0", diagnostic);
+    const bool o0 = execute(root / "IntegerVectors256.nsproj", root / "IntegerVectors256O0.exe", "-O0", diagnostic);
     tests.expect(o0, "256-bit integer vectors execute at O0 (" + diagnostic + ")");
     diagnostic.clear();
-    const bool o2 = execute(root / "IntegerVectors256.nsproj",
-        root / "IntegerVectors256O2.exe", "-O2", diagnostic);
+    const bool o2 = execute(root / "IntegerVectors256.nsproj", root / "IntegerVectors256O2.exe", "-O2", diagnostic);
     tests.expect(o2, "256-bit integer vectors execute at O2 (" + diagnostic + ")");
 
     const std::string projectText = (root / "IntegerVectors256.nsproj").string();
@@ -110,13 +109,16 @@ public class Program
     std::string err;
     const bool dumped = run(irArgs, out, err) == ExitCode::Success;
     tests.expect(dumped && out.find("add <8 x i32>") != std::string::npos,
-        "Int32x8.Add emits an eight-lane LLVM add (" + err + ")");
+                 "Int32x8.Add emits an eight-lane LLVM add (" + err + ")");
     tests.expect(dumped && out.find("mul <4 x i64>") != std::string::npos,
-        "Int64x4.Multiply emits a four-lane LLVM multiply");
+                 "Int64x4.Multiply emits a four-lane LLVM multiply");
     tests.expect(dumped && out.find("simd.int256.result") != std::string::npos,
-        "256-bit integer SIMD bridges back to its public carrier");
+                 "256-bit integer SIMD bridges back to its public carrier");
 
     const int result = tests.result();
-    if (result == 0) std::filesystem::remove_all(root, filesystemError);
+    if (result == 0)
+    {
+        std::filesystem::remove_all(root, filesystemError);
+    }
     return result;
 }

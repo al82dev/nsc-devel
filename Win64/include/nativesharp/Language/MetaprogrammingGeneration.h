@@ -14,8 +14,6 @@ namespace nativesharp::language
 // source member's identity.key(), so a generated member participates in the partial merge, the
 // extension lookup, and associated items by the identical identity (deterministic, so cycle
 // resolution compares the same stable string).
-std::string generatedMemberIdentity(
-    std::string_view enclosingTypeIdentity,
-    std::string_view memberName);
+std::string generatedMemberIdentity(std::string_view enclosingTypeIdentity, std::string_view memberName);
 bool sameGeneratedIdentity(std::string_view left, std::string_view right) noexcept;
-}
+} // namespace nativesharp::language

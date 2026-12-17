@@ -37,12 +37,9 @@ public:
     std::string_view requiredAssemblyFeature(std::string_view mnemonic) const noexcept;
 
 private:
-    TargetInfo(
-        Architecture architecture,
-        OperatingSystem operatingSystem,
-        ObjectFormat objectFormat,
-        CpuFeatureLevel requestedCpuFeatureLevel = CpuFeatureLevel::Baseline,
-        CpuFeatureLevel cpuFeatureLevel = CpuFeatureLevel::Baseline) noexcept;
+    TargetInfo(Architecture architecture, OperatingSystem operatingSystem, ObjectFormat objectFormat,
+               CpuFeatureLevel requestedCpuFeatureLevel = CpuFeatureLevel::Baseline,
+               CpuFeatureLevel cpuFeatureLevel = CpuFeatureLevel::Baseline) noexcept;
 
     Architecture architecture_;
     OperatingSystem operatingSystem_;
@@ -74,4 +71,4 @@ public:
 private:
     CpuFeatureLevel previous_;
 };
-}
+} // namespace nativesharp::target

@@ -9,9 +9,7 @@ class SourceRange final
 public:
     constexpr SourceRange() noexcept = default;
 
-    constexpr SourceRange(SourceLocation begin, SourceLocation end) noexcept
-        : begin_(begin),
-          end_(end)
+    constexpr SourceRange(SourceLocation begin, SourceLocation end) noexcept : begin_(begin), end_(end)
     {
     }
 
@@ -28,11 +26,11 @@ public:
     constexpr bool isValid() const noexcept
     {
         return begin_.isValid() && end_.isValid() && begin_.fileId() == end_.fileId() &&
-            begin_.offset() <= end_.offset();
+               begin_.offset() <= end_.offset();
     }
 
 private:
     SourceLocation begin_;
     SourceLocation end_;
 };
-}
+} // namespace nativesharp

@@ -27,47 +27,36 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup>"
-            "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
 bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view text)
 {
-    return std::ranges::any_of(
-        compilation.diagnostics().diagnostics(),
-        [text](const auto& diagnostic)
-        {
-            return diagnostic.message().find(text) != std::string::npos;
-        });
+    return std::ranges::any_of(compilation.diagnostics().diagnostics(),
+                               [text](const auto& diagnostic)
+                               {
+                                   return diagnostic.message().find(text) != std::string::npos;
+                               });
 }
 
-void expectInvalid(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view caseName,
-    std::string_view source,
-    std::string_view diagnostic)
+void expectInvalid(TestContext& tests, const std::filesystem::path& root, std::string_view caseName,
+                   std::string_view source, std::string_view diagnostic)
 {
     const std::filesystem::path directory = root / std::string(caseName);
     writeProject(directory, caseName, source);
 
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / (std::string(caseName) + ".nsproj"), error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / (std::string(caseName) + ".nsproj"), error);
     tests.expect(!ok, std::string(caseName) + " is rejected by Stage 50.3 ownership semantics");
-    tests.expect(
-        hasDiagnosticText(compilation, diagnostic),
-        std::string(caseName) + " reports the expected Stage 50.3 ownership diagnostic");
+    tests.expect(hasDiagnosticText(compilation, diagnostic),
+                 std::string(caseName) + " reports the expected Stage 50.3 ownership diagnostic");
 }
 
 std::string resourcePrefix()
@@ -148,13 +137,12 @@ void testPositiveTransfers(TestContext& tests, const std::filesystem::path& root
 
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / "Stage50_3Positive.nsproj", error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / "Stage50_3Positive.nsproj", error);
     tests.expect(ok, "Stage 50.3 positive owned-parameter/return sample binds successfully");
     tests.expect(error.empty(), "Stage 50.3 positive sample has no loader/internal error");
     tests.expect(compilation.methodBodyModel() != nullptr && compilation.memberModel() != nullptr &&
-            compilation.nameLookup() != nullptr,
-        "Stage 50.3 exposes body/member/name models for ownership inspection");
+                     compilation.nameLookup() != nullptr,
+                 "Stage 50.3 exposes body/member/name models for ownership inspection");
     if (!ok || compilation.methodBodyModel() == nullptr || compilation.memberModel() == nullptr ||
         compilation.nameLookup() == nullptr)
     {
@@ -164,61 +152,73 @@ void testPositiveTransfers(TestContext& tests, const std::filesystem::path& root
     const auto& body = *compilation.methodBodyModel();
     const auto transfers = body.ownershipTransferBindings();
 
-    tests.expect(std::ranges::count_if(transfers, [](const auto& transfer)
-        {
-            return transfer.kind == MethodOwnershipTransferKind::MoveLocalToOwnedParameter;
-        }) == 4,
-        "four RAII locals transfer ownership into owned parameters");
-    tests.expect(std::ranges::count_if(transfers, [](const auto& transfer)
-        {
-            return transfer.kind == MethodOwnershipTransferKind::MoveParameterToOwnedParameter;
-        }) == 1,
-        "an owned parameter can be explicitly forwarded into another owned parameter");
-    tests.expect(std::ranges::count_if(transfers, [](const auto& transfer)
-        {
-            return transfer.kind == MethodOwnershipTransferKind::MoveLocalToOwnedReturn;
-        }) == 1,
-        "a RAII local can be explicitly transferred through an owned return");
-    tests.expect(std::ranges::count_if(transfers, [](const auto& transfer)
-        {
-            return transfer.kind == MethodOwnershipTransferKind::MoveParameterToOwnedReturn;
-        }) == 1,
-        "an owned parameter can be explicitly transferred through an owned return");
-    tests.expect(std::ranges::count_if(transfers, [](const auto& transfer)
-        {
-            return transfer.kind == MethodOwnershipTransferKind::OwnedReturnForward;
-        }) == 1,
-        "an owned-returning call can be forwarded through another owned return");
+    tests.expect(std::ranges::count_if(transfers,
+                                       [](const auto& transfer)
+                                       {
+                                           return transfer.kind ==
+                                                  MethodOwnershipTransferKind::MoveLocalToOwnedParameter;
+                                       }) == 4,
+                 "four RAII locals transfer ownership into owned parameters");
+    tests.expect(std::ranges::count_if(transfers,
+                                       [](const auto& transfer)
+                                       {
+                                           return transfer.kind ==
+                                                  MethodOwnershipTransferKind::MoveParameterToOwnedParameter;
+                                       }) == 1,
+                 "an owned parameter can be explicitly forwarded into another owned parameter");
+    tests.expect(std::ranges::count_if(transfers,
+                                       [](const auto& transfer)
+                                       {
+                                           return transfer.kind == MethodOwnershipTransferKind::MoveLocalToOwnedReturn;
+                                       }) == 1,
+                 "a RAII local can be explicitly transferred through an owned return");
+    tests.expect(std::ranges::count_if(transfers,
+                                       [](const auto& transfer)
+                                       {
+                                           return transfer.kind ==
+                                                  MethodOwnershipTransferKind::MoveParameterToOwnedReturn;
+                                       }) == 1,
+                 "an owned parameter can be explicitly transferred through an owned return");
+    tests.expect(std::ranges::count_if(transfers,
+                                       [](const auto& transfer)
+                                       {
+                                           return transfer.kind == MethodOwnershipTransferKind::OwnedReturnForward;
+                                       }) == 1,
+                 "an owned-returning call can be forwarded through another owned return");
 
-    tests.expect(std::ranges::all_of(transfers, [](const auto& transfer)
-        {
-            return transfer.targetMemberOrdinal.has_value() && !transfer.typeKey.empty();
-        }),
-        "every Stage 50.3 transfer records its semantic target and physical type");
+    tests.expect(std::ranges::all_of(transfers,
+                                     [](const auto& transfer)
+                                     {
+                                         return transfer.targetMemberOrdinal.has_value() && !transfer.typeKey.empty();
+                                     }),
+                 "every Stage 50.3 transfer records its semantic target and physical type");
 
     std::ostringstream dump;
-    nativesharp::frontend::ProjectMethodBodyModelDumper{}.dump(
-        body, *compilation.memberModel(), *compilation.nameLookup(), dump);
+    nativesharp::frontend::ProjectMethodBodyModelDumper{}.dump(body, *compilation.memberModel(),
+                                                               *compilation.nameLookup(), dump);
     const std::string text = dump.str();
     tests.expect(text.find("ownership-transfers=8") != std::string::npos,
-        "method-body dump freezes all eight explicit Stage 50.3 transfer edges");
+                 "method-body dump freezes all eight explicit Stage 50.3 transfer edges");
     tests.expect(text.find("move-local-to-owned-parameter") != std::string::npos &&
-            text.find("move-parameter-to-owned-return") != std::string::npos &&
-            text.find("owned-return-forward") != std::string::npos,
-        "method-body dump exposes the Stage 50.3 ownership transfer categories");
+                     text.find("move-parameter-to-owned-return") != std::string::npos &&
+                     text.find("owned-return-forward") != std::string::npos,
+                 "method-body dump exposes the Stage 50.3 ownership transfer categories");
 
     const auto& members = compilation.memberModel()->members();
-    tests.expect(std::ranges::any_of(members, [](const auto& member)
-        {
-            return member.name == "Create" && member.declaredOwnership == OwnershipKind::Owned;
-        }),
-        "positive fixture retains an owned return contract in the member model");
-    tests.expect(std::ranges::any_of(members, [](const auto& member)
-        {
-            return member.name == "Consume" && !member.parameters.empty() &&
-                member.parameters.front().ownership == OwnershipKind::Owned;
-        }),
-        "positive fixture retains an owned parameter contract in the member model");
+    tests.expect(std::ranges::any_of(members,
+                                     [](const auto& member)
+                                     {
+                                         return member.name == "Create" &&
+                                                member.declaredOwnership == OwnershipKind::Owned;
+                                     }),
+                 "positive fixture retains an owned return contract in the member model");
+    tests.expect(std::ranges::any_of(members,
+                                     [](const auto& member)
+                                     {
+                                         return member.name == "Consume" && !member.parameters.empty() &&
+                                                member.parameters.front().ownership == OwnershipKind::Owned;
+                                     }),
+                 "positive fixture retains an owned parameter contract in the member model");
 }
 
 void testNegativeTransfers(TestContext& tests, const std::filesystem::path& root)
@@ -231,7 +231,8 @@ class Api
     public static void Consume(owned Resource value) { }
     public static void Run() { raii Resource owner = new Resource(1); Consume(owner); }
 }
-)NS", "cannot copy owned value 'owner' into owned parameter; use move(owner)");
+)NS",
+                  "cannot copy owned value 'owner' into owned parameter; use move(owner)");
 
     expectInvalid(tests, root, "UseAfterConsume", prefix + R"NS(
 class Api
@@ -244,7 +245,8 @@ class Api
         return owner.Read();
     }
 }
-)NS", "use of moved-from RAII local 'owner'");
+)NS",
+                  "use of moved-from RAII local 'owner'");
 
     expectInvalid(tests, root, "DoubleConsume", prefix + R"NS(
 class Api
@@ -257,7 +259,8 @@ class Api
         Consume(move(owner));
     }
 }
-)NS", "cannot move from already moved-from RAII local 'owner'");
+)NS",
+                  "cannot move from already moved-from RAII local 'owner'");
 
     expectInvalid(tests, root, "OwnedReturnNeedsMove", prefix + R"NS(
 class Api
@@ -268,7 +271,8 @@ class Api
         return owner;
     }
 }
-)NS", "requires return move(owner) to transfer ownership");
+)NS",
+                  "requires return move(owner) to transfer ownership");
 
     expectInvalid(tests, root, "OwnedParameterReturnNeedsMove", prefix + R"NS(
 class Api
@@ -278,7 +282,8 @@ class Api
         return owner;
     }
 }
-)NS", "returning owned parameter 'owner' requires return move(owner) to transfer ownership");
+)NS",
+                  "returning owned parameter 'owner' requires return move(owner) to transfer ownership");
 
     expectInvalid(tests, root, "OwnedReturnNeedsOwnedSource", prefix + R"NS(
 class Api
@@ -288,7 +293,8 @@ class Api
         return value;
     }
 }
-)NS", "owned return requires an ownership-transfer expression");
+)NS",
+                  "owned return requires an ownership-transfer expression");
 
     expectInvalid(tests, root, "OwnedParameterUseAfterForward", prefix + R"NS(
 class Api
@@ -300,7 +306,8 @@ class Api
         return owner.Read();
     }
 }
-)NS", "use of moved-from parameter 'owner'");
+)NS",
+                  "use of moved-from parameter 'owner'");
 
     expectInvalid(tests, root, "OwnedReturnIntoNonOwner", prefix + R"NS(
 class Api
@@ -308,7 +315,8 @@ class Api
     public static owned Resource Create() { return new Resource(1); }
     public static void Run() { Resource value = Create(); }
 }
-)NS", "owned return value cannot initialize a non-owning local");
+)NS",
+                  "owned return value cannot initialize a non-owning local");
 
     expectInvalid(tests, root, "MoveIntoUnqualifiedParameter", prefix + R"NS(
 class Api
@@ -320,9 +328,10 @@ class Api
         Inspect(move(owner));
     }
 }
-)NS", "ownership-transfer argument requires an owned parameter");
+)NS",
+                  "ownership-transfer argument requires an owned parameter");
 }
-}
+} // namespace
 
 int main()
 {

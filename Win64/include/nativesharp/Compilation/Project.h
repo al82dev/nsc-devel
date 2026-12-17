@@ -20,20 +20,13 @@ namespace nativesharp::compilation
 class Project final
 {
 public:
-    Project(
-        std::filesystem::path projectFile,
-        std::string moduleName,
-        ProjectOutputKind outputKind,
-        ProjectSourceSet sourceSet,
-        std::vector<std::filesystem::path> projectReferences,
-        std::vector<LibraryReference> libraryReferences,
-        std::vector<SdkManifest> sdkReferences,
-        language::PanicProfile panicProfile = language::PanicProfile::Abort,
-        std::string panicHandler = {},
-        std::string packageName = {},
-        std::vector<std::string> friendModules = {},
-        std::vector<CppLibraryReference> cppLibraryReferences = {},
-        std::optional<CppConsumerVolatileMode> cppConsumerVolatileMode = std::nullopt);
+    Project(std::filesystem::path projectFile, std::string moduleName, ProjectOutputKind outputKind,
+            ProjectSourceSet sourceSet, std::vector<std::filesystem::path> projectReferences,
+            std::vector<LibraryReference> libraryReferences, std::vector<SdkManifest> sdkReferences,
+            language::PanicProfile panicProfile = language::PanicProfile::Abort, std::string panicHandler = {},
+            std::string packageName = {}, std::vector<std::string> friendModules = {},
+            std::vector<CppLibraryReference> cppLibraryReferences = {},
+            std::optional<CppConsumerVolatileMode> cppConsumerVolatileMode = std::nullopt);
 
     const std::filesystem::path& projectFile() const noexcept;
     const std::string& moduleName() const noexcept;
@@ -64,4 +57,4 @@ private:
     std::string packageName_;
     std::vector<std::string> friendModules_;
 };
-}
+} // namespace nativesharp::compilation

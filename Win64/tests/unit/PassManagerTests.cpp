@@ -32,8 +32,16 @@ using nativesharp::passes::PreservedAnalyses;
 class LyingCfgPass final : public MirPass
 {
 public:
-    std::string_view name() const noexcept override { return "lying-cfg"; }
-    PassRequirements requirements() const noexcept override { return PassRequirements::cfg(); }
+    std::string_view name() const noexcept override
+    {
+        return "lying-cfg";
+    }
+
+    PassRequirements requirements() const noexcept override
+    {
+        return PassRequirements::cfg();
+    }
+
     PreservedAnalyses preservedAnalyses() const noexcept override
     {
         return PreservedAnalyses::cfgAndDominance();
@@ -69,16 +77,28 @@ public:
 class AlwaysChangedPass final : public MirPass
 {
 public:
-    std::string_view name() const noexcept override { return "always-changed"; }
-    PassRequirements requirements() const noexcept override { return PassRequirements::none(); }
-    PreservedAnalyses preservedAnalyses() const noexcept override { return PreservedAnalyses::all(); }
+    std::string_view name() const noexcept override
+    {
+        return "always-changed";
+    }
+
+    PassRequirements requirements() const noexcept override
+    {
+        return PassRequirements::none();
+    }
+
+    PreservedAnalyses preservedAnalyses() const noexcept override
+    {
+        return PreservedAnalyses::all();
+    }
+
     PassRunResult run(PassContext&, std::string& error) override
     {
         error.clear();
         return PassRunResult{true, 1};
     }
 };
-}
+} // namespace
 
 int main()
 {
@@ -91,12 +111,10 @@ int main()
     TestContext tests;
 
     FrontendCompilation compilation;
-    const char* source =
-        "int Choose(bool condition) { if (condition) { return 1; } return 2; }"
-        "int Main() { return Choose(true); }";
-    tests.expect(
-        compilation.compileBuffer(std::filesystem::path("pass_manager.ns"), source, false),
-        "pass manager fixture builds through stage 16");
+    const char* source = "int Choose(bool condition) { if (condition) { return 1; } return 2; }"
+                         "int Main() { return Choose(true); }";
+    tests.expect(compilation.compileBuffer(std::filesystem::path("pass_manager.ns"), source, false),
+                 "pass manager fixture builds through stage 16");
     tests.expect(compilation.ssaModule() != nullptr, "source SSA remains available for independent pass pipelines");
 
     {
@@ -106,7 +124,7 @@ int main()
         PassManager manager(arena);
         tests.expect(!manager.run(module), "empty pass pipeline is rejected");
         tests.expect(manager.error().find("pipeline is empty") != std::string::npos,
-            "empty pipeline failure is explicit");
+                     "empty pipeline failure is explicit");
     }
 
     {
@@ -117,7 +135,7 @@ int main()
         manager.addPass(new LyingCfgPass());
         tests.expect(!manager.run(module), "pass cannot silently preserve stale CFG after terminator rewrite");
         tests.expect(manager.error().find("produced invalid optimized SSA") != std::string::npos,
-            "stale-analysis failure is attributed to the mutating pass");
+                     "stale-analysis failure is attributed to the mutating pass");
     }
 
     {
@@ -129,9 +147,9 @@ int main()
         manager.addPass(new AlwaysChangedPass());
         tests.expect(!manager.run(module), "non-converging pipeline is stopped by iteration bound");
         tests.expect(manager.error().find("did not reach fixed point") != std::string::npos,
-            "non-convergence failure reports fixed-point limit");
+                     "non-convergence failure reports fixed-point limit");
         tests.expect(module != nullptr && module->iterations() == 2,
-            "non-converging pipeline records completed iteration count");
+                     "non-converging pipeline records completed iteration count");
     }
 
     {
@@ -141,11 +159,10 @@ int main()
         PassManager manager(arena);
         manager.addDefaultPipeline();
         tests.expect(manager.run(module), "default optimization pipeline succeeds on valid SSA");
-        tests.expect(
-            module != nullptr && !module->records().empty(),
-            "pass manager records per-pass execution history");
+        tests.expect(module != nullptr && !module->records().empty(),
+                     "pass manager records per-pass execution history");
         tests.expect(module != nullptr && module->cfgBuildCount() >= 1 && module->dominanceBuildCount() >= 1,
-            "pass manager materializes verified CFG and dominance analyses");
+                     "pass manager materializes verified CFG and dominance analyses");
     }
 
     return tests.result();

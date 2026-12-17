@@ -22,4 +22,4 @@ struct StrongNumericPlan final
     bool derivesMove = true;
     std::vector<StrongNumericOperator> operators;
 };
-}
+} // namespace nativesharp::language

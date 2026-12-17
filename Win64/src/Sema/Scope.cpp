@@ -6,12 +6,14 @@
 
 namespace nativesharp::sema
 {
-Scope::Scope(Scope* parent) noexcept
-    : parent_(parent)
+Scope::Scope(Scope* parent) noexcept : parent_(parent)
 {
 }
 
-Scope* Scope::parent() const noexcept { return parent_; }
+Scope* Scope::parent() const noexcept
+{
+    return parent_;
+}
 
 bool Scope::declare(Symbol* symbol)
 {
@@ -37,4 +39,4 @@ Symbol* Scope::lookup(std::string_view name) const noexcept
     }
     return nullptr;
 }
-}
+} // namespace nativesharp::sema

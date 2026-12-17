@@ -37,7 +37,7 @@ HirNode* addExpressionStatement(HirArena& arena, HirNode* body, HirNode* express
     body->addChild(statement);
     return statement;
 }
-}
+} // namespace
 
 int main()
 {

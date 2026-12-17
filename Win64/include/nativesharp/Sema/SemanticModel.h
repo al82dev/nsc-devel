@@ -38,4 +38,4 @@ private:
     std::unordered_map<const ast::AstNode*, ResolvedOperatorInfo> operators_;
     std::unordered_map<const ast::AstNode*, Symbol*> symbols_;
 };
-}
+} // namespace nativesharp::sema

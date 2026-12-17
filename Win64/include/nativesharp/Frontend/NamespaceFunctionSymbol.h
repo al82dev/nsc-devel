@@ -27,6 +27,7 @@ class DiagnosticEngine;
 namespace nativesharp::frontend
 {
 class ProjectGenericModel;
+
 struct NamespaceFunctionSymbol final
 {
     NamespaceFunctionAccessibility accessibility = NamespaceFunctionAccessibility::Internal;
@@ -130,4 +131,4 @@ struct NamespaceFunctionSymbol final
     bool cppByValueDirectDllImport = false;
     bool cppByValueDirect = false;
 };
-}
+} // namespace nativesharp::frontend

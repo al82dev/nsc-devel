@@ -16,7 +16,9 @@ LLVMValueRef firstNonPhi(LLVMBasicBlockRef block)
 {
     LLVMValueRef instruction = LLVMGetFirstInstruction(block);
     while (instruction != nullptr && LLVMIsAPHINode(instruction) != nullptr)
+    {
         instruction = LLVMGetNextInstruction(instruction);
+    }
     return instruction;
 }
 
@@ -32,9 +34,8 @@ bool isCatchSwitchBlock(LLVMBasicBlockRef block)
 bool isEhPadBlock(LLVMBasicBlockRef block)
 {
     const LLVMValueRef pad = firstNonPhi(block);
-    return pad != nullptr &&
-        (LLVMIsACatchSwitchInst(pad) != nullptr || LLVMIsAFuncletPadInst(pad) != nullptr ||
-         LLVMIsALandingPadInst(pad) != nullptr);
+    return pad != nullptr && (LLVMIsACatchSwitchInst(pad) != nullptr || LLVMIsAFuncletPadInst(pad) != nullptr ||
+                              LLVMIsALandingPadInst(pad) != nullptr);
 }
 
 struct PadPhiEntry
@@ -44,11 +45,8 @@ struct PadPhiEntry
     LLVMBasicBlockRef incoming = nullptr;
 };
 
-std::size_t legalizePhi(
-    LLVMValueRef phi,
-    LLVMBasicBlockRef catchSwitchBlock,
-    LLVMValueRef function,
-    LLVMBuilderRef builder)
+std::size_t legalizePhi(LLVMValueRef phi, LLVMBasicBlockRef catchSwitchBlock, LLVMValueRef function,
+                        LLVMBuilderRef builder)
 {
     // EN: The EH-pad phis that take `phi` from a block other than the catchswitch itself; those
     //     are the entries WinEHPrepare turns into `store poison`. An entry whose incoming block is
@@ -60,9 +58,18 @@ std::size_t legalizePhi(
     for (LLVMUseRef use = LLVMGetFirstUse(phi); use != nullptr; use = LLVMGetNextUse(use))
     {
         const LLVMValueRef user = LLVMGetUser(use);
-        if (LLVMIsAPHINode(user) == nullptr) continue;
-        if (!isEhPadBlock(LLVMGetInstructionParent(user))) continue;
-        if (std::find(users.begin(), users.end(), user) == users.end()) users.push_back(user);
+        if (LLVMIsAPHINode(user) == nullptr)
+        {
+            continue;
+        }
+        if (!isEhPadBlock(LLVMGetInstructionParent(user)))
+        {
+            continue;
+        }
+        if (std::find(users.begin(), users.end(), user) == users.end())
+        {
+            users.push_back(user);
+        }
     }
     std::vector<PadPhiEntry> entries;
     for (const LLVMValueRef user : users)
@@ -70,13 +77,22 @@ std::size_t legalizePhi(
         const unsigned count = LLVMCountIncoming(user);
         for (unsigned index = 0; index < count; ++index)
         {
-            if (LLVMGetIncomingValue(user, index) != phi) continue;
+            if (LLVMGetIncomingValue(user, index) != phi)
+            {
+                continue;
+            }
             const LLVMBasicBlockRef incoming = LLVMGetIncomingBlock(user, index);
-            if (incoming == catchSwitchBlock) continue;
+            if (incoming == catchSwitchBlock)
+            {
+                continue;
+            }
             entries.push_back({user, index, incoming});
         }
     }
-    if (entries.empty()) return 0;
+    if (entries.empty())
+    {
+        return 0;
+    }
 
     // EN: The slot needs a store at the end of every predecessor of the catchswitch and a load at
     //     the end of every affected incoming block. A block that is itself a catchswitch has no room
@@ -86,9 +102,19 @@ std::size_t legalizePhi(
     //     espacio para ninguno de los dos; esa forma se deja a LLVM sin cambios.
     const unsigned incomingCount = LLVMCountIncoming(phi);
     for (unsigned index = 0; index < incomingCount; ++index)
-        if (isCatchSwitchBlock(LLVMGetIncomingBlock(phi, index))) return 0;
+    {
+        if (isCatchSwitchBlock(LLVMGetIncomingBlock(phi, index)))
+        {
+            return 0;
+        }
+    }
     for (const PadPhiEntry& entry : entries)
-        if (isCatchSwitchBlock(entry.incoming)) return 0;
+    {
+        if (isCatchSwitchBlock(entry.incoming))
+        {
+            return 0;
+        }
+    }
 
     const LLVMTypeRef type = LLVMTypeOf(phi);
     LLVMPositionBuilderBefore(builder, LLVMGetFirstInstruction(LLVMGetEntryBasicBlock(function)));
@@ -103,7 +129,12 @@ std::size_t legalizePhi(
     {
         LLVMValueRef load = nullptr;
         for (const auto& [block, value] : loads)
-            if (block == entry.incoming) load = value;
+        {
+            if (block == entry.incoming)
+            {
+                load = value;
+            }
+        }
         if (load == nullptr)
         {
             LLVMPositionBuilderBefore(builder, LLVMGetBasicBlockTerminator(entry.incoming));
@@ -119,35 +150,52 @@ std::size_t legalizePhi(
     }
     return entries.size();
 }
-}
+} // namespace
 
 std::size_t legalizeWinEhCatchSwitchPhiUses(void* moduleHandle) noexcept
 {
     const auto module = static_cast<LLVMModuleRef>(moduleHandle);
-    if (module == nullptr) return 0;
+    if (module == nullptr)
+    {
+        return 0;
+    }
     LLVMBuilderRef builder = nullptr;
     std::size_t rewritten = 0;
     for (LLVMValueRef function = LLVMGetFirstFunction(module); function != nullptr;
          function = LLVMGetNextFunction(function))
     {
-        if (LLVMIsDeclaration(function) || !LLVMHasPersonalityFn(function)) continue;
+        if (LLVMIsDeclaration(function) || !LLVMHasPersonalityFn(function))
+        {
+            continue;
+        }
         for (LLVMBasicBlockRef block = LLVMGetFirstBasicBlock(function); block != nullptr;
              block = LLVMGetNextBasicBlock(block))
         {
-            if (!isCatchSwitchBlock(block)) continue;
+            if (!isCatchSwitchBlock(block))
+            {
+                continue;
+            }
             std::vector<LLVMValueRef> phis;
             for (LLVMValueRef instruction = LLVMGetFirstInstruction(block);
                  instruction != nullptr && LLVMIsAPHINode(instruction) != nullptr;
                  instruction = LLVMGetNextInstruction(instruction))
+            {
                 phis.push_back(instruction);
+            }
             for (const LLVMValueRef phi : phis)
             {
-                if (builder == nullptr) builder = LLVMCreateBuilderInContext(LLVMGetModuleContext(module));
+                if (builder == nullptr)
+                {
+                    builder = LLVMCreateBuilderInContext(LLVMGetModuleContext(module));
+                }
                 rewritten += legalizePhi(phi, block, function, builder);
             }
         }
     }
-    if (builder != nullptr) LLVMDisposeBuilder(builder);
+    if (builder != nullptr)
+    {
+        LLVMDisposeBuilder(builder);
+    }
     return rewritten;
 }
-}
+} // namespace nativesharp::llvm_backend

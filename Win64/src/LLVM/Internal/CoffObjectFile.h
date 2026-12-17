@@ -37,20 +37,13 @@ public:
     // EN: Where the relocation of the 32-bit field at `fieldOffset` of `section` points: the symbol's section
     // (1-based) and offset plus the addend stored in the field. It only accepts ADDR32NB and SECREL
     // relocations, which are the ones .pdata and CodeView use.
-    bool relocationTarget(
-        const CoffSection& section,
-        std::uint32_t fieldOffset,
-        std::int32_t& sectionNumber,
-        std::uint32_t& sectionOffset) const;
+    bool relocationTarget(const CoffSection& section, std::uint32_t fieldOffset, std::int32_t& sectionNumber,
+                          std::uint32_t& sectionOffset) const;
 
 private:
     bool loadSections(std::uint16_t count, std::size_t first, std::size_t stringTable, std::string& error);
-    bool loadRelocations(
-        CoffSection& section,
-        std::uint32_t pointer,
-        std::uint32_t count,
-        bool extended,
-        std::string& error);
+    bool loadRelocations(CoffSection& section, std::uint32_t pointer, std::uint32_t count, bool extended,
+                         std::string& error);
     bool loadSymbols(std::size_t pointer, std::uint32_t count, std::string& error);
     bool sectionName(const std::uint8_t* field, std::size_t stringTable, std::string& name) const;
 
@@ -59,4 +52,4 @@ private:
     std::vector<CoffSymbol> symbols_;
     bool amd64_ = false;
 };
-}
+} // namespace nativesharp::llvm_backend

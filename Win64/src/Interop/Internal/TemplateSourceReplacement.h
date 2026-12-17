@@ -13,5 +13,5 @@ struct TemplateSourceReplacement final
     std::size_t end = 0;
     std::string text;
 };
-}
-}
+} // namespace
+} // namespace nativesharp::interop

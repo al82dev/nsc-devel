@@ -33,8 +33,7 @@ void parse(Fixture& fixture, std::string source)
     nativesharp::lexer::Lexer lexer(*file, fixture.diagnostics);
     fixture.tokens = lexer.lexAll();
     const std::vector<std::string> knownTypes = {"Widget"};
-    nativesharp::parser::Parser parser(
-        fixture.tokens, fixture.arena, fixture.diagnostics, knownTypes);
+    nativesharp::parser::Parser parser(fixture.tokens, fixture.arena, fixture.diagnostics, knownTypes);
     fixture.root = parser.parseCompilationUnit();
 }
 
@@ -49,7 +48,7 @@ bool hasDiagnostic(const Fixture& fixture, nativesharp::diagnostics::DiagnosticI
     }
     return false;
 }
-}
+} // namespace
 
 int main()
 {
@@ -62,44 +61,39 @@ int main()
 
     {
         Fixture fixture;
-        parse(
-            fixture,
-            "class Widget {\n"
-            "  Widget() { }\n"
-            "  public Widget(int value) { this.Value = value; }\n"
-            "  private Widget(float value) { }\n"
-            "  int Value;\n"
-            "  public Widget Make() { return new Widget(1); }\n"
-            "}\n");
+        parse(fixture, "class Widget {\n"
+                       "  Widget() { }\n"
+                       "  public Widget(int value) { this.Value = value; }\n"
+                       "  private Widget(float value) { }\n"
+                       "  int Value;\n"
+                       "  public Widget Make() { return new Widget(1); }\n"
+                       "}\n");
         tests.expect(!fixture.diagnostics.hasErrors(),
-            "constructors, constructor overloads, this, and object creation parse cleanly");
-        const AstNode* type = fixture.root != nullptr && !fixture.root->children().empty()
-            ? fixture.root->children()[0]
-            : nullptr;
+                     "constructors, constructor overloads, this, and object creation parse cleanly");
+        const AstNode* type =
+            fixture.root != nullptr && !fixture.root->children().empty() ? fixture.root->children()[0] : nullptr;
         tests.expect(type != nullptr && type->children().size() == 5,
-            "constructor fixture retains three constructors, one field, and one method");
+                     "constructor fixture retains three constructors, one field, and one method");
         if (type != nullptr && type->children().size() == 5)
         {
             tests.expect(type->children()[0]->kind() == AstNodeKind::ConstructorDeclaration &&
-                    type->children()[0]->tokenKind() == TokenKind::Invalid,
-                "constructor without accessibility keeps default-access marker");
+                             type->children()[0]->tokenKind() == TokenKind::Invalid,
+                         "constructor without accessibility keeps default-access marker");
             tests.expect(type->children()[1]->kind() == AstNodeKind::ConstructorDeclaration &&
-                    type->children()[1]->tokenKind() == TokenKind::KwPublic &&
-                    type->children()[1]->children().size() == 1,
-                "public constructor preserves accessibility and parameter syntax");
+                             type->children()[1]->tokenKind() == TokenKind::KwPublic &&
+                             type->children()[1]->children().size() == 1,
+                         "public constructor preserves accessibility and parameter syntax");
             tests.expect(type->children()[2]->tokenKind() == TokenKind::KwPrivate,
-                "private constructor accessibility is preserved");
+                         "private constructor accessibility is preserved");
 
             const AstNode* make = type->children()[4];
             const AstNode* block = make->first();
-            const AstNode* ret = block != nullptr && !block->children().empty()
-                ? block->children()[0]
-                : nullptr;
+            const AstNode* ret = block != nullptr && !block->children().empty() ? block->children()[0] : nullptr;
             const AstNode* creation = ret == nullptr ? nullptr : ret->first();
             tests.expect(creation != nullptr && creation->kind() == AstNodeKind::ObjectCreationExpression &&
-                    creation->children().size() == 1 && creation->typeSyntax() != nullptr &&
-                    creation->typeSyntax()->baseName() == "Widget",
-                "new Widget(1) uses ObjectCreationExpression with constructor arguments");
+                             creation->children().size() == 1 && creation->typeSyntax() != nullptr &&
+                             creation->typeSyntax()->baseName() == "Widget",
+                         "new Widget(1) uses ObjectCreationExpression with constructor arguments");
         }
     }
 
@@ -107,42 +101,40 @@ int main()
         Fixture fixture;
         parse(fixture, "class Widget { Widget; }\n");
         tests.expect(fixture.diagnostics.hasErrors(),
-            "class-name token without constructor parameter list is not a constructor");
+                     "class-name token without constructor parameter list is not a constructor");
     }
 
     {
         Fixture fixture;
         parse(fixture, "class Widget { Widget(); }\n");
-        tests.expect(fixture.diagnostics.hasErrors(),
-            "bodyless constructor is rejected in Stage 28");
+        tests.expect(fixture.diagnostics.hasErrors(), "bodyless constructor is rejected in Stage 28");
         tests.expect(hasDiagnostic(fixture, diagnostics::DiagnosticId::ExpectedDeclaration) ||
-                hasDiagnostic(fixture, diagnostics::DiagnosticId::ExpectedToken),
-            "bodyless constructor reports a declaration/body diagnostic");
+                         hasDiagnostic(fixture, diagnostics::DiagnosticId::ExpectedToken),
+                     "bodyless constructor reports a declaration/body diagnostic");
     }
 
     {
         Fixture fixture;
         parse(fixture, "class Widget { public private Widget() { } }\n");
-        tests.expect(fixture.diagnostics.hasErrors(),
-            "conflicting constructor accessibility modifiers are rejected");
+        tests.expect(fixture.diagnostics.hasErrors(), "conflicting constructor accessibility modifiers are rejected");
     }
 
     {
         Fixture fixture;
         parse(fixture, "class Widget { int Widget() { return 0; } }\n");
-        tests.expect(fixture.diagnostics.hasErrors(),
-            "ordinary method still cannot reuse containing class name");
+        tests.expect(fixture.diagnostics.hasErrors(), "ordinary method still cannot reuse containing class name");
     }
 
     {
         Fixture fixture;
         parse(fixture, "class Widget { public Widget Make() { return new Widget; } }\n");
-        tests.expect(!fixture.diagnostics.hasErrors(),
+        tests.expect(
+            !fixture.diagnostics.hasErrors(),
             "legacy procedural new T remains syntactically distinct for later semantic rejection on class types");
         const AstNode* method = fixture.root->children()[0]->children()[0];
         const AstNode* expression = method->first()->children()[0]->first();
         tests.expect(expression != nullptr && expression->kind() == AstNodeKind::NewExpression,
-            "new Widget without parentheses remains the procedural NewExpression AST form");
+                     "new Widget without parentheses remains the procedural NewExpression AST form");
     }
 
     return tests.result();

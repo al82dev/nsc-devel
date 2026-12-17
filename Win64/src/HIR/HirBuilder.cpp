@@ -22,12 +22,9 @@ using internal::LoweringFrame;
 using internal::LoweringFrameKind;
 
 using internal::IterativeHirLowering;
-}
+} // namespace
 
-HirBuilder::HirBuilder(
-    HirArena& arena,
-    sema::TypeContext& types,
-    const sema::SemanticModel& semanticModel)
+HirBuilder::HirBuilder(HirArena& arena, sema::TypeContext& types, const sema::SemanticModel& semanticModel)
     : arena_(arena), types_(types), semanticModel_(semanticModel)
 {
 }
@@ -119,8 +116,7 @@ HirNode* HirBuilder::lowerLocalVariable(ast::AstNode* node)
 
 HirNode* HirBuilder::lowerExpression(ast::AstNode* node, bool loadLValue)
 {
-    return IterativeHirLowering(arena_, types_, semanticModel_, error_)
-        .lowerExpression(node, loadLValue);
+    return IterativeHirLowering(arena_, types_, semanticModel_, error_).lowerExpression(node, loadLValue);
 }
 
 HirNode* HirBuilder::lowerAddress(ast::AstNode* node)
@@ -128,19 +124,13 @@ HirNode* HirBuilder::lowerAddress(ast::AstNode* node)
     return IterativeHirLowering(arena_, types_, semanticModel_, error_).lowerAddress(node);
 }
 
-HirNode* HirBuilder::lowerConvertedOperand(
-    const ast::AstNode* owner,
-    ast::AstNode* operand,
-    int operandIndex)
+HirNode* HirBuilder::lowerConvertedOperand(const ast::AstNode* owner, ast::AstNode* operand, int operandIndex)
 {
     return IterativeHirLowering(arena_, types_, semanticModel_, error_)
         .lowerConvertedOperand(owner, operand, operandIndex);
 }
 
-HirNode* HirBuilder::wrapConversion(
-    SourceRange range,
-    HirNode* value,
-    const sema::ConversionInfo& conversion)
+HirNode* HirBuilder::wrapConversion(SourceRange range, HirNode* value, const sema::ConversionInfo& conversion)
 {
     if (value == nullptr || conversion.destinationType == nullptr)
     {
@@ -189,9 +179,8 @@ const sema::ResolvedOperatorInfo* HirBuilder::operatorInfo(const ast::AstNode* n
     return info;
 }
 
-const sema::ConversionInfo* HirBuilder::operandConversion(
-    const ast::AstNode* owner,
-    const ast::AstNode* operand) const noexcept
+const sema::ConversionInfo* HirBuilder::operandConversion(const ast::AstNode* owner,
+                                                          const ast::AstNode* operand) const noexcept
 {
     for (const sema::ConversionInfo& conversion : semanticModel_.conversions(owner))
     {
@@ -223,4 +212,4 @@ HirNode* HirBuilder::fail(std::string message)
     }
     return nullptr;
 }
-}
+} // namespace nativesharp::hir

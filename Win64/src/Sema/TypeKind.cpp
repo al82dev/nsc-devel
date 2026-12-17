@@ -6,7 +6,9 @@ std::string_view typeKindName(TypeKind kind) noexcept
 {
     switch (kind)
     {
-#define NS_TYPE_KIND(name, text) case TypeKind::name: return text
+#define NS_TYPE_KIND(name, text)                                                                                       \
+    case TypeKind::name:                                                                                               \
+        return text
         NS_TYPE_KIND(Error, "<error>");
         NS_TYPE_KIND(Void, "void");
         NS_TYPE_KIND(Bool, "bool");
@@ -33,4 +35,4 @@ std::string_view typeKindName(TypeKind kind) noexcept
     }
     return "<error>";
 }
-}
+} // namespace nativesharp::sema

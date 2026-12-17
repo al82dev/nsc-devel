@@ -12,4 +12,4 @@ struct GenericInstantiationReport final
     std::size_t maximumDepth = 0;
     std::size_t maximumCount = 0;
 };
-}
+} // namespace nativesharp::frontend

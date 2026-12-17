@@ -31,4 +31,4 @@ enum class TypeKind
 };
 
 std::string_view typeKindName(TypeKind kind) noexcept;
-}
+} // namespace nativesharp::sema

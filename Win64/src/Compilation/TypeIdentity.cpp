@@ -17,9 +17,7 @@ std::string symbolFragmentForIdentityKey(std::string_view identityKey)
         // Se compara contra los rangos ASCII a mano y no con `std::isalnum`, que depende del
         // locale: el nombre de un simbolo no puede cambiar segun la maquina que compile.
         const bool asciiAlphaNumeric =
-            (byte >= 'a' && byte <= 'z') ||
-            (byte >= 'A' && byte <= 'Z') ||
-            (byte >= '0' && byte <= '9');
+            (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9');
         if (asciiAlphaNumeric || byte == '_')
         {
             result.push_back(static_cast<char>(byte));
@@ -34,20 +32,26 @@ std::string symbolFragmentForIdentityKey(std::string_view identityKey)
 
 bool symbolNeedsIrTextQuotes(std::string_view symbolName) noexcept
 {
-    if (symbolName.empty()) return true;
+    if (symbolName.empty())
+    {
+        return true;
+    }
     // La misma condicion que AsmWriter::PrintLLVMName, y por los mismos motivos: se comprueba a
     // mano contra los rangos ASCII y no con `std::isalnum`, que depende del locale.
     const auto first = static_cast<unsigned char>(symbolName.front());
-    if (first >= '0' && first <= '9') return true;
+    if (first >= '0' && first <= '9')
+    {
+        return true;
+    }
     for (const char raw : symbolName)
     {
         const auto byte = static_cast<unsigned char>(raw);
-        const bool plain =
-            (byte >= 'a' && byte <= 'z') ||
-            (byte >= 'A' && byte <= 'Z') ||
-            (byte >= '0' && byte <= '9') ||
-            byte == '-' || byte == '.' || byte == '_';
-        if (!plain) return true;
+        const bool plain = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
+                           (byte >= '0' && byte <= '9') || byte == '-' || byte == '.' || byte == '_';
+        if (!plain)
+        {
+            return true;
+        }
     }
     return false;
 }
@@ -76,7 +80,9 @@ std::string irTextSymbolReference(std::string_view symbolName)
             result.push_back(kEscapeHex[byte & 0x0FU]);
         }
         else
+        {
             result.push_back(raw);
+        }
     }
     result.push_back('"');
     return result;
@@ -89,17 +95,10 @@ std::string irTextIdentitySymbolPrefix(std::string_view prefix)
     return result;
 }
 
-TypeIdentity::TypeIdentity(
-    std::string moduleName,
-    std::vector<std::string> namespaceSegments,
-    std::vector<TypeNameSegment> containingTypes,
-    std::string name,
-    std::uint32_t arity)
-    : moduleName_(std::move(moduleName)),
-      namespaceSegments_(std::move(namespaceSegments)),
-      containingTypes_(std::move(containingTypes)),
-      name_(std::move(name)),
-      arity_(arity)
+TypeIdentity::TypeIdentity(std::string moduleName, std::vector<std::string> namespaceSegments,
+                           std::vector<TypeNameSegment> containingTypes, std::string name, std::uint32_t arity)
+    : moduleName_(std::move(moduleName)), namespaceSegments_(std::move(namespaceSegments)),
+      containingTypes_(std::move(containingTypes)), name_(std::move(name)), arity_(arity)
 {
     validate();
     initializeNames();
@@ -197,11 +196,8 @@ void TypeIdentity::initializeNames()
 
 bool TypeIdentity::operator==(const TypeIdentity& other) const noexcept
 {
-    return moduleName_ == other.moduleName_ &&
-        namespaceSegments_ == other.namespaceSegments_ &&
-        containingTypes_ == other.containingTypes_ &&
-        name_ == other.name_ &&
-        arity_ == other.arity_;
+    return moduleName_ == other.moduleName_ && namespaceSegments_ == other.namespaceSegments_ &&
+           containingTypes_ == other.containingTypes_ && name_ == other.name_ && arity_ == other.arity_;
 }
 
 bool TypeIdentity::isIdentifier(std::string_view value) noexcept
@@ -271,4 +267,4 @@ void TypeIdentity::validate()
         validationError_ = "type name is not a valid NativeSharp identifier";
     }
 }
-}
+} // namespace nativesharp::compilation

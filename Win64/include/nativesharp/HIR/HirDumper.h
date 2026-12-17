@@ -14,4 +14,4 @@ public:
 private:
     void dumpNode(const HirNode* node, std::ostream& output, int depth, const char* edge) const;
 };
-}
+} // namespace nativesharp::hir

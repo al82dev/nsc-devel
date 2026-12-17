@@ -21,14 +21,12 @@ int main(int argc, char** argv)
     std::filesystem::create_directories(outputDirectory, directoryError);
     if (directoryError)
     {
-        std::cerr << "cannot create runtime import-library directory: "
-                  << directoryError.message() << '\n';
+        std::cerr << "cannot create runtime import-library directory: " << directoryError.message() << '\n';
         return 1;
     }
 
     std::string error;
-    std::unique_ptr<nativesharp::linker::LldLinker> linker =
-        nativesharp::linker::LldLinker::discover(error);
+    std::unique_ptr<nativesharp::linker::LldLinker> linker = nativesharp::linker::LldLinker::discover(error);
     if (linker == nullptr)
     {
         std::cerr << error << '\n';
@@ -36,8 +34,7 @@ int main(int argc, char** argv)
     }
 
     std::vector<std::filesystem::path> libraries;
-    if (!nativesharp::linker::createCanonicalWindowsImportLibraries(
-            *linker, outputDirectory, libraries, error))
+    if (!nativesharp::linker::createCanonicalWindowsImportLibraries(*linker, outputDirectory, libraries, error))
     {
         std::cerr << error << '\n';
         return 1;

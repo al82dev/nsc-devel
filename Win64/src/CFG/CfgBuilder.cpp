@@ -22,7 +22,9 @@ namespace
 constexpr char kInvalidFunctionError[] = "CFG builder received an invalid MIR function definition";
 }
 
-CfgBuilder::CfgBuilder(CfgArena& arena) : arena_(arena) {}
+CfgBuilder::CfgBuilder(CfgArena& arena) : arena_(arena)
+{
+}
 
 CfgModule* CfgBuilder::build(const mir::MirModule* module)
 {
@@ -52,8 +54,15 @@ CfgModule* CfgBuilder::build(const mir::MirModule* module)
     return result;
 }
 
-bool CfgBuilder::succeeded() const noexcept { return error_.empty(); }
-const std::string& CfgBuilder::error() const noexcept { return error_; }
+bool CfgBuilder::succeeded() const noexcept
+{
+    return error_.empty();
+}
+
+const std::string& CfgBuilder::error() const noexcept
+{
+    return error_;
+}
 
 bool CfgBuilder::buildFunction(const mir::MirFunction* function, CfgModule* module)
 {
@@ -102,37 +111,33 @@ bool CfgBuilder::buildEdges(CfgFunction* function)
 
         switch (terminator->opcode())
         {
-            case mir::MirOpcode::Jump:
-                if (!addEdge(function, node, terminator->firstTarget(), CfgEdgeKind::Jump))
-                {
-                    return false;
-                }
-                break;
+        case mir::MirOpcode::Jump:
+            if (!addEdge(function, node, terminator->firstTarget(), CfgEdgeKind::Jump))
+            {
+                return false;
+            }
+            break;
 
-            case mir::MirOpcode::Branch:
-                if (!addEdge(function, node, terminator->firstTarget(), CfgEdgeKind::BranchTrue) ||
-                    !addEdge(function, node, terminator->secondTarget(), CfgEdgeKind::BranchFalse))
-                {
-                    return false;
-                }
-                break;
+        case mir::MirOpcode::Branch:
+            if (!addEdge(function, node, terminator->firstTarget(), CfgEdgeKind::BranchTrue) ||
+                !addEdge(function, node, terminator->secondTarget(), CfgEdgeKind::BranchFalse))
+            {
+                return false;
+            }
+            break;
 
-            case mir::MirOpcode::Return:
-            case mir::MirOpcode::Unreachable:
-                break;
+        case mir::MirOpcode::Return:
+        case mir::MirOpcode::Unreachable:
+            break;
 
-            default:
-                return fail("CFG source block does not end in a control-flow MIR terminator");
+        default:
+            return fail("CFG source block does not end in a control-flow MIR terminator");
         }
     }
     return true;
 }
 
-bool CfgBuilder::addEdge(
-    CfgFunction* function,
-    CfgNode* source,
-    const mir::MirBlock* targetBlock,
-    CfgEdgeKind kind)
+bool CfgBuilder::addEdge(CfgFunction* function, CfgNode* source, const mir::MirBlock* targetBlock, CfgEdgeKind kind)
 {
     if (source == nullptr || targetBlock == nullptr)
     {
@@ -186,4 +191,4 @@ bool CfgBuilder::fail(std::string message)
     }
     return false;
 }
-}
+} // namespace nativesharp::cfg

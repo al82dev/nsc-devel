@@ -6,7 +6,6 @@
 #include "Support/OwnershipFlowSnapshotQueries.h"
 #include "Support/ViewProducerBodyPrototype.h"
 
-
 #include "MethodBodyInternals.h"
 #include "../Internal/Stage37ConstantValue.h"
 
@@ -63,88 +62,146 @@ using method_body_detail::writeMethodBodyTrace;
 namespace
 {
 // Inspect rewritten type arguments as well as the outer type of a selected callable body.
-void validateSelectedBodyTypeConstraints(
-    const ast::AstNode* body,
-    const ProjectNameLookup& names,
-    const ProjectMemberModel& members,
-    const ProjectGenericModel& generics,
-    const ProjectGenericConstraintModel& constraints,
-    diagnostics::DiagnosticEngine& diagnostics)
+void validateSelectedBodyTypeConstraints(const ast::AstNode* body, const ProjectNameLookup& names,
+                                         const ProjectMemberModel& members, const ProjectGenericModel& generics,
+                                         const ProjectGenericConstraintModel& constraints,
+                                         diagnostics::DiagnosticEngine& diagnostics)
 {
     std::vector<const ast::AstNode*> pending;
     std::unordered_set<const ast::AstNode*> visited;
     std::unordered_set<const ast::AstNode*> reported;
     std::unordered_set<const ast::TypeSyntax*> visitedTypes;
-    if (body != nullptr) pending.push_back(body);
+    if (body != nullptr)
+    {
+        pending.push_back(body);
+    }
     while (!pending.empty())
     {
         const ast::AstNode* node = pending.back();
         pending.pop_back();
-        if (node == nullptr || !visited.insert(node).second) continue;
+        if (node == nullptr || !visited.insert(node).second)
+        {
+            continue;
+        }
         std::vector<const ast::TypeSyntax*> types;
-        if (node->typeSyntax() != nullptr) types.push_back(node->typeSyntax());
-        for (const auto* type : node->typeSyntaxes()) if (type != nullptr) types.push_back(type);
+        if (node->typeSyntax() != nullptr)
+        {
+            types.push_back(node->typeSyntax());
+        }
+        for (const auto* type : node->typeSyntaxes())
+        {
+            if (type != nullptr)
+            {
+                types.push_back(type);
+            }
+        }
         for (const auto* type : generics.rewrittenCallTypeArguments(node))
-            if (type != nullptr) types.push_back(type);
+        {
+            if (type != nullptr)
+            {
+                types.push_back(type);
+            }
+        }
         while (!types.empty())
         {
             const ast::TypeSyntax* syntax = types.back();
             types.pop_back();
-            if (!visitedTypes.insert(syntax).second) continue;
-            for (const auto* argument : syntax->typeArguments()) if (argument != nullptr) types.push_back(argument);
+            if (!visitedTypes.insert(syntax).second)
+            {
+                continue;
+            }
+            for (const auto* argument : syntax->typeArguments())
+            {
+                if (argument != nullptr)
+                {
+                    types.push_back(argument);
+                }
+            }
             for (const auto* argument : generics.rewrittenTypeArguments(syntax))
-                if (argument != nullptr) types.push_back(argument);
+            {
+                if (argument != nullptr)
+                {
+                    types.push_back(argument);
+                }
+            }
             std::string type = members.canonicalTypeKey(syntax, names);
             while (true)
             {
                 auto element = ProjectMemberModel::fixedArrayElementTypeKey(type);
-                if (!element.has_value()) element = ProjectTypeConversion::nativeArrayElementType(type);
-                if (!element.has_value()) break;
+                if (!element.has_value())
+                {
+                    element = ProjectTypeConversion::nativeArrayElementType(type);
+                }
+                if (!element.has_value())
+                {
+                    break;
+                }
                 type = std::move(*element);
             }
-            while (type.ends_with('*')) type.pop_back();
+            while (type.ends_with('*'))
+            {
+                type.pop_back();
+            }
             const GenericSpecializationRecord* specialization = generics.specializationForTypeKey(type);
             if (specialization != nullptr && specialization->specializedSyntax != nullptr &&
                 !constraints.specializationSatisfiesConstraints(specialization->specializedSyntax) &&
                 reported.insert(specialization->specializedSyntax).second)
-                constraints.reportSpecializationConstraintViolations(
-                    specialization->specializedSyntax, node->range(), diagnostics);
+            {
+                constraints.reportSpecializationConstraintViolations(specialization->specializedSyntax, node->range(),
+                                                                     diagnostics);
+            }
         }
         pending.push_back(node->first());
         pending.push_back(node->second());
         pending.push_back(node->third());
-        for (const ast::AstNode* child : node->children()) pending.push_back(child);
+        for (const ast::AstNode* child : node->children())
+        {
+            pending.push_back(child);
+        }
     }
 }
-}
+} // namespace
 
-bool ProjectMethodBodyModel::callableCanBeAnalyzed(
-    const ProjectCallableAnalysisContext& context) const
+bool ProjectMethodBodyModel::callableCanBeAnalyzed(const ProjectCallableAnalysisContext& context) const
 {
     const std::size_t callableOrdinal = context.callableOrdinal();
-    if (analyzedCallableMembers_.contains(callableOrdinal)) return false;
+    if (analyzedCallableMembers_.contains(callableOrdinal))
+    {
+        return false;
+    }
     const ClassMemberSymbol* callable = methodSymbol(callableOrdinal);
-    if (callable == nullptr) return false;
+    if (callable == nullptr)
+    {
+        return false;
+    }
     // NS304-T08-F06: an open generic namespace function's body is deferred to its specialization;
     // only the concrete clone (`Twice<I>`) is analyzed.
     if (callable->syntax != nullptr && !callable->syntax->genericParameters().empty())
+    {
         return false;
+    }
     const ProjectGenericConstraintModel* constraints = context.genericConstraintModel();
     if (callableOrdinal >= namespaceCallableBase_ || constraints == nullptr)
+    {
         return true;
+    }
 
     if (!constraints->specializationSatisfiesConstraints(callable->syntax))
+    {
         return false;
+    }
     const ProjectNameLookup& names = context.nameLookup();
     return callable->declaringTypeOrdinal >= names.namedTypes().size() ||
-        constraints->specializationSatisfiesConstraints(
-            names.namedTypes()[callable->declaringTypeOrdinal].syntax);
+           constraints->specializationSatisfiesConstraints(names.namedTypes()[callable->declaringTypeOrdinal].syntax);
 }
 
 // AB0 S3c (T219): only counted; see ProjectMethodBodyBuildOptions::cppReanalysisSubset.
 void ProjectMethodBodyModel::noteCppReanalysisSubset() const
 {
-    if (cppReanalysisSubset_ == nullptr || currentCallableSyntax_ == nullptr) return;
+    if (cppReanalysisSubset_ == nullptr || currentCallableSyntax_ == nullptr)
+    {
+        return;
+    }
     basic::PhaseCounters::add(cppReanalysisSubset_->contains(currentCallableSyntax_) ? "cpp.deduction.subset-in"
                                                                                      : "cpp.deduction.subset-out");
 }
@@ -154,7 +211,7 @@ void ProjectMethodBodyModel::resetCallableScratch(const ClassMemberSymbol& calla
     currentCallableLocalBase_ = locals_.size();
     currentCallableParameterCount_ = callable.parameters.size();
     currentCallableSyntax_ = callable.syntax; // AB0 S3c (T089)
-    noteCppReanalysisSubset(); // AB0 S3c (T219)
+    noteCppReanalysisSubset();                // AB0 S3c (T219)
     movedRaiiLocals_.clear();
     maybeMovedRaiiLocals_.clear();
     movedOwnedParameters_.clear();
@@ -185,7 +242,10 @@ void ProjectMethodBodyModel::resetCallableScratch(const ClassMemberSymbol& calla
     arrayReferenceFlow_ = {};
     arrayReferenceFlow_.stopped = arrayReferenceStartStopped_;
     arrayReferenceEventLog_.clear();
-    if (arrayReferenceReplaySource_ != nullptr) arrayReferenceFlow_.eventLog = &arrayReferenceEventLog_;
+    if (arrayReferenceReplaySource_ != nullptr)
+    {
+        arrayReferenceFlow_.eventLog = &arrayReferenceEventLog_;
+    }
     arrayReferenceFieldArrays_.clear();
     arrayReferenceFieldEscapedReceivers_.clear();
     arrayReferenceFieldUnknownFields_.clear();
@@ -203,13 +263,13 @@ void ProjectMethodBodyModel::resetCallableScratch(const ClassMemberSymbol& calla
     activeErrorHandlers_.clear();
 }
 
-void ProjectMethodBodyModel::recordRequiredConstructorNormalExit(
-    std::size_t callableOrdinal)
+void ProjectMethodBodyModel::recordRequiredConstructorNormalExit(std::size_t callableOrdinal)
 {
     const ClassMemberSymbol* callable = methodSymbol(callableOrdinal);
-    if (callable == nullptr || callable->kind != ClassMemberKind::Constructor ||
-        callable->isStatic)
+    if (callable == nullptr || callable->kind != ClassMemberKind::Constructor || callable->isStatic)
+    {
         return;
+    }
 
     if (!hasRequiredConstructorExit_)
     {
@@ -217,69 +277,89 @@ void ProjectMethodBodyModel::recordRequiredConstructorNormalExit(
         hasRequiredConstructorExit_ = true;
         return;
     }
-    std::erase_if(
-        requiredConstructorExitAssignments_,
-        [&](std::size_t fieldOrdinal)
-        {
-            return !activeRequiredFieldAssignments_.contains(fieldOrdinal);
-        });
+    std::erase_if(requiredConstructorExitAssignments_,
+                  [&](std::size_t fieldOrdinal)
+                  {
+                      return !activeRequiredFieldAssignments_.contains(fieldOrdinal);
+                  });
 }
 
 // NSC-NCSS-006: an `out` parameter must be assigned on every path that leaves the callable
 // normally. This runs at each reachable `return` and at a reachable end of the body, with the
 // path state the ownership flow already joins at every branch, loop and handler. A path that
 // ends in `throw` or `panic` is not an exit here: the caller never reads the parameter then.
-void ProjectMethodBodyModel::checkOutParametersAtExit(
-    std::size_t callableOrdinal,
-    const ast::AstNode* exitSyntax,
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectMethodBodyModel::checkOutParametersAtExit(std::size_t callableOrdinal, const ast::AstNode* exitSyntax,
+                                                      diagnostics::DiagnosticEngine& diagnostics)
 {
-    if (exitSyntax == nullptr || currentLambdaOrdinal_.has_value()) return;
+    if (exitSyntax == nullptr || currentLambdaOrdinal_.has_value())
+    {
+        return;
+    }
     const ClassMemberSymbol* callable = methodSymbol(callableOrdinal);
-    if (callable == nullptr || callable->kind != ClassMemberKind::Method) return;
+    if (callable == nullptr || callable->kind != ClassMemberKind::Method)
+    {
+        return;
+    }
     for (std::size_t index = 0; index < callable->parameters.size(); ++index)
     {
-        if (callable->parameters[index].passKind != ParameterPassKind::Out) continue;
-        if (activeOutParameterAssignments_.contains(index)) continue;
-        if (!reportedOutParameterExits_.insert({callableOrdinal, index}).second) continue;
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOperand,
-            diagnostics::DiagnosticSeverity::Error,
-            exitSyntax->range(),
-            "out parameter '" + callable->parameters[index].name +
-                "' is not assigned on every path that leaves '" + callable->name + "'");
+        if (callable->parameters[index].passKind != ParameterPassKind::Out)
+        {
+            continue;
+        }
+        if (activeOutParameterAssignments_.contains(index))
+        {
+            continue;
+        }
+        if (!reportedOutParameterExits_.insert({callableOrdinal, index}).second)
+        {
+            continue;
+        }
+        diagnostics.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
+                           exitSyntax->range(),
+                           "out parameter '" + callable->parameters[index].name +
+                               "' is not assigned on every path that leaves '" + callable->name + "'");
     }
 }
 
-void ProjectMethodBodyModel::finalizeRequiredConstructorAssignments(
-    const ClassMemberSymbol& callable,
-    std::size_t callableOrdinal)
+void ProjectMethodBodyModel::finalizeRequiredConstructorAssignments(const ClassMemberSymbol& callable,
+                                                                    std::size_t callableOrdinal)
 {
-    if (callable.kind != ClassMemberKind::Constructor || callable.isStatic) return;
-    if (ownershipFlowReachable_) recordRequiredConstructorNormalExit(callableOrdinal);
-    if (!hasRequiredConstructorExit_) return;
+    if (callable.kind != ClassMemberKind::Constructor || callable.isStatic)
+    {
+        return;
+    }
+    if (ownershipFlowReachable_)
+    {
+        recordRequiredConstructorNormalExit(callableOrdinal);
+    }
+    if (!hasRequiredConstructorExit_)
+    {
+        return;
+    }
 
     constructorsWithNormalExit_.insert(callableOrdinal);
     for (const std::size_t fieldOrdinal : requiredConstructorExitAssignments_)
+    {
         assignedRequiredFields_.insert({callableOrdinal, fieldOrdinal});
+    }
 }
 
-std::vector<std::size_t> ProjectMethodBodyModel::createOwnedParameterCleanups(
-    const ClassMemberSymbol& callable,
-    std::size_t callableOrdinal,
-    std::size_t rootScopeOrdinal)
+std::vector<std::size_t> ProjectMethodBodyModel::createOwnedParameterCleanups(const ClassMemberSymbol& callable,
+                                                                              std::size_t callableOrdinal,
+                                                                              std::size_t rootScopeOrdinal)
 {
     std::vector<std::size_t> cleanupOrdinals;
-    for (std::size_t parameterOrdinal = 0;
-         parameterOrdinal < callable.parameters.size(); ++parameterOrdinal)
+    for (std::size_t parameterOrdinal = 0; parameterOrdinal < callable.parameters.size(); ++parameterOrdinal)
     {
         const MethodParameterSymbol& parameter = callable.parameters[parameterOrdinal];
-        const bool valueDrop = parameter.passKind == ParameterPassKind::Value &&
-            memberModel_ != nullptr && memberModel_->typeRequiresValueDrop(parameter.typeKey);
-        if (parameter.ownership != sema::OwnershipKind::Owned && !valueDrop) continue;
+        const bool valueDrop = parameter.passKind == ParameterPassKind::Value && memberModel_ != nullptr &&
+                               memberModel_->typeRequiresValueDrop(parameter.typeKey);
+        if (parameter.ownership != sema::OwnershipKind::Owned && !valueDrop)
+        {
+            continue;
+        }
         const std::size_t cleanupOrdinal = createCleanupRegion(
-            valueDrop ? MethodCleanupRegionKind::ValueParameterDrop
-                      : MethodCleanupRegionKind::OwnedParameterDestroy,
+            valueDrop ? MethodCleanupRegionKind::ValueParameterDrop : MethodCleanupRegionKind::OwnedParameterDestroy,
             callable.syntax, callable.syntax, callableOrdinal, rootScopeOrdinal);
         cleanupRegions_[cleanupOrdinal].resourceParameterOrdinal = parameterOrdinal;
         activeCleanupRegions_.push_back(cleanupOrdinal);
@@ -288,37 +368,35 @@ std::vector<std::size_t> ProjectMethodBodyModel::createOwnedParameterCleanups(
     return cleanupOrdinals;
 }
 
-void ProjectMethodBodyModel::analyzeConstructorInitializer(
-    const ClassMemberSymbol& callable,
-    std::size_t callableOrdinal,
-    std::size_t rootScopeOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectMethodBodyModel::analyzeConstructorInitializer(const ClassMemberSymbol& callable,
+                                                           std::size_t callableOrdinal, std::size_t rootScopeOrdinal,
+                                                           diagnostics::DiagnosticEngine& diagnostics)
 {
-    if (callable.kind != ClassMemberKind::Constructor || callable.isStatic ||
-        callable.syntax->second() == nullptr)
+    if (callable.kind != ClassMemberKind::Constructor || callable.isStatic || callable.syntax->second() == nullptr)
+    {
         return;
+    }
     const ast::AstNode* initializer = callable.syntax->second();
     if (initializer->kind() != ast::AstNodeKind::BaseConstructorInitializer &&
         initializer->kind() != ast::AstNodeKind::ThisConstructorInitializer)
+    {
         return;
+    }
     for (const ast::AstNode* argument : initializer->children())
     {
-        analyzeExpression(
-            argument, callableOrdinal, rootScopeOrdinal, diagnostics,
-            /*allowMethodGroup=*/false, /*allowEvent=*/false, /*allowMove=*/true);
+        analyzeExpression(argument, callableOrdinal, rootScopeOrdinal, diagnostics,
+                          /*allowMethodGroup=*/false, /*allowEvent=*/false, /*allowMove=*/true);
     }
 }
 
-void ProjectMethodBodyModel::closeOwnedParameterCleanups(
-    std::span<const std::size_t> cleanupOrdinals,
-    const ClassMemberSymbol& callable,
-    std::size_t callableOrdinal,
-    std::size_t rootScopeOrdinal)
+void ProjectMethodBodyModel::closeOwnedParameterCleanups(std::span<const std::size_t> cleanupOrdinals,
+                                                         const ClassMemberSymbol& callable, std::size_t callableOrdinal,
+                                                         std::size_t rootScopeOrdinal)
 {
     for (std::size_t index = cleanupOrdinals.size(); index > 0; --index)
     {
-        recordNormalCleanupContinuation(
-            cleanupOrdinals[index - 1], callable.syntax->first(), callableOrdinal, rootScopeOrdinal);
+        recordNormalCleanupContinuation(cleanupOrdinals[index - 1], callable.syntax->first(), callableOrdinal,
+                                        rootScopeOrdinal);
     }
 }
 
@@ -339,63 +417,82 @@ bool suspensionFollowsInEnclosingBlock(const ast::AstNode* body, SourceRange dec
     {
         const ast::AstNode* node = pending.back();
         pending.pop_back();
-        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression) continue;
+        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression)
+        {
+            continue;
+        }
         const SourceRange range = node->range();
         if (node->kind() == ast::AstNodeKind::BlockStatement && range.begin().offset() <= at &&
             at < range.end().offset() &&
             (block == nullptr || range.begin().offset() >= block->range().begin().offset()))
+        {
             block = node;
+        }
         pending.push_back(node->first());
         pending.push_back(node->second());
         pending.push_back(node->third());
-        for (const ast::AstNode* child : node->children()) pending.push_back(child);
+        for (const ast::AstNode* child : node->children())
+        {
+            pending.push_back(child);
+        }
     }
-    if (block == nullptr) return true;
+    if (block == nullptr)
+    {
+        return true;
+    }
     pending.assign(1U, block);
     while (!pending.empty())
     {
         const ast::AstNode* node = pending.back();
         pending.pop_back();
-        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression) continue;
-        if ((node->kind() == ast::AstNodeKind::AwaitExpression ||
-             node->kind() == ast::AstNodeKind::SuspendStatement) &&
+        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression)
+        {
+            continue;
+        }
+        if ((node->kind() == ast::AstNodeKind::AwaitExpression || node->kind() == ast::AstNodeKind::SuspendStatement) &&
             node->range().begin().offset() > at)
+        {
             return true;
+        }
         pending.push_back(node->first());
         pending.push_back(node->second());
         pending.push_back(node->third());
-        for (const ast::AstNode* child : node->children()) pending.push_back(child);
+        for (const ast::AstNode* child : node->children())
+        {
+            pending.push_back(child);
+        }
     }
     return false;
 }
-}
+} // namespace
 
-void ProjectMethodBodyModel::analyzeCallable(
-    const ProjectCallableAnalysisContext& context,
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectMethodBodyModel::analyzeCallable(const ProjectCallableAnalysisContext& context,
+                                             diagnostics::DiagnosticEngine& diagnostics)
 {
-    if (!callableCanBeAnalyzed(context)) return;
+    if (!callableCanBeAnalyzed(context))
+    {
+        return;
+    }
     const std::size_t callableOrdinal = context.callableOrdinal();
     const ClassMemberSymbol& callable = *methodSymbol(callableOrdinal);
     if (genericModel_ != nullptr && genericConstraintModel_ != nullptr &&
-        genericConstraintModel_->hasDeferredSpecializationViolations() &&
-        memberModel_ != nullptr && nameLookup_ != nullptr)
-        validateSelectedBodyTypeConstraints(
-            callable.syntax->first(), *nameLookup_, *memberModel_, *genericModel_,
-            *genericConstraintModel_, diagnostics);
+        genericConstraintModel_->hasDeferredSpecializationViolations() && memberModel_ != nullptr &&
+        nameLookup_ != nullptr)
+    {
+        validateSelectedBodyTypeConstraints(callable.syntax->first(), *nameLookup_, *memberModel_, *genericModel_,
+                                            *genericConstraintModel_, diagnostics);
+    }
     analyzedCallableMembers_.insert(callableOrdinal);
     resetCallableScratch(callable);
-    const MethodScopeKind rootKind = callable.kind == ClassMemberKind::Constructor
-        ? MethodScopeKind::Constructor
-        : callable.kind == ClassMemberKind::Destructor
-            ? MethodScopeKind::Destructor : MethodScopeKind::Method;
+    const MethodScopeKind rootKind = callable.kind == ClassMemberKind::Constructor  ? MethodScopeKind::Constructor
+                                     : callable.kind == ClassMemberKind::Destructor ? MethodScopeKind::Destructor
+                                                                                    : MethodScopeKind::Method;
     const std::size_t rootScopeOrdinal = createScope(rootKind, callableOrdinal, std::nullopt);
     seedParameters(callableOrdinal, rootScopeOrdinal, diagnostics);
     const std::vector<std::size_t> cleanupOrdinals =
         createOwnedParameterCleanups(callable, callableOrdinal, rootScopeOrdinal);
     analyzeConstructorInitializer(callable, callableOrdinal, rootScopeOrdinal, diagnostics);
-    analyzeBlock(
-        callable.syntax->first(), callableOrdinal, rootScopeOrdinal, false, diagnostics);
+    analyzeBlock(callable.syntax->first(), callableOrdinal, rootScopeOrdinal, false, diagnostics);
     // Candidate detection only: no verified summary is emitted. Check both the
     // complete body shape and the semantic binding of intrinsic tuple unpacking.
     const auto* body = callable.syntax->first();
@@ -406,52 +503,61 @@ void ProjectMethodBodyModel::analyzeCallable(
          callable.parameters[1].passKind == ParameterPassKind::Out) &&
         tupleTypeKeyContainsView(callable.parameters[0].typeKey) &&
         typeKeyIsViewLike(callable.parameters[1].pointeeTypeKey) &&
-        view_producer_prototype::directTransferShape(
-            body, callable.parameters[0].name, callable.parameters[1].name) &&
+        view_producer_prototype::directTransferShape(body, callable.parameters[0].name, callable.parameters[1].name) &&
         calls_.empty() && namespaceFunctionCalls_.empty() && cleanupOrdinals.empty())
     {
         const auto* declaration = body->children()[0];
-        const bool intrinsic = std::ranges::any_of(deconstructionBindings_, [&](const auto& binding)
-        {
-            return binding.syntax == declaration && !binding.selectedMemberOrdinal.has_value() &&
-                elementTypeHasTrivialLifetime(binding.tupleTypeKey);
-        });
-        const bool observed = std::ranges::any_of(prototypeViewOutputEdges_, [&](const auto& edge)
-        {
-            return edge.size() == 3 && edge[0] == callableOrdinal && edge[1] == 0 && edge[2] == 1;
-        });
+        const bool intrinsic = std::ranges::any_of(deconstructionBindings_,
+                                                   [&](const auto& binding)
+                                                   {
+                                                       return binding.syntax == declaration &&
+                                                              !binding.selectedMemberOrdinal.has_value() &&
+                                                              elementTypeHasTrivialLifetime(binding.tupleTypeKey);
+                                                   });
+        const bool observed = std::ranges::any_of(prototypeViewOutputEdges_,
+                                                  [&](const auto& edge)
+                                                  {
+                                                      return edge.size() == 3 && edge[0] == callableOrdinal &&
+                                                             edge[1] == 0 && edge[2] == 1;
+                                                  });
         const auto* assignment = body->children()[1]->first();
         const auto* tupleBinding = nameBinding(declaration->first(), callableOrdinal);
         const auto* outputBinding = nameBinding(assignment->first(), callableOrdinal);
         const auto* viewBinding = nameBinding(assignment->second(), callableOrdinal);
         const bool exactBindings = tupleBinding != nullptr && outputBinding != nullptr && viewBinding != nullptr &&
-            tupleBinding->parameterOrdinal == 0 && outputBinding->parameterOrdinal == 1 &&
-            tupleBinding->kind == MethodNameBindingKind::Parameter &&
-            outputBinding->kind == MethodNameBindingKind::Parameter &&
-            viewBinding->kind == MethodNameBindingKind::Local && viewBinding->localOrdinal.has_value() &&
-            *viewBinding->localOrdinal < locals_.size() &&
-            locals_[*viewBinding->localOrdinal].prototypeTupleViewParameter == 0 &&
-            locals_[*viewBinding->localOrdinal].typeKey == callable.parameters[1].pointeeTypeKey;
+                                   tupleBinding->parameterOrdinal == 0 && outputBinding->parameterOrdinal == 1 &&
+                                   tupleBinding->kind == MethodNameBindingKind::Parameter &&
+                                   outputBinding->kind == MethodNameBindingKind::Parameter &&
+                                   viewBinding->kind == MethodNameBindingKind::Local &&
+                                   viewBinding->localOrdinal.has_value() &&
+                                   *viewBinding->localOrdinal < locals_.size() &&
+                                   locals_[*viewBinding->localOrdinal].prototypeTupleViewParameter == 0 &&
+                                   locals_[*viewBinding->localOrdinal].typeKey == callable.parameters[1].pointeeTypeKey;
         // The general lifetime helper fails open for unresolved types and only
         // inspects direct members. Restrict this observational experiment to
         // (resolved view, int) and reject transitive value-drop requirements.
         const auto tupleElements = ProjectTypeConversion::tupleElementTypeKeys(callable.parameters[0].typeKey);
-        const bool knownTrivialInputs = memberModel_ != nullptr && nameLookup_ != nullptr &&
-            tupleElements.has_value() && tupleElements->size() == 2 &&
-            (*tupleElements)[0] == callable.parameters[1].pointeeTypeKey &&
-            (*tupleElements)[1] == "builtin:int" &&
-            namedTypeForTypeKey((*tupleElements)[0]) != nullptr &&
+        const bool knownTrivialInputs =
+            memberModel_ != nullptr && nameLookup_ != nullptr && tupleElements.has_value() &&
+            tupleElements->size() == 2 && (*tupleElements)[0] == callable.parameters[1].pointeeTypeKey &&
+            (*tupleElements)[1] == "builtin:int" && namedTypeForTypeKey((*tupleElements)[0]) != nullptr &&
             !memberModel_->typeRequiresValueDrop((*tupleElements)[0]);
         if (intrinsic && observed && exactBindings && knownTrivialInputs)
-            prototypeDirectViewProducerCandidates_.push_back(callableOrdinal);
-    }
-    if (!callable.effects.contains(sema::Effect::Async) &&
-        !callable.effects.contains(sema::Effect::Generator) && !ownershipFlowReachable_ &&
-        std::ranges::none_of(structuredExits_, [&](const MethodStructuredExitBinding& exit)
         {
-            return exit.methodMemberOrdinal == callableOrdinal && exit.kind == MethodStructuredExitKind::Return;
-        }))
+            prototypeDirectViewProducerCandidates_.push_back(callableOrdinal);
+        }
+    }
+    if (!callable.effects.contains(sema::Effect::Async) && !callable.effects.contains(sema::Effect::Generator) &&
+        !ownershipFlowReachable_ &&
+        std::ranges::none_of(structuredExits_,
+                             [&](const MethodStructuredExitBinding& exit)
+                             {
+                                 return exit.methodMemberOrdinal == callableOrdinal &&
+                                        exit.kind == MethodStructuredExitKind::Return;
+                             }))
+    {
         callablesWithoutNormalExit_.insert(callableOrdinal);
+    }
     // NS304-T05-F05: a pinned local cannot cross a suspension — its fixed-address identity is not
     // preserved across the poll return (the local moves to the frame and back). A borrowed local
     // IS allowed when its source is re-localizable to a frame slot; the MIR drags the borrow's
@@ -468,26 +574,29 @@ void ProjectMethodBodyModel::analyzeCallable(
                 (callable.syntax == nullptr || local.methodMemberOrdinal != callableOrdinal ||
                  suspensionFollowsInEnclosingBlock(callable.syntax, local.range)))
             {
-                diagnostics.report(
-                    diagnostics::DiagnosticId::InvalidOperand,
-                    diagnostics::DiagnosticSeverity::Error,
-                    local.range,
-                    "async function cannot hold a pinned local across a suspension "
-                    "(NS304-T05-F05)");
+                diagnostics.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
+                                   local.range,
+                                   "async function cannot hold a pinned local across a suspension "
+                                   "(NS304-T05-F05)");
             }
         }
     }
     reportMissingReturn(callable, diagnostics);
-    if (callable.syntax != nullptr) checkOwnedResultsReleased(callable.syntax->first(), diagnostics);
-    if (ownershipFlowReachable_) checkOutParametersAtExit(callableOrdinal, callable.syntax, diagnostics);
+    if (callable.syntax != nullptr)
+    {
+        checkOwnedResultsReleased(callable.syntax->first(), diagnostics);
+    }
+    if (ownershipFlowReachable_)
+    {
+        checkOutParametersAtExit(callableOrdinal, callable.syntax, diagnostics);
+    }
     finalizeRequiredConstructorAssignments(callable, callableOrdinal);
-    closeOwnedParameterCleanups(
-        cleanupOrdinals, callable, callableOrdinal, rootScopeOrdinal);
+    closeOwnedParameterCleanups(cleanupOrdinals, callable, callableOrdinal, rootScopeOrdinal);
     activeCleanupRegions_.clear();
 }
 
-std::unique_ptr<ProjectMethodBodyModel> ProjectMethodBodyModel::createCallableShard(
-    const ProjectCallableAnalysisContext& context) const
+std::unique_ptr<ProjectMethodBodyModel>
+ProjectMethodBodyModel::createCallableShard(const ProjectCallableAnalysisContext& context) const
 {
     auto shard = std::make_unique<ProjectMethodBodyModel>();
     shard->cppLifetimeAnalysisForTests_ = cppLifetimeAnalysisForTests_;
@@ -511,21 +620,23 @@ std::unique_ptr<ProjectMethodBodyModel> ProjectMethodBodyModel::createCallableSh
     shard->isolatedCallableOrdinal_ = context.callableOrdinal();
     if (context.callableOrdinal() < parameterEscapeSummaries_.size())
     {
-        shard->isolatedParameterEscapeSummary_ =
-            parameterEscapeSummaries_[context.callableOrdinal()];
+        shard->isolatedParameterEscapeSummary_ = parameterEscapeSummaries_[context.callableOrdinal()];
         const ClassMemberSymbol* callable = methodSymbol(context.callableOrdinal());
-        if (interfaceModel_ != nullptr && memberModel_ != nullptr && callable != nullptr &&
-            !callable->isPrecompiled && !callable->isImportedC &&
-            !callable->isExternC && callable->syntax != nullptr && callable->syntax->first() != nullptr &&
-            callable->parameterEscapeSummary.empty() &&
+        if (interfaceModel_ != nullptr && memberModel_ != nullptr && callable != nullptr && !callable->isPrecompiled &&
+            !callable->isImportedC && !callable->isExternC && callable->syntax != nullptr &&
+            callable->syntax->first() != nullptr && callable->parameterEscapeSummary.empty() &&
             (callable->genericTemplateOrdinal.has_value() || !callable->genericTemplateKey.empty()))
         {
             // This shard analyzes the concrete body. Start only its out-long cells
             // optimistically; finalizeEscapeSummaries must prove their address flow.
             for (std::size_t i = 0; i < callable->parameters.size(); ++i)
+            {
                 if (callable->parameters[i].passKind == ParameterPassKind::Out &&
                     callable->parameters[i].pointeeTypeKey == "builtin:long")
+                {
                     shard->isolatedParameterEscapeSummary_[i] = language::EscapeClass::NoEscape;
+                }
+            }
         }
     }
     return shard;
@@ -549,21 +660,32 @@ std::unique_ptr<ProjectMethodBodyModel> ProjectMethodBodyModel::createCallableSh
 // Complexity: O(body nodes). Effects: none.
 bool ProjectMethodBodyModel::hasNestedScopedOwnerDeclaration(const ast::AstNode* body)
 {
-    struct Item { const ast::AstNode* node; bool nested; };
+    struct Item
+    {
+        const ast::AstNode* node;
+        bool nested;
+    };
+
     std::vector<Item> pending{{body, false}};
     while (!pending.empty())
     {
         const Item item = pending.back();
         pending.pop_back();
         const ast::AstNode* node = item.node;
-        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression) continue;
+        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression)
+        {
+            continue;
+        }
         if (node->kind() == ast::AstNodeKind::BlockStatement)
         {
             for (const ast::AstNode* child : node->children())
             {
                 if (item.nested && child != nullptr &&
                     child->kind() == ast::AstNodeKind::VariableDeclarationStatement && child->first() != nullptr &&
-                    child->first()->kind() == ast::AstNodeKind::ObjectCreationExpression) return true;
+                    child->first()->kind() == ast::AstNodeKind::ObjectCreationExpression)
+                {
+                    return true;
+                }
                 pending.push_back({child, true});
             }
             continue;
@@ -571,7 +693,10 @@ bool ProjectMethodBodyModel::hasNestedScopedOwnerDeclaration(const ast::AstNode*
         pending.push_back({node->first(), true});
         pending.push_back({node->second(), true});
         pending.push_back({node->third(), true});
-        for (const ast::AstNode* child : node->children()) pending.push_back({child, true});
+        for (const ast::AstNode* child : node->children())
+        {
+            pending.push_back({child, true});
+        }
     }
     return false;
 }
@@ -588,12 +713,21 @@ bool ProjectMethodBodyModel::containsMoveExpression(const ast::AstNode* body)
     {
         const ast::AstNode* node = pending.back();
         pending.pop_back();
-        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression) continue;
-        if (node->kind() == ast::AstNodeKind::MoveExpression) return true;
+        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression)
+        {
+            continue;
+        }
+        if (node->kind() == ast::AstNodeKind::MoveExpression)
+        {
+            return true;
+        }
         pending.push_back(node->first());
         pending.push_back(node->second());
         pending.push_back(node->third());
-        for (const ast::AstNode* child : node->children()) pending.push_back(child);
+        for (const ast::AstNode* child : node->children())
+        {
+            pending.push_back(child);
+        }
     }
     return false;
 }
@@ -623,21 +757,30 @@ bool ProjectMethodBodyModel::containsMoveExpression(const ast::AstNode* body)
 //     arrayReferenceReplayObservations_ of `callable`.
 void ProjectMethodBodyModel::applyArrayReferenceLoopLifeEvents(std::size_t callable)
 {
-    if (arrayReferenceEventLog_.life.empty()) return;
+    if (arrayReferenceEventLog_.life.empty())
+    {
+        return;
+    }
     const ClassMemberSymbol* symbol = methodSymbol(callable);
-    if (symbol == nullptr || symbol->syntax == nullptr) return;
+    if (symbol == nullptr || symbol->syntax == nullptr)
+    {
+        return;
+    }
     const auto isLoop = [](const ast::AstNode* node)
     {
         const auto kind = node->kind();
         return kind == ast::AstNodeKind::WhileStatement || kind == ast::AstNodeKind::DoWhileStatement ||
-            kind == ast::AstNodeKind::ForStatement || kind == ast::AstNodeKind::ForeachStatement;
+               kind == ast::AstNodeKind::ForStatement || kind == ast::AstNodeKind::ForeachStatement;
     };
     const auto pushChildren = [](std::vector<const ast::AstNode*>& pending, const ast::AstNode* node)
     {
         pending.push_back(node->first());
         pending.push_back(node->second());
         pending.push_back(node->third());
-        for (const ast::AstNode* child : node->children()) pending.push_back(child);
+        for (const ast::AstNode* child : node->children())
+        {
+            pending.push_back(child);
+        }
     };
     std::vector<const ast::AstNode*> loops;
     {
@@ -648,8 +791,13 @@ void ProjectMethodBodyModel::applyArrayReferenceLoopLifeEvents(std::size_t calla
             const ast::AstNode* node = pending.back();
             pending.pop_back();
             if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression || !seen.insert(node).second)
+            {
                 continue;
-            if (isLoop(node) && !arrayReferenceNeverEntered_.contains(node->second())) loops.push_back(node);
+            }
+            if (isLoop(node) && !arrayReferenceNeverEntered_.contains(node->second()))
+            {
+                loops.push_back(node);
+            }
             pushChildren(pending, node);
         }
     }
@@ -663,25 +811,39 @@ void ProjectMethodBodyModel::applyArrayReferenceLoopLifeEvents(std::size_t calla
             bool nested;
             bool exits;
         };
+
         std::unordered_set<const void*> inside;
         std::unordered_set<const void*> exiting;
         std::vector<Item> pending;
         for (const ast::AstNode* child : {loop->first(), loop->second(), loop->third()})
+        {
             pending.push_back({child, false, false});
-        for (const ast::AstNode* child : loop->children()) pending.push_back({child, false, false});
+        }
+        for (const ast::AstNode* child : loop->children())
+        {
+            pending.push_back({child, false, false});
+        }
         while (!pending.empty())
         {
             const Item item = pending.back();
             pending.pop_back();
             if (item.node == nullptr || item.node->kind() == ast::AstNodeKind::LambdaExpression ||
-                !inside.insert(item.node).second) continue;
-            if (item.exits) exiting.insert(item.node);
-            const bool nested = item.nested || isLoop(item.node) ||
-                item.node->kind() == ast::AstNodeKind::SwitchStatement;
+                !inside.insert(item.node).second)
+            {
+                continue;
+            }
+            if (item.exits)
+            {
+                exiting.insert(item.node);
+            }
+            const bool nested =
+                item.nested || isLoop(item.node) || item.node->kind() == ast::AstNodeKind::SwitchStatement;
             const bool sequence = item.node->kind() == ast::AstNodeKind::BlockStatement ||
-                item.node->kind() == ast::AstNodeKind::SwitchSection;
+                                  item.node->kind() == ast::AstNodeKind::SwitchSection;
             for (const ast::AstNode* child : {item.node->first(), item.node->second(), item.node->third()})
+            {
                 pending.push_back({child, nested, item.exits});
+            }
             bool laterExit = false;
             const auto& children = item.node->children();
             for (std::size_t i = children.size(); i-- > 0;)
@@ -692,13 +854,23 @@ void ProjectMethodBodyModel::applyArrayReferenceLoopLifeEvents(std::size_t calla
                     (child->kind() == ast::AstNodeKind::ReturnStatement ||
                      child->kind() == ast::AstNodeKind::ThrowStatement ||
                      (child->kind() == ast::AstNodeKind::BreakStatement && !nested)))
+                {
                     laterExit = true;
+                }
             }
         }
         std::set<std::size_t> ended;
         for (const auto& [site, id] : arrayReferenceEventLog_.life)
-            if (inside.contains(site) && !exiting.contains(site)) ended.insert(id);
-        if (ended.empty()) continue;
+        {
+            if (inside.contains(site) && !exiting.contains(site))
+            {
+                ended.insert(id);
+            }
+        }
+        if (ended.empty())
+        {
+            continue;
+        }
         const auto createdInside = [&](std::size_t id)
         {
             return id < locals_.size() && locals_[id].syntax != nullptr && inside.contains(locals_[id].syntax);
@@ -707,17 +879,34 @@ void ProjectMethodBodyModel::applyArrayReferenceLoopLifeEvents(std::size_t calla
         {
             if (observation.callableOrdinal != callable || !observation.arrayRoot.has_value() ||
                 observation.useLife != ArrayReferenceUseLife::NoLifeEvent || !inside.contains(observation.syntax))
+            {
                 continue;
+            }
             bool risky = false;
             for (const std::size_t id : observation.candidateObjects)
-                if (ended.contains(id) && (!observation.mustWritten || !createdInside(id))) risky = true;
+            {
+                if (ended.contains(id) && (!observation.mustWritten || !createdInside(id)))
+                {
+                    risky = true;
+                }
+            }
             if (!observation.mustWritten)
+            {
                 for (const ArrayReferenceEventLog::Store& store : arrayReferenceEventLog_.stores)
+                {
                     if (store.slot.array == *observation.arrayRoot && inside.contains(store.site) &&
                         ended.contains(store.object) &&
                         (!store.slot.index.has_value() || !observation.arrayIndex.has_value() ||
-                         store.slot.index == observation.arrayIndex)) risky = true;
-            if (risky) observation.useLife = ArrayReferenceUseLife::Unproven;
+                         store.slot.index == observation.arrayIndex))
+                    {
+                        risky = true;
+                    }
+                }
+            }
+            if (risky)
+            {
+                observation.useLife = ArrayReferenceUseLife::Unproven;
+            }
         }
     }
 }
@@ -728,27 +917,48 @@ std::unordered_set<const ast::AstNode*> ProjectMethodBodyModel::collectArrayRefe
 {
     std::unordered_set<const ast::AstNode*> copies = localInitializers;
     for (const MethodCallBinding& call : shard.calls_)
+    {
         if (call.callerMethodMemberOrdinal == callable && call.resolution == MethodCallResolutionKind::Resolved)
+        {
             copies.insert(call.selectedArgumentSyntaxes.begin(), call.selectedArgumentSyntaxes.end());
+        }
+    }
     for (const NamespaceFunctionCallBinding& call : shard.namespaceFunctionCalls_)
+    {
         if (call.callerCallableOrdinal == callable && call.resolution == MethodCallResolutionKind::Resolved)
+        {
             copies.insert(call.selectedArgumentSyntaxes.begin(), call.selectedArgumentSyntaxes.end());
-    if (caller == nullptr || caller->syntax == nullptr) return copies;
+        }
+    }
+    if (caller == nullptr || caller->syntax == nullptr)
+    {
+        return copies;
+    }
     std::vector<const ast::AstNode*> pending{caller->syntax->first()};
     while (!pending.empty())
     {
         const ast::AstNode* node = pending.back();
         pending.pop_back();
-        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression) continue;
+        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression)
+        {
+            continue;
+        }
         if (node->kind() == ast::AstNodeKind::ReturnStatement && node->first() != nullptr)
+        {
             copies.insert(node->first());
-        if (node->kind() == ast::AstNodeKind::AssignmentExpression &&
-            node->tokenKind() == lexer::TokenKind::Equal && node->second() != nullptr)
+        }
+        if (node->kind() == ast::AstNodeKind::AssignmentExpression && node->tokenKind() == lexer::TokenKind::Equal &&
+            node->second() != nullptr)
+        {
             copies.insert(node->second());
+        }
         pending.push_back(node->first());
         pending.push_back(node->second());
         pending.push_back(node->third());
-        for (const ast::AstNode* child : node->children()) pending.push_back(child);
+        for (const ast::AstNode* child : node->children())
+        {
+            pending.push_back(child);
+        }
     }
     copies.erase(nullptr);
     return copies;
@@ -763,16 +973,24 @@ std::unordered_set<const ast::AstNode*> ProjectMethodBodyModel::collectArrayRefe
 // Complexity: O(depth * members). Effects: none.
 bool ProjectMethodBodyModel::arrayReferenceTypeDestructionStops(std::size_t typeOrdinal) const
 {
-    if (memberModel_ == nullptr || inheritanceModel_ == nullptr) return false;
+    if (memberModel_ == nullptr || inheritanceModel_ == nullptr)
+    {
+        return false;
+    }
     std::optional<std::size_t> type = typeOrdinal;
     std::unordered_set<std::size_t> visited;
     while (type.has_value() && visited.insert(*type).second)
     {
         for (const std::size_t member : memberModel_->membersOfType(*type))
+        {
             if (member < memberModel_->members().size() &&
                 memberModel_->members()[member].declaringTypeOrdinal == *type &&
                 memberModel_->members()[member].kind == ClassMemberKind::Destructor &&
-                arrayReferenceNonReturning_.contains(member)) return true;
+                arrayReferenceNonReturning_.contains(member))
+            {
+                return true;
+            }
+        }
         type = inheritanceModel_->baseTypeOrdinal(*type);
     }
     return false;
@@ -791,39 +1009,72 @@ bool ProjectMethodBodyModel::arrayReferenceTypeDestructionStops(std::size_t type
 // Complexity: O(members of the type^2). Effects: none.
 bool ProjectMethodBodyModel::arrayReferenceTypeInitializationStops(std::size_t typeOrdinal) const
 {
-    if (memberModel_ == nullptr) return false;
-    if (typeOrdinal < arrayReferenceTypeInitStopsCache_.size() &&
-        arrayReferenceTypeInitStopsCache_[typeOrdinal] != 0U)
+    if (memberModel_ == nullptr)
+    {
+        return false;
+    }
+    if (typeOrdinal < arrayReferenceTypeInitStopsCache_.size() && arrayReferenceTypeInitStopsCache_[typeOrdinal] != 0U)
+    {
         return arrayReferenceTypeInitStopsCache_[typeOrdinal] == 2U;
+    }
     bool stops = false;
     for (const std::size_t ordinal : memberModel_->membersOfType(typeOrdinal))
     {
-        if (ordinal >= memberModel_->members().size()) continue;
+        if (ordinal >= memberModel_->members().size())
+        {
+            continue;
+        }
         const ClassMemberSymbol& member = memberModel_->members()[ordinal];
-        if (member.declaringTypeOrdinal != typeOrdinal || !member.isStatic || member.isPrecompiled) continue;
+        if (member.declaringTypeOrdinal != typeOrdinal || !member.isStatic || member.isPrecompiled)
+        {
+            continue;
+        }
         if (member.kind == ClassMemberKind::Constructor && arrayReferenceNonReturning_.contains(ordinal))
-        { stops = true; break; }
-        if (member.kind != ClassMemberKind::Field || member.syntax == nullptr) continue;
+        {
+            stops = true;
+            break;
+        }
+        if (member.kind != ClassMemberKind::Field || member.syntax == nullptr)
+        {
+            continue;
+        }
         const ast::AstNode* initializer = member.syntax->first();
         if (initializer == nullptr || initializer->kind() != ast::AstNodeKind::CallExpression ||
             !initializer->children().empty() || initializer->first() == nullptr ||
-            initializer->first()->kind() != ast::AstNodeKind::IdentifierExpression) continue;
+            initializer->first()->kind() != ast::AstNodeKind::IdentifierExpression)
+        {
+            continue;
+        }
         std::optional<std::size_t> method;
         bool ambiguous = false;
         for (const std::size_t candidate : memberModel_->membersOfType(typeOrdinal))
         {
-            if (candidate >= memberModel_->members().size()) continue;
+            if (candidate >= memberModel_->members().size())
+            {
+                continue;
+            }
             const ClassMemberSymbol& named = memberModel_->members()[candidate];
             if (named.declaringTypeOrdinal != typeOrdinal || named.kind != ClassMemberKind::Method ||
-                named.name != initializer->first()->text()) continue;
-            if (method.has_value() || !named.isStatic) ambiguous = true;
+                named.name != initializer->first()->text())
+            {
+                continue;
+            }
+            if (method.has_value() || !named.isStatic)
+            {
+                ambiguous = true;
+            }
             method = candidate;
         }
         if (!ambiguous && method.has_value() && arrayReferenceNonReturning_.contains(*method))
-        { stops = true; break; }
+        {
+            stops = true;
+            break;
+        }
     }
     if (typeOrdinal < arrayReferenceTypeInitStopsCache_.size())
+    {
         arrayReferenceTypeInitStopsCache_[typeOrdinal] = stops ? 2U : 1U;
+    }
     return stops;
 }
 
@@ -844,28 +1095,50 @@ bool ProjectMethodBodyModel::arrayReferenceAdoptsParameter(std::size_t callable,
         parameter >= method->parameters.size() ||
         method->parameters[parameter].ownership != sema::OwnershipKind::Owned || method->syntax == nullptr ||
         method->syntax->first() == nullptr || method->syntax->first()->kind() != ast::AstNodeKind::BlockStatement ||
-        method->syntax->first()->children().size() != 1) return false;
+        method->syntax->first()->children().size() != 1)
+    {
+        return false;
+    }
     const ast::AstNode* statement = method->syntax->first()->children().front();
-    const ast::AstNode* assignment = statement != nullptr &&
-        statement->kind() == ast::AstNodeKind::ExpressionStatement ? statement->first() : nullptr;
+    const ast::AstNode* assignment = statement != nullptr && statement->kind() == ast::AstNodeKind::ExpressionStatement
+                                         ? statement->first()
+                                         : nullptr;
     if (assignment == nullptr || assignment->kind() != ast::AstNodeKind::AssignmentExpression ||
         assignment->tokenKind() != lexer::TokenKind::Equal || assignment->second() == nullptr ||
         assignment->second()->kind() != ast::AstNodeKind::MoveExpression || assignment->second()->first() == nullptr ||
         assignment->second()->first()->kind() != ast::AstNodeKind::IdentifierExpression ||
-        assignment->second()->first()->text() != method->parameters[parameter].name) return false;
+        assignment->second()->first()->text() != method->parameters[parameter].name)
+    {
+        return false;
+    }
     const ast::AstNode* target = assignment->first();
     std::string_view fieldName;
-    if (target != nullptr && target->kind() == ast::AstNodeKind::IdentifierExpression) fieldName = target->text();
+    if (target != nullptr && target->kind() == ast::AstNodeKind::IdentifierExpression)
+    {
+        fieldName = target->text();
+    }
     else if (target != nullptr && target->kind() == ast::AstNodeKind::MemberExpression && target->first() != nullptr &&
-        target->first()->kind() == ast::AstNodeKind::ThisExpression) fieldName = target->text();
-    if (fieldName.empty()) return false;
+             target->first()->kind() == ast::AstNodeKind::ThisExpression)
+    {
+        fieldName = target->text();
+    }
+    if (fieldName.empty())
+    {
+        return false;
+    }
     for (const std::size_t ordinal : memberModel_->membersOfType(method->declaringTypeOrdinal))
     {
-        if (ordinal >= memberModel_->members().size()) continue;
+        if (ordinal >= memberModel_->members().size())
+        {
+            continue;
+        }
         const ClassMemberSymbol& field = memberModel_->members()[ordinal];
         if (field.kind == ClassMemberKind::Field && field.name == fieldName && !field.isStatic &&
             field.declaringTypeOrdinal == method->declaringTypeOrdinal &&
-            field.declaredOwnership == sema::OwnershipKind::Owned) return true;
+            field.declaredOwnership == sema::OwnershipKind::Owned)
+        {
+            return true;
+        }
     }
     return false;
 }
@@ -879,29 +1152,55 @@ bool ProjectMethodBodyModel::arrayReferenceCreationStops(const ast::AstNode* cre
 {
     if (creation == nullptr || creation->kind() != ast::AstNodeKind::ObjectCreationExpression ||
         !creation->children().empty() || creation->first() != nullptr || creation->second() != nullptr ||
-        creation->third() != nullptr || memberModel_ == nullptr) return false;
+        creation->third() != nullptr || memberModel_ == nullptr)
+    {
+        return false;
+    }
     const auto siteOrdinal = constructionSiteIndex_.latest(creation, callable);
-    if (!siteOrdinal.has_value() || *siteOrdinal >= constructionSites_.size()) return false;
+    if (!siteOrdinal.has_value() || *siteOrdinal >= constructionSites_.size())
+    {
+        return false;
+    }
     const ProjectConstructionSite& site = constructionSites_[*siteOrdinal];
     if (!site.targetTypeOrdinal.has_value() || !site.argumentTypes.empty() || !site.allocatorTypeKey.empty())
+    {
         return false;
-    if (arrayReferenceTypeInitializationStops(*site.targetTypeOrdinal)) return true;
+    }
+    if (arrayReferenceTypeInitializationStops(*site.targetTypeOrdinal))
+    {
+        return true;
+    }
     std::optional<std::size_t> constructor;
     for (const std::size_t member : memberModel_->membersOfType(*site.targetTypeOrdinal))
     {
-        if (member >= memberModel_->members().size()) return false;
+        if (member >= memberModel_->members().size())
+        {
+            return false;
+        }
         const ClassMemberSymbol& candidate = memberModel_->members()[member];
         if (candidate.kind != ClassMemberKind::Constructor || candidate.isStatic ||
-            candidate.declaringTypeOrdinal != *site.targetTypeOrdinal) continue;
-        const bool acceptsNoArguments = std::ranges::all_of(candidate.parameters,
-            [](const MethodParameterSymbol& parameter)
-            { return parameter.defaultValueSyntax != nullptr || parameter.isParameterPack; });
-        if (!acceptsNoArguments) continue;
-        if (constructor.has_value()) return false;
+            candidate.declaringTypeOrdinal != *site.targetTypeOrdinal)
+        {
+            continue;
+        }
+        const bool acceptsNoArguments =
+            std::ranges::all_of(candidate.parameters,
+                                [](const MethodParameterSymbol& parameter)
+                                {
+                                    return parameter.defaultValueSyntax != nullptr || parameter.isParameterPack;
+                                });
+        if (!acceptsNoArguments)
+        {
+            continue;
+        }
+        if (constructor.has_value())
+        {
+            return false;
+        }
         constructor = member;
     }
     return constructor.has_value() && !memberModel_->members()[*constructor].isPrecompiled &&
-        arrayReferenceNonReturning_.contains(*constructor);
+           arrayReferenceNonReturning_.contains(*constructor);
 }
 
 // EN: True when `statement`, executed, never completes: a direct resolved non-virtual call (as a
@@ -913,7 +1212,10 @@ bool ProjectMethodBodyModel::arrayReferenceCreationStops(const ast::AstNode* cre
 // Complexity: O(members of the involved types). Effects: none.
 bool ProjectMethodBodyModel::arrayReferenceStatementStops(const ast::AstNode* statement, std::size_t callable) const
 {
-    if (statement == nullptr) return false;
+    if (statement == nullptr)
+    {
+        return false;
+    }
     if (statement->kind() == ast::AstNodeKind::WhileStatement && statement->first() != nullptr &&
         statement->first()->kind() == ast::AstNodeKind::BooleanLiteralExpression &&
         statement->first()->tokenKind() == lexer::TokenKind::KwTrue)
@@ -923,30 +1225,51 @@ bool ProjectMethodBodyModel::arrayReferenceStatementStops(const ast::AstNode* st
         {
             const ast::AstNode* node = pending.back();
             pending.pop_back();
-            if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression) continue;
+            if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression)
+            {
+                continue;
+            }
             if (node->kind() == ast::AstNodeKind::BreakStatement || node->kind() == ast::AstNodeKind::ReturnStatement ||
-                node->kind() == ast::AstNodeKind::ThrowStatement) return false;
+                node->kind() == ast::AstNodeKind::ThrowStatement)
+            {
+                return false;
+            }
             pending.push_back(node->first());
             pending.push_back(node->second());
             pending.push_back(node->third());
-            for (const ast::AstNode* child : node->children()) pending.push_back(child);
+            for (const ast::AstNode* child : node->children())
+            {
+                pending.push_back(child);
+            }
         }
         return true;
     }
     const ast::AstNode* expression = nullptr;
     if (statement->kind() == ast::AstNodeKind::ExpressionStatement ||
-        statement->kind() == ast::AstNodeKind::VariableDeclarationStatement) expression = statement->first();
-    if (expression == nullptr) return false;
+        statement->kind() == ast::AstNodeKind::VariableDeclarationStatement)
+    {
+        expression = statement->first();
+    }
+    if (expression == nullptr)
+    {
+        return false;
+    }
     if (expression->kind() == ast::AstNodeKind::CallExpression)
     {
         const MethodCallBinding* call = callBinding(expression, callable);
         if (call == nullptr || call->resolution != MethodCallResolutionKind::Resolved || call->interfaceCall ||
-            !call->selectedMemberOrdinal.has_value()) return false;
+            !call->selectedMemberOrdinal.has_value())
+        {
+            return false;
+        }
         const ClassMemberSymbol* target = methodSymbol(*call->selectedMemberOrdinal);
         if (target != nullptr && target->isStatic &&
-            arrayReferenceTypeInitializationStops(target->declaringTypeOrdinal)) return true;
+            arrayReferenceTypeInitializationStops(target->declaringTypeOrdinal))
+        {
+            return true;
+        }
         return target != nullptr && !target->isPrecompiled && !target->isVirtual && !target->isOverride &&
-            !target->isAbstract && arrayReferenceNonReturning_.contains(*call->selectedMemberOrdinal);
+               !target->isAbstract && arrayReferenceNonReturning_.contains(*call->selectedMemberOrdinal);
     }
     if (expression->kind() == ast::AstNodeKind::DeleteExpression && !expression->flag())
     {
@@ -978,12 +1301,21 @@ void ProjectMethodBodyModel::computeArrayReferenceNonReturning()
         {
             const ast::AstNode* node = pending.back();
             pending.pop_back();
-            if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression) continue;
-            if (node->kind() == ast::AstNodeKind::ReturnStatement) return true;
+            if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression)
+            {
+                continue;
+            }
+            if (node->kind() == ast::AstNodeKind::ReturnStatement)
+            {
+                return true;
+            }
             pending.push_back(node->first());
             pending.push_back(node->second());
             pending.push_back(node->third());
-            for (const ast::AstNode* child : node->children()) pending.push_back(child);
+            for (const ast::AstNode* child : node->children())
+            {
+                pending.push_back(child);
+            }
         }
         return false;
     };
@@ -994,7 +1326,9 @@ void ProjectMethodBodyModel::computeArrayReferenceNonReturning()
         if (symbol != nullptr && symbol->syntax != nullptr && symbol->syntax->first() != nullptr &&
             symbol->syntax->first()->kind() == ast::AstNodeKind::BlockStatement &&
             !arrayReferenceNonReturning_.contains(ordinal))
+        {
             candidates.emplace_back(ordinal, symbol->syntax->first());
+        }
     }
     bool changed = true;
     while (changed)
@@ -1002,7 +1336,10 @@ void ProjectMethodBodyModel::computeArrayReferenceNonReturning()
         changed = false;
         for (const auto& [ordinal, body] : candidates)
         {
-            if (arrayReferenceNonReturning_.contains(ordinal)) continue;
+            if (arrayReferenceNonReturning_.contains(ordinal))
+            {
+                continue;
+            }
             for (const ast::AstNode* statement : body->children())
             {
                 if (arrayReferenceStatementStops(statement, ordinal))
@@ -1014,7 +1351,10 @@ void ProjectMethodBodyModel::computeArrayReferenceNonReturning()
                 // EN: A statement that may return ends the scan: a later stop is not on every path.
                 // ES: Una sentencia que puede retornar termina el recorrido: un paro posterior no esta
                 //     en todo camino.
-                if (containsReturn(statement)) break;
+                if (containsReturn(statement))
+                {
+                    break;
+                }
             }
         }
     }
@@ -1027,16 +1367,21 @@ void ProjectMethodBodyModel::computeArrayReferenceNonReturning()
 //     `while (false)` y `for (int i = A; i OP B; ...)` con literales enteros A y B. Sus sentencias
 //     nunca corren, asi el replay no registra eventos ni usos ahi. Iterativo; no entra en lambdas.
 // Complexity: O(body nodes). Effects: none.
-std::unordered_set<const ast::AstNode*> ProjectMethodBodyModel::collectNeverEnteredLoopBodies(
-    const ast::AstNode* body)
+std::unordered_set<const ast::AstNode*> ProjectMethodBodyModel::collectNeverEnteredLoopBodies(const ast::AstNode* body)
 {
     const auto literal = [](const ast::AstNode* node) -> std::optional<long long>
     {
-        if (node == nullptr || node->kind() != ast::AstNodeKind::IntegerLiteralExpression) return std::nullopt;
+        if (node == nullptr || node->kind() != ast::AstNodeKind::IntegerLiteralExpression)
+        {
+            return std::nullopt;
+        }
         long long value = 0;
         for (const char digit : node->text())
         {
-            if (digit < '0' || digit > '9' || value > 100000000LL) return std::nullopt;
+            if (digit < '0' || digit > '9' || value > 100000000LL)
+            {
+                return std::nullopt;
+            }
             value = value * 10 + (digit - '0');
         }
         return node->text().empty() ? std::nullopt : std::optional<long long>(value);
@@ -1048,13 +1393,20 @@ std::unordered_set<const ast::AstNode*> ProjectMethodBodyModel::collectNeverEnte
     {
         const ast::AstNode* node = pending.back();
         pending.pop_back();
-        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression) continue;
+        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression)
+        {
+            continue;
+        }
         if (node->kind() == ast::AstNodeKind::WhileStatement && node->first() != nullptr &&
             node->first()->kind() == ast::AstNodeKind::BooleanLiteralExpression &&
-            node->first()->tokenKind() == lexer::TokenKind::KwFalse) neverEntered.push_back(node->second());
+            node->first()->tokenKind() == lexer::TokenKind::KwFalse)
+        {
+            neverEntered.push_back(node->second());
+        }
         // EN: `bool x = false; while (x)`: the declaration right before the loop fixes the first test.
         // ES: `bool x = false; while (x)`: la declaracion justo antes del ciclo fija la primera prueba.
         if (node->kind() == ast::AstNodeKind::BlockStatement)
+        {
             for (std::size_t i = 1; i < node->children().size(); ++i)
             {
                 const ast::AstNode* declaration = node->children()[i - 1];
@@ -1066,8 +1418,12 @@ std::unordered_set<const ast::AstNode*> ProjectMethodBodyModel::collectNeverEnte
                     declaration->first()->tokenKind() == lexer::TokenKind::KwFalse &&
                     loop->kind() == ast::AstNodeKind::WhileStatement && loop->first() != nullptr &&
                     loop->first()->kind() == ast::AstNodeKind::IdentifierExpression &&
-                    loop->first()->text() == declaration->text()) neverEntered.push_back(loop->second());
+                    loop->first()->text() == declaration->text())
+                {
+                    neverEntered.push_back(loop->second());
+                }
             }
+        }
         if (node->kind() == ast::AstNodeKind::ForStatement && !node->children().empty() && node->first() != nullptr &&
             node->first()->kind() == ast::AstNodeKind::VariableDeclarationStatement && node->second() != nullptr &&
             node->second()->kind() == ast::AstNodeKind::BinaryExpression && node->second()->first() != nullptr &&
@@ -1077,42 +1433,54 @@ std::unordered_set<const ast::AstNode*> ProjectMethodBodyModel::collectNeverEnte
             const auto start = literal(node->first()->first());
             const auto bound = literal(node->second()->second());
             const lexer::TokenKind op = node->second()->tokenKind();
-            const bool entered = !start || !bound ||
-                (op == lexer::TokenKind::Less && *start < *bound) ||
-                (op == lexer::TokenKind::LessEqual && *start <= *bound) ||
-                (op == lexer::TokenKind::Greater && *start > *bound) ||
-                (op == lexer::TokenKind::GreaterEqual && *start >= *bound) ||
-                (op != lexer::TokenKind::Less && op != lexer::TokenKind::LessEqual &&
-                 op != lexer::TokenKind::Greater && op != lexer::TokenKind::GreaterEqual);
-            if (!entered) neverEntered.push_back(node->children().front());
+            const bool entered = !start || !bound || (op == lexer::TokenKind::Less && *start < *bound) ||
+                                 (op == lexer::TokenKind::LessEqual && *start <= *bound) ||
+                                 (op == lexer::TokenKind::Greater && *start > *bound) ||
+                                 (op == lexer::TokenKind::GreaterEqual && *start >= *bound) ||
+                                 (op != lexer::TokenKind::Less && op != lexer::TokenKind::LessEqual &&
+                                  op != lexer::TokenKind::Greater && op != lexer::TokenKind::GreaterEqual);
+            if (!entered)
+            {
+                neverEntered.push_back(node->children().front());
+            }
         }
         pending.push_back(node->first());
         pending.push_back(node->second());
         pending.push_back(node->third());
-        for (const ast::AstNode* child : node->children()) pending.push_back(child);
+        for (const ast::AstNode* child : node->children())
+        {
+            pending.push_back(child);
+        }
     }
     while (!neverEntered.empty())
     {
         const ast::AstNode* node = neverEntered.back();
         neverEntered.pop_back();
-        if (node == nullptr || !result.insert(node).second) continue;
+        if (node == nullptr || !result.insert(node).second)
+        {
+            continue;
+        }
         neverEntered.push_back(node->first());
         neverEntered.push_back(node->second());
         neverEntered.push_back(node->third());
-        for (const ast::AstNode* child : node->children()) neverEntered.push_back(child);
+        for (const ast::AstNode* child : node->children())
+        {
+            neverEntered.push_back(child);
+        }
     }
     return result;
 }
 
-void ProjectMethodBodyModel::replayArrayReferenceFlow(
-    bool candidatesOnly,
-    driver::CompilationWorkerPool* workerPool,
-    std::size_t workerCount)
+void ProjectMethodBodyModel::replayArrayReferenceFlow(bool candidatesOnly, driver::CompilationWorkerPool* workerPool,
+                                                      std::size_t workerCount)
 {
     arrayReferenceReplayObservations_.clear();
     arrayReferenceForObservations_.clear();
     if (nameLookup_ == nullptr || memberModel_ == nullptr || namespaceFunctionModel_ == nullptr ||
-        inheritanceModel_ == nullptr || interfaceModel_ == nullptr) return;
+        inheritanceModel_ == nullptr || interfaceModel_ == nullptr)
+    {
+        return;
+    }
     std::vector<std::size_t> ordinals;
     if (candidatesOnly)
     {
@@ -1130,35 +1498,55 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(
             if (callable != nullptr && callable->syntax != nullptr && callable->syntax->first() != nullptr &&
                 (containsMoveExpression(callable->syntax->first()) ||
                  hasNestedScopedOwnerDeclaration(callable->syntax->first())))
+            {
                 withFieldStores.insert(ordinal);
+            }
         }
-        if (arrayReferenceWriteSummaries_.empty() && ownershipTransferBindings_.empty() &&
-            withFieldStores.empty()) return;
+        if (arrayReferenceWriteSummaries_.empty() && ownershipTransferBindings_.empty() && withFieldStores.empty())
+        {
+            return;
+        }
         std::unordered_set<std::size_t> withWrites;
         for (const MethodCallBinding& call : calls_)
-            if (call.resolution == MethodCallResolutionKind::Resolved &&
-                call.selectedMemberOrdinal.has_value() &&
+        {
+            if (call.resolution == MethodCallResolutionKind::Resolved && call.selectedMemberOrdinal.has_value() &&
                 !arrayReferenceWriteSummary(*call.selectedMemberOrdinal).empty())
+            {
                 withWrites.insert(call.callerMethodMemberOrdinal);
+            }
+        }
         for (const NamespaceFunctionCallBinding& call : namespaceFunctionCalls_)
-            if (call.resolution == MethodCallResolutionKind::Resolved &&
-                call.selectedFunctionOrdinal.has_value() &&
+        {
+            if (call.resolution == MethodCallResolutionKind::Resolved && call.selectedFunctionOrdinal.has_value() &&
                 !arrayReferenceWriteSummary(namespaceCallableBase_ + *call.selectedFunctionOrdinal).empty())
+            {
                 withWrites.insert(call.callerCallableOrdinal);
+            }
+        }
         std::unordered_set<std::size_t> candidates;
         std::unordered_map<std::size_t, bool> loopCandidateCache;
         const auto hasLoopCandidate = [&](std::size_t ordinal)
         {
-            if (const auto found = loopCandidateCache.find(ordinal); found != loopCandidateCache.end()) return found->second;
+            if (const auto found = loopCandidateCache.find(ordinal); found != loopCandidateCache.end())
+            {
+                return found->second;
+            }
             const auto* callable = methodSymbol(ordinal);
             if (callable == nullptr || callable->syntax == nullptr || callable->syntax->first() == nullptr)
-            { loopCandidateCache.emplace(ordinal, false); return false; }
+            {
+                loopCandidateCache.emplace(ordinal, false);
+                return false;
+            }
             std::vector<const ast::AstNode*> pending{callable->syntax->first()};
             std::size_t visited = 0;
             while (!pending.empty() && visited++ < 4096)
             {
-                const auto* node = pending.back(); pending.pop_back();
-                if (node == nullptr) continue;
+                const auto* node = pending.back();
+                pending.pop_back();
+                if (node == nullptr)
+                {
+                    continue;
+                }
                 if (node->kind() == ast::AstNodeKind::ForStatement ||
                     (node->kind() == ast::AstNodeKind::WhileStatement && node->first() != nullptr &&
                      ((node->first()->kind() == ast::AstNodeKind::BooleanLiteralExpression &&
@@ -1168,19 +1556,34 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(
                        (nameBinding(node->first(), ordinal)->kind == MethodNameBindingKind::Parameter ||
                         nameBinding(node->first(), ordinal)->kind == MethodNameBindingKind::Local) &&
                        nameBinding(node->first(), ordinal)->typeKey == "builtin:bool"))))
-                { loopCandidateCache.emplace(ordinal, true); return true; }
-                pending.push_back(node->first()); pending.push_back(node->second()); pending.push_back(node->third());
-                for (const auto* child : node->children()) pending.push_back(child);
+                {
+                    loopCandidateCache.emplace(ordinal, true);
+                    return true;
+                }
+                pending.push_back(node->first());
+                pending.push_back(node->second());
+                pending.push_back(node->third());
+                for (const auto* child : node->children())
+                {
+                    pending.push_back(child);
+                }
             }
-            loopCandidateCache.emplace(ordinal, false); return false;
+            loopCandidateCache.emplace(ordinal, false);
+            return false;
         };
         for (const MethodOwnershipTransferBinding& transfer : ownershipTransferBindings_)
+        {
             if (transfer.kind == MethodOwnershipTransferKind::MoveLocalToOwnedParameter)
+            {
                 if (withWrites.contains(transfer.methodMemberOrdinal) &&
                     analyzedCallableMembers_.contains(transfer.methodMemberOrdinal) &&
                     (arrayReferenceLinearPublicationCoverage(transfer.methodMemberOrdinal) ||
                      hasLoopCandidate(transfer.methodMemberOrdinal)))
+                {
                     candidates.insert(transfer.methodMemberOrdinal);
+                }
+            }
+        }
         // EN: Conservative rule: every caller that declares a local native array and moves a local
         //     owner into an owned parameter is replayed, even when the store is indirect or the body
         //     is outside the linear subset; its later element uses are then assessed by life events.
@@ -1189,13 +1592,21 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(
         //     quede fuera del subconjunto lineal; sus usos posteriores se evaluan por eventos de vida.
         std::unordered_set<std::size_t> withArrayLocals;
         for (const MethodLocalSymbol& local : locals_)
+        {
             if (!local.isStatic && ProjectTypeConversion::isNativeArray(local.typeKey))
+            {
                 withArrayLocals.insert(local.methodMemberOrdinal);
+            }
+        }
         for (const MethodOwnershipTransferBinding& transfer : ownershipTransferBindings_)
+        {
             if (transfer.kind == MethodOwnershipTransferKind::MoveLocalToOwnedParameter &&
                 withArrayLocals.contains(transfer.methodMemberOrdinal) &&
                 analyzedCallableMembers_.contains(transfer.methodMemberOrdinal))
+            {
                 candidates.insert(transfer.methodMemberOrdinal);
+            }
+        }
         // EN: A covered caller that stores into an array and destroys a `raii` local at the end of
         //     a nested block is replayed too (scope cleanup, see replayArrayReferenceScopeExit).
         // ES: Tambien se reproduce un llamador cubierto que guarda en un arreglo y destruye un local
@@ -1204,10 +1615,12 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(
         for (const std::size_t ordinal : withWrites)
         {
             const ClassMemberSymbol* callable = methodSymbol(ordinal);
-            if (callable != nullptr && callable->syntax != nullptr &&
-                analyzedCallableMembers_.contains(ordinal) && arrayReferenceLinearPublicationCoverage(ordinal) &&
+            if (callable != nullptr && callable->syntax != nullptr && analyzedCallableMembers_.contains(ordinal) &&
+                arrayReferenceLinearPublicationCoverage(ordinal) &&
                 hasNestedScopedOwnerDeclaration(callable->syntax->first()))
+            {
                 candidates.insert(ordinal);
+            }
         }
         for (const std::size_t ordinal : withArrayLocals)
         {
@@ -1215,12 +1628,17 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(
             if (callable != nullptr && callable->syntax != nullptr && analyzedCallableMembers_.contains(ordinal) &&
                 (hasNestedScopedOwnerDeclaration(callable->syntax->first()) ||
                  containsMoveExpression(callable->syntax->first())))
+            {
                 candidates.insert(ordinal);
+            }
         }
         candidates.insert(withFieldStores.begin(), withFieldStores.end());
         ordinals.assign(candidates.begin(), candidates.end());
     }
-    else ordinals.assign(analyzedCallableMembers_.begin(), analyzedCallableMembers_.end());
+    else
+    {
+        ordinals.assign(analyzedCallableMembers_.begin(), analyzedCallableMembers_.end());
+    }
     std::ranges::sort(ordinals);
     if (!ordinals.empty())
     {
@@ -1229,12 +1647,20 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(
         // so parallel worker shards only perform read-only lookups against `this`.
         arrayReferenceTypeInitStopsCache_.assign(nameLookup_->namedTypes().size(), 0U);
         for (std::size_t typeOrdinal = 0; typeOrdinal < arrayReferenceTypeInitStopsCache_.size(); ++typeOrdinal)
+        {
             (void)arrayReferenceTypeInitializationStops(typeOrdinal);
+        }
         for (const MethodCallBinding& call : calls_)
+        {
             if (call.resolution == MethodCallResolutionKind::Resolved && call.selectedMemberOrdinal.has_value())
+            {
                 (void)arrayReferenceFieldEffects(*call.selectedMemberOrdinal);
+            }
+        }
         for (const std::size_t analyzed : analyzedCallableMembers_)
+        {
             (void)arrayReferenceFieldEffects(analyzed);
+        }
     }
 
     struct ShardReplayOutput
@@ -1243,10 +1669,11 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(
         std::vector<ArrayReferenceForObservation> forObservations;
     };
 
-    const auto replaySingleCallable = [&](std::size_t ordinal) -> ShardReplayOutput {
-        const ProjectCallableAnalysisContext context(
-            ordinal, 0, *nameLookup_, *memberModel_, *namespaceFunctionModel_,
-            *inheritanceModel_, *interfaceModel_, genericModel_, genericConstraintModel_);
+    const auto replaySingleCallable = [&](std::size_t ordinal) -> ShardReplayOutput
+    {
+        const ProjectCallableAnalysisContext context(ordinal, 0, *nameLookup_, *memberModel_, *namespaceFunctionModel_,
+                                                     *inheritanceModel_, *interfaceModel_, genericModel_,
+                                                     genericConstraintModel_);
         std::unique_ptr<ProjectMethodBodyModel> shard = createCallableShard(context);
         shard->arrayReferenceReplaySource_ = this;
         if (const ClassMemberSymbol* replayed = methodSymbol(ordinal);
@@ -1262,35 +1689,59 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(
         shard->applyArrayReferenceLoopLifeEvents(ordinal);
         std::unordered_set<const ast::AstNode*> instanceReceivers;
         for (const MethodCallBinding& call : shard->calls_)
+        {
             if (call.receiverSyntax != nullptr && !call.staticCall &&
-                call.resolution == MethodCallResolutionKind::Resolved &&
-                call.selectedMemberOrdinal.has_value())
+                call.resolution == MethodCallResolutionKind::Resolved && call.selectedMemberOrdinal.has_value())
+            {
                 instanceReceivers.insert(call.receiverSyntax);
+            }
+        }
         std::unordered_set<const ast::AstNode*> fieldInitializers;
         std::unordered_set<const ast::AstNode*> fieldWriteTargets;
         std::unordered_set<const ast::AstNode*> localInitializers;
         for (const MethodLocalSymbol& local : shard->locals_)
+        {
             if (local.methodMemberOrdinal == ordinal && local.syntax != nullptr &&
                 local.syntax->kind() == ast::AstNodeKind::VariableDeclarationStatement &&
                 local.syntax->first() != nullptr)
+            {
                 localInitializers.insert(local.syntax->first());
+            }
+        }
         const ClassMemberSymbol* caller = methodSymbol(ordinal);
         if (caller != nullptr && caller->syntax != nullptr && caller->syntax->first() != nullptr &&
             caller->syntax->first()->kind() == ast::AstNodeKind::BlockStatement)
+        {
             for (const ast::AstNode* statement : caller->syntax->first()->children())
+            {
                 if (statement != nullptr && statement->kind() == ast::AstNodeKind::ExpressionStatement &&
-                    statement->first() != nullptr && statement->first()->kind() == ast::AstNodeKind::AssignmentExpression &&
-                    statement->first()->tokenKind() == lexer::TokenKind::Equal && statement->first()->first() != nullptr)
+                    statement->first() != nullptr &&
+                    statement->first()->kind() == ast::AstNodeKind::AssignmentExpression &&
+                    statement->first()->tokenKind() == lexer::TokenKind::Equal &&
+                    statement->first()->first() != nullptr)
+                {
                     fieldWriteTargets.insert(statement->first()->first());
+                }
+            }
+        }
         std::unordered_set<const ast::AstNode*> valueCopies =
             collectArrayReferenceValueCopies(*shard, ordinal, caller, localInitializers);
         std::unordered_set<const ast::AstNode*> fieldWrites;
         for (const MethodNameBinding& binding : shard->nameBindings_)
-            if (binding.kind == MethodNameBindingKind::ExplicitObjectField && binding.syntax != nullptr && binding.receiverSyntax != nullptr)
+        {
+            if (binding.kind == MethodNameBindingKind::ExplicitObjectField && binding.syntax != nullptr &&
+                binding.receiverSyntax != nullptr)
             {
-                if (localInitializers.contains(binding.syntax)) fieldInitializers.insert(binding.receiverSyntax);
-                if (fieldWriteTargets.contains(binding.syntax)) fieldWrites.insert(binding.receiverSyntax);
+                if (localInitializers.contains(binding.syntax))
+                {
+                    fieldInitializers.insert(binding.receiverSyntax);
+                }
+                if (fieldWriteTargets.contains(binding.syntax))
+                {
+                    fieldWrites.insert(binding.receiverSyntax);
+                }
             }
+        }
         for (ArrayReferenceReplayObservation& observation : shard->arrayReferenceReplayObservations_)
         {
             observation.instanceMethodReceiver = instanceReceivers.contains(observation.syntax);
@@ -1298,9 +1749,8 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(
             observation.directFieldWrite = fieldWrites.contains(observation.syntax);
             observation.valueCopy = valueCopies.contains(observation.syntax);
         }
-        return ShardReplayOutput{
-            std::move(shard->arrayReferenceReplayObservations_),
-            std::move(shard->arrayReferenceForObservations_)};
+        return ShardReplayOutput{std::move(shard->arrayReferenceReplayObservations_),
+                                 std::move(shard->arrayReferenceForObservations_)};
     };
 
     if (ordinals.size() > 1U && workerPool != nullptr && workerCount > 1U)
@@ -1313,28 +1763,38 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(
         //     The guard is cleared after wait() and also if a submission throws, so it never outlives the mutex.
         std::recursive_mutex sharedCacheMutex;
         replaySharedCacheMutex_ = &sharedCacheMutex;
+
         struct SharedCacheGuardReset
         {
             std::recursive_mutex*& slot;
-            ~SharedCacheGuardReset() { slot = nullptr; }
+
+            ~SharedCacheGuardReset()
+            {
+                slot = nullptr;
+            }
         } sharedCacheGuardReset{replaySharedCacheMutex_};
+
         for (std::size_t begin = 0; begin < ordinals.size(); begin += chunkSize)
         {
             const std::size_t end = std::min(ordinals.size(), begin + chunkSize);
-            workerPool->submit([&, begin, end](std::size_t) {
-                for (std::size_t idx = begin; idx < end; ++idx)
-                    outputs[idx] = replaySingleCallable(ordinals[idx]);
-            });
+            workerPool->submit(
+                [&, begin, end](std::size_t)
+                {
+                    for (std::size_t idx = begin; idx < end; ++idx)
+                    {
+                        outputs[idx] = replaySingleCallable(ordinals[idx]);
+                    }
+                });
         }
         workerPool->wait();
         for (auto& out : outputs)
         {
             arrayReferenceReplayObservations_.insert(arrayReferenceReplayObservations_.end(),
-                std::make_move_iterator(out.replayObservations.begin()),
-                std::make_move_iterator(out.replayObservations.end()));
+                                                     std::make_move_iterator(out.replayObservations.begin()),
+                                                     std::make_move_iterator(out.replayObservations.end()));
             arrayReferenceForObservations_.insert(arrayReferenceForObservations_.end(),
-                std::make_move_iterator(out.forObservations.begin()),
-                std::make_move_iterator(out.forObservations.end()));
+                                                  std::make_move_iterator(out.forObservations.begin()),
+                                                  std::make_move_iterator(out.forObservations.end()));
         }
     }
     else
@@ -1343,11 +1803,11 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(
         {
             auto out = replaySingleCallable(ordinal);
             arrayReferenceReplayObservations_.insert(arrayReferenceReplayObservations_.end(),
-                std::make_move_iterator(out.replayObservations.begin()),
-                std::make_move_iterator(out.replayObservations.end()));
+                                                     std::make_move_iterator(out.replayObservations.begin()),
+                                                     std::make_move_iterator(out.replayObservations.end()));
             arrayReferenceForObservations_.insert(arrayReferenceForObservations_.end(),
-                std::make_move_iterator(out.forObservations.begin()),
-                std::make_move_iterator(out.forObservations.end()));
+                                                  std::make_move_iterator(out.forObservations.begin()),
+                                                  std::make_move_iterator(out.forObservations.end()));
         }
     }
 }
@@ -1362,72 +1822,122 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(
 //     sin cambios de diagnoseDeadArrayReferenceReceivers para que la regla conservadora aplique la misma
 //     alcanzabilidad.
 // Complexity: O(evidence events * members). Effects: fills the `nontrivialInitializers` cache.
-bool ProjectMethodBodyModel::arrayReferenceReadStopsBefore(const ArrayReferenceReplayObservation& observation,
+bool ProjectMethodBodyModel::arrayReferenceReadStopsBefore(
+    const ArrayReferenceReplayObservation& observation,
     std::unordered_map<std::size_t, bool>& nontrivialInitializers) const
 {
     const auto mayHaveNontrivialInitialization = [&](std::size_t type)
     {
         if (const auto found = nontrivialInitializers.find(type); found != nontrivialInitializers.end())
+        {
             return found->second;
-        bool unknown = nameLookup_ == nullptr || memberModel_ == nullptr ||
-            type >= nameLookup_->namedTypes().size() || nameLookup_->namedTypes()[type].isPrecompiled;
+        }
+        bool unknown = nameLookup_ == nullptr || memberModel_ == nullptr || type >= nameLookup_->namedTypes().size() ||
+                       nameLookup_->namedTypes()[type].isPrecompiled;
         if (!unknown)
         {
-            for (const auto& part : nameLookup_->namedTypes()[type].parts) if (part.isPrecompiled) unknown = true;
+            for (const auto& part : nameLookup_->namedTypes()[type].parts)
+            {
+                if (part.isPrecompiled)
+                {
+                    unknown = true;
+                }
+            }
             for (const auto ordinal : memberModel_->membersOfType(type))
             {
-                if (ordinal >= memberModel_->members().size()) { unknown = true; break; }
+                if (ordinal >= memberModel_->members().size())
+                {
+                    unknown = true;
+                    break;
+                }
                 const auto& member = memberModel_->members()[ordinal];
-                if (member.declaringTypeOrdinal != type || !member.isStatic) continue;
+                if (member.declaringTypeOrdinal != type || !member.isStatic)
+                {
+                    continue;
+                }
                 if (member.kind == ClassMemberKind::Constructor ||
                     (member.kind == ClassMemberKind::Field && !member.isConst &&
                      (member.isPrecompiled || member.syntax == nullptr || member.syntax->first() != nullptr)))
+                {
                     unknown = true;
+                }
             }
         }
         nontrivialInitializers.emplace(type, unknown);
         return unknown;
     };
     if (!observation.deadPathEvidence.has_value() || memberModel_ == nullptr || inheritanceModel_ == nullptr)
+    {
         return false;
+    }
     const auto* caller = methodSymbol(observation.callableOrdinal);
-    if (caller == nullptr || mayHaveNontrivialInitialization(caller->declaringTypeOrdinal)) return true;
+    if (caller == nullptr || mayHaveNontrivialInitialization(caller->declaringTypeOrdinal))
+    {
+        return true;
+    }
     for (const ArrayReferenceTraceEvent& event : observation.deadPathEvidence->events)
     {
         if (event.kind == ArrayReferenceTraceKind::Construction && event.syntax != nullptr &&
-            event.syntax->kind() == ast::AstNodeKind::ObjectCreationExpression &&
-            event.syntax->children().empty() && event.syntax->first() == nullptr &&
-            event.syntax->second() == nullptr && event.syntax->third() == nullptr)
+            event.syntax->kind() == ast::AstNodeKind::ObjectCreationExpression && event.syntax->children().empty() &&
+            event.syntax->first() == nullptr && event.syntax->second() == nullptr && event.syntax->third() == nullptr)
         {
             const auto siteOrdinal = constructionSiteIndex_.latest(event.syntax, observation.callableOrdinal);
-            if (!siteOrdinal.has_value() || *siteOrdinal >= constructionSites_.size()) continue;
+            if (!siteOrdinal.has_value() || *siteOrdinal >= constructionSites_.size())
+            {
+                continue;
+            }
             const ProjectConstructionSite& site = constructionSites_[*siteOrdinal];
-            if (!site.targetTypeOrdinal.has_value() || !site.argumentTypes.empty() ||
-                !site.allocatorTypeKey.empty()) continue;
-            if (mayHaveNontrivialInitialization(*site.targetTypeOrdinal)) return true;
+            if (!site.targetTypeOrdinal.has_value() || !site.argumentTypes.empty() || !site.allocatorTypeKey.empty())
+            {
+                continue;
+            }
+            if (mayHaveNontrivialInitialization(*site.targetTypeOrdinal))
+            {
+                return true;
+            }
             std::optional<std::size_t> constructor;
             bool ambiguous = false;
             for (const std::size_t member : memberModel_->membersOfType(*site.targetTypeOrdinal))
             {
-                if (member >= memberModel_->members().size()) { ambiguous = true; break; }
+                if (member >= memberModel_->members().size())
+                {
+                    ambiguous = true;
+                    break;
+                }
                 const ClassMemberSymbol& candidate = memberModel_->members()[member];
                 if (candidate.kind != ClassMemberKind::Constructor || candidate.isStatic ||
-                    candidate.declaringTypeOrdinal != *site.targetTypeOrdinal) continue;
+                    candidate.declaringTypeOrdinal != *site.targetTypeOrdinal)
+                {
+                    continue;
+                }
                 if (!candidate.parameters.empty())
                 {
                     const bool acceptsNoArguments = std::ranges::all_of(
-                        candidate.parameters, [](const MethodParameterSymbol& parameter)
-                        { return parameter.defaultValueSyntax != nullptr || parameter.isParameterPack; });
-                    if (acceptsNoArguments) { ambiguous = true; break; }
+                        candidate.parameters,
+                        [](const MethodParameterSymbol& parameter)
+                        {
+                            return parameter.defaultValueSyntax != nullptr || parameter.isParameterPack;
+                        });
+                    if (acceptsNoArguments)
+                    {
+                        ambiguous = true;
+                        break;
+                    }
                     continue;
                 }
-                if (constructor.has_value()) { ambiguous = true; break; }
+                if (constructor.has_value())
+                {
+                    ambiguous = true;
+                    break;
+                }
                 constructor = member;
             }
-            if (!ambiguous && constructor.has_value() &&
-                memberModel_->members()[*constructor].parameters.empty() &&
+            if (!ambiguous && constructor.has_value() && memberModel_->members()[*constructor].parameters.empty() &&
                 !memberModel_->members()[*constructor].isPrecompiled &&
-                callablesWithoutNormalExit_.contains(*constructor)) return true;
+                callablesWithoutNormalExit_.contains(*constructor))
+            {
+                return true;
+            }
             continue;
         }
         // EN: Scope cleanup runs the destructor chain of the local's created type; a destructor
@@ -1438,64 +1948,105 @@ bool ProjectMethodBodyModel::arrayReferenceReadStopsBefore(const ArrayReferenceR
             event.syntax->kind() == ast::AstNodeKind::BlockStatement)
         {
             const ast::AstNode* creation = event.source != nullptr ? event.source->first() : nullptr;
-            const auto site = creation != nullptr
-                ? constructionSiteIndex_.latest(creation, observation.callableOrdinal) : std::nullopt;
+            const auto site = creation != nullptr ? constructionSiteIndex_.latest(creation, observation.callableOrdinal)
+                                                  : std::nullopt;
             if (!site.has_value() || *site >= constructionSites_.size() ||
-                !constructionSites_[*site].targetTypeOrdinal.has_value()) return true;
+                !constructionSites_[*site].targetTypeOrdinal.has_value())
+            {
+                return true;
+            }
             std::optional<std::size_t> type = constructionSites_[*site].targetTypeOrdinal;
             std::unordered_set<std::size_t> visitedTypes;
             while (type && visitedTypes.insert(*type).second)
             {
                 for (const std::size_t member : memberModel_->membersOfType(*type))
+                {
                     if (member < memberModel_->members().size() &&
                         memberModel_->members()[member].declaringTypeOrdinal == *type &&
                         memberModel_->members()[member].kind == ClassMemberKind::Destructor &&
-                        callablesWithoutNormalExit_.contains(member)) return true;
+                        callablesWithoutNormalExit_.contains(member))
+                    {
+                        return true;
+                    }
+                }
                 type = inheritanceModel_->baseTypeOrdinal(*type);
             }
             continue;
         }
-        if (event.kind != ArrayReferenceTraceKind::Call || event.syntax == nullptr) continue;
+        if (event.kind != ArrayReferenceTraceKind::Call || event.syntax == nullptr)
+        {
+            continue;
+        }
         const MethodCallBinding* call = callBinding(event.syntax, observation.callableOrdinal);
         if (call == nullptr || call->resolution != MethodCallResolutionKind::Resolved || call->interfaceCall ||
-            !call->selectedMemberOrdinal.has_value()) continue;
+            !call->selectedMemberOrdinal.has_value())
+        {
+            continue;
+        }
         const std::size_t ordinal = *call->selectedMemberOrdinal;
         const ClassMemberSymbol* target = methodSymbol(ordinal);
-        if (target == nullptr || target->isPrecompiled || target->isVirtual || target->isOverride ||
-            target->isAbstract) continue;
-        if (call->staticCall && mayHaveNontrivialInitialization(target->declaringTypeOrdinal)) return true;
-        if (callablesWithoutNormalExit_.contains(ordinal)) return true;
+        if (target == nullptr || target->isPrecompiled || target->isVirtual || target->isOverride || target->isAbstract)
+        {
+            continue;
+        }
+        if (call->staticCall && mayHaveNontrivialInitialization(target->declaringTypeOrdinal))
+        {
+            return true;
+        }
+        if (callablesWithoutNormalExit_.contains(ordinal))
+        {
+            return true;
+        }
         for (const std::size_t parameter : call->selectedArgumentParameterOrdinals)
         {
             if (parameter >= target->parameters.size() ||
                 target->parameters[parameter].ownership != sema::OwnershipKind::Owned ||
-                arrayReferenceOwnedEffect(ordinal, parameter) != ArrayReferenceOwnedEffect::Destroyed) continue;
-            auto type = inheritanceModel_->typeOrdinalForTypeKey(target->parameters[parameter].typeKey);
-            for (std::size_t i = 0; i < call->selectedArgumentParameterOrdinals.size() &&
-                 i < call->selectedArgumentSyntaxes.size(); ++i)
+                arrayReferenceOwnedEffect(ordinal, parameter) != ArrayReferenceOwnedEffect::Destroyed)
             {
-                if (call->selectedArgumentParameterOrdinals[i] != parameter) continue;
+                continue;
+            }
+            auto type = inheritanceModel_->typeOrdinalForTypeKey(target->parameters[parameter].typeKey);
+            for (std::size_t i = 0;
+                 i < call->selectedArgumentParameterOrdinals.size() && i < call->selectedArgumentSyntaxes.size(); ++i)
+            {
+                if (call->selectedArgumentParameterOrdinals[i] != parameter)
+                {
+                    continue;
+                }
                 const auto* move = call->selectedArgumentSyntaxes[i];
-                const auto* operand = move != nullptr && move->kind() == ast::AstNodeKind::MoveExpression
-                    ? move->first() : nullptr;
+                const auto* operand =
+                    move != nullptr && move->kind() == ast::AstNodeKind::MoveExpression ? move->first() : nullptr;
                 const auto* owner = operand != nullptr ? nameBinding(operand, observation.callableOrdinal) : nullptr;
                 if (owner == nullptr || owner->kind != MethodNameBindingKind::Local || !owner->localOrdinal ||
-                    *owner->localOrdinal >= locals_.size()) continue;
+                    *owner->localOrdinal >= locals_.size())
+                {
+                    continue;
+                }
                 const auto* declaration = locals_[*owner->localOrdinal].syntax;
                 const auto* creation = declaration != nullptr ? declaration->first() : nullptr;
-                if (creation == nullptr || creation->kind() != ast::AstNodeKind::ObjectCreationExpression) continue;
+                if (creation == nullptr || creation->kind() != ast::AstNodeKind::ObjectCreationExpression)
+                {
+                    continue;
+                }
                 const auto site = constructionSiteIndex_.latest(creation, observation.callableOrdinal);
                 if (site && *site < constructionSites_.size() && constructionSites_[*site].targetTypeOrdinal)
+                {
                     type = constructionSites_[*site].targetTypeOrdinal;
+                }
             }
             std::unordered_set<std::size_t> visitedTypes;
             while (type && visitedTypes.insert(*type).second)
             {
                 for (const std::size_t member : memberModel_->membersOfType(*type))
+                {
                     if (member < memberModel_->members().size() &&
                         memberModel_->members()[member].declaringTypeOrdinal == *type &&
                         memberModel_->members()[member].kind == ClassMemberKind::Destructor &&
-                        callablesWithoutNormalExit_.contains(member)) return true;
+                        callablesWithoutNormalExit_.contains(member))
+                    {
+                        return true;
+                    }
+                }
                 type = inheritanceModel_->baseTypeOrdinal(*type);
             }
         }
@@ -1503,8 +2054,8 @@ bool ProjectMethodBodyModel::arrayReferenceReadStopsBefore(const ArrayReferenceR
     return false;
 }
 
-void ProjectMethodBodyModel::diagnoseDeadArrayReferenceReceivers(
-    diagnostics::DiagnosticEngine& diagnostics, bool fieldsOnly) const
+void ProjectMethodBodyModel::diagnoseDeadArrayReferenceReceivers(diagnostics::DiagnosticEngine& diagnostics,
+                                                                 bool fieldsOnly) const
 {
     std::unordered_map<std::size_t, bool> nontrivialInitializers;
     const auto stopsBeforeRead = [&](const ArrayReferenceReplayObservation& observation)
@@ -1518,21 +2069,21 @@ void ProjectMethodBodyModel::diagnoseDeadArrayReferenceReceivers(
             observation.requiresLateValidation ||
             (fieldsOnly ? (!observation.directFieldInitializer && !observation.directFieldWrite)
                         : (!observation.instanceMethodReceiver && !observation.valueCopy)) ||
-            !arrayReferenceLinearPublicationCoverage(observation.callableOrdinal) ||
-            stopsBeforeRead(observation) ||
-            !reported.insert({observation.callableOrdinal, observation.syntax}).second) continue;
+            !arrayReferenceLinearPublicationCoverage(observation.callableOrdinal) || stopsBeforeRead(observation) ||
+            !reported.insert({observation.callableOrdinal, observation.syntax}).second)
+        {
+            continue;
+        }
         arrayReferenceReportedUses_.insert({observation.callableOrdinal, observation.syntax});
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOperand,
-            diagnostics::DiagnosticSeverity::Error,
-            observation.syntax->range(),
-            fieldsOnly
-                ? (observation.directFieldWrite
-                    ? "reference to a destroyed object cannot be used to write an instance field"
-                    : "reference to a destroyed object cannot be used to read an instance field")
-                : (observation.instanceMethodReceiver
-                    ? "reference to a destroyed object cannot be used as an instance method receiver"
-                    : "reference to a destroyed object cannot be copied, passed or returned"));
+        diagnostics.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
+                           observation.syntax->range(),
+                           fieldsOnly
+                               ? (observation.directFieldWrite
+                                      ? "reference to a destroyed object cannot be used to write an instance field"
+                                      : "reference to a destroyed object cannot be used to read an instance field")
+                               : (observation.instanceMethodReceiver
+                                      ? "reference to a destroyed object cannot be used as an instance method receiver"
+                                      : "reference to a destroyed object cannot be copied, passed or returned"));
     }
 }
 
@@ -1541,8 +2092,8 @@ void ProjectMethodBodyModel::diagnoseDeadArrayReferenceFields(diagnostics::Diagn
     diagnoseDeadArrayReferenceReceivers(diagnostics, true);
 }
 
-void ProjectMethodBodyModel::noteArrayReferenceReportedUse(
-    std::size_t callableOrdinal, const ast::AstNode* syntax) const
+void ProjectMethodBodyModel::noteArrayReferenceReportedUse(std::size_t callableOrdinal,
+                                                           const ast::AstNode* syntax) const
 {
     arrayReferenceReportedUses_.insert({callableOrdinal, syntax});
 }
@@ -1554,45 +2105,59 @@ void ProjectMethodBodyModel::noteArrayReferenceReportedUse(
 //     `!=` (comparar la referencia no toca el objeto) y el destino de una asignacion (la ranura se
 //     reemplaza, no se lee). Iterativo; las lambdas son callables propios.
 // Complexity: O(body nodes). Effects: none.
-std::unordered_set<const ast::AstNode*> ProjectMethodBodyModel::arrayReferenceNonUseReads(
-    std::size_t callable) const
+std::unordered_set<const ast::AstNode*> ProjectMethodBodyModel::arrayReferenceNonUseReads(std::size_t callable) const
 {
     std::unordered_set<const ast::AstNode*> result;
     const ClassMemberSymbol* symbol = methodSymbol(callable);
-    if (symbol == nullptr || symbol->syntax == nullptr) return result;
+    if (symbol == nullptr || symbol->syntax == nullptr)
+    {
+        return result;
+    }
     std::vector<const ast::AstNode*> pending{symbol->syntax->first()};
     while (!pending.empty())
     {
         const ast::AstNode* node = pending.back();
         pending.pop_back();
-        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression) continue;
+        if (node == nullptr || node->kind() == ast::AstNodeKind::LambdaExpression)
+        {
+            continue;
+        }
         if (node->kind() == ast::AstNodeKind::BinaryExpression &&
             (node->tokenKind() == lexer::TokenKind::EqualEqual || node->tokenKind() == lexer::TokenKind::BangEqual))
         {
             result.insert(node->first());
             result.insert(node->second());
         }
-        if (node->kind() == ast::AstNodeKind::AssignmentExpression &&
-            node->tokenKind() == lexer::TokenKind::Equal) result.insert(node->first());
+        if (node->kind() == ast::AstNodeKind::AssignmentExpression && node->tokenKind() == lexer::TokenKind::Equal)
+        {
+            result.insert(node->first());
+        }
         // EN: `element.Field = Stop();` evaluates the value before storing: the object is never used.
         // ES: `elemento.Campo = Detener();` evalua el valor antes de guardar: el objeto nunca se usa.
         if (node->kind() == ast::AstNodeKind::AssignmentExpression && node->first() != nullptr &&
             node->first()->kind() == ast::AstNodeKind::MemberExpression && node->second() != nullptr)
         {
             const ast::AstNode* value = node->second();
-            const MethodCallBinding* call = value->kind() == ast::AstNodeKind::CallExpression
-                ? callBinding(value, callable) : nullptr;
+            const MethodCallBinding* call =
+                value->kind() == ast::AstNodeKind::CallExpression ? callBinding(value, callable) : nullptr;
             const ClassMemberSymbol* target = call != nullptr && call->selectedMemberOrdinal.has_value() &&
-                call->resolution == MethodCallResolutionKind::Resolved && !call->interfaceCall
-                ? methodSymbol(*call->selectedMemberOrdinal) : nullptr;
+                                                      call->resolution == MethodCallResolutionKind::Resolved &&
+                                                      !call->interfaceCall
+                                                  ? methodSymbol(*call->selectedMemberOrdinal)
+                                                  : nullptr;
             if (target != nullptr && !target->isVirtual && !target->isOverride && !target->isAbstract &&
                 arrayReferenceNonReturning_.contains(*call->selectedMemberOrdinal))
+            {
                 result.insert(node->first()->first());
+            }
         }
         pending.push_back(node->first());
         pending.push_back(node->second());
         pending.push_back(node->third());
-        for (const ast::AstNode* child : node->children()) pending.push_back(child);
+        for (const ast::AstNode* child : node->children())
+        {
+            pending.push_back(child);
+        }
     }
     result.erase(nullptr);
     return result;
@@ -1619,65 +2184,70 @@ void ProjectMethodBodyModel::diagnoseUnprovenArrayReferences(diagnostics::Diagno
     for (const ArrayReferenceReplayObservation& observation : arrayReferenceReplayObservations_)
     {
         if (observation.syntax == nullptr || observation.useLife == ArrayReferenceUseLife::NoLifeEvent ||
-            arrayReferenceReportedUses_.contains({observation.callableOrdinal, observation.syntax})) continue;
+            arrayReferenceReportedUses_.contains({observation.callableOrdinal, observation.syntax}))
+        {
+            continue;
+        }
         auto found = nonUses.find(observation.callableOrdinal);
         if (found == nonUses.end())
-            found = nonUses.emplace(observation.callableOrdinal,
-                arrayReferenceNonUseReads(observation.callableOrdinal)).first;
-        if (found->second.contains(observation.syntax)) continue;
+        {
+            found = nonUses.emplace(observation.callableOrdinal, arrayReferenceNonUseReads(observation.callableOrdinal))
+                        .first;
+        }
+        if (found->second.contains(observation.syntax))
+        {
+            continue;
+        }
         arrayReferenceReportedUses_.insert({observation.callableOrdinal, observation.syntax});
         diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOperand,
-            diagnostics::DiagnosticSeverity::Error,
+            diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
             observation.syntax->range(),
-            observation.useLife == ArrayReferenceUseLife::Dead
-                ? "reference to a destroyed object cannot be used"
-                : observation.fieldUse
+            observation.useLife == ArrayReferenceUseLife::Dead ? "reference to a destroyed object cannot be used"
+            : observation.fieldUse
                 ? "cannot prove that the referenced object is still alive when this call uses a stored reference"
                 : "cannot prove that the referenced object is still alive when this array element is used");
     }
 }
 
-ProjectCallableAnalysisResult ProjectMethodBodyModel::analyzeCallableIsolated(
-    const ProjectCallableAnalysisContext& context) const
+ProjectCallableAnalysisResult
+ProjectMethodBodyModel::analyzeCallableIsolated(const ProjectCallableAnalysisContext& context) const
 {
     const ClassMemberSymbol* callable = methodSymbol(context.callableOrdinal());
-    std::string traceDetail = "wave=" + std::to_string(context.waveOrdinal()) +
-        "|ordinal=" + std::to_string(context.callableOrdinal());
+    std::string traceDetail =
+        "wave=" + std::to_string(context.waveOrdinal()) + "|ordinal=" + std::to_string(context.callableOrdinal());
     if (callable != nullptr)
     {
-        traceDetail += "|name=" + callable->name + "|signature=" + callable->signatureKey +
-            "|source=" + callable->sourcePath;
+        traceDetail +=
+            "|name=" + callable->name + "|signature=" + callable->signatureKey + "|source=" + callable->sourcePath;
     }
     writeMethodBodyTrace("CALLABLE-BEGIN", traceDetail);
     std::unique_ptr<ProjectMethodBodyModel> shard = createCallableShard(context);
-    diagnostics::DiagnosticEngine localDiagnostics(
-        std::numeric_limits<std::size_t>::max());
+    diagnostics::DiagnosticEngine localDiagnostics(std::numeric_limits<std::size_t>::max());
     shard->analyzeCallable(context, localDiagnostics);
-    ProjectCallableAnalysisResult result(
-        context.callableOrdinal(), context.waveOrdinal(),
-        std::move(shard), std::move(localDiagnostics));
+    ProjectCallableAnalysisResult result(context.callableOrdinal(), context.waveOrdinal(), std::move(shard),
+                                         std::move(localDiagnostics));
     collectCallableDiscoveries(result);
     result.normalizeDiscoveredCallables();
     writeMethodBodyTrace("CALLABLE-END", traceDetail);
     return result;
 }
 
-void ProjectMethodBodyModel::collectCallableDiscoveries(
-    ProjectCallableAnalysisResult& result)
+void ProjectMethodBodyModel::collectCallableDiscoveries(ProjectCallableAnalysisResult& result)
 {
     const ProjectMethodBodyModel& shard = result.shard();
     for (const MethodCallBinding& call : shard.calls_)
     {
-        if (call.resolution == MethodCallResolutionKind::Resolved &&
-            call.selectedMemberOrdinal.has_value())
+        if (call.resolution == MethodCallResolutionKind::Resolved && call.selectedMemberOrdinal.has_value())
+        {
             result.addDiscoveredCallable(*call.selectedMemberOrdinal);
+        }
     }
     for (const MethodDelegateBinding& binding : shard.delegateBindings_)
     {
-        if (binding.kind == MethodDelegateOperationKind::Create &&
-            binding.selectedMemberOrdinal.has_value())
+        if (binding.kind == MethodDelegateOperationKind::Create && binding.selectedMemberOrdinal.has_value())
+        {
             result.addDiscoveredCallable(*binding.selectedMemberOrdinal);
+        }
     }
     for (const MethodOptionalCarrierBinding& binding : shard.optionalCarrierBindings_)
     {
@@ -1691,12 +2261,15 @@ void ProjectMethodBodyModel::collectCallableDiscoveries(
         result.addDiscoveredCallable(binding.sourceErrorExtractorMemberOrdinal);
         result.addDiscoveredCallable(binding.returnErrorFactoryMemberOrdinal);
         if (binding.errorConversionMemberOrdinal.has_value())
+        {
             result.addDiscoveredCallable(*binding.errorConversionMemberOrdinal);
+        }
     }
     for (const std::size_t factoryOrdinal : shard.resultFactoryDiscoveries_)
+    {
         result.addDiscoveredCallable(factoryOrdinal);
+    }
 }
-
 
 // C4 "language references": an `out` parameter is an OBLIGATION, not a permission -- the caller
 // is allowed to pass an uninitialized variable precisely because the callee promises to fill it.
@@ -1715,27 +2288,45 @@ void ProjectMethodBodyModel::collectCallableDiscoveries(
 // NSC-NCSS-006 (2026-11-14): that descendant now exists. checkOutParametersAtExit verifies every
 // reachable `return` and the reachable end of the body against the path state; this whole-body
 // check stays for the parameter that is never written, and skips what the exit check reported.
-void ProjectMethodBodyModel::verifyOutParameterAssignments(
-    diagnostics::DiagnosticEngine& diagnostics) const
+void ProjectMethodBodyModel::verifyOutParameterAssignments(diagnostics::DiagnosticEngine& diagnostics) const
 {
-    if (memberModel_ == nullptr) return;
+    if (memberModel_ == nullptr)
+    {
+        return;
+    }
     for (std::size_t memberOrdinal = 0; memberOrdinal < memberModel_->members().size(); ++memberOrdinal)
     {
         const ClassMemberSymbol& member = memberModel_->members()[memberOrdinal];
-        if (member.kind != ClassMemberKind::Method || member.isAbstract) continue;
-        if (member.syntax == nullptr || member.syntax->first() == nullptr) continue;
-        if (!analyzedCallableMembers_.contains(memberOrdinal)) continue;
+        if (member.kind != ClassMemberKind::Method || member.isAbstract)
+        {
+            continue;
+        }
+        if (member.syntax == nullptr || member.syntax->first() == nullptr)
+        {
+            continue;
+        }
+        if (!analyzedCallableMembers_.contains(memberOrdinal))
+        {
+            continue;
+        }
         for (std::size_t index = 0; index < member.parameters.size(); ++index)
         {
-            if (member.parameters[index].passKind != ParameterPassKind::Out) continue;
-            if (assignedOutParameters_.contains({memberOrdinal, index})) continue;
-            if (reportedOutParameterExits_.contains({memberOrdinal, index})) continue;
-            diagnostics.report(
-                diagnostics::DiagnosticId::InvalidOperand,
-                diagnostics::DiagnosticSeverity::Error,
-                member.parameters[index].range,
-                "out parameter '" + member.parameters[index].name +
-                    "' is never assigned in the body of '" + member.name + "'");
+            if (member.parameters[index].passKind != ParameterPassKind::Out)
+            {
+                continue;
+            }
+            if (assignedOutParameters_.contains({memberOrdinal, index}))
+            {
+                continue;
+            }
+            if (reportedOutParameterExits_.contains({memberOrdinal, index}))
+            {
+                continue;
+            }
+            diagnostics.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
+                               member.parameters[index].range,
+                               "out parameter '" + member.parameters[index].name +
+                                   "' is never assigned in the body of '" + member.name + "'");
         }
     }
 }
@@ -1750,19 +2341,26 @@ void ProjectMethodBodyModel::verifyOutParameterAssignments(
 //     Sin esta comprobacion la firma llegaba a la bajada LLVM, que se detenia sin ubicacion en el fuente. Los
 //     parametros por referencia llevan una clave de puntero y no se ven afectados; las declaraciones C y los
 //     miembros precompilados se validan donde se declararon.
-void ProjectMethodBodyModel::verifyIncompleteCValueSignatures(
-    diagnostics::DiagnosticEngine& diagnostics) const
+void ProjectMethodBodyModel::verifyIncompleteCValueSignatures(diagnostics::DiagnosticEngine& diagnostics) const
 {
-    if (memberModel_ == nullptr || nameLookup_ == nullptr) return;
+    if (memberModel_ == nullptr || nameLookup_ == nullptr)
+    {
+        return;
+    }
     const auto incompleteCRecordName = [this](const std::string& typeKey) -> std::string
     {
-        if (!typeKey.starts_with("type:")) return {};
+        if (!typeKey.starts_with("type:"))
+        {
+            return {};
+        }
         const std::string_view identity = std::string_view(typeKey).substr(5);
         const auto ordinal = nameLookup_->typeOrdinalForIdentity(identity);
         const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
         if (imported == nullptr || !imported->isIncomplete ||
             (imported->origin != CppImportedTypeOrigin::CStruct && imported->origin != CppImportedTypeOrigin::CUnion))
+        {
             return {};
+        }
         const std::size_t separator = identity.rfind("::");
         return std::string(separator == std::string_view::npos ? identity : identity.substr(separator + 2));
     };
@@ -1771,37 +2369,53 @@ void ProjectMethodBodyModel::verifyIncompleteCValueSignatures(
     {
         for (const MethodParameterSymbol& parameter : parameters)
         {
-            if (parameter.passKind != ParameterPassKind::Value) continue;
+            if (parameter.passKind != ParameterPassKind::Value)
+            {
+                continue;
+            }
             const std::string typeName = incompleteCRecordName(parameter.typeKey);
-            if (typeName.empty()) continue;
+            if (typeName.empty())
+            {
+                continue;
+            }
             diagnostics.report(
-                diagnostics::DiagnosticId::IncompleteType,
-                diagnostics::DiagnosticSeverity::Error,
-                parameter.range,
+                diagnostics::DiagnosticId::IncompleteType, diagnostics::DiagnosticSeverity::Error, parameter.range,
                 "parameter '" + parameter.name + "' of '" + callableName + "' cannot be passed by value because " +
                     "C/C++ type '" + typeName + "' is incomplete");
         }
         const std::string returnName = incompleteCRecordName(returnTypeKey);
-        if (returnName.empty()) return;
-        diagnostics.report(
-            diagnostics::DiagnosticId::IncompleteType,
-            diagnostics::DiagnosticSeverity::Error,
-            range,
-            "'" + callableName + "' cannot return C/C++ type '" + returnName + "' by value because it is incomplete");
+        if (returnName.empty())
+        {
+            return;
+        }
+        diagnostics.report(diagnostics::DiagnosticId::IncompleteType, diagnostics::DiagnosticSeverity::Error, range,
+                           "'" + callableName + "' cannot return C/C++ type '" + returnName +
+                               "' by value because it is incomplete");
     };
     for (const ClassMemberSymbol& member : memberModel_->members())
     {
-        if (member.kind != ClassMemberKind::Method || member.syntax == nullptr) continue;
-        if (member.isPrecompiled || member.isCppExternal) continue;
+        if (member.kind != ClassMemberKind::Method || member.syntax == nullptr)
+        {
+            continue;
+        }
+        if (member.isPrecompiled || member.isCppExternal)
+        {
+            continue;
+        }
         verify(member.name, member.parameters, member.declaredTypeKey, member.range);
     }
-    if (namespaceFunctionModel_ == nullptr) return;
+    if (namespaceFunctionModel_ == nullptr)
+    {
+        return;
+    }
     for (const NamespaceFunctionSymbol& function : namespaceFunctionModel_->functions())
     {
         // EN: Only source functions with a body; C imports keep their own deferred-import diagnostics.
         // ES: Solo funciones fuente con cuerpo; las importaciones C conservan sus diagnosticos diferidos.
         if (function.isPrecompiled || !function.cppCanonicalIdentity.empty() || function.definitionSyntax == nullptr)
+        {
             continue;
+        }
         verify(function.name, function.parameters, function.declaredTypeKey, function.range);
     }
 }
@@ -1812,10 +2426,7 @@ namespace
 //     without entering lambdas (each lambda is a callable of its own).
 // ES: Reune las expresiones await e informa si aparece un `yield;` en `root`, sin entrar en
 //     lambdas (cada lambda es un callable propio).
-void collectAwaitSites(
-    const ast::AstNode* root,
-    std::vector<const ast::AstNode*>& awaits,
-    bool& suspends)
+void collectAwaitSites(const ast::AstNode* root, std::vector<const ast::AstNode*>& awaits, bool& suspends)
 {
     std::unordered_set<const ast::AstNode*> visited;
     std::vector<const ast::AstNode*> pending = {root};
@@ -1823,18 +2434,34 @@ void collectAwaitSites(
     {
         const ast::AstNode* node = pending.back();
         pending.pop_back();
-        if (node == nullptr || !visited.insert(node).second) continue;
-        if (node->kind() == ast::AstNodeKind::LambdaExpression) continue;
-        if (node->kind() == ast::AstNodeKind::SuspendStatement) suspends = true;
-        if (node->kind() == ast::AstNodeKind::AwaitExpression) awaits.push_back(node);
-        for (const ast::AstNode* child : node->children()) pending.push_back(child);
+        if (node == nullptr || !visited.insert(node).second)
+        {
+            continue;
+        }
+        if (node->kind() == ast::AstNodeKind::LambdaExpression)
+        {
+            continue;
+        }
+        if (node->kind() == ast::AstNodeKind::SuspendStatement)
+        {
+            suspends = true;
+        }
+        if (node->kind() == ast::AstNodeKind::AwaitExpression)
+        {
+            awaits.push_back(node);
+        }
+        for (const ast::AstNode* child : node->children())
+        {
+            pending.push_back(child);
+        }
         pending.push_back(node->first());
         pending.push_back(node->second());
     }
-    std::sort(awaits.begin(), awaits.end(), [](const ast::AstNode* left, const ast::AstNode* right)
-    {
-        return left->range().begin().offset() < right->range().begin().offset();
-    });
+    std::sort(awaits.begin(), awaits.end(),
+              [](const ast::AstNode* left, const ast::AstNode* right)
+              {
+                  return left->range().begin().offset() < right->range().begin().offset();
+              });
 }
 
 // EN: Freeze D-04. Appends to `origins` every value written to a local named `name` in `body`:
@@ -1843,10 +2470,7 @@ void collectAwaitSites(
 // ES: Congelamiento D-04. Agrega a `origins` todo valor escrito en un local llamado `name` en
 //     `body`: el inicializador de cada declaracion y el lado derecho de cada asignacion. Para un
 //     parametro o un campo, cuyo origen aqui es desconocido, no agrega nada.
-void appendLocalOrigins(
-    const ast::AstNode* body,
-    std::string_view name,
-    std::vector<const ast::AstNode*>& origins)
+void appendLocalOrigins(const ast::AstNode* body, std::string_view name, std::vector<const ast::AstNode*>& origins)
 {
     std::unordered_set<const ast::AstNode*> visited;
     std::vector<const ast::AstNode*> pending = {body};
@@ -1854,13 +2478,25 @@ void appendLocalOrigins(
     {
         const ast::AstNode* node = pending.back();
         pending.pop_back();
-        if (node == nullptr || !visited.insert(node).second) continue;
+        if (node == nullptr || !visited.insert(node).second)
+        {
+            continue;
+        }
         if (node->kind() == ast::AstNodeKind::VariableDeclarationStatement && node->text() == name &&
-            node->first() != nullptr) origins.push_back(node->first());
+            node->first() != nullptr)
+        {
+            origins.push_back(node->first());
+        }
         if (node->kind() == ast::AstNodeKind::AssignmentExpression && node->first() != nullptr &&
-            node->first()->kind() == ast::AstNodeKind::IdentifierExpression &&
-            node->first()->text() == name && node->second() != nullptr) origins.push_back(node->second());
-        for (const ast::AstNode* child : node->children()) pending.push_back(child);
+            node->first()->kind() == ast::AstNodeKind::IdentifierExpression && node->first()->text() == name &&
+            node->second() != nullptr)
+        {
+            origins.push_back(node->second());
+        }
+        for (const ast::AstNode* child : node->children())
+        {
+            pending.push_back(child);
+        }
         pending.push_back(node->first());
         pending.push_back(node->second());
     }
@@ -1875,10 +2511,8 @@ void appendLocalOrigins(
 //     `it.MoveNextAsync()` sobre un iterador local por los origenes de `it` (el generador que lo
 //     creo). Iterativo; cada expresion se expande una vez, asi que un local cuyo origen vuelve a si
 //     mismo termina.
-void collectAwaitOperandOrigins(
-    const ast::AstNode* operand,
-    const ast::AstNode* callerBody,
-    std::vector<const ast::AstNode*>& origins)
+void collectAwaitOperandOrigins(const ast::AstNode* operand, const ast::AstNode* callerBody,
+                                std::vector<const ast::AstNode*>& origins)
 {
     std::unordered_set<const ast::AstNode*> visited;
     std::vector<const ast::AstNode*> pending = {operand};
@@ -1886,16 +2520,19 @@ void collectAwaitOperandOrigins(
     {
         const ast::AstNode* node = pending.back();
         pending.pop_back();
-        if (node == nullptr || !visited.insert(node).second) continue;
+        if (node == nullptr || !visited.insert(node).second)
+        {
+            continue;
+        }
         if (node->kind() == ast::AstNodeKind::IdentifierExpression)
         {
             appendLocalOrigins(callerBody, node->text(), pending);
             continue;
         }
-        const bool localIteratorStep = node->kind() == ast::AstNodeKind::CallExpression &&
-            node->first() != nullptr && node->first()->kind() == ast::AstNodeKind::MemberExpression &&
-            node->first()->text() == "MoveNextAsync" && node->first()->first() != nullptr &&
-            node->first()->first()->kind() == ast::AstNodeKind::IdentifierExpression;
+        const bool localIteratorStep = node->kind() == ast::AstNodeKind::CallExpression && node->first() != nullptr &&
+                                       node->first()->kind() == ast::AstNodeKind::MemberExpression &&
+                                       node->first()->text() == "MoveNextAsync" && node->first()->first() != nullptr &&
+                                       node->first()->first()->kind() == ast::AstNodeKind::IdentifierExpression;
         if (localIteratorStep)
         {
             pending.push_back(node->first()->first());
@@ -1909,14 +2546,16 @@ void collectAwaitOperandOrigins(
 // ES: El productor que nombra un binding de llamada resuelto; nullopt es productor desconocido.
 std::optional<std::size_t> boundAwaitProducer(const MethodCallBinding* binding)
 {
-    if (binding == nullptr || binding->resolution != MethodCallResolutionKind::Resolved) return std::nullopt;
+    if (binding == nullptr || binding->resolution != MethodCallResolutionKind::Resolved)
+    {
+        return std::nullopt;
+    }
     return binding->selectedMemberOrdinal;
 }
-}
+} // namespace
 
-void ProjectMethodBodyModel::reportMissingReturn(
-    const ClassMemberSymbol& callable,
-    diagnostics::DiagnosticEngine& diagnostics) const
+void ProjectMethodBodyModel::reportMissingReturn(const ClassMemberSymbol& callable,
+                                                 diagnostics::DiagnosticEngine& diagnostics) const
 {
     // EN: Freeze C-05 (found while porting the single-file cases): the previous pipeline accepted
     //     a method whose body falls off its end without a value, and the backend closed that path
@@ -1927,27 +2566,27 @@ void ProjectMethodBodyModel::reportMissingReturn(
     //     con `unreachable`, asi que la llamada tenia comportamiento indefinido. El final de un
     //     generador es su terminacion normal, y un cuerpo de expresion siempre produce su valor.
     if (!ownershipFlowReachable_ || callable.kind != ClassMemberKind::Method || callable.syntax == nullptr ||
-        callable.syntax->first() == nullptr ||
-        callable.syntax->first()->kind() != ast::AstNodeKind::BlockStatement) return;
+        callable.syntax->first() == nullptr || callable.syntax->first()->kind() != ast::AstNodeKind::BlockStatement)
+    {
+        return;
+    }
     // EN: An async method's body yields the future's inner type; `async void` ends normally.
     // ES: El cuerpo de un metodo async produce el tipo interior del future; `async void` termina
     //     normalmente.
     const std::string result = effectiveReturnTypeKey(callable);
     if (result.empty() || result == "builtin:void" || result == "builtin:never" ||
-        language::iteratorInnerTypeKey(result).has_value() ||
-        language::asyncIteratorInnerTypeKey(result).has_value()) return;
-    diagnostics.report(
-        diagnostics::DiagnosticId::NotAllPathsReturn,
-        diagnostics::DiagnosticSeverity::Error,
-        callable.syntax->range(),
-        "not all reachable control paths return a value from function '" + callable.name + "'");
+        language::iteratorInnerTypeKey(result).has_value() || language::asyncIteratorInnerTypeKey(result).has_value())
+    {
+        return;
+    }
+    diagnostics.report(diagnostics::DiagnosticId::NotAllPathsReturn, diagnostics::DiagnosticSeverity::Error,
+                       callable.syntax->range(),
+                       "not all reachable control paths return a value from function '" + callable.name + "'");
 }
 
-bool ProjectMethodBodyModel::awaitOperandCanSuspend(
-    const ast::AstNode* operand,
-    const ast::AstNode* callerBody,
-    std::size_t callerOrdinal,
-    std::unordered_map<std::size_t, int>& memo) const
+bool ProjectMethodBodyModel::awaitOperandCanSuspend(const ast::AstNode* operand, const ast::AstNode* callerBody,
+                                                    std::size_t callerOrdinal,
+                                                    std::unordered_map<std::size_t, int>& memo) const
 {
     // EN: Freeze D-04: the await can suspend only when some known origin names a producer that
     //     suspends; an unknown origin contributes nothing.
@@ -1958,14 +2597,16 @@ bool ProjectMethodBodyModel::awaitOperandCanSuspend(
     for (const ast::AstNode* origin : origins)
     {
         const std::optional<std::size_t> producer = boundAwaitProducer(callBinding(origin, callerOrdinal));
-        if (producer.has_value() && awaitProducerCanSuspend(*producer, memo)) return true;
+        if (producer.has_value() && awaitProducerCanSuspend(*producer, memo))
+        {
+            return true;
+        }
     }
     return false;
 }
 
-bool ProjectMethodBodyModel::awaitProducerCanSuspend(
-    std::size_t producerOrdinal,
-    std::unordered_map<std::size_t, int>& memo) const
+bool ProjectMethodBodyModel::awaitProducerCanSuspend(std::size_t producerOrdinal,
+                                                     std::unordered_map<std::size_t, int>& memo) const
 {
     // EN: Freeze D-04. Reachability over the await graph with an explicit worklist: the producer
     //     suspends when a source async producer with `yield;` is reachable through the producers its
@@ -1981,7 +2622,10 @@ bool ProjectMethodBodyModel::awaitProducerCanSuspend(
     //     analizado aqui es origen desconocido y no se expande. Si nada se suspende, todo productor
     //     visitado queda en el memo como 1.
     const auto known = memo.find(producerOrdinal);
-    if (known != memo.end()) return known->second == 2;
+    if (known != memo.end())
+    {
+        return known->second == 2;
+    }
     std::unordered_set<std::size_t> visited;
     std::vector<std::size_t> pending = {producerOrdinal};
     bool suspends = false;
@@ -1989,7 +2633,10 @@ bool ProjectMethodBodyModel::awaitProducerCanSuspend(
     {
         const std::size_t ordinal = pending.back();
         pending.pop_back();
-        if (!visited.insert(ordinal).second) continue;
+        if (!visited.insert(ordinal).second)
+        {
+            continue;
+        }
         const auto answered = memo.find(ordinal);
         if (answered != memo.end())
         {
@@ -1998,11 +2645,14 @@ bool ProjectMethodBodyModel::awaitProducerCanSuspend(
         }
         const ClassMemberSymbol* producer = methodSymbol(ordinal);
         const bool analyzable = producer != nullptr && producer->syntax != nullptr &&
-            producer->syntax->first() != nullptr && !producer->isPrecompiled &&
-            (producer->effects.contains(sema::Effect::Async) ||
-                language::asyncIteratorInnerTypeKey(producer->declaredTypeKey).has_value()) &&
-            analyzedCallableMembers_.contains(ordinal);
-        if (!analyzable) continue;
+                                producer->syntax->first() != nullptr && !producer->isPrecompiled &&
+                                (producer->effects.contains(sema::Effect::Async) ||
+                                 language::asyncIteratorInnerTypeKey(producer->declaredTypeKey).has_value()) &&
+                                analyzedCallableMembers_.contains(ordinal);
+        if (!analyzable)
+        {
+            continue;
+        }
         std::vector<const ast::AstNode*> awaits;
         collectAwaitSites(producer->syntax->first(), awaits, suspends);
         for (const ast::AstNode* await : awaits)
@@ -2012,7 +2662,10 @@ bool ProjectMethodBodyModel::awaitProducerCanSuspend(
             for (const ast::AstNode* origin : origins)
             {
                 const std::optional<std::size_t> awaited = boundAwaitProducer(callBinding(origin, ordinal));
-                if (awaited.has_value()) pending.push_back(*awaited);
+                if (awaited.has_value())
+                {
+                    pending.push_back(*awaited);
+                }
             }
         }
     }
@@ -2021,12 +2674,14 @@ bool ProjectMethodBodyModel::awaitProducerCanSuspend(
         memo[producerOrdinal] = 2;
         return true;
     }
-    for (const std::size_t ordinal : visited) memo[ordinal] = 1;
+    for (const std::size_t ordinal : visited)
+    {
+        memo[ordinal] = 1;
+    }
     return false;
 }
 
-void ProjectMethodBodyModel::verifySynchronousAwaits(
-    diagnostics::DiagnosticEngine& diagnostics) const
+void ProjectMethodBodyModel::verifySynchronousAwaits(diagnostics::DiagnosticEngine& diagnostics) const
 {
     std::vector<std::size_t> callers(analyzedCallableMembers_.begin(), analyzedCallableMembers_.end());
     std::sort(callers.begin(), callers.end());
@@ -2035,66 +2690,89 @@ void ProjectMethodBodyModel::verifySynchronousAwaits(
     {
         const ClassMemberSymbol* caller = methodSymbol(callerOrdinal);
         if (caller == nullptr || caller->syntax == nullptr || caller->syntax->first() == nullptr ||
-            caller->isPrecompiled || caller->effects.contains(sema::Effect::Async)) continue;
+            caller->isPrecompiled || caller->effects.contains(sema::Effect::Async))
+        {
+            continue;
+        }
         std::vector<const ast::AstNode*> awaits;
         bool ignored = false;
         collectAwaitSites(caller->syntax->first(), awaits, ignored);
         for (const ast::AstNode* await : awaits)
         {
-            if (!awaitOperandCanSuspend(
-                    await->first(), caller->syntax->first(), callerOrdinal, memo)) continue;
-            diagnostics.report(
-                diagnostics::DiagnosticId::SynchronousAwaitCanSuspend,
-                diagnostics::DiagnosticSeverity::Error,
-                await->range(),
-                "synchronous await of a producer that can suspend: the producer must be awaited "
-                "from an async context; declare '" + caller->name + "' async (an entry point "
-                "can be 'static async int Main()')");
+            if (!awaitOperandCanSuspend(await->first(), caller->syntax->first(), callerOrdinal, memo))
+            {
+                continue;
+            }
+            diagnostics.report(diagnostics::DiagnosticId::SynchronousAwaitCanSuspend,
+                               diagnostics::DiagnosticSeverity::Error, await->range(),
+                               "synchronous await of a producer that can suspend: the producer must be awaited "
+                               "from an async context; declare '" +
+                                   caller->name +
+                                   "' async (an entry point "
+                                   "can be 'static async int Main()')");
         }
     }
 }
 
-void ProjectMethodBodyModel::verifyRequiredFieldAssignments(
-    diagnostics::DiagnosticEngine& diagnostics) const
+void ProjectMethodBodyModel::verifyRequiredFieldAssignments(diagnostics::DiagnosticEngine& diagnostics) const
 {
     // NS304-T09-F01: every instance `required` field must be assigned on every normal exit of
     // every constructor. assignedRequiredFields_ contains only the finalized path intersection.
     // Object initializers remain outside this constructor-body check.
-    if (memberModel_ == nullptr) return;
+    if (memberModel_ == nullptr)
+    {
+        return;
+    }
     for (std::size_t memberOrdinal = 0; memberOrdinal < memberModel_->members().size(); ++memberOrdinal)
     {
         const ClassMemberSymbol& member = memberModel_->members()[memberOrdinal];
-        if (member.kind != ClassMemberKind::Constructor || member.isStatic) continue;
-        if (!analyzedCallableMembers_.contains(memberOrdinal)) continue;
+        if (member.kind != ClassMemberKind::Constructor || member.isStatic)
+        {
+            continue;
+        }
+        if (!analyzedCallableMembers_.contains(memberOrdinal))
+        {
+            continue;
+        }
         // A constructor that can only throw/terminate never produces an object whose required
         // fields could be observed. Normal returns and fallthrough are recorded explicitly.
-        if (!constructorsWithNormalExit_.contains(memberOrdinal)) continue;
+        if (!constructorsWithNormalExit_.contains(memberOrdinal))
+        {
+            continue;
+        }
         std::vector<std::size_t> fallbackFieldOrdinals;
-        std::span<const std::size_t> fieldOrdinals =
-            memberModel_->membersDeclaredByType(member.declaringTypeOrdinal);
+        std::span<const std::size_t> fieldOrdinals = memberModel_->membersDeclaredByType(member.declaringTypeOrdinal);
         if (!memberModel_->hasMembersDeclaredByTypeIndex())
         {
             for (std::size_t ordinal = 0; ordinal < memberModel_->members().size(); ++ordinal)
             {
-                if (memberModel_->members()[ordinal].declaringTypeOrdinal ==
-                    member.declaringTypeOrdinal)
+                if (memberModel_->members()[ordinal].declaringTypeOrdinal == member.declaringTypeOrdinal)
+                {
                     fallbackFieldOrdinals.push_back(ordinal);
+                }
             }
             fieldOrdinals = fallbackFieldOrdinals;
         }
         for (const std::size_t fieldOrdinal : fieldOrdinals)
         {
-            if (fieldOrdinal >= memberModel_->members().size()) continue;
+            if (fieldOrdinal >= memberModel_->members().size())
+            {
+                continue;
+            }
             const ClassMemberSymbol& field = memberModel_->members()[fieldOrdinal];
-            if (field.kind != ClassMemberKind::Field || !field.isRequired || field.isStatic) continue;
-            if (assignedRequiredFields_.contains({memberOrdinal, fieldOrdinal})) continue;
-            diagnostics.report(
-                diagnostics::DiagnosticId::InvalidOperand,
-                diagnostics::DiagnosticSeverity::Error,
-                field.syntax != nullptr ? field.syntax->range() : member.syntax->range(),
-                "required field '" + field.name + "' is never assigned in constructor '" +
-                    member.name + "'");
+            if (field.kind != ClassMemberKind::Field || !field.isRequired || field.isStatic)
+            {
+                continue;
+            }
+            if (assignedRequiredFields_.contains({memberOrdinal, fieldOrdinal}))
+            {
+                continue;
+            }
+            diagnostics.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
+                               field.syntax != nullptr ? field.syntax->range() : member.syntax->range(),
+                               "required field '" + field.name + "' is never assigned in constructor '" + member.name +
+                                   "'");
         }
     }
 }
-}
+} // namespace nativesharp::frontend

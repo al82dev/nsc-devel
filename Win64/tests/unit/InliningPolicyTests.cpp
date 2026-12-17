@@ -18,40 +18,32 @@ int main()
     TestContext tests;
 
     tests.expect(inliningPolicyName(InliningPolicy::Automatic) == "automatic",
-        "automatic policy has a stable diagnostic and metadata name");
+                 "automatic policy has a stable diagnostic and metadata name");
     tests.expect(inliningPolicyName(InliningPolicy::Preferred) == "inline",
-        "preferred policy maps to the future inline source modifier");
+                 "preferred policy maps to the future inline source modifier");
     tests.expect(inliningPolicyName(InliningPolicy::Required) == "forceinline",
-        "required policy maps to the future forceinline source modifier");
+                 "required policy maps to the future forceinline source modifier");
     tests.expect(inliningPolicyName(InliningPolicy::Forbidden) == "noinline",
-        "forbidden policy maps to the future noinline source modifier");
+                 "forbidden policy maps to the future noinline source modifier");
 
     tests.expect(permitsInlining(InliningPolicy::Automatic),
-        "automatic policy permits a cost-based optimizer decision");
-    tests.expect(permitsInlining(InliningPolicy::Preferred),
-        "inline permits a legal optimizer decision");
+                 "automatic policy permits a cost-based optimizer decision");
+    tests.expect(permitsInlining(InliningPolicy::Preferred), "inline permits a legal optimizer decision");
     tests.expect(permitsInlining(InliningPolicy::Required),
-        "forceinline permits and requires a legal inline expansion");
-    tests.expect(!permitsInlining(InliningPolicy::Forbidden),
-        "noinline forbids every inline expansion");
+                 "forceinline permits and requires a legal inline expansion");
+    tests.expect(!permitsInlining(InliningPolicy::Forbidden), "noinline forbids every inline expansion");
 
-    tests.expect(!requestsInlining(InliningPolicy::Automatic),
-        "automatic policy does not express a source request");
-    tests.expect(requestsInlining(InliningPolicy::Preferred),
-        "inline expresses a preferred request");
-    tests.expect(requestsInlining(InliningPolicy::Required),
-        "forceinline expresses a mandatory request");
-    tests.expect(!requestsInlining(InliningPolicy::Forbidden),
-        "noinline does not request an expansion");
+    tests.expect(!requestsInlining(InliningPolicy::Automatic), "automatic policy does not express a source request");
+    tests.expect(requestsInlining(InliningPolicy::Preferred), "inline expresses a preferred request");
+    tests.expect(requestsInlining(InliningPolicy::Required), "forceinline expresses a mandatory request");
+    tests.expect(!requestsInlining(InliningPolicy::Forbidden), "noinline does not request an expansion");
 
-    tests.expect(requiresInlining(InliningPolicy::Required),
-        "only forceinline requires inline expansion");
-    tests.expect(requiresOutOfLineCall(InliningPolicy::Forbidden),
-        "noinline requires an out-of-line call site");
+    tests.expect(requiresInlining(InliningPolicy::Required), "only forceinline requires inline expansion");
+    tests.expect(requiresOutOfLineCall(InliningPolicy::Forbidden), "noinline requires an out-of-line call site");
 
     const auto invalid = static_cast<InliningPolicy>(static_cast<std::uint8_t>(255));
     tests.expect(!isValidInliningPolicy(invalid) && inliningPolicyName(invalid) == "invalid",
-        "unknown serialized policies fail closed instead of becoming automatic");
+                 "unknown serialized policies fail closed instead of becoming automatic");
 
     return tests.result();
 }

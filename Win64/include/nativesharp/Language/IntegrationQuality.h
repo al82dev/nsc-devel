@@ -32,52 +32,33 @@
 namespace nativesharp::language
 {
 bool validateInteractionMatrix(std::span<const InteractionCase> cases, std::string& error);
-bool validatePrioritizedInteractionMatrix(
-    std::span<const InteractionCase> cases,
-    std::string& error);
+bool validatePrioritizedInteractionMatrix(std::span<const InteractionCase> cases, std::string& error);
 std::vector<InteractionCase> buildNativeSharpInteractionMatrix(std::uint64_t seedBase);
-std::optional<InteractionCase> minimizeInteractionCase(
-    const InteractionCase& failing,
-    std::span<const FeatureArea> essentialAreas,
-    std::string& error);
+std::optional<InteractionCase> minimizeInteractionCase(const InteractionCase& failing,
+                                                       std::span<const FeatureArea> essentialAreas, std::string& error);
 
 bool validateWholeProgramCorpus(std::span<const WholeProgramWitness> programs, std::string& error);
 std::vector<WholeProgramWitness> buildNativeSharpWholeProgramCorpus();
-bool validateNativeSharpWholeProgramCorpus(
-    std::span<const WholeProgramWitness> programs,
-    std::string& error);
+bool validateNativeSharpWholeProgramCorpus(std::span<const WholeProgramWitness> programs, std::string& error);
 
 bool withinPerformanceBudget(const PerformanceBudget& measured, const PerformanceBudget& maximum) noexcept;
 
 std::vector<PerformanceBudgetProfile> nativeSharpPerformanceBudgets();
-PerformanceAssessment assessLanguagePerformance(
-    const PerformanceBudget& measured,
-    const PerformanceBudgetProfile& profile,
-    std::size_t sampleCount) noexcept;
+PerformanceAssessment assessLanguagePerformance(const PerformanceBudget& measured,
+                                                const PerformanceBudgetProfile& profile,
+                                                std::size_t sampleCount) noexcept;
 
 bool diagnosticPassesQualityGate(const DiagnosticQuality& diagnostic, std::string& error);
-bool validateDiagnosticQualityCatalog(
-    std::span<const DiagnosticQuality> diagnostics,
-    std::size_t terminalWidth,
-    std::string& error);
-std::string renderDiagnosticForTerminal(
-    const DiagnosticQuality& diagnostic,
-    bool spanish,
-    std::size_t terminalWidth);
+bool validateDiagnosticQualityCatalog(std::span<const DiagnosticQuality> diagnostics, std::size_t terminalWidth,
+                                      std::string& error);
+std::string renderDiagnosticForTerminal(const DiagnosticQuality& diagnostic, bool spanish, std::size_t terminalWidth);
 
-std::string semanticDebugName(
-    std::string_view owner,
-    std::string_view role,
-    std::size_t stableOrdinal);
+std::string semanticDebugName(std::string_view owner, std::string_view role, std::size_t stableOrdinal);
 
-bool validateSemanticDebugEvidence(
-    std::span<const SemanticDebugEntry> evidence,
-    std::string& error);
+bool validateSemanticDebugEvidence(std::span<const SemanticDebugEntry> evidence, std::string& error);
 
 bool hiddenCostAuditPasses(std::span<const CostEvent> costs, std::string& error);
-bool validateZeroCostAudit(
-    std::span<const CostAuditRecord> records,
-    std::string& error);
+bool validateZeroCostAudit(std::span<const CostAuditRecord> records, std::string& error);
 
 std::string_view semanticToolingSchemaVersion() noexcept;
-}
+} // namespace nativesharp::language

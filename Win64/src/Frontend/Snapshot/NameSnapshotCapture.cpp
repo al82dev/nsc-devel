@@ -18,7 +18,10 @@ namespace
 // ES: Escribe un ordinal de tipo como su llave de identidad; false si está fuera del modelo.
 bool writeTypeOrdinal(PrecompiledSnapshotWriter& writer, const ProjectNameLookup& names, std::size_t ordinal)
 {
-    if (ordinal >= names.namedTypes().size()) return false;
+    if (ordinal >= names.namedTypes().size())
+    {
+        return false;
+    }
     writer.typeKey(names.namedTypes()[ordinal].identity.key());
     return true;
 }
@@ -26,15 +29,16 @@ bool writeTypeOrdinal(PrecompiledSnapshotWriter& writer, const ProjectNameLookup
 // EN: Writes a list of type ordinals as identity keys; false for an ordinal outside the model.
 // ES: Escribe una lista de ordinales de tipo como llaves de identidad; false si un ordinal está
 //     fuera del modelo.
-bool writeTypeOrdinals(
-    PrecompiledSnapshotWriter& writer,
-    const ProjectNameLookup& names,
-    std::span<const std::size_t> ordinals)
+bool writeTypeOrdinals(PrecompiledSnapshotWriter& writer, const ProjectNameLookup& names,
+                       std::span<const std::size_t> ordinals)
 {
     writer.u32(static_cast<std::uint32_t>(ordinals.size()));
     for (const std::size_t ordinal : ordinals)
     {
-        if (!writeTypeOrdinal(writer, names, ordinal)) return false;
+        if (!writeTypeOrdinal(writer, names, ordinal))
+        {
+            return false;
+        }
     }
     return true;
 }
@@ -47,20 +51,23 @@ bool unitBlock(std::span<const Binding> all, SyntaxOf syntaxOf, std::vector<cons
     std::optional<std::size_t> previous;
     for (std::size_t position = 0; position < all.size(); ++position)
     {
-        if (!syntaxOf(all[position])) continue;
-        if (previous.has_value() && *previous + 1U != position) return false;
+        if (!syntaxOf(all[position]))
+        {
+            continue;
+        }
+        if (previous.has_value() && *previous + 1U != position)
+        {
+            return false;
+        }
         previous = position;
         block.push_back(&all[position]);
     }
     return true;
 }
-}
+} // namespace
 
-bool captureNameSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error)
+bool captureNameSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                         std::string& payload, std::string& error)
 {
     const ProjectNameLookup* const names = reference.nameLookup();
     if (names == nullptr || !reference.diagnostics().diagnostics().empty())
@@ -79,10 +86,20 @@ bool captureNameSnapshot(
     const ProjectSyntaxUnit& unit = *reference.units()[capture.unitOrdinal];
     std::vector<const TypeNameBinding*> bindings;
     std::vector<const ExpressionTypeNameBinding*> expressions;
-    if (!unitBlock(names->bindings(), [&](const TypeNameBinding& binding)
-            { return capture.index.indexOf(binding.syntax).has_value(); }, bindings) ||
-        !unitBlock(names->expressionTypeBindings(), [&](const ExpressionTypeNameBinding& binding)
-            { return capture.index.indexOf(binding.expression).has_value(); }, expressions))
+    if (!unitBlock(
+            names->bindings(),
+            [&](const TypeNameBinding& binding)
+            {
+                return capture.index.indexOf(binding.syntax).has_value();
+            },
+            bindings) ||
+        !unitBlock(
+            names->expressionTypeBindings(),
+            [&](const ExpressionTypeNameBinding& binding)
+            {
+                return capture.index.indexOf(binding.expression).has_value();
+            },
+            expressions))
     {
         error = "the API unit bindings are not contiguous";
         return false;
@@ -99,9 +116,11 @@ bool captureNameSnapshot(
         writer.text(binding->writtenName);
         writer.byte(binding->targetTypeOrdinal.has_value() ? 1U : 0U);
         if (binding->targetTypeOrdinal.has_value())
+        {
             written = written && writeTypeOrdinal(writer, *names, *binding->targetTypeOrdinal);
+        }
         written = written && writeTypeOrdinals(writer, *names, binding->candidateTypeOrdinals) &&
-            writeTypeOrdinals(writer, *names, binding->enclosingTypeOrdinals);
+                  writeTypeOrdinals(writer, *names, binding->enclosingTypeOrdinals);
     }
     writer.u64(expressions.size());
     for (const ExpressionTypeNameBinding* binding : expressions)
@@ -109,7 +128,7 @@ bool captureNameSnapshot(
         writer.node(binding->expression);
         writer.text(binding->writtenName);
         written = written && writeTypeOrdinals(writer, *names, binding->candidateTypeOrdinals) &&
-            writeTypeOrdinals(writer, *names, binding->enclosingTypeOrdinals);
+                  writeTypeOrdinals(writer, *names, binding->enclosingTypeOrdinals);
     }
     if (!written || writer.failed())
     {
@@ -120,11 +139,8 @@ bool captureNameSnapshot(
     return true;
 }
 
-bool captureNameDeclarationSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error)
+bool captureNameDeclarationSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                                    std::string& payload, std::string& error)
 {
     const ProjectNameLookup* const names = reference.nameLookup();
     if (names == nullptr || !reference.diagnostics().diagnostics().empty())
@@ -132,7 +148,7 @@ bool captureNameDeclarationSnapshot(
         error = "reference has no clean name lookup";
         return false;
     }
-    return names->writePrecompiledSnapshotDeclarations(
-        capture.index, *reference.units()[capture.unitOrdinal], payload, error);
+    return names->writePrecompiledSnapshotDeclarations(capture.index, *reference.units()[capture.unitOrdinal], payload,
+                                                       error);
 }
-}
+} // namespace nativesharp::frontend

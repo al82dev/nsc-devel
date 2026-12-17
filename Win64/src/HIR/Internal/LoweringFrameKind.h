@@ -16,4 +16,4 @@ enum class LoweringFrameKind
     Address,
     ConvertedOperand
 };
-}
+} // namespace nativesharp::hir::internal

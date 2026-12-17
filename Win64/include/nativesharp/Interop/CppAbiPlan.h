@@ -10,7 +10,18 @@
 // Value-only representation; NSMeta persists the limited SysV record form consumed by the backend.
 namespace nativesharp::interop::abi_plan
 {
-enum class TypeKind { Void, Integer, Float, Double, Pointer, Structure, Array, Vector };
+enum class TypeKind
+{
+    Void,
+    Integer,
+    Float,
+    Double,
+    Pointer,
+    Structure,
+    Array,
+    Vector
+};
+
 struct Type
 {
     TypeKind kind = TypeKind::Void;
@@ -18,7 +29,15 @@ struct Type
     bool packed = false;
     std::vector<Type> elements{};
 };
-enum class Passing { Direct, Extend, Indirect, Ignore, Expand };
+enum class Passing
+{
+    Direct,
+    Extend,
+    Indirect,
+    Ignore,
+    Expand
+};
+
 struct LogicalValue
 {
     Passing passing = Passing::Ignore;
@@ -35,6 +54,7 @@ struct LogicalValue
     // Empty for all other passing kinds.
     std::vector<std::uint64_t> expandedOffsets;
 };
+
 struct PhysicalParameter
 {
     Type type;
@@ -47,6 +67,7 @@ struct PhysicalParameter
     bool inRegister = false;
     bool noAlias = false;
 };
+
 struct Plan
 {
     std::string symbol;
@@ -87,25 +108,29 @@ struct VariadicCallPlan
 inline bool isSysVSmallRecordRoundTrip(const Plan& plan, std::string_view symbol) noexcept
 {
     const auto bits = plan.physicalReturn.widthOrCount;
-    const auto integer = [bits](const Type& type) {
+    const auto integer = [bits](const Type& type)
+    {
         return type.kind == TypeKind::Integer && type.widthOrCount == bits;
     };
-    if ((bits < 8 || bits > 64 || bits % 8 != 0) ||
-        plan.symbol != symbol || plan.callingConvention != 78 || plan.variadic ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan.dataLayout.starts_with("e-") ||
-        plan.returnSignExtend || plan.returnZeroExtend || !integer(plan.physicalReturn) ||
-        plan.logicalReturn.passing != Passing::Direct || !plan.logicalReturn.coercion ||
-        !integer(*plan.logicalReturn.coercion) || plan.logicalReturn.offset != 0 ||
-        plan.logicalParameters.size() != 1 || plan.physicalParameters.size() != 1) return false;
+    if ((bits < 8 || bits > 64 || bits % 8 != 0) || plan.symbol != symbol || plan.callingConvention != 78 ||
+        plan.variadic || !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") ||
+        !plan.dataLayout.starts_with("e-") || plan.returnSignExtend || plan.returnZeroExtend ||
+        !integer(plan.physicalReturn) || plan.logicalReturn.passing != Passing::Direct ||
+        !plan.logicalReturn.coercion || !integer(*plan.logicalReturn.coercion) || plan.logicalReturn.offset != 0 ||
+        plan.logicalParameters.size() != 1 || plan.physicalParameters.size() != 1)
+    {
+        return false;
+    }
     const auto& logical = plan.logicalParameters[0];
     const auto& physical = plan.physicalParameters[0];
     return logical.passing == Passing::Direct && logical.coercion && integer(*logical.coercion) &&
-        logical.offset == 0 && logical.firstPhysical == 0 && logical.physicalCount == 1 &&
-        integer(physical.type) && !physical.structureReturn && !physical.byValue &&
-        !physical.signExtend && !physical.zeroExtend && !physical.inRegister && !physical.noAlias;
+           logical.offset == 0 && logical.firstPhysical == 0 && logical.physicalCount == 1 && integer(physical.type) &&
+           !physical.structureReturn && !physical.byValue && !physical.signExtend && !physical.zeroExtend &&
+           !physical.inRegister && !physical.noAlias;
 }
+
 inline bool isSysVThreeByteRoundTrip(const Plan& plan, std::string_view symbol) noexcept
 {
     return plan.physicalReturn.widthOrCount == 24 && isSysVSmallRecordRoundTrip(plan, symbol);
 }
-}
+} // namespace nativesharp::interop::abi_plan

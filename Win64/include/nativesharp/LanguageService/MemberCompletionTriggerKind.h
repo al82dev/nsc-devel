@@ -8,4 +8,4 @@ enum class MemberCompletionTriggerKind
     NullConditionalDot,
     Explicit
 };
-}
+} // namespace nativesharp::language_service

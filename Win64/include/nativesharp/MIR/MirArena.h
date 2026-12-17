@@ -11,7 +11,7 @@ namespace nativesharp::sema
 {
 class Symbol;
 class Type;
-}
+} // namespace nativesharp::sema
 
 namespace nativesharp::mir
 {
@@ -49,4 +49,4 @@ private:
     std::vector<MirInstruction*> instructions_;
     std::vector<MirValue*> values_;
 };
-}
+} // namespace nativesharp::mir

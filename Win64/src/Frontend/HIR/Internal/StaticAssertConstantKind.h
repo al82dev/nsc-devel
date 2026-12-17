@@ -8,4 +8,4 @@ enum class StaticAssertConstantKind
     Floating,
     Boolean
 };
-}
+} // namespace nativesharp::frontend::internal

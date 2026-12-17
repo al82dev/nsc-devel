@@ -2,7 +2,10 @@
 
 #include <cstddef>
 
-namespace nativesharp::ast { class AstNode; }
+namespace nativesharp::ast
+{
+class AstNode;
+}
 
 namespace nativesharp::frontend::internal
 {
@@ -14,4 +17,4 @@ struct StaticFieldRewriteEdge final
     std::size_t slot;
     std::size_t index;
 };
-}
+} // namespace nativesharp::frontend::internal

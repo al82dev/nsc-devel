@@ -25,25 +25,19 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+std::filesystem::path writeProject(const std::filesystem::path& directory, std::string_view name,
+                                   std::string_view source)
 {
     const std::filesystem::path project = directory / (std::string(name) + ".nsproj");
-    writeFile(project,
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><OutputType>Exe</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-        "</ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>" + std::string(name) +
+                           "</Name><OutputType>Exe</OutputType>"
+                           "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                           "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return project;
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -54,17 +48,13 @@ ExitCode runDriver(
     return result;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& project,
-    int expected,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& project, int expected, std::string& diagnostic)
 {
-    const std::filesystem::path executable = project.parent_path() /
-        (project.stem().string() + ".exe");
+    const std::filesystem::path executable = project.parent_path() / (project.stem().string() + ".exe");
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, "-O0", "-o",
+                                                       executableText};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
@@ -75,27 +65,26 @@ bool compileAndRun(
         return false;
     }
     const int observed = std::system(("\"" + executableText + "\"").c_str());
-    if (observed == expected) return true;
-    diagnostic += "process exit code " + std::to_string(observed) +
-        ", expected " + std::to_string(expected);
+    if (observed == expected)
+    {
+        return true;
+    }
+    diagnostic += "process exit code " + std::to_string(observed) + ", expected " + std::to_string(expected);
     return false;
 }
-}
+} // namespace
 
 int main()
 {
     nativesharp::tests::TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3-t08-f04-directed";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3-t08-f04-directed";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     const std::string runtime =
-        (std::filesystem::path(NSC_BINARY_DIR) /
-            "generated/NativeSharp.Runtime.Win32.lib").string();
+        (std::filesystem::path(NSC_BINARY_DIR) / "generated/NativeSharp.Runtime.Win32.lib").string();
     _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", runtime.c_str());
 
-    const std::filesystem::path execution = writeProject(
-        root / "execution", "GenericLambdas", R"NS(
+    const std::filesystem::path execution = writeProject(root / "execution", "GenericLambdas", R"NS(
 namespace GenericLambdas
 {
     public class Program
@@ -118,12 +107,10 @@ namespace GenericLambdas
 )NS");
     std::string executionDiagnostic;
     const bool executionPassed = compileAndRun(execution, 50, executionDiagnostic);
-    tests.expect(executionPassed,
-        "O0/NSLink executes inferred type, explicit type/const, and auto generic lambdas (" +
-            executionDiagnostic + ")");
+    tests.expect(executionPassed, "O0/NSLink executes inferred type, explicit type/const, and auto generic lambdas (" +
+                                      executionDiagnostic + ")");
 
-    const std::filesystem::path invalid = writeProject(
-        root / "invalid", "GenericLambdaInferenceDiagnostic", R"NS(
+    const std::filesystem::path invalid = writeProject(root / "invalid", "GenericLambdaInferenceDiagnostic", R"NS(
 namespace GenericLambdaInferenceDiagnostic
 {
     public class Program
@@ -141,15 +128,14 @@ namespace GenericLambdaInferenceDiagnostic
     const bool built = compilation.compileProjectOopMir(invalid, invalidError);
     std::string diagnostics;
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
+    {
         diagnostics += diagnostic.message() + " | ";
-    tests.expect(!built &&
-            diagnostics.find("generic-lambda parameter 'T' could not be inferred") !=
-                std::string::npos,
-        "failed generic-lambda inference names the unresolved parameter (" +
-            invalidError + diagnostics + ")");
+    }
+    tests.expect(!built && diagnostics.find("generic-lambda parameter 'T' could not be inferred") != std::string::npos,
+                 "failed generic-lambda inference names the unresolved parameter (" + invalidError + diagnostics + ")");
 
-    const std::filesystem::path constraintInvalid = writeProject(
-        root / "constraint-invalid", "GenericLambdaConstraintDiagnostic", R"NS(
+    const std::filesystem::path constraintInvalid =
+        writeProject(root / "constraint-invalid", "GenericLambdaConstraintDiagnostic", R"NS(
 namespace GenericLambdaConstraintDiagnostic
 {
     public class Program
@@ -164,18 +150,17 @@ namespace GenericLambdaConstraintDiagnostic
 )NS");
     nativesharp::frontend::ProjectCompilation constraintCompilation;
     std::string constraintError;
-    const bool constraintBuilt =
-        constraintCompilation.compileProjectOopMir(constraintInvalid, constraintError);
+    const bool constraintBuilt = constraintCompilation.compileProjectOopMir(constraintInvalid, constraintError);
     std::string constraintDiagnostics;
     for (const auto& diagnostic : constraintCompilation.diagnostics().diagnostics())
+    {
         constraintDiagnostics += diagnostic.message() + " | ";
-    tests.expect(!constraintBuilt &&
-            constraintDiagnostics.find("requires a reference type") != std::string::npos,
-        "generic-lambda constraints reject an invalid concrete instance (" +
-            constraintError + constraintDiagnostics + ")");
+    }
+    tests.expect(!constraintBuilt && constraintDiagnostics.find("requires a reference type") != std::string::npos,
+                 "generic-lambda constraints reject an invalid concrete instance (" + constraintError +
+                     constraintDiagnostics + ")");
 
-    const std::filesystem::path recursive = writeProject(
-        root / "recursive", "GenericLambdaRecursion", R"NS(
+    const std::filesystem::path recursive = writeProject(root / "recursive", "GenericLambdaRecursion", R"NS(
 namespace GenericLambdaRecursion
 {
     public class Program
@@ -190,12 +175,10 @@ namespace GenericLambdaRecursion
 )NS");
     std::string recursiveDiagnostic;
     const bool recursivePassed = compileAndRun(recursive, 42, recursiveDiagnostic);
-    tests.expect(recursivePassed,
-        "a closed generic-lambda instance recurses through its direct self binding (" +
-            recursiveDiagnostic + ")");
+    tests.expect(recursivePassed, "a closed generic-lambda instance recurses through its direct self binding (" +
+                                      recursiveDiagnostic + ")");
 
-    const std::filesystem::path captured = writeProject(
-        root / "captured", "GenericLambdaCapture", R"NS(
+    const std::filesystem::path captured = writeProject(root / "captured", "GenericLambdaCapture", R"NS(
 namespace GenericLambdaCapture
 {
     public class Program
@@ -215,11 +198,11 @@ namespace GenericLambdaCapture
     std::string capturedDiagnostic;
     const bool capturedPassed = compileAndRun(captured, 42, capturedDiagnostic);
     tests.expect(capturedPassed,
-        "capturing generic-lambda instances with different signatures share one lexical copy environment (" +
-            capturedDiagnostic + ")");
+                 "capturing generic-lambda instances with different signatures share one lexical copy environment (" +
+                     capturedDiagnostic + ")");
 
     tests.expect(!nativesharp::language::genericLambdaUsesErasedDispatch(),
-        "generic lambda instances remain monomorphized native callables");
+                 "generic lambda instances remain monomorphized native callables");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

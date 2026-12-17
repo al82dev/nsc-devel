@@ -40,4 +40,4 @@ enum class TypeNameBindingKind
     Unresolved,
     Ambiguous
 };
-}
+} // namespace nativesharp::frontend

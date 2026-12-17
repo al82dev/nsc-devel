@@ -15,4 +15,4 @@ struct DecimalLiteralValue final
     unsigned scale = 0;
     bool negative = false;
 };
-}
+} // namespace nativesharp::language

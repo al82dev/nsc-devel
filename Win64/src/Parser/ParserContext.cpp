@@ -12,8 +12,8 @@ namespace nativesharp::parser
 KnownTypeNameSet buildKnownTypeNameSet(std::span<const std::string> knownTypeNames)
 {
     static constexpr std::array<std::string_view, 19> builtinNames = {
-        "void", "bool", "byte", "char", "short", "ushort", "int", "uint", "long", "ulong",
-        "nint", "nuint", "float", "double", "string",
+        "void", "bool", "byte", "char", "short", "ushort", "int", "uint", "long", "ulong", "nint", "nuint", "float",
+        "double", "string",
         // C8 "type root": `object` is a KNOWN TYPE NAME here so that `object x = ...;` parses as
         // a declaration, but it is deliberately NOT a lexer keyword and gets no builtin type key:
         // name lookup resolves it, as a last resort, to NativeSharp.Core.Object (see
@@ -30,9 +30,17 @@ KnownTypeNameSet buildKnownTypeNameSet(std::span<const std::string> knownTypeNam
         "AsyncIterator"};
     KnownTypeNameSet result;
     result.reserve(builtinNames.size() + knownTypeNames.size());
-    for (const std::string_view name : builtinNames) result.emplace(name);
+    for (const std::string_view name : builtinNames)
+    {
+        result.emplace(name);
+    }
     for (const std::string& name : knownTypeNames)
-        if (!name.empty()) result.insert(name);
+    {
+        if (!name.empty())
+        {
+            result.insert(name);
+        }
+    }
     return result;
 }
 
@@ -43,45 +51,26 @@ using lexer::TokenKind;
 
 // Seeds the parser cursor and the nominal names required to disambiguate declarations from
 // expressions. The supplied token span and referenced services must outlive the parser.
-Parser::Parser(
-    std::span<const lexer::Token> tokens,
-    ast::AstArena& arena,
-    diagnostics::DiagnosticEngine& diagnostics,
-    std::span<const std::string> knownTypeNames)
-    : tokens_(tokens),
-      arena_(arena),
-      diagnostics_(diagnostics),
-      knownTypeNames_(buildKnownTypeNameSet(knownTypeNames))
+Parser::Parser(std::span<const lexer::Token> tokens, ast::AstArena& arena, diagnostics::DiagnosticEngine& diagnostics,
+               std::span<const std::string> knownTypeNames)
+    : tokens_(tokens), arena_(arena), diagnostics_(diagnostics), knownTypeNames_(buildKnownTypeNameSet(knownTypeNames))
 {
     buildConditionalQuestionIndex();
     buildComprehensionDelimiterIndex();
 }
 
-Parser::Parser(
-    std::span<const lexer::Token> tokens,
-    ast::AstArena& arena,
-    diagnostics::DiagnosticEngine& diagnostics,
-    const KnownTypeNameSet& sharedKnownTypeNames,
-    const ScopedKnownTypeNames* scopedKnownTypeNames)
-    : tokens_(tokens),
-      arena_(arena),
-      diagnostics_(diagnostics),
-      sharedKnownTypeNames_(&sharedKnownTypeNames),
+Parser::Parser(std::span<const lexer::Token> tokens, ast::AstArena& arena, diagnostics::DiagnosticEngine& diagnostics,
+               const KnownTypeNameSet& sharedKnownTypeNames, const ScopedKnownTypeNames* scopedKnownTypeNames)
+    : tokens_(tokens), arena_(arena), diagnostics_(diagnostics), sharedKnownTypeNames_(&sharedKnownTypeNames),
       scopedKnownTypeNames_(scopedKnownTypeNames)
 {
     buildConditionalQuestionIndex();
     buildComprehensionDelimiterIndex();
 }
 
-Parser::Parser(
-    std::span<const lexer::Token> tokens,
-    ast::AstArena& arena,
-    diagnostics::DiagnosticEngine& diagnostics,
-    const Parser& knownTypeNameParent)
-    : tokens_(tokens),
-      arena_(arena),
-      diagnostics_(diagnostics),
-      knownTypeNameParent_(&knownTypeNameParent),
+Parser::Parser(std::span<const lexer::Token> tokens, ast::AstArena& arena, diagnostics::DiagnosticEngine& diagnostics,
+               const Parser& knownTypeNameParent)
+    : tokens_(tokens), arena_(arena), diagnostics_(diagnostics), knownTypeNameParent_(&knownTypeNameParent),
       metadataSpellings_(knownTypeNameParent.metadataSpellings_),
       cppRangeCandidates_(knownTypeNameParent.cppRangeCandidates_)
 {
@@ -94,7 +83,9 @@ Parser::Parser(
 const lexer::Token& Parser::current() const noexcept
 {
     if (pendingGenericEqual_)
+    {
         return *pendingGenericEqualToken_;
+    }
     return tokens_[index_ < tokens_.size() ? index_ : tokens_.size() - 1];
 }
 
@@ -102,10 +93,10 @@ const lexer::Token& Parser::current() const noexcept
 const lexer::Token& Parser::peek(std::size_t distance) const noexcept
 {
     if (pendingGenericEqual_ && distance == 0U)
+    {
         return *pendingGenericEqualToken_;
-    const std::size_t target = pendingGenericEqual_
-        ? index_ + distance - 1U
-        : index_ + distance;
+    }
+    const std::size_t target = pendingGenericEqual_ ? index_ + distance - 1U : index_ + distance;
     return tokens_[target < tokens_.size() ? target : tokens_.size() - 1];
 }
 
@@ -126,7 +117,9 @@ bool Parser::atContextualKeyword(std::string_view keyword) const noexcept
 bool Parser::startsParenthesizedBlock(std::string_view keyword) const noexcept
 {
     if (!atContextualKeyword(keyword) || peek().kind() != TokenKind::LeftParen)
+    {
         return false;
+    }
 
     std::size_t depth = 0;
     for (std::size_t cursor = index_ + 1U; cursor < tokens_.size(); ++cursor)
@@ -138,20 +131,21 @@ bool Parser::startsParenthesizedBlock(std::string_view keyword) const noexcept
             continue;
         }
         if (kind != TokenKind::RightParen || depth == 0)
+        {
             continue;
+        }
 
         --depth;
         if (depth == 0)
-            return cursor + 1U < tokens_.size() &&
-                tokens_[cursor + 1U].kind() == TokenKind::LeftBrace;
+        {
+            return cursor + 1U < tokens_.size() && tokens_[cursor + 1U].kind() == TokenKind::LeftBrace;
+        }
     }
     return false;
 }
 
 // Consumes an exact contextual keyword or reports ExpectedToken at the unchanged cursor.
-bool Parser::expectContextualKeyword(
-    std::string_view keyword,
-    std::string_view description)
+bool Parser::expectContextualKeyword(std::string_view keyword, std::string_view description)
 {
     if (atContextualKeyword(keyword))
     {
@@ -159,12 +153,9 @@ bool Parser::expectContextualKeyword(
         return true;
     }
 
-    diagnostics_.report(
-        diagnostics::DiagnosticId::ExpectedToken,
-        diagnostics::DiagnosticSeverity::Error,
-        current().range(),
-        "expected " + std::string(description) + ", found '" +
-            std::string(current().lexeme()) + "'");
+    diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                        current().range(),
+                        "expected " + std::string(description) + ", found '" + std::string(current().lexeme()) + "'");
     return false;
 }
 
@@ -204,11 +195,9 @@ bool Parser::expect(TokenKind kind, std::string_view description)
         return true;
     }
 
-    diagnostics_.report(
-        diagnostics::DiagnosticId::ExpectedToken,
-        diagnostics::DiagnosticSeverity::Error,
-        current().range(),
-        "expected " + std::string(description) + ", found '" + std::string(current().lexeme()) + "'");
+    diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                        current().range(),
+                        "expected " + std::string(description) + ", found '" + std::string(current().lexeme()) + "'");
     return false;
 }
 
@@ -246,8 +235,7 @@ void Parser::synchronizeGlobal()
         }
         if (at(TokenKind::RightBrace) || at(TokenKind::KwStruct) || at(TokenKind::KwEnum) ||
             at(TokenKind::KwNamespace) || at(TokenKind::KwUsing) || at(TokenKind::KwExtern) ||
-            at(TokenKind::KwPublic) || at(TokenKind::KwInternal) || at(TokenKind::KwConst) ||
-            canStartTypeAt(index_))
+            at(TokenKind::KwPublic) || at(TokenKind::KwInternal) || at(TokenKind::KwConst) || canStartTypeAt(index_))
         {
             return;
         }
@@ -267,4 +255,4 @@ void Parser::synchronizeStatement()
         consume();
     }
 }
-}
+} // namespace nativesharp::parser

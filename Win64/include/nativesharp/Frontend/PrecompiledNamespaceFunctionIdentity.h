@@ -23,6 +23,7 @@ class DiagnosticEngine;
 namespace nativesharp::frontend
 {
 class ProjectGenericModel;
+
 struct PrecompiledNamespaceFunctionIdentity final
 {
     std::string moduleName;
@@ -31,4 +32,4 @@ struct PrecompiledNamespaceFunctionIdentity final
     std::string signatureKey;
     std::vector<language::EscapeClass> parameterEscapeSummary;
 };
-}
+} // namespace nativesharp::frontend

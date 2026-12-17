@@ -14,4 +14,4 @@ struct ConstructorOwnershipTransfer final
     std::optional<std::size_t> sourceLocalOrdinal;
     std::optional<std::size_t> sourceParameterOrdinal;
 };
-}
+} // namespace nativesharp::frontend

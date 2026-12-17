@@ -7,8 +7,7 @@ namespace nativesharp::frontend
 {
 struct PrecompiledMemberIdentityMatch final
 {
-    PrecompiledMemberIdentityMatchKind kind =
-        PrecompiledMemberIdentityMatchKind::Missing;
+    PrecompiledMemberIdentityMatchKind kind = PrecompiledMemberIdentityMatchKind::Missing;
     const PrecompiledMemberIdentity* identity = nullptr;
 };
-}
+} // namespace nativesharp::frontend

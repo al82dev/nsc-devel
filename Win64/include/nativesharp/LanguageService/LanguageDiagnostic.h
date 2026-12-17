@@ -16,4 +16,4 @@ struct LanguageDiagnostic final
     std::string code;
     std::string message;
 };
-}
+} // namespace nativesharp::language_service

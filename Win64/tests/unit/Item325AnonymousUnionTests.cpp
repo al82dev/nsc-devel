@@ -24,15 +24,13 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 void writeProject(const std::filesystem::path& root, std::string_view name, std::string_view source)
 {
     writeFile(root / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) + "</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", source);
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -42,7 +40,7 @@ nativesharp::ExitCode runDriver(
     error = err.str();
     return code;
 }
-}
+} // namespace
 
 int main()
 {
@@ -90,16 +88,15 @@ public class Program
     tests.expect(members, "anonymous union reaches the project member model (" + error + ")");
     if (members)
     {
-        tests.expect(output.find("AnonymousUnionItem325::Packet+__nsc_anonymous_union_f") !=
-                         std::string::npos,
-            "the anonymous union receives a deterministic nested type identity");
+        tests.expect(output.find("AnonymousUnionItem325::Packet+__nsc_anonymous_union_f") != std::string::npos,
+                     "the anonymous union receives a deterministic nested type identity");
         tests.expect(output.find("field Payload type=type:AnonymousUnionItem325::Packet+__nsc_anonymous_union_f") !=
                          std::string::npos,
-            "the containing struct receives an ordinary union carrier field");
+                     "the containing struct receives an ordinary union carrier field");
         tests.expect(output.find("field AsInt type=builtin:int") != std::string::npos &&
                          output.find("field AsFloat type=builtin:float") != std::string::npos &&
                          output.find("field Bytes type=builtin:byte[4]") != std::string::npos,
-            "members inside the anonymous union belong to its synthesized type");
+                     "members inside the anonymous union belong to its synthesized type");
     }
 
     const std::array<std::string_view, 2> layoutArguments = {"--dump-project-layouts", project};
@@ -111,22 +108,20 @@ public class Program
     {
         tests.expect(output.find("Packet+__nsc_anonymous_union_f") != std::string::npos &&
                          output.find("size=4 align=4 representation=inline-value") != std::string::npos,
-            "the synthesized union overlaps int, float and byte-array alternatives");
+                     "the synthesized union overlaps int, float and byte-array alternatives");
         tests.expect(output.find("name=AsInt type=builtin:int offset=0") != std::string::npos &&
                          output.find("name=AsFloat type=builtin:float offset=0") != std::string::npos &&
-                         output.find("name=Bytes type=builtin:byte[4] offset=0") !=
-                             std::string::npos,
-            "every anonymous-union alternative starts at offset zero");
-        tests.expect(output.find("struct type:AnonymousUnionItem325::Packet size=12 align=4") !=
-                         std::string::npos,
-            "the union carrier participates inline in the containing struct layout");
+                         output.find("name=Bytes type=builtin:byte[4] offset=0") != std::string::npos,
+                     "every anonymous-union alternative starts at offset zero");
+        tests.expect(output.find("struct type:AnonymousUnionItem325::Packet size=12 align=4") != std::string::npos,
+                     "the union carrier participates inline in the containing struct layout");
         tests.expect(output.find("name=Payload type=type:AnonymousUnionItem325::Packet+__nsc_anonymous_union_f") !=
-                         std::string::npos && output.find("offset=4 size=4 align=4") != std::string::npos,
-            "the carrier retains its own field identity, offset, size and alignment");
+                             std::string::npos &&
+                         output.find("offset=4 size=4 align=4") != std::string::npos,
+                     "the carrier retains its own field identity, offset, size and alignment");
     }
 
-    const std::array<std::string_view, 3> llvmArguments = {
-        "--dump-project-oop-llvm", project, "-O0"};
+    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", project, "-O0"};
     output.clear();
     error.clear();
     const bool llvm = runDriver(llvmArguments, output, error) == ExitCode::Success;
@@ -134,14 +129,14 @@ public class Program
     if (llvm)
     {
         tests.expect(output.find("getelementptr i8, ptr") != std::string::npos,
-            "anonymous-union alternatives use ordinary byte-offset address lowering");
+                     "anonymous-union alternatives use ordinary byte-offset address lowering");
         tests.expect(output.find("%local0.addr = alloca [12 x i8], align 4") != std::string::npos,
-            "LLVM materializes the complete containing value with its inline union payload");
+                     "LLVM materializes the complete containing value with its inline union payload");
     }
 
     const std::string executable = (valid / "AnonymousUnion.exe").string();
-    const std::array<std::string_view, 5> executableArguments = {
-        "-O0", "--emit-project-oop-exe", project, "-o", executable};
+    const std::array<std::string_view, 5> executableArguments = {"-O0", "--emit-project-oop-exe", project, "-o",
+                                                                 executable};
     output.clear();
     error.clear();
     const bool emitted = runDriver(executableArguments, output, error) == ExitCode::Success;
@@ -149,7 +144,7 @@ public class Program
     if (emitted)
     {
         tests.expect(std::system(("\"" + executable + "\"").c_str()) == 0,
-            "overlapping anonymous-union stores and loads execute with result 42");
+                     "overlapping anonymous-union stores and loads execute with result 42");
     }
 
     const auto nested = root / "nested";
@@ -174,12 +169,11 @@ class Program
 }
 )NS");
     const std::string nestedProject = (nested / "NestedAnonymousUnionItem325.nsproj").string();
-    const std::array<std::string_view, 3> nestedArguments = {
-        "--dump-project-oop-llvm", nestedProject, "-O0"};
+    const std::array<std::string_view, 3> nestedArguments = {"--dump-project-oop-llvm", nestedProject, "-O0"};
     output.clear();
     error.clear();
     tests.expect(runDriver(nestedArguments, output, error) == ExitCode::Success,
-        "anonymous unions nest inside anonymous structs without flattening ownership (" + error + ")");
+                 "anonymous unions nest inside anonymous structs without flattening ownership (" + error + ")");
 
     const auto packed = root / "packed";
     writeProject(packed, "PackedAnonymousUnionItem325", R"NS(
@@ -191,8 +185,7 @@ struct Wire
 }
 )NS");
     const std::string packedProject = (packed / "PackedAnonymousUnionItem325.nsproj").string();
-    const std::array<std::string_view, 2> packedArguments = {
-        "--dump-project-layouts", packedProject};
+    const std::array<std::string_view, 2> packedArguments = {"--dump-project-layouts", packedProject};
     output.clear();
     error.clear();
     const bool packedOk = runDriver(packedArguments, output, error) == ExitCode::Success;
@@ -202,10 +195,11 @@ struct Wire
         tests.expect(output.find("size=4 align=1 representation=inline-value") != std::string::npos &&
                          output.find("struct type:PackedAnonymousUnionItem325::Wire size=13 align=1") !=
                              std::string::npos,
-            "pack(1) fixes the anonymous union and containing wire layout");
+                     "pack(1) fixes the anonymous union and containing wire layout");
         tests.expect(output.find("name=Payload type=type:PackedAnonymousUnionItem325::Wire+__nsc_anonymous_union_f") !=
-                         std::string::npos && output.find("offset=8 size=4 align=1") != std::string::npos,
-            "at(8) applies to the carrier while pack(1) remains on the anonymous union");
+                             std::string::npos &&
+                         output.find("offset=8 size=4 align=1") != std::string::npos,
+                     "at(8) applies to the carrier while pack(1) remains on the anonymous union");
     }
 
     const auto partial = root / "partial-files";
@@ -223,8 +217,7 @@ public partial class Host
 }
 )NS");
     const std::string partialProject = (partial / "PartialAnonymousUnionItem325.nsproj").string();
-    const std::array<std::string_view, 2> partialArguments = {
-        "--dump-project-layouts", partialProject};
+    const std::array<std::string_view, 2> partialArguments = {"--dump-project-layouts", partialProject};
     output.clear();
     error.clear();
     const bool partialOk = runDriver(partialArguments, output, error) == ExitCode::Success;
@@ -232,11 +225,10 @@ public partial class Host
     if (partialOk)
     {
         const std::size_t first = output.find("Host+__nsc_anonymous_union_f");
-        const std::size_t second = first == std::string::npos
-            ? std::string::npos
-            : output.find("Host+__nsc_anonymous_union_f", first + 1);
+        const std::size_t second =
+            first == std::string::npos ? std::string::npos : output.find("Host+__nsc_anonymous_union_f", first + 1);
         tests.expect(first != std::string::npos && second != std::string::npos,
-            "file identity plus source offset gives each anonymous union a distinct nested type");
+                     "file identity plus source offset gives each anonymous union a distinct nested type");
     }
 
     return tests.resultKeeping(root);

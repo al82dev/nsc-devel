@@ -11,4 +11,4 @@ struct HirAtomicCallPlan final
     std::size_t valueArgumentCount;
     ProjectOopHirNodeKind hirKind;
 };
-}
+} // namespace nativesharp::frontend

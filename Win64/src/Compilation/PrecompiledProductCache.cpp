@@ -17,23 +17,21 @@ void PrecompiledProductCache::setRoot(std::filesystem::path root)
     storage_.setRoot(std::move(root) / "sources");
 }
 
-bool PrecompiledProductCache::restore(
-    std::string_view key,
-    std::string& publicApi,
-    std::string& publicTemplates,
-    bool& hit,
-    std::string& error) const
+bool PrecompiledProductCache::restore(std::string_view key, std::string& publicApi, std::string& publicTemplates,
+                                      bool& hit, std::string& error) const
 {
     hit = false;
     std::string payload;
-    if (!storage_.restore(key, payload, hit, error) || !hit) return false;
+    if (!storage_.restore(key, payload, hit, error) || !hit)
+    {
+        return false;
+    }
     frontend::internal::CachePayloadReader reader(payload);
     std::string schema;
     std::string restoredApi;
     std::string restoredTemplates;
-    if (!reader.string(schema) || schema != productSchema ||
-        !reader.string(restoredApi) || !reader.string(restoredTemplates) ||
-        !reader.remaining().empty())
+    if (!reader.string(schema) || schema != productSchema || !reader.string(restoredApi) ||
+        !reader.string(restoredTemplates) || !reader.remaining().empty())
     {
         storage_.quarantine(key);
         hit = false;
@@ -44,11 +42,8 @@ bool PrecompiledProductCache::restore(
     return true;
 }
 
-bool PrecompiledProductCache::store(
-    std::string_view key,
-    std::string_view publicApi,
-    std::string_view publicTemplates,
-    std::string& error) const
+bool PrecompiledProductCache::store(std::string_view key, std::string_view publicApi, std::string_view publicTemplates,
+                                    std::string& error) const
 {
     std::string payload;
     frontend::internal::CachePayloadWriter::string(payload, productSchema);

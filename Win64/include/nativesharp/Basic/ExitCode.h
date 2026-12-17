@@ -9,4 +9,4 @@ enum class ExitCode : int
     CommandLineError = 2,
     InternalError = 70
 };
-}
+} // namespace nativesharp

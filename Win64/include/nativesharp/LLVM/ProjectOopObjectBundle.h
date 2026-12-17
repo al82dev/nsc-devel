@@ -24,12 +24,11 @@ public:
     std::span<const std::filesystem::path> objectFiles() const noexcept;
     // External objects stay in this bundle's owned temporary directory until linking finishes.
     bool appendGeneratedObjects(std::size_t count,
-        const std::function<bool(std::span<const std::filesystem::path>, std::string&)>& emit,
-        std::string& error);
+                                const std::function<bool(std::span<const std::filesystem::path>, std::string&)>& emit,
+                                std::string& error);
     // T12-02: streaming single-object append with deterministic numbering.
-    bool appendGeneratedObject(
-        const std::function<bool(const std::filesystem::path&, std::string&)>& emit,
-        std::string& error);
+    bool appendGeneratedObject(const std::function<bool(const std::filesystem::path&, std::string&)>& emit,
+                               std::string& error);
     bool hasGeneratedNativeObjects() const noexcept;
     std::span<const std::filesystem::path> generatedNativeObjectFiles() const noexcept;
     const std::string& combinedLlvmText() const noexcept;
@@ -90,4 +89,4 @@ private:
     bool thinLtoInternalized_ = false;
     std::vector<CodeUnitTelemetry> codeUnitTelemetry_;
 };
-}
+} // namespace nativesharp::llvm_backend

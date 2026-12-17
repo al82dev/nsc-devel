@@ -6,14 +6,14 @@ class CompilationJobPolicy;
 
 class CompilationJobPolicyScope final
 {
-  public:
-    explicit CompilationJobPolicyScope(const CompilationJobPolicy &policy) noexcept;
+public:
+    explicit CompilationJobPolicyScope(const CompilationJobPolicy& policy) noexcept;
     ~CompilationJobPolicyScope();
 
-    CompilationJobPolicyScope(const CompilationJobPolicyScope &) = delete;
-    CompilationJobPolicyScope &operator=(const CompilationJobPolicyScope &) = delete;
+    CompilationJobPolicyScope(const CompilationJobPolicyScope&) = delete;
+    CompilationJobPolicyScope& operator=(const CompilationJobPolicyScope&) = delete;
 
-  private:
-    const CompilationJobPolicy *previous_;
+private:
+    const CompilationJobPolicy* previous_;
 };
 } // namespace nativesharp::driver

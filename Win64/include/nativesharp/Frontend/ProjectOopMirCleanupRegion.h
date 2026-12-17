@@ -25,7 +25,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 struct ProjectOopMirCleanupRegion final
@@ -39,4 +38,4 @@ struct ProjectOopMirCleanupRegion final
     sema::OwnershipKind ownership = sema::OwnershipKind::None;
     bool automaticDestruction = false;
 };
-}
+} // namespace nativesharp::frontend

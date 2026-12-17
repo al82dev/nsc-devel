@@ -11,4 +11,4 @@ enum class RecordDerive : std::uint8_t
     Print = 1U << 2U,
     Clone = 1U << 3U
 };
-}
+} // namespace nativesharp::language

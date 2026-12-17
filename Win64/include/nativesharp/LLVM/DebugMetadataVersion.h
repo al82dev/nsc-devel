@@ -8,4 +8,4 @@ namespace nativesharp::llvm_backend
 // projection that preserves T01 static-initialization helpers and lexical condition/static locals.
 inline constexpr std::uint32_t kDebugMetadataMajor = 1;
 inline constexpr std::uint32_t kDebugMetadataMinor = 1;
-}
+} // namespace nativesharp::llvm_backend

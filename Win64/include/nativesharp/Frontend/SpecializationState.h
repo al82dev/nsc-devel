@@ -15,4 +15,4 @@ enum class SpecializationState : std::uint8_t
     Ready = 3,
     Failed = 4,
 };
-}
+} // namespace nativesharp::frontend

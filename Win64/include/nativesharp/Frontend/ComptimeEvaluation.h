@@ -14,4 +14,4 @@ struct ComptimeEvaluation final
     std::string dependencyDigest;
     bool cacheHit = false;
 };
-}
+} // namespace nativesharp::frontend

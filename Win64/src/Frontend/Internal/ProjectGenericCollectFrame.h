@@ -12,4 +12,4 @@ struct ProjectGenericModel::CollectFrame final
     std::string ownerName;
     bool insideGenericType = false;
 };
-}
+} // namespace nativesharp::frontend

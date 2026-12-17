@@ -21,4 +21,4 @@ std::string_view outputFailureKindName(OutputFailureKind kind) noexcept;
 #if defined(_WIN32)
 OutputFailureKind classifyWindowsOutputError(unsigned long code) noexcept;
 #endif
-}
+} // namespace nativesharp::basic

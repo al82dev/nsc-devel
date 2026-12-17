@@ -28,21 +28,22 @@ constexpr std::string_view kReferenceModule = "__nsc_snapshot_reference";
 // ES: Primero la biblioteca recién escrita y luego cada referencia de biblioteca del grafo del
 //     productor, para que la clausura binaria de la nueva biblioteca resuelva a los mismos
 //     artefactos que usó el productor.
-std::vector<compilation::LibraryReference> referenceLibraries(
-    const compilation::ProjectGraph &graph,
-    const std::filesystem::path &metadataPath)
+std::vector<compilation::LibraryReference> referenceLibraries(const compilation::ProjectGraph& graph,
+                                                              const std::filesystem::path& metadataPath)
 {
     std::filesystem::path libraryPath = metadataPath;
     libraryPath.replace_extension(".lib");
     std::vector<compilation::LibraryReference> references = {
         {libraryPath, metadataPath, {}, compilation::PrecompiledProductSidecarCodec::pathForMetadata(metadataPath)}};
     std::set<std::string> seen = {foldedPathKey(metadataPath)};
-    for (const compilation::Project &project : graph.projects())
+    for (const compilation::Project& project : graph.projects())
     {
-        for (const compilation::LibraryReference &reference : project.libraryReferences())
+        for (const compilation::LibraryReference& reference : project.libraryReferences())
         {
             if (seen.insert(foldedPathKey(reference.metadataPath)).second)
+            {
                 references.push_back(reference);
+            }
         }
     }
     return references;
@@ -54,14 +55,16 @@ std::vector<compilation::LibraryReference> referenceLibraries(
 // ES: La cabecera del snapshot de la unidad de API capturada: cada otro módulo de la compilación de
 //     referencia con el digest de su NSMETA, y la forma del árbol de API indexado antes de que lo
 //     mutara cualquier fase.
-bool captureSnapshotHeader(const frontend::ProjectCompilation &reference,
-                           const frontend::PrecompiledSnapshotUnit &capture,
-                           compilation::PrecompiledSemanticSnapshot &snapshot, std::string &error)
+bool captureSnapshotHeader(const frontend::ProjectCompilation& reference,
+                           const frontend::PrecompiledSnapshotUnit& capture,
+                           compilation::PrecompiledSemanticSnapshot& snapshot, std::string& error)
 {
-    for (const frontend::PrecompiledSyntaxModule &module : reference.precompiledModules())
+    for (const frontend::PrecompiledSyntaxModule& module : reference.precompiledModules())
     {
         if (module.moduleName == capture.moduleName)
+        {
             continue;
+        }
         if (module.metadataDigest.size() != 64U)
         {
             error = "dependency '" + module.moduleName + "' has no NSMETA digest";
@@ -75,21 +78,25 @@ bool captureSnapshotHeader(const frontend::ProjectCompilation &reference,
     return true;
 }
 
-using SectionCapture = bool (*)(const frontend::ProjectCompilation &, const frontend::PrecompiledSnapshotUnit &,
-                                std::string &, std::string &);
+using SectionCapture = bool (*)(const frontend::ProjectCompilation&, const frontend::PrecompiledSnapshotUnit&,
+                                std::string&, std::string&);
 
 // EN: Captures one model section; on failure the model is recorded as skipped with its reason.
 // ES: Captura la sección de un modelo; si falla, el modelo queda como omitido con su razón.
-void captureSection(std::string_view model, SectionCapture captureModel, const frontend::ProjectCompilation &reference,
-                    const frontend::PrecompiledSnapshotUnit &capture,
-                    compilation::PrecompiledSemanticSnapshot &snapshot, std::string &skipped)
+void captureSection(std::string_view model, SectionCapture captureModel, const frontend::ProjectCompilation& reference,
+                    const frontend::PrecompiledSnapshotUnit& capture,
+                    compilation::PrecompiledSemanticSnapshot& snapshot, std::string& skipped)
 {
     std::string payload;
     std::string error;
     if (captureModel(reference, capture, payload, error))
+    {
         snapshot.sections.push_back({std::string(model), std::move(payload)});
+    }
     else
+    {
         skipped += " " + std::string(model) + "=" + error;
+    }
 }
 
 // EN: Plan item 2.2: captures the section of every model; a model whose capture fails gets no
@@ -97,9 +104,9 @@ void captureSection(std::string_view model, SectionCapture captureModel, const f
 // ES: Punto 2.2 del plan: captura la sección de cada modelo; un modelo cuya captura falla no lleva
 //     sección, así que los consumidores analizan ese modelo como hoy. Regresa los modelos omitidos
 //     y sus razones.
-std::string captureSnapshotSections(const frontend::ProjectCompilation &reference,
-                                    const frontend::PrecompiledSnapshotUnit &capture,
-                                    compilation::PrecompiledSemanticSnapshot &snapshot)
+std::string captureSnapshotSections(const frontend::ProjectCompilation& reference,
+                                    const frontend::PrecompiledSnapshotUnit& capture,
+                                    compilation::PrecompiledSemanticSnapshot& snapshot)
 {
     std::string skipped;
     captureSection("names", frontend::captureNameSnapshot, reference, capture, snapshot, skipped);
@@ -121,13 +128,15 @@ std::string captureSnapshotSections(const frontend::ProjectCompilation &referenc
 //     snapshot; the four products stay exactly as written.
 // ES: Punto 2.3 del plan: reescribe de forma transaccional el `.nsproducts` de la biblioteca como
 //     v2 con el snapshot; los cuatro productos quedan exactamente como se escribieron.
-bool writeSnapshotSidecar(const frontend::ProjectCompilation &reference, const std::filesystem::path &metadataPath,
-                          const compilation::PrecompiledSemanticSnapshot &snapshot, std::string &error)
+bool writeSnapshotSidecar(const frontend::ProjectCompilation& reference, const std::filesystem::path& metadataPath,
+                          const compilation::PrecompiledSemanticSnapshot& snapshot, std::string& error)
 {
-    const compilation::LibraryMetadataRepositoryEntry *const metadata =
+    const compilation::LibraryMetadataRepositoryEntry* const metadata =
         reference.libraryMetadataRepository().load(metadataPath, error);
     if (metadata == nullptr)
+    {
         return false;
+    }
     compilation::PrecompiledProductSidecar sidecar;
     if (!compilation::PrecompiledProductSidecarCodec::read(
             compilation::PrecompiledProductSidecarCodec::pathForMetadata(metadataPath), metadata->bytes(), sidecar,
@@ -138,13 +147,13 @@ bool writeSnapshotSidecar(const frontend::ProjectCompilation &reference, const s
     sidecar.publicApiSnapshot = compilation::PrecompiledSemanticSnapshotCodec::encode(snapshot);
     return compilation::PrecompiledProductSidecarCodec::write(metadataPath, sidecar, metadata->bytes(), error);
 }
-}
+} // namespace
 
-bool buildPrecompiledSnapshotReference(const frontend::ProjectCompilation &producer,
-                                       const std::filesystem::path &metadataPath,
-                                       frontend::ProjectCompilation &reference, std::string &error)
+bool buildPrecompiledSnapshotReference(const frontend::ProjectCompilation& producer,
+                                       const std::filesystem::path& metadataPath,
+                                       frontend::ProjectCompilation& reference, std::string& error)
 {
-    const compilation::ProjectGraph *const graph = producer.projectGraph();
+    const compilation::ProjectGraph* const graph = producer.projectGraph();
     if (graph == nullptr || graph->rootProject() == nullptr)
     {
         error = "producer has no project graph";
@@ -160,7 +169,9 @@ bool buildPrecompiledSnapshotReference(const frontend::ProjectCompilation &produ
     const std::filesystem::path projectFile = directory / (std::string(kReferenceModule) + ".nsproj");
     compilation::ProjectSourceSet sources(directory);
     if (!sources.finalize(error, true))
+    {
         return false;
+    }
     std::vector<compilation::Project> projects;
     projects.emplace_back(projectFile, std::string(kReferenceModule), compilation::ProjectOutputKind::Library,
                           std::move(sources), std::vector<std::filesystem::path>{},
@@ -174,38 +185,49 @@ bool buildPrecompiledSnapshotReference(const frontend::ProjectCompilation &produ
     //     dependencias de biblioteca del productor.
     if (activeExecutionScope != nullptr && activeExecutionScope->reportTiming)
     {
-        auto *const output = &activeExecutionScope->output;
-        reference.setReportSink([output](std::string_view line) {
-            constexpr std::string_view loadPrefix = "precompiled-snapshot: ";
-            if (line.starts_with(loadPrefix))
-                *output << "precompiled-snapshot-reference-load: " << line.substr(loadPrefix.size()) << '\n';
-        });
+        auto* const output = &activeExecutionScope->output;
+        reference.setReportSink(
+            [output](std::string_view line)
+            {
+                constexpr std::string_view loadPrefix = "precompiled-snapshot: ";
+                if (line.starts_with(loadPrefix))
+                {
+                    *output << "precompiled-snapshot-reference-load: " << line.substr(loadPrefix.size()) << '\n';
+                }
+            });
     }
     if (!compilation::preparePrecompiledProject(compilation::ProjectGraph(projectFile, std::move(projects)),
                                                 producer.projectLoadOptions(), reference, error))
+    {
         return false;
+    }
     return reference.compileProjectObjectLayouts(projectFile, error);
 }
 
-void publishPrecompiledSnapshot(const frontend::ProjectCompilation &compilation,
-                                const std::filesystem::path &metadataPath)
+void publishPrecompiledSnapshot(const frontend::ProjectCompilation& compilation,
+                                const std::filesystem::path& metadataPath)
 {
     try
     {
         frontend::ProjectCompilation reference;
         std::string error;
-        const bool built = measureDriverPhase("precompiled-snapshot-reference", [&]
-                                              { return buildPrecompiledSnapshotReference(
-                                                    compilation, metadataPath, reference, error); });
+        const bool built = measureDriverPhase("precompiled-snapshot-reference",
+                                              [&]
+                                              {
+                                                  return buildPrecompiledSnapshotReference(compilation, metadataPath,
+                                                                                           reference, error);
+                                              });
         // EN: Plan item 2.4: any failure leaves the v1 `.nsproducts` as written; the library is
         //     published anyway and consumers take today's path.
         // ES: Punto 2.4 del plan: cualquier falla deja el `.nsproducts` v1 tal como se escribió; la
         //     biblioteca se publica igual y los consumidores van por la ruta de hoy.
         compilation::PrecompiledSemanticSnapshot snapshot;
-        const frontend::PrecompiledSnapshotUnit *const capture =
+        const frontend::PrecompiledSnapshotUnit* const capture =
             built ? reference.precompiledSnapshotCapture() : nullptr;
         if (built && capture == nullptr)
+        {
             error = "the library has no restored API unit";
+        }
         std::string skipped;
         const bool written = capture != nullptr && captureSnapshotHeader(reference, *capture, snapshot, error) &&
                              (skipped = captureSnapshotSections(reference, *capture, snapshot), true) &&
@@ -213,18 +235,22 @@ void publishPrecompiledSnapshot(const frontend::ProjectCompilation &compilation,
         if (activeExecutionScope != nullptr && activeExecutionScope->reportTiming)
         {
             std::string sections;
-            for (const compilation::PrecompiledSnapshotSection &section : snapshot.sections)
+            for (const compilation::PrecompiledSnapshotSection& section : snapshot.sections)
+            {
                 sections += (sections.empty() ? "" : ",") + section.model;
+            }
             activeExecutionScope->output << "precompiled-snapshot-reference: "
                                          << (written ? "written sections=" + sections + skipped
                                                      : "not-written " + error)
                                          << '\n';
         }
     }
-    catch (const std::exception &exception)
+    catch (const std::exception& exception)
     {
         if (activeExecutionScope != nullptr && activeExecutionScope->reportTiming)
+        {
             activeExecutionScope->output << "precompiled-snapshot-reference: failed " << exception.what() << '\n';
+        }
     }
 }
 } // namespace nativesharp::driver

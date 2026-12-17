@@ -9,8 +9,8 @@
 #include <vector>
 
 #if defined(_WIN32)
-#  define WIN32_LEAN_AND_MEAN
-#  include <windows.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #endif
 
 namespace nativesharp::llvm_backend
@@ -32,9 +32,8 @@ HANDLE duplicateStandardHandle(DWORD identifier, DWORD nullAccess)
     const HANDLE source = ::GetStdHandle(identifier);
     HANDLE duplicate = INVALID_HANDLE_VALUE;
     if (source != nullptr && source != INVALID_HANDLE_VALUE &&
-        ::DuplicateHandle(
-            ::GetCurrentProcess(), source, ::GetCurrentProcess(), &duplicate, 0, TRUE,
-            DUPLICATE_SAME_ACCESS))
+        ::DuplicateHandle(::GetCurrentProcess(), source, ::GetCurrentProcess(), &duplicate, 0, TRUE,
+                          DUPLICATE_SAME_ACCESS))
     {
         return duplicate;
     }
@@ -42,9 +41,8 @@ HANDLE duplicateStandardHandle(DWORD identifier, DWORD nullAccess)
     SECURITY_ATTRIBUTES security{};
     security.nLength = sizeof(security);
     security.bInheritHandle = TRUE;
-    return ::CreateFileW(
-        L"NUL", nullAccess, FILE_SHARE_READ | FILE_SHARE_WRITE, &security, OPEN_EXISTING,
-        FILE_ATTRIBUTE_NORMAL, nullptr);
+    return ::CreateFileW(L"NUL", nullAccess, FILE_SHARE_READ | FILE_SHARE_WRITE, &security, OPEN_EXISTING,
+                         FILE_ATTRIBUTE_NORMAL, nullptr);
 }
 
 std::wstring currentExecutablePath()
@@ -52,11 +50,19 @@ std::wstring currentExecutablePath()
     std::vector<wchar_t> buffer(1024);
     for (;;)
     {
-        const DWORD length =
-            ::GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-        if (length == 0) return {};
-        if (length < buffer.size() - 1) return std::wstring(buffer.data(), length);
-        if (buffer.size() >= 32768) return {};
+        const DWORD length = ::GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+        if (length == 0)
+        {
+            return {};
+        }
+        if (length < buffer.size() - 1)
+        {
+            return std::wstring(buffer.data(), length);
+        }
+        if (buffer.size() >= 32768)
+        {
+            return {};
+        }
         buffer.resize(buffer.size() * 2);
     }
 }
@@ -66,10 +72,7 @@ std::wstring widenAscii(std::string_view text)
     return std::wstring(text.begin(), text.end());
 }
 
-bool createStandardErrorCapture(
-    LlvmTraceChildResult& result,
-    std::filesystem::path& capturePath,
-    HANDLE& capturedError)
+bool createStandardErrorCapture(LlvmTraceChildResult& result, std::filesystem::path& capturePath, HANDLE& capturedError)
 {
     wchar_t temporaryDirectory[MAX_PATH + 1]{};
     const DWORD directoryLength = ::GetTempPathW(MAX_PATH, temporaryDirectory);
@@ -90,10 +93,12 @@ bool createStandardErrorCapture(
     SECURITY_ATTRIBUTES security{};
     security.nLength = sizeof(security);
     security.bInheritHandle = TRUE;
-    capturedError = ::CreateFileW(
-        temporaryFile, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, &security,
-        CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
-    if (capturedError != INVALID_HANDLE_VALUE) return true;
+    capturedError = ::CreateFileW(temporaryFile, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, &security,
+                                  CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
+    if (capturedError != INVALID_HANDLE_VALUE)
+    {
+        return true;
+    }
 
     result.launchError = windowsFailure("CreateFileW(stderr capture)");
     std::error_code ignored;
@@ -101,21 +106,23 @@ bool createStandardErrorCapture(
     return false;
 }
 
-bool createTraceChildProcess(
-    const std::wstring& executable,
-    std::string_view childArgument,
-    const std::filesystem::path& capturePath,
-    HANDLE capturedError,
-    PROCESS_INFORMATION& process,
-    LlvmTraceChildResult& result)
+bool createTraceChildProcess(const std::wstring& executable, std::string_view childArgument,
+                             const std::filesystem::path& capturePath, HANDLE capturedError,
+                             PROCESS_INFORMATION& process, LlvmTraceChildResult& result)
 {
     const HANDLE childInput = duplicateStandardHandle(STD_INPUT_HANDLE, GENERIC_READ);
     const HANDLE childOutput = duplicateStandardHandle(STD_OUTPUT_HANDLE, GENERIC_WRITE);
     if (childInput == INVALID_HANDLE_VALUE || childOutput == INVALID_HANDLE_VALUE)
     {
         result.launchError = windowsFailure("duplicate standard handles");
-        if (childInput != INVALID_HANDLE_VALUE) ::CloseHandle(childInput);
-        if (childOutput != INVALID_HANDLE_VALUE) ::CloseHandle(childOutput);
+        if (childInput != INVALID_HANDLE_VALUE)
+        {
+            ::CloseHandle(childInput);
+        }
+        if (childOutput != INVALID_HANDLE_VALUE)
+        {
+            ::CloseHandle(childOutput);
+        }
         ::CloseHandle(capturedError);
         std::error_code ignored;
         std::filesystem::remove(capturePath, ignored);
@@ -134,14 +141,16 @@ bool createTraceChildProcess(
     startup.hStdInput = childInput;
     startup.hStdOutput = childOutput;
     startup.hStdError = capturedError;
-    const BOOL created = ::CreateProcessW(
-        executable.c_str(), mutableCommand.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr,
-        &startup, &process);
+    const BOOL created = ::CreateProcessW(executable.c_str(), mutableCommand.data(), nullptr, nullptr, TRUE, 0, nullptr,
+                                          nullptr, &startup, &process);
     const DWORD creationError = created ? ERROR_SUCCESS : ::GetLastError();
     ::CloseHandle(childInput);
     ::CloseHandle(childOutput);
     ::CloseHandle(capturedError);
-    if (created) return true;
+    if (created)
+    {
+        return true;
+    }
 
     ::SetLastError(creationError);
     result.launchError = windowsFailure("CreateProcessW");
@@ -150,11 +159,8 @@ bool createTraceChildProcess(
     return false;
 }
 
-bool waitForTraceChild(
-    PROCESS_INFORMATION& process,
-    const std::filesystem::path& capturePath,
-    LlvmTraceChildResult& result,
-    DWORD& exitCode)
+bool waitForTraceChild(PROCESS_INFORMATION& process, const std::filesystem::path& capturePath,
+                       LlvmTraceChildResult& result, DWORD& exitCode)
 {
     const DWORD waitResult = ::WaitForSingleObject(process.hProcess, INFINITE);
     if (waitResult != WAIT_OBJECT_0)
@@ -185,10 +191,7 @@ bool waitForTraceChild(
     return false;
 }
 
-void readCapturedStandardError(
-    const std::filesystem::path& capturePath,
-    DWORD exitCode,
-    LlvmTraceChildResult& result)
+void readCapturedStandardError(const std::filesystem::path& capturePath, DWORD exitCode, LlvmTraceChildResult& result)
 {
     // Modo texto a proposito: el hijo escribio CRLF y el padre volvera a escribir el diagnostico
     // por su propio stream de texto. Leer en binario conservaria el CR y produciria `\r\r\n` al
@@ -212,7 +215,7 @@ void readCapturedStandardError(
     std::filesystem::remove(capturePath, ignored);
 }
 #endif
-}
+} // namespace
 
 void setLlvmProcessTraceActive(bool active) noexcept
 {
@@ -230,16 +233,13 @@ bool llvmProcessTraceRequired(std::span<const std::string_view> arguments) noexc
     bool traceRequested = false;
     for (const std::string_view argument : arguments)
     {
-        optimizedPipeline = optimizedPipeline ||
-            argument == "-O1" || argument == "-O2" || argument == "-O3";
+        optimizedPipeline = optimizedPipeline || argument == "-O1" || argument == "-O2" || argument == "-O3";
         traceRequested = traceRequested || argument == "--llvm-pass-trace";
     }
     return optimizedPipeline && traceRequested;
 }
 
-bool runCurrentExecutableWithCapturedStandardError(
-    std::string_view childArgument,
-    LlvmTraceChildResult& result)
+bool runCurrentExecutableWithCapturedStandardError(std::string_view childArgument, LlvmTraceChildResult& result)
 {
     result = LlvmTraceChildResult{};
 #if defined(_WIN32)
@@ -252,12 +252,20 @@ bool runCurrentExecutableWithCapturedStandardError(
 
     std::filesystem::path capturePath;
     HANDLE capturedError = INVALID_HANDLE_VALUE;
-    if (!createStandardErrorCapture(result, capturePath, capturedError)) return false;
+    if (!createStandardErrorCapture(result, capturePath, capturedError))
+    {
+        return false;
+    }
     PROCESS_INFORMATION process{};
-    if (!createTraceChildProcess(
-            executable, childArgument, capturePath, capturedError, process, result)) return false;
+    if (!createTraceChildProcess(executable, childArgument, capturePath, capturedError, process, result))
+    {
+        return false;
+    }
     DWORD exitCode = 0;
-    if (!waitForTraceChild(process, capturePath, result, exitCode)) return true;
+    if (!waitForTraceChild(process, capturePath, result, exitCode))
+    {
+        return true;
+    }
     readCapturedStandardError(capturePath, exitCode, result);
     return true;
 #else
@@ -266,4 +274,4 @@ bool runCurrentExecutableWithCapturedStandardError(
     return false;
 #endif
 }
-}
+} // namespace nativesharp::llvm_backend

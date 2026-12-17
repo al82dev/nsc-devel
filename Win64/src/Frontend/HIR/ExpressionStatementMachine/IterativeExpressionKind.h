@@ -82,4 +82,4 @@ enum class IterativeExpressionKind : std::uint8_t
     NullConditionalField,
     RangeSlice,
 };
-}
+} // namespace nativesharp::frontend::internal

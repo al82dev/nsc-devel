@@ -11,4 +11,4 @@ struct LanguageSemanticToken final
     LanguageSymbolKind kind = LanguageSymbolKind::Variable;
     bool declaration = false;
 };
-}
+} // namespace nativesharp::language_service

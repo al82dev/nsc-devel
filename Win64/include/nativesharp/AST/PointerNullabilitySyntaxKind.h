@@ -8,4 +8,4 @@ enum class PointerNullabilitySyntaxKind
     Nullable,
     NonNull
 };
-}
+} // namespace nativesharp::ast

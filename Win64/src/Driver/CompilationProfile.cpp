@@ -4,8 +4,14 @@ namespace nativesharp::driver
 {
 std::optional<CompilationProfile> parseCompilationProfile(std::string_view name) noexcept
 {
-    if (name == "debug") return CompilationProfile::Debug;
-    if (name == "release") return CompilationProfile::Release;
+    if (name == "debug")
+    {
+        return CompilationProfile::Debug;
+    }
+    if (name == "release")
+    {
+        return CompilationProfile::Release;
+    }
     return std::nullopt;
 }
 
@@ -13,18 +19,18 @@ std::string_view compilationProfileName(CompilationProfile profile) noexcept
 {
     switch (profile)
     {
-        case CompilationProfile::Debug:
-            return "debug";
-        case CompilationProfile::Release:
-            return "release";
+    case CompilationProfile::Debug:
+        return "debug";
+    case CompilationProfile::Release:
+        return "release";
     }
     return {};
 }
 
-CompilationProfileSettings resolveCompilationProfile(
-    std::optional<CompilationProfile> profile,
-    std::optional<llvm_backend::LlvmOptimizationLevel> explicitOptimization,
-    std::optional<llvm_backend::DebugInformationKind> explicitDebugInformation) noexcept
+CompilationProfileSettings
+resolveCompilationProfile(std::optional<CompilationProfile> profile,
+                          std::optional<llvm_backend::LlvmOptimizationLevel> explicitOptimization,
+                          std::optional<llvm_backend::DebugInformationKind> explicitDebugInformation) noexcept
 {
     CompilationProfileSettings resolved;
     if (profile == CompilationProfile::Debug)
@@ -39,9 +45,13 @@ CompilationProfileSettings resolveCompilationProfile(
     }
 
     if (explicitOptimization.has_value())
+    {
         resolved.optimizationLevel = *explicitOptimization;
+    }
     if (explicitDebugInformation.has_value())
+    {
         resolved.debugInformation = *explicitDebugInformation;
+    }
     return resolved;
 }
-}
+} // namespace nativesharp::driver

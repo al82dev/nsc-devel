@@ -20,9 +20,8 @@
 namespace nativesharp::parser
 {
 using lexer::TokenKind;
-Parser::ExpressionIterationMachine::ExpressionIterationMachine(
-    Parser& parser,
-    bool conditionalOnly) noexcept
+
+Parser::ExpressionIterationMachine::ExpressionIterationMachine(Parser& parser, bool conditionalOnly) noexcept
     : parser_(parser), work_(conditionalOnly ? WorkKind::Conditional : WorkKind::Assignment)
 {
 }
@@ -31,9 +30,18 @@ ast::AstNode* Parser::ExpressionIterationMachine::parse()
 {
     while (work_ != WorkKind::Deliver || !continuations_.empty())
     {
-        if (work_ == WorkKind::Assignment) parseAssignment();
-        else if (work_ == WorkKind::Conditional) parseConditional();
-        else deliver();
+        if (work_ == WorkKind::Assignment)
+        {
+            parseAssignment();
+        }
+        else if (work_ == WorkKind::Conditional)
+        {
+            parseConditional();
+        }
+        else
+        {
+            deliver();
+        }
     }
     return value_;
 }
@@ -89,19 +97,22 @@ void Parser::ExpressionIterationMachine::deliver()
 
 void Parser::ExpressionIterationMachine::deliverAssignmentTail(const Continuation&)
 {
-    if (!lexer::isAssignmentOperator(parser_.current().kind())) return;
+    if (!lexer::isAssignmentOperator(parser_.current().kind()))
+    {
+        return;
+    }
 
     const TokenKind operation = parser_.consume().kind();
-    const bool referenceAssignment = operation == TokenKind::Equal &&
-        parser_.atContextualKeyword("ref");
-    if (referenceAssignment) parser_.consume();
-    continuations_.push_back(
-        {ContinuationKind::FinishAssignment, value_, nullptr, operation, referenceAssignment});
+    const bool referenceAssignment = operation == TokenKind::Equal && parser_.atContextualKeyword("ref");
+    if (referenceAssignment)
+    {
+        parser_.consume();
+    }
+    continuations_.push_back({ContinuationKind::FinishAssignment, value_, nullptr, operation, referenceAssignment});
     work_ = WorkKind::Assignment;
 }
 
-void Parser::ExpressionIterationMachine::deliverContinuation(
-    const Continuation& continuation)
+void Parser::ExpressionIterationMachine::deliverContinuation(const Continuation& continuation)
 {
     switch (continuation.kind)
     {
@@ -117,7 +128,7 @@ void Parser::ExpressionIterationMachine::deliverContinuation(
         {
             const bool falseReference = parser_.consumeConditionalBranchReference(); // L-108
             continuations_.push_back({ContinuationKind::ConditionalFalse, continuation.first, value_,
-                TokenKind::Invalid, continuation.reference, falseReference});
+                                      TokenKind::Invalid, continuation.reference, falseReference});
         }
         work_ = WorkKind::Assignment;
         return;
@@ -132,8 +143,7 @@ void Parser::ExpressionIterationMachine::deliverContinuation(
 void Parser::ExpressionIterationMachine::buildAssignment(const Continuation& continuation)
 {
     ast::AstNode* assignment = parser_.arena_.make<ast::AstNode>(
-        ast::AstNodeKind::AssignmentExpression,
-        parser_.join(continuation.first->range(), value_->range()));
+        ast::AstNodeKind::AssignmentExpression, parser_.join(continuation.first->range(), value_->range()));
     assignment->setTokenKind(continuation.operation);
     assignment->setFirst(continuation.first);
     assignment->setSecond(value_);
@@ -145,12 +155,11 @@ void Parser::ExpressionIterationMachine::buildConditional(const Continuation& co
 {
     ast::AstNode* node = parser_.arena_.make<ast::AstNode>(
         ast::AstNodeKind::ConditionalExpression,
-        parser_.join(continuation.first->range(),
-            value_ != nullptr ? value_->range() : continuation.first->range()));
+        parser_.join(continuation.first->range(), value_ != nullptr ? value_->range() : continuation.first->range()));
     node->setFirst(continuation.first);
     node->setSecond(continuation.second);
     node->setThird(value_);
     parser_.finishReferenceConditional(node, continuation.reference, continuation.secondReference); // L-108
     value_ = node;
 }
-}
+} // namespace nativesharp::parser

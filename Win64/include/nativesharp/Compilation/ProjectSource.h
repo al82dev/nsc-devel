@@ -11,4 +11,4 @@ struct ProjectSource final
     std::filesystem::path projectRelativePath;
     std::size_t ordinal = 0;
 };
-}
+} // namespace nativesharp::compilation

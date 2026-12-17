@@ -20,4 +20,4 @@ struct ClassInterfaceSnapshotEntry final
     std::vector<TraitOperatorWitness> operatorWitnesses;
     std::vector<ClassInterfaceTablePlan> tablePlans;
 };
-}
+} // namespace nativesharp::frontend

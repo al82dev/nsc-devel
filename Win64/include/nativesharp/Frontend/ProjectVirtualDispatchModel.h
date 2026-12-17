@@ -32,11 +32,8 @@ public:
     ProjectVirtualDispatchModel() noexcept;
     explicit ProjectVirtualDispatchModel(ProjectCompilationIndexes& indexes) noexcept;
 
-    bool build(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectInheritanceModel& inheritanceModel,
-        diagnostics::DiagnosticEngine& diagnostics);
+    bool build(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+               const ProjectInheritanceModel& inheritanceModel, diagnostics::DiagnosticEngine& diagnostics);
 
     std::span<const VirtualMethodInfo> virtualMethods() const noexcept;
     std::span<const ClassVirtualTable> classTables() const noexcept;
@@ -68,61 +65,35 @@ public:
     bool writePrecompiledSnapshotDispatch(std::string& payload, std::string& error) const;
 
 private:
-    bool inheritBaseVirtualTable(
-        ClassVirtualTable& table,
-        diagnostics::DiagnosticEngine& diagnostics);
-    bool validateAbstractMethod(
-        const ClassVirtualTable& table,
-        const ClassMemberSymbol& method,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    bool overrideThrowsCompatible(
-        const ClassMemberSymbol& method,
-        const ClassMemberSymbol& baseMethod) const;
-    bool validateOverrideEffects(
-        const ClassMemberSymbol& method,
-        const ClassMemberSymbol& baseMethod,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    bool validateOverrideSignature(
-        std::size_t typeOrdinal,
-        const ClassMemberSymbol& method,
-        const ClassMemberSymbol& baseMethod,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    bool registerOverride(
-        std::size_t memberOrdinal,
-        std::size_t inheritedMemberOrdinal,
-        const ClassMemberSymbol& method,
-        const VirtualMethodInfo& inheritedVirtual,
-        ClassVirtualTable& table);
-    bool processOverrideMethod(
-        std::size_t typeOrdinal,
-        std::size_t memberOrdinal,
-        const ClassMemberSymbol& method,
-        std::optional<std::size_t> inheritedMemberOrdinal,
-        ClassVirtualTable& table,
-        diagnostics::DiagnosticEngine& diagnostics);
-    bool processNewVirtualMethod(
-        std::size_t memberOrdinal,
-        const ClassMemberSymbol& method,
-        std::optional<std::size_t> inheritedMemberOrdinal,
-        ClassVirtualTable& table,
-        diagnostics::DiagnosticEngine& diagnostics);
-    bool processClassMethod(
-        std::size_t typeOrdinal,
-        std::size_t memberOrdinal,
-        ClassVirtualTable& table,
-        diagnostics::DiagnosticEngine& diagnostics);
-    bool validateConcreteVirtualSlots(
-        std::size_t typeOrdinal,
-        const ClassVirtualTable& table,
-        diagnostics::DiagnosticEngine& diagnostics) const;
+    bool inheritBaseVirtualTable(ClassVirtualTable& table, diagnostics::DiagnosticEngine& diagnostics);
+    bool validateAbstractMethod(const ClassVirtualTable& table, const ClassMemberSymbol& method,
+                                diagnostics::DiagnosticEngine& diagnostics) const;
+    bool overrideThrowsCompatible(const ClassMemberSymbol& method, const ClassMemberSymbol& baseMethod) const;
+    bool validateOverrideEffects(const ClassMemberSymbol& method, const ClassMemberSymbol& baseMethod,
+                                 diagnostics::DiagnosticEngine& diagnostics) const;
+    bool validateOverrideSignature(std::size_t typeOrdinal, const ClassMemberSymbol& method,
+                                   const ClassMemberSymbol& baseMethod,
+                                   diagnostics::DiagnosticEngine& diagnostics) const;
+    bool registerOverride(std::size_t memberOrdinal, std::size_t inheritedMemberOrdinal,
+                          const ClassMemberSymbol& method, const VirtualMethodInfo& inheritedVirtual,
+                          ClassVirtualTable& table);
+    bool processOverrideMethod(std::size_t typeOrdinal, std::size_t memberOrdinal, const ClassMemberSymbol& method,
+                               std::optional<std::size_t> inheritedMemberOrdinal, ClassVirtualTable& table,
+                               diagnostics::DiagnosticEngine& diagnostics);
+    bool processNewVirtualMethod(std::size_t memberOrdinal, const ClassMemberSymbol& method,
+                                 std::optional<std::size_t> inheritedMemberOrdinal, ClassVirtualTable& table,
+                                 diagnostics::DiagnosticEngine& diagnostics);
+    bool processClassMethod(std::size_t typeOrdinal, std::size_t memberOrdinal, ClassVirtualTable& table,
+                            diagnostics::DiagnosticEngine& diagnostics);
+    bool validateConcreteVirtualSlots(std::size_t typeOrdinal, const ClassVirtualTable& table,
+                                      diagnostics::DiagnosticEngine& diagnostics) const;
     bool buildClass(std::size_t typeOrdinal, diagnostics::DiagnosticEngine& diagnostics);
     void readSnapshotDispatch();
     bool readSnapshotClassTable(PrecompiledSnapshotReader& reader);
     bool installSnapshotClassTable(ClassVirtualTable& table);
     void captureSnapshotClassTable(std::size_t typeOrdinal, std::size_t methodsBegin);
-    std::optional<std::size_t> inheritedMethodWithSignature(
-        std::size_t typeOrdinal,
-        const ClassMemberSymbol& method) const noexcept;
+    std::optional<std::size_t> inheritedMethodWithSignature(std::size_t typeOrdinal,
+                                                            const ClassMemberSymbol& method) const noexcept;
 
     ProjectCompilationIndexes ownedIndexes_;
     ProjectCompilationIndexes* indexes_ = nullptr;
@@ -142,4 +113,4 @@ private:
     std::unordered_map<std::size_t, std::pair<std::size_t, std::size_t>> capturedMethodRanges_;
     bool built_ = false;
 };
-}
+} // namespace nativesharp::frontend

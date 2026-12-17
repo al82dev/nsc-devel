@@ -52,4 +52,4 @@ enum class ProjectConversionKind
     //     copy in the width of the target's `wchar_t` (UTF-16 or UTF-32) on the stack that lives for the call.
     StringToWideCharPointer
 };
-}
+} // namespace nativesharp::frontend

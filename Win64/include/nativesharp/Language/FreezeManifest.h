@@ -11,4 +11,4 @@ struct FreezeManifest final
     std::string win64AbiRevision;
     std::string metadataContentIdentity;
 };
-}
+} // namespace nativesharp::language

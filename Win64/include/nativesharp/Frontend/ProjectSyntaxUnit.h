@@ -24,7 +24,10 @@ namespace nativesharp::source
 class SourceFile;
 }
 
-namespace nativesharp::parser { class ScopedKnownTypeNames; }
+namespace nativesharp::parser
+{
+class ScopedKnownTypeNames;
+}
 
 namespace nativesharp::frontend
 {
@@ -33,22 +36,13 @@ class ProjectSyntaxUnit final
     friend class ProjectCompilation;
 
 public:
-    ProjectSyntaxUnit(
-        std::size_t projectOrdinal,
-        std::size_t sourceOrdinal,
-        std::string moduleName,
-        FileId fileId,
-        bool precompiled = false,
-        SyntaxUnitOrigin origin = SyntaxUnitOrigin::Unknown);
+    ProjectSyntaxUnit(std::size_t projectOrdinal, std::size_t sourceOrdinal, std::string moduleName, FileId fileId,
+                      bool precompiled = false, SyntaxUnitOrigin origin = SyntaxUnitOrigin::Unknown);
 
     bool lex(const source::SourceFile& sourceFile, diagnostics::DiagnosticEngine& diagnostics);
-    bool parse(
-        diagnostics::DiagnosticEngine& diagnostics,
-        std::span<const std::string> knownTypeNames = {});
-    bool parse(
-        diagnostics::DiagnosticEngine& diagnostics,
-        const parser::KnownTypeNameSet& sharedKnownTypeNames,
-        const parser::ScopedKnownTypeNames* scopedKnownTypeNames = nullptr);
+    bool parse(diagnostics::DiagnosticEngine& diagnostics, std::span<const std::string> knownTypeNames = {});
+    bool parse(diagnostics::DiagnosticEngine& diagnostics, const parser::KnownTypeNameSet& sharedKnownTypeNames,
+               const parser::ScopedKnownTypeNames* scopedKnownTypeNames = nullptr);
     bool parse(const source::SourceFile& sourceFile, diagnostics::DiagnosticEngine& diagnostics);
     // EN: X2. The parse builds the C++ range candidate of each foreach. A precompiled unit always builds it: its
     //     syntax product is cached and reused by compilations that may see C++ records.
@@ -84,4 +78,4 @@ private:
     bool cppRangeCandidates_ = false;
     SyntaxUnitOrigin origin_ = SyntaxUnitOrigin::Unknown;
 };
-}
+} // namespace nativesharp::frontend

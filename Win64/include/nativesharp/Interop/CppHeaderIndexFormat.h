@@ -330,17 +330,27 @@ static_assert(sizeof(CppHeaderGlobalEntry) == 48 && alignof(CppHeaderGlobalEntry
 static_assert(sizeof(CppHeaderTemplateSummaryEntry) == 16 && alignof(CppHeaderTemplateSummaryEntry) == 8);
 
 static_assert(std::is_trivially_copyable_v<CppHeaderIndexHeader> && std::is_standard_layout_v<CppHeaderIndexHeader>);
-static_assert(std::is_trivially_copyable_v<CppHeaderDependencyEntry> && std::is_standard_layout_v<CppHeaderDependencyEntry>);
-static_assert(std::is_trivially_copyable_v<CppHeaderNameHashBucket> && std::is_standard_layout_v<CppHeaderNameHashBucket>);
-static_assert(std::is_trivially_copyable_v<CppHeaderNamespaceEntry> && std::is_standard_layout_v<CppHeaderNamespaceEntry>);
-static_assert(std::is_trivially_copyable_v<CppHeaderTypeAliasEntry> && std::is_standard_layout_v<CppHeaderTypeAliasEntry>);
-static_assert(std::is_trivially_copyable_v<CppHeaderEnumSummaryEntry> && std::is_standard_layout_v<CppHeaderEnumSummaryEntry>);
-static_assert(std::is_trivially_copyable_v<CppHeaderEnumeratorHashBucket> && std::is_standard_layout_v<CppHeaderEnumeratorHashBucket>);
-static_assert(std::is_trivially_copyable_v<CppHeaderRecordSummaryEntry> && std::is_standard_layout_v<CppHeaderRecordSummaryEntry>);
-static_assert(std::is_trivially_copyable_v<CppHeaderFunctionHashBucket> && std::is_standard_layout_v<CppHeaderFunctionHashBucket>);
-static_assert(std::is_trivially_copyable_v<CppHeaderFunctionSummaryEntry> && std::is_standard_layout_v<CppHeaderFunctionSummaryEntry>);
+static_assert(std::is_trivially_copyable_v<CppHeaderDependencyEntry> &&
+              std::is_standard_layout_v<CppHeaderDependencyEntry>);
+static_assert(std::is_trivially_copyable_v<CppHeaderNameHashBucket> &&
+              std::is_standard_layout_v<CppHeaderNameHashBucket>);
+static_assert(std::is_trivially_copyable_v<CppHeaderNamespaceEntry> &&
+              std::is_standard_layout_v<CppHeaderNamespaceEntry>);
+static_assert(std::is_trivially_copyable_v<CppHeaderTypeAliasEntry> &&
+              std::is_standard_layout_v<CppHeaderTypeAliasEntry>);
+static_assert(std::is_trivially_copyable_v<CppHeaderEnumSummaryEntry> &&
+              std::is_standard_layout_v<CppHeaderEnumSummaryEntry>);
+static_assert(std::is_trivially_copyable_v<CppHeaderEnumeratorHashBucket> &&
+              std::is_standard_layout_v<CppHeaderEnumeratorHashBucket>);
+static_assert(std::is_trivially_copyable_v<CppHeaderRecordSummaryEntry> &&
+              std::is_standard_layout_v<CppHeaderRecordSummaryEntry>);
+static_assert(std::is_trivially_copyable_v<CppHeaderFunctionHashBucket> &&
+              std::is_standard_layout_v<CppHeaderFunctionHashBucket>);
+static_assert(std::is_trivially_copyable_v<CppHeaderFunctionSummaryEntry> &&
+              std::is_standard_layout_v<CppHeaderFunctionSummaryEntry>);
 static_assert(std::is_trivially_copyable_v<CppHeaderGlobalEntry> && std::is_standard_layout_v<CppHeaderGlobalEntry>);
-static_assert(std::is_trivially_copyable_v<CppHeaderTemplateSummaryEntry> && std::is_standard_layout_v<CppHeaderTemplateSummaryEntry>);
+static_assert(std::is_trivially_copyable_v<CppHeaderTemplateSummaryEntry> &&
+              std::is_standard_layout_v<CppHeaderTemplateSummaryEntry>);
 
 inline constexpr std::uint64_t cppHeaderIndexFnv1a64(std::string_view text) noexcept
 {
@@ -357,4 +367,4 @@ inline constexpr std::uint64_t cppHeaderIndexAlign8(std::uint64_t value) noexcep
 {
     return (value + 7ULL) & ~7ULL;
 }
-}
+} // namespace nativesharp::interop

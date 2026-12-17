@@ -10,8 +10,16 @@
 #include <variant>
 #include <vector>
 
-namespace nativesharp::compilation { class Project; class ProjectGraph; }
-namespace nativesharp::driver { class CompilationWorkerPool; }
+namespace nativesharp::compilation
+{
+class Project;
+class ProjectGraph;
+} // namespace nativesharp::compilation
+
+namespace nativesharp::driver
+{
+class CompilationWorkerPool;
+}
 
 namespace nativesharp::interop
 {
@@ -57,23 +65,18 @@ std::variant<CppFileInput, CppBufferInput> cppLibraryReferenceInput(const compil
 bool isCppLibraryReferenceInput(const std::variant<CppFileInput, CppBufferInput>& input,
                                 const compilation::CppLibraryReference& reference);
 
-CppSessionOptions buildCppLibraryReferenceOptions(
-    const compilation::CppLibraryReference& reference,
-    const CppProjectSessionEnvironment& environment);
+CppSessionOptions buildCppLibraryReferenceOptions(const compilation::CppLibraryReference& reference,
+                                                  const CppProjectSessionEnvironment& environment);
 
-CppProjectSessionsResult openCppProjectSessions(
-    std::span<const compilation::CppLibraryReference> references,
-    const CppProjectSessionEnvironment& environment,
-    CppInteropSessionFactory& factory,
-    CppCancellationToken cancellation,
-    driver::CompilationWorkerPool* workerPool = nullptr);
+CppProjectSessionsResult openCppProjectSessions(std::span<const compilation::CppLibraryReference> references,
+                                                const CppProjectSessionEnvironment& environment,
+                                                CppInteropSessionFactory& factory, CppCancellationToken cancellation,
+                                                driver::CompilationWorkerPool* workerPool = nullptr);
 
-CppProjectSessionsResult openCppProjectSessions(
-    const compilation::Project& project,
-    const CppProjectSessionEnvironment& environment,
-    CppInteropSessionFactory& factory,
-    CppCancellationToken cancellation,
-    driver::CompilationWorkerPool* workerPool = nullptr);
+CppProjectSessionsResult openCppProjectSessions(const compilation::Project& project,
+                                                const CppProjectSessionEnvironment& environment,
+                                                CppInteropSessionFactory& factory, CppCancellationToken cancellation,
+                                                driver::CompilationWorkerPool* workerPool = nullptr);
 
 struct CppGraphSessions
 {
@@ -89,10 +92,8 @@ struct CppGraphSessionFailure
 
 using CppGraphSessionsResult = std::variant<CppGraphSessions, CppGraphSessionFailure>;
 
-CppGraphSessionsResult openCppGraphSessions(
-    const compilation::ProjectGraph& graph,
-    const CppProjectSessionEnvironment& environment,
-    CppInteropSessionFactory& factory,
-    CppCancellationToken cancellation,
-    driver::CompilationWorkerPool* workerPool = nullptr);
-}
+CppGraphSessionsResult openCppGraphSessions(const compilation::ProjectGraph& graph,
+                                            const CppProjectSessionEnvironment& environment,
+                                            CppInteropSessionFactory& factory, CppCancellationToken cancellation,
+                                            driver::CompilationWorkerPool* workerPool = nullptr);
+} // namespace nativesharp::interop

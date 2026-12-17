@@ -26,7 +26,10 @@ void writeFile(const fs::path& path, std::string_view text)
 ExitCode run(const std::vector<std::string>& owned, std::string& output, std::string& error)
 {
     std::vector<std::string_view> arguments;
-    for (const std::string& value : owned) arguments.push_back(value);
+    for (const std::string& value : owned)
+    {
+        arguments.push_back(value);
+    }
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode code = nativesharp::driver::Driver{}.run(arguments, out, err);
@@ -34,7 +37,7 @@ ExitCode run(const std::vector<std::string>& owned, std::string& output, std::st
     error = err.str();
     return code;
 }
-}
+} // namespace
 
 int main()
 {
@@ -46,8 +49,7 @@ int main()
     std::error_code ignored;
     fs::remove_all(root, ignored);
     fs::create_directories(package, ignored);
-    const std::string runtime =
-        (fs::path(NSC_BINARY_DIR) / "generated/NativeSharp.Runtime.Win32.lib").string();
+    const std::string runtime = (fs::path(NSC_BINARY_DIR) / "generated/NativeSharp.Runtime.Win32.lib").string();
     _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", runtime.c_str());
 
     std::string output;
@@ -55,22 +57,22 @@ int main()
     const std::string coreProject =
         (fs::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/NativeSharp.Core.nsproj").string();
     const std::string coreLibrary = (package / "NativeSharpCore.lib").string();
-    const ExitCode core = run({"--emit-project-oop-lib", coreProject, "-O0", "-j", "12",
-        "-o", coreLibrary}, output, error);
+    const ExitCode core =
+        run({"--emit-project-oop-lib", coreProject, "-O0", "-j", "12", "-o", coreLibrary}, output, error);
     tests.expect(core == ExitCode::Success && fs::is_regular_file(package / "NativeSharpCore.nsmeta"),
-        "real NativeSharp.Core produces .lib + .nsmeta at O0 (" + error + output + ")");
+                 "real NativeSharp.Core produces .lib + .nsmeta at O0 (" + error + output + ")");
 
     output.clear();
     error.clear();
-    const std::string ioProject = (fs::path(NSC_LIBRARIES_SOURCE_ROOT) /
-        "stdlib/NativeSharp.Core.IO/NativeSharp.Core.IO.nsproj").string();
+    const std::string ioProject =
+        (fs::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core.IO/NativeSharp.Core.IO.nsproj").string();
     const std::string ioLibrary = (package / "NativeSharpCoreIO.lib").string();
-    const ExitCode io = run({"--emit-project-oop-lib", ioProject,
-        "--library-reference-root", package.string(), "-O0", "-j", "12", "-o", ioLibrary},
-        output, error);
+    const ExitCode io = run({"--emit-project-oop-lib", ioProject, "--library-reference-root", package.string(), "-O0",
+                             "-j", "12", "-o", ioLibrary},
+                            output, error);
     tests.expect(io == ExitCode::Success && fs::is_regular_file(package / "NativeSharpCoreIO.nsmeta"),
-        "real NativeSharp.Core.IO consumes precompiled Core and produces .lib + .nsmeta (" +
-            error + output + ")");
+                 "real NativeSharp.Core.IO consumes precompiled Core and produces .lib + .nsmeta (" + error + output +
+                     ")");
 
     writeFile(package / "NativeSharp.package.json", R"JSON({
   "packageId": "NativeSharp.Core.IO",
@@ -98,14 +100,14 @@ public class Program
     const std::string consumerProject = (consumer / "CoreIOConsumer.nsproj").string();
     output.clear();
     error.clear();
-    tests.expect(run({"add", "package", "NativeSharp.Core.IO", "--version", "1.0.0",
-            "--source", package.string(), consumerProject}, output, error) == ExitCode::Success,
-        "consumer records the versioned Core.IO package intent (" + error + output + ")");
+    tests.expect(run({"add", "package", "NativeSharp.Core.IO", "--version", "1.0.0", "--source", package.string(),
+                      consumerProject},
+                     output, error) == ExitCode::Success,
+                 "consumer records the versioned Core.IO package intent (" + error + output + ")");
     output.clear();
     error.clear();
-    tests.expect(run({"restore", consumerProject}, output, error) ==
-            ExitCode::Success,
-        "Core.IO closure restores transactionally under a deterministic lock (" + error + output + ")");
+    tests.expect(run({"restore", consumerProject}, output, error) == ExitCode::Success,
+                 "Core.IO closure restores transactionally under a deterministic lock (" + error + output + ")");
 
     fs::remove_all(package, ignored);
     const fs::path executable = consumer / "bin/Debug/CoreIOConsumer.exe";
@@ -114,17 +116,18 @@ public class Program
         output.clear();
         error.clear();
         const ExitCode built = run({"build", consumerProject, "--precompiled-only", "--no-restore",
-            "--dependency-report", "--output-format=json", "--linker", "NSLink", level}, output, error);
+                                    "--dependency-report", "--output-format=json", "--linker", "NSLink", level},
+                                   output, error);
         tests.expect(built == ExitCode::Success &&
-                output.find("\"identity\":\"NativeSharp.Core.IO@1.0.0\"") != std::string::npos &&
-                output.find("\"kind\":\"library-reference\"") != std::string::npos &&
-                output.find("NativeSharpCoreIO") != std::string::npos,
-            level + ": precompiled Core.IO closure retains its provenance (" + error + output + ")");
+                         output.find("\"identity\":\"NativeSharp.Core.IO@1.0.0\"") != std::string::npos &&
+                         output.find("\"kind\":\"library-reference\"") != std::string::npos &&
+                         output.find("NativeSharpCoreIO") != std::string::npos,
+                     level + ": precompiled Core.IO closure retains its provenance (" + error + output + ")");
         if (built == ExitCode::Success)
         {
             const std::string command = "cmd.exe /d /s /c \"\"" + executable.string() + "\"\"";
             tests.expect(std::system(command.c_str()) == 0,
-                level + ": the exclusively precompiled Core.IO consumer executes successfully");
+                         level + ": the exclusively precompiled Core.IO consumer executes successfully");
         }
     }
 

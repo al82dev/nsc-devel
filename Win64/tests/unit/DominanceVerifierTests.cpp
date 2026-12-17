@@ -39,8 +39,9 @@ bool compile(std::string_view source, FrontendCompilation& compilation)
 
 const CfgFunction* mainCfg(const FrontendCompilation& compilation)
 {
-    return compilation.cfgModule() == nullptr || compilation.cfgModule()->functions().empty() ? nullptr :
-        compilation.cfgModule()->functions().front();
+    return compilation.cfgModule() == nullptr || compilation.cfgModule()->functions().empty()
+               ? nullptr
+               : compilation.cfgModule()->functions().front();
 }
 
 CfgNode* findNode(const CfgFunction* function, std::string_view prefix)
@@ -58,7 +59,7 @@ CfgNode* findNode(const CfgFunction* function, std::string_view prefix)
     }
     return nullptr;
 }
-}
+} // namespace
 
 int main()
 {
@@ -66,10 +67,8 @@ int main()
     TestContext tests;
 
     FrontendCompilation compilation;
-    tests.expect(compile(
-        "int Main() { int x = 0; if (x == 0) { x = 1; } else { x = 2; } return x; }",
-        compilation),
-        "verifier base fixture compiles");
+    tests.expect(compile("int Main() { int x = 0; if (x == 0) { x = 1; } else { x = 2; } return x; }", compilation),
+                 "verifier base fixture compiles");
     const CfgFunction* cfgFunction = mainCfg(compilation);
 
     {
@@ -86,7 +85,7 @@ int main()
         DominanceVerifier verifier;
         tests.expect(!verifier.verify(module), "verifier rejects missing per-function analysis");
         tests.expect(verifier.error().find("exactly one analysis") != std::string::npos,
-            "missing-function test fails for intended module-coverage invariant");
+                     "missing-function test fails for intended module-coverage invariant");
     }
 
     {
@@ -98,8 +97,8 @@ int main()
         DominanceVerifier verifier;
         tests.expect(!verifier.verify(module), "verifier rejects duplicate dominance function registration");
         tests.expect(verifier.error().find("exactly one analysis") != std::string::npos ||
-                verifier.error().find("duplicate") != std::string::npos,
-            "duplicate function test fails for intended coverage invariant");
+                         verifier.error().find("duplicate") != std::string::npos,
+                     "duplicate function test fails for intended coverage invariant");
     }
 
     {
@@ -113,7 +112,7 @@ int main()
         DominanceVerifier verifier;
         tests.expect(!verifier.verify(module), "verifier rejects corrupted immediate dominator");
         tests.expect(verifier.error().find("immediate dominator") != std::string::npos,
-            "idom corruption test fails for intended invariant");
+                     "idom corruption test fails for intended invariant");
     }
 
     {
@@ -129,7 +128,7 @@ int main()
         DominanceVerifier verifier;
         tests.expect(!verifier.verify(module), "verifier rejects duplicate/corrupt traversal interval");
         tests.expect(verifier.error().find("traversal") != std::string::npos,
-            "interval corruption test fails for intended traversal invariant");
+                     "interval corruption test fails for intended traversal invariant");
     }
 
     {
@@ -142,13 +141,13 @@ int main()
         DominanceVerifier verifier;
         tests.expect(!verifier.verify(module), "verifier rejects corrupted dominance frontier");
         tests.expect(verifier.error().find("dominance frontier") != std::string::npos,
-            "frontier corruption test fails for intended graph-theoretic invariant");
+                     "frontier corruption test fails for intended graph-theoretic invariant");
     }
 
     {
         FrontendCompilation unreachableCompilation;
         tests.expect(compile("int Main() { return 1; int x = 2; x++; }", unreachableCompilation),
-            "unreachable-block verifier fixture compiles");
+                     "unreachable-block verifier fixture compiles");
         const CfgFunction* unreachableCfg = mainCfg(unreachableCompilation);
         CfgNode* unreachableNode = nullptr;
         for (CfgNode* node : unreachableCfg->nodes())
@@ -169,8 +168,8 @@ int main()
         DominanceVerifier verifier;
         tests.expect(!verifier.verify(module), "verifier rejects unreachable node inserted into dominator tree");
         tests.expect(verifier.error().find("reachable CFG nodes") != std::string::npos ||
-                verifier.error().find("unreachable") != std::string::npos,
-            "unreachable-tree-node test fails for intended analysis-domain invariant");
+                         verifier.error().find("unreachable") != std::string::npos,
+                     "unreachable-tree-node test fails for intended analysis-domain invariant");
     }
 
     return tests.result();

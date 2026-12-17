@@ -18,4 +18,4 @@ struct TestCase
     std::vector<std::string> tags;
     TestFunction function;
 };
-}
+} // namespace nsc::test

@@ -53,4 +53,4 @@ struct MethodAggregateInitializerEntryBinding final
     // evaluated exactly once at its textual position.
     std::vector<std::size_t> targetElementOrdinals;
 };
-}
+} // namespace nativesharp::frontend

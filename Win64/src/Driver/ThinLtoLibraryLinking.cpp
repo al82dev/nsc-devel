@@ -40,7 +40,10 @@ std::string dependencyMetadataName(const std::filesystem::path& metadata)
     std::string name = metadata.filename().string();
     for (char& character : name)
     {
-        if (character >= 'A' && character <= 'Z') character = static_cast<char>(character - 'A' + 'a');
+        if (character >= 'A' && character <= 'Z')
+        {
+            character = static_cast<char>(character - 'A' + 'a');
+        }
     }
     return name;
 }
@@ -68,7 +71,10 @@ std::string thinLtoDependencyText(const frontend::ProjectCompilation& compilatio
         {
             for (const compilation::LibraryReference& reference : project.libraryReferences())
             {
-                if (!seen.insert(foldedPathKey(reference.metadataPath)).second) continue;
+                if (!seen.insert(foldedPathKey(reference.metadataPath)).second)
+                {
+                    continue;
+                }
                 const std::string digest = fileDigest(reference.metadataPath);
                 lines.push_back(dependencyMetadataName(reference.metadataPath) + " " + digest);
             }
@@ -76,7 +82,10 @@ std::string thinLtoDependencyText(const frontend::ProjectCompilation& compilatio
     }
     std::ranges::sort(lines);
     std::string text;
-    for (const std::string& line : lines) text += line + "\n";
+    for (const std::string& line : lines)
+    {
+        text += line + "\n";
+    }
     return text;
 }
 
@@ -86,16 +95,18 @@ std::string thinLtoDependencyText(const frontend::ProjectCompilation& compilatio
 //     name is a candidate; the first one no longer hides a homonym whose bytes do match.
 // ES: LKF-276: el sidecar registra una dependencia por nombre de archivo, así que toda metadata
 //     referenciada con ese nombre es candidata; la primera ya no oculta a un homónimo cuyos bytes coinciden.
-bool dependenciesMatch(
-    const std::string& dependencies,
-    const std::unordered_multimap<std::string, std::filesystem::path>& metadataByName,
-    std::string& reason)
+bool dependenciesMatch(const std::string& dependencies,
+                       const std::unordered_multimap<std::string, std::filesystem::path>& metadataByName,
+                       std::string& reason)
 {
     std::size_t begin = 0;
     while (begin < dependencies.size())
     {
         std::size_t end = dependencies.find('\n', begin);
-        if (end == std::string::npos) end = dependencies.size();
+        if (end == std::string::npos)
+        {
+            end = dependencies.size();
+        }
         const std::string line = dependencies.substr(begin, end - begin);
         begin = end + 1;
         const std::size_t separator = line.rfind(' ');
@@ -114,7 +125,9 @@ bool dependenciesMatch(
         const std::string expected = line.substr(separator + 1);
         bool matched = false;
         for (auto candidate = first; candidate != last && !matched; ++candidate)
+        {
             matched = fileDigest(candidate->second) == expected;
+        }
         if (!matched)
         {
             reason = "dependency " + name + " differs from the one the library was built with";
@@ -126,15 +139,15 @@ bool dependenciesMatch(
 
 // The checks of NSC-DISENO-SIDECAR-THINLTO-BIBLIOTECAS.md, section 6; `reason` says why one failed.
 // Las revisiones de la seccion 6 del diseno; `reason` dice por que fallo una.
-bool acceptSidecar(
-    const compilation::LibraryReference& reference,
-    const std::filesystem::path& sidecarPath,
-    const std::string& compatibility,
-    const std::unordered_multimap<std::string, std::filesystem::path>& metadataByName,
-    llvm_backend::ThinLtoLibrarySidecar& sidecar,
-    std::string& reason)
+bool acceptSidecar(const compilation::LibraryReference& reference, const std::filesystem::path& sidecarPath,
+                   const std::string& compatibility,
+                   const std::unordered_multimap<std::string, std::filesystem::path>& metadataByName,
+                   llvm_backend::ThinLtoLibrarySidecar& sidecar, std::string& reason)
 {
-    if (!llvm_backend::ThinLtoLibrarySidecarCodec::read(sidecarPath, sidecar, reason)) return false;
+    if (!llvm_backend::ThinLtoLibrarySidecarCodec::read(sidecarPath, sidecar, reason))
+    {
+        return false;
+    }
     if (sidecar.compatibility != compatibility)
     {
         reason = "built with another LLVM version, target or options";
@@ -151,8 +164,12 @@ bool acceptSidecar(
         return false;
     }
     for (const auto& nativeObject : sidecar.nativeObjects)
+    {
         if (!llvm_backend::ProjectOopObjectGenerator::validateThinLtoNativeObject(nativeObject, reason))
+        {
             return false;
+        }
+    }
     return dependenciesMatch(sidecar.dependencies, metadataByName, reason);
 }
 
@@ -166,9 +183,15 @@ void pruneArchiveDirectories(const std::filesystem::path& root, const std::files
     for (std::filesystem::directory_iterator entry(root, error), end; !error && entry != end; entry.increment(error))
     {
         std::error_code entryError;
-        if (entry->path() == keep || !entry->is_directory(entryError)) continue;
+        if (entry->path() == keep || !entry->is_directory(entryError))
+        {
+            continue;
+        }
         const std::filesystem::file_time_type written = entry->last_write_time(entryError);
-        if (!entryError && written < limit) std::filesystem::remove_all(entry->path(), entryError);
+        if (!entryError && written < limit)
+        {
+            std::filesystem::remove_all(entry->path(), entryError);
+        }
     }
 }
 
@@ -177,7 +200,10 @@ void pruneArchiveDirectories(const std::filesystem::path& root, const std::files
 bool usableArchive(const std::filesystem::path& archive)
 {
     std::error_code error;
-    if (!std::filesystem::is_regular_file(archive, error)) return false;
+    if (!std::filesystem::is_regular_file(archive, error))
+    {
+        return false;
+    }
     linker::CoffArchiveVerifier verifier;
     return verifier.verify(archive);
 }
@@ -195,9 +221,15 @@ std::string archiveStampText(const std::string& material, const std::filesystem:
 bool archiveMatchesStamp(const std::filesystem::path& archive, const std::filesystem::path& stamp,
                          const std::string& material)
 {
-    if (!usableArchive(archive)) return false;
+    if (!usableArchive(archive))
+    {
+        return false;
+    }
     std::ifstream stream(stamp, std::ios::binary);
-    if (!stream) return false;
+    if (!stream)
+    {
+        return false;
+    }
     const std::string recorded((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
     const std::string expected = archiveStampText(material, archive);
     return !expected.empty() && recorded == expected;
@@ -207,17 +239,26 @@ void writeArchiveStamp(const std::filesystem::path& archive, const std::filesyst
                        const std::string& material, const std::string& uniqueSuffix)
 {
     const std::string text = archiveStampText(material, archive);
-    if (text.empty()) return;
+    if (text.empty())
+    {
+        return;
+    }
     std::filesystem::path partial = stamp;
     partial += ".partial-" + uniqueSuffix;
     {
         std::ofstream stream(partial, std::ios::binary | std::ios::trunc);
         stream.write(text.data(), static_cast<std::streamsize>(text.size()));
-        if (!stream) return;
+        if (!stream)
+        {
+            return;
+        }
     }
     std::error_code error;
     std::filesystem::rename(partial, stamp, error);
-    if (error) std::filesystem::remove(partial, error);
+    if (error)
+    {
+        std::filesystem::remove(partial, error);
+    }
 }
 
 // Packs the objects of one consumed library into
@@ -228,10 +269,8 @@ void writeArchiveStamp(const std::filesystem::path& archive, const std::filesyst
 // %TEMP%/nativesharp-thinlto-libraries/<digest>/<nombre de la biblioteca>. NSLink escribe la ruta de
 // cada archivo en la tabla de modulos del PDB y en su GUID, asi que una ruta que solo depende de los
 // objetos mantiene reproducibles los builds -g; el archivo se escribe parcial y se renombra.
-bool publishLibraryArchive(
-    const llvm_backend::ThinLtoLibraryObjects& library,
-    std::filesystem::path& archive,
-    std::string& error)
+bool publishLibraryArchive(const llvm_backend::ThinLtoLibraryObjects& library, std::filesystem::path& archive,
+                           std::string& error)
 {
     if (library.objectFiles.empty())
     {
@@ -243,13 +282,16 @@ bool publishLibraryArchive(
     {
         basic::Sha256Digest digest{};
         std::uintmax_t size = 0;
-        if (!basic::sha256File(object, digest, size, error)) return false;
+        if (!basic::sha256File(object, digest, size, error))
+        {
+            return false;
+        }
         material += std::to_string(size) + ":" + basic::sha256Hex(digest) + "\n";
     }
     // EN: LKF-275: the full digest names the directory (it was the first 16 hex digits).
     // ES: LKF-275: el digest completo nombra el directorio (eran los primeros 16 dígitos hexadecimales).
-    const std::string digest = basic::sha256Hex(basic::sha256(std::span<const std::uint8_t>(
-        reinterpret_cast<const std::uint8_t*>(material.data()), material.size())));
+    const std::string digest = basic::sha256Hex(basic::sha256(
+        std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(material.data()), material.size())));
     std::error_code filesystemError;
     const std::filesystem::path root =
         std::filesystem::temp_directory_path(filesystemError) / "nativesharp-thinlto-libraries";
@@ -263,8 +305,7 @@ bool publishLibraryArchive(
     const std::filesystem::path stamp = directory / "archive.stamp";
     if (archiveMatchesStamp(archive, stamp, material))
     {
-        std::filesystem::last_write_time(
-            directory, std::filesystem::file_time_type::clock::now(), filesystemError);
+        std::filesystem::last_write_time(directory, std::filesystem::file_time_type::clock::now(), filesystemError);
         return true;
     }
     std::filesystem::create_directories(directory, filesystemError);
@@ -279,7 +320,10 @@ bool publishLibraryArchive(
     const std::filesystem::path objectDirectory = library.objectFiles.front().parent_path();
     const std::filesystem::path staged = objectDirectory / ("thinlto-library-" + digest + ".lib");
     std::unique_ptr<linker::LldLinker> librarian = linker::LldLinker::discover(error);
-    if (librarian == nullptr || !librarian->createStaticLibrary(library.objectFiles, staged, error)) return false;
+    if (librarian == nullptr || !librarian->createStaticLibrary(library.objectFiles, staged, error))
+    {
+        return false;
+    }
     if (!usableArchive(staged))
     {
         error = "the ThinLTO archive of '" + library.libraryPath.string() + "' failed COFF verification";
@@ -288,14 +332,20 @@ bool publishLibraryArchive(
     std::filesystem::path partial = archive;
     partial += ".partial-" + objectDirectory.filename().string();
     std::filesystem::copy_file(staged, partial, std::filesystem::copy_options::overwrite_existing, filesystemError);
-    if (!filesystemError) std::filesystem::rename(partial, archive, filesystemError);
+    if (!filesystemError)
+    {
+        std::filesystem::rename(partial, archive, filesystemError);
+    }
     if (filesystemError)
     {
         std::error_code cleanupError;
         std::filesystem::remove(partial, cleanupError);
         // Another build may have published the same content first.
         // Otro build pudo publicar primero el mismo contenido.
-        if (archiveMatchesStamp(archive, stamp, material)) return true;
+        if (archiveMatchesStamp(archive, stamp, material))
+        {
+            return true;
+        }
         // EN: LKF-275: an archive whose stamp is not written yet is not trusted; this build links its own.
         // ES: LKF-275: un archivo cuyo sello aún no existe no se confía; este build enlaza el suyo.
         if (usableArchive(archive))
@@ -309,29 +359,34 @@ bool publishLibraryArchive(
     writeArchiveStamp(archive, stamp, material, objectDirectory.filename().string());
     return true;
 }
-}
+} // namespace
 
-bool ThinLtoLibraryLinking::collect(
-    const frontend::ProjectCompilation& compilation,
-    llvm_backend::LinkTimeOptimizationMode mode,
-    llvm_backend::LlvmOptimizationLevel level,
-    llvm_backend::DebugInformationKind debugInformation,
-    std::string& error)
+bool ThinLtoLibraryLinking::collect(const frontend::ProjectCompilation& compilation,
+                                    llvm_backend::LinkTimeOptimizationMode mode,
+                                    llvm_backend::LlvmOptimizationLevel level,
+                                    llvm_backend::DebugInformationKind debugInformation, std::string& error)
 {
     libraries_.clear();
     fallbacks_.clear();
     consumed_ = 0;
     active_ = llvm_backend::ProjectOopObjectGenerator::thinLtoRuns(mode, level);
-    if (!active_ || compilation.projectGraph() == nullptr) return true;
+    if (!active_ || compilation.projectGraph() == nullptr)
+    {
+        return true;
+    }
     std::string compatibility;
     if (!llvm_backend::ProjectOopObjectGenerator::thinLtoCompatibility(level, debugInformation, compatibility, error))
+    {
         return false;
+    }
     compatibility += thinLtoRuntimeIdentity();
     std::unordered_multimap<std::string, std::filesystem::path> metadataByName;
     for (const compilation::Project& project : compilation.projectGraph()->projects())
     {
         for (const compilation::LibraryReference& reference : project.libraryReferences())
+        {
             metadataByName.emplace(dependencyMetadataName(reference.metadataPath), reference.metadataPath);
+        }
     }
     std::unordered_set<std::string> seen;
     for (const compilation::Project& project : compilation.projectGraph()->projects())
@@ -341,50 +396,79 @@ bool ThinLtoLibraryLinking::collect(
             // A DLL boundary is a binary contract: only static libraries are consumed.
             // El limite de una DLL es un contrato binario: solo se consumen bibliotecas estaticas.
             if (!reference.runtimePath.empty() || !seen.insert(foldedPathKey(reference.libraryPath)).second)
+            {
                 continue;
+            }
             const std::filesystem::path sidecarPath =
                 llvm_backend::ThinLtoLibrarySidecarCodec::pathFor(reference.libraryPath);
             std::error_code statusError;
-            if (!std::filesystem::is_regular_file(sidecarPath, statusError)) continue;
+            if (!std::filesystem::is_regular_file(sidecarPath, statusError))
+            {
+                continue;
+            }
             llvm_backend::ThinLtoLibrarySidecar sidecar;
             std::string reason;
             if (acceptSidecar(reference, sidecarPath, compatibility, metadataByName, sidecar, reason))
-                libraries_.push_back({reference.libraryPath, std::move(sidecar.units),
-                                      std::move(sidecar.nativeObjects)});
+            {
+                libraries_.push_back(
+                    {reference.libraryPath, std::move(sidecar.units), std::move(sidecar.nativeObjects)});
+            }
             else
+            {
                 fallbacks_.push_back(reference.libraryPath.filename().string() + ": " + reason);
+            }
         }
     }
     return true;
 }
 
-std::optional<std::vector<std::string>> ThinLtoLibraryLinking::preservedSymbols(
-    std::span<const std::filesystem::path> linkLibraries,
-    std::span<const std::string> roots) const
+std::optional<std::vector<std::string>>
+ThinLtoLibraryLinking::preservedSymbols(std::span<const std::filesystem::path> linkLibraries,
+                                        std::span<const std::string> roots) const
 {
-    if (!active_) return std::nullopt;
+    if (!active_)
+    {
+        return std::nullopt;
+    }
     // Native sidecar objects are restored after the backend. Until their
     // undefined symbols are included in the roots, retain all definitions.
     for (const auto& library : libraries_)
-        if (!library.nativeObjects.empty()) return std::nullopt;
+    {
+        if (!library.nativeObjects.empty())
+        {
+            return std::nullopt;
+        }
+    }
     const std::filesystem::path runtime = linker::configuredWindowsRuntimeLibrary();
     // Without a separate runtime library the runtime module is built with the program after
     // ThinLTO, and nothing can scan what it references.
     // Sin biblioteca de runtime aparte, el modulo de runtime se construye con el programa despues de
     // ThinLTO y nada puede revisar lo que referencia.
-    if (runtime.empty()) return std::nullopt;
+    if (runtime.empty())
+    {
+        return std::nullopt;
+    }
     std::unordered_set<std::string> consumed;
     for (const llvm_backend::ThinLtoLibraryUnits& library : libraries_)
+    {
         consumed.insert(foldedPathKey(library.libraryPath));
+    }
     std::vector<std::filesystem::path> inputs = {runtime};
     for (const std::filesystem::path& library : linkLibraries)
-        if (!consumed.contains(foldedPathKey(library))) inputs.push_back(library);
+    {
+        if (!consumed.contains(foldedPathKey(library)))
+        {
+            inputs.push_back(library);
+        }
+    }
     std::vector<std::string> symbols(roots.begin(), roots.end());
     for (const std::filesystem::path& input : inputs)
     {
         std::string ignored;
         if (!llvm_backend::ProjectOopObjectGenerator::collectUndefinedSymbols(input, symbols, ignored))
+        {
             return std::nullopt;
+        }
     }
     return symbols;
 }
@@ -394,19 +478,25 @@ std::vector<llvm_backend::ThinLtoLibraryUnits> ThinLtoLibraryLinking::takeLibrar
     return std::move(libraries_);
 }
 
-bool ThinLtoLibraryLinking::replaceLinkLibraries(
-    const llvm_backend::ProjectOopObjectBundle& bundle,
-    std::vector<std::filesystem::path>& linkLibraries,
-    std::string& error)
+bool ThinLtoLibraryLinking::replaceLinkLibraries(const llvm_backend::ProjectOopObjectBundle& bundle,
+                                                 std::vector<std::filesystem::path>& linkLibraries, std::string& error)
 {
     consumed_ = 0;
     for (const llvm_backend::ThinLtoLibraryObjects& library : bundle.thinLtoLibraryObjects())
     {
         std::filesystem::path archive;
-        if (!publishLibraryArchive(library, archive, error)) return false;
+        if (!publishLibraryArchive(library, archive, error))
+        {
+            return false;
+        }
         const std::string key = foldedPathKey(library.libraryPath);
         for (std::filesystem::path& linked : linkLibraries)
-            if (foldedPathKey(linked) == key) linked = archive;
+        {
+            if (foldedPathKey(linked) == key)
+            {
+                linked = archive;
+            }
+        }
         ++consumed_;
     }
     return true;
@@ -414,23 +504,27 @@ bool ThinLtoLibraryLinking::replaceLinkLibraries(
 
 void ThinLtoLibraryLinking::printResult(std::ostream& output) const
 {
-    if (!active_) return;
+    if (!active_)
+    {
+        return;
+    }
     output << "thinlto-libraries: " << consumed_ << '\n';
-    for (const std::string& fallback : fallbacks_) output << "thinlto-library-fallback: " << fallback << '\n';
+    for (const std::string& fallback : fallbacks_)
+    {
+        output << "thinlto-library-fallback: " << fallback << '\n';
+    }
 }
 
-bool ThinLtoLibraryLinking::writeSidecar(
-    const llvm_backend::ProjectOopObjectBundle& bundle,
-    const frontend::ProjectCompilation& compilation,
-    const std::filesystem::path& libraryStage,
-    const std::filesystem::path& metadataStage,
-    const std::filesystem::path& sidecarStage,
-    std::string& error)
+bool ThinLtoLibraryLinking::writeSidecar(const llvm_backend::ProjectOopObjectBundle& bundle,
+                                         const frontend::ProjectCompilation& compilation,
+                                         const std::filesystem::path& libraryStage,
+                                         const std::filesystem::path& metadataStage,
+                                         const std::filesystem::path& sidecarStage, std::string& error)
 {
     llvm_backend::ThinLtoLibrarySidecar sidecar;
     sidecar.compatibility = bundle.thinLtoCompatibility().empty()
-        ? std::string()
-        : bundle.thinLtoCompatibility() + thinLtoRuntimeIdentity();
+                                ? std::string()
+                                : bundle.thinLtoCompatibility() + thinLtoRuntimeIdentity();
     sidecar.libraryDigest = fileDigest(libraryStage);
     sidecar.metadataDigest = fileDigest(metadataStage);
     sidecar.dependencies = thinLtoDependencyText(compilation);

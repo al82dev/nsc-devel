@@ -12,4 +12,4 @@ enum LLVMRelocMode
     LLVMRelocRWPI = 5,
     LLVMRelocROPI_RWPI = 6
 };
-}
+} // namespace nativesharp::llvm_api

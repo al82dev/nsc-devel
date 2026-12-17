@@ -24,17 +24,14 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+std::filesystem::path writeProject(const std::filesystem::path& directory, std::string_view name,
+                                   std::string_view source)
 {
     const std::filesystem::path project = directory / (std::string(name) + ".nsproj");
-    writeFile(project,
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><OutputType>Exe</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-        "</ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>" + std::string(name) +
+                           "</Name><OutputType>Exe</OutputType>"
+                           "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                           "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return project;
 }
@@ -43,21 +40,19 @@ std::string diagnosticsFor(const nativesharp::frontend::ProjectCompilation& comp
 {
     std::string text;
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
+    {
         text += diagnostic.message() + " | ";
+    }
     return text;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& project,
-    int expected,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& project, int expected, std::string& diagnostic)
 {
-    const std::filesystem::path executable = project.parent_path() /
-        (project.stem().string() + ".exe");
+    const std::filesystem::path executable = project.parent_path() / (project.stem().string() + ".exe");
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, "-O0", "-o",
+                                                       executableText};
     Driver driver;
     std::ostringstream output;
     std::ostringstream error;
@@ -69,15 +64,15 @@ bool compileAndRun(
         return false;
     }
     const int observed = std::system(("\"" + executableText + "\"").c_str());
-    if (observed == expected) return true;
-    diagnostic += "process exit code " + std::to_string(observed) +
-        ", expected " + std::to_string(expected);
+    if (observed == expected)
+    {
+        return true;
+    }
+    diagnostic += "process exit code " + std::to_string(observed) + ", expected " + std::to_string(expected);
     return false;
 }
 
-bool compilesToMir(
-    const std::filesystem::path& project,
-    std::string& diagnostic)
+bool compilesToMir(const std::filesystem::path& project, std::string& diagnostic)
 {
     nativesharp::frontend::ProjectCompilation compilation;
     std::string error;
@@ -85,18 +80,16 @@ bool compilesToMir(
     diagnostic = error + diagnosticsFor(compilation);
     return built && !compilation.diagnostics().hasErrors();
 }
-}
+} // namespace
 
 int main()
 {
     nativesharp::tests::TestContext tests;
     const std::string runtime =
-        (std::filesystem::path(NSC_BINARY_DIR) /
-            "generated/NativeSharp.Runtime.Win32.lib").string();
+        (std::filesystem::path(NSC_BINARY_DIR) / "generated/NativeSharp.Runtime.Win32.lib").string();
     _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", runtime.c_str());
 
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3-t13-f05-directed";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3-t13-f05-directed";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
 
@@ -117,9 +110,8 @@ namespace UnsafePositive
 )NS");
     std::string positiveDiagnostic;
     const bool positivePassed = compileAndRun(positive, 42, positiveDiagnostic);
-    tests.expect(positivePassed,
-        "native pointer code executes at O0 through NSLink without a permission wrapper (" +
-            positiveDiagnostic + ")");
+    tests.expect(positivePassed, "native pointer code executes at O0 through NSLink without a permission wrapper (" +
+                                     positiveDiagnostic + ")");
 
     const std::filesystem::path unsafeCall = writeProject(root / "unsafe-call", "UnsafeCall", R"NS(
 namespace UnsafeCall
@@ -133,8 +125,7 @@ namespace UnsafeCall
 )NS");
     std::string unsafeCallDiagnostic;
     tests.expect(compilesToMir(unsafeCall, unsafeCallDiagnostic),
-        "ordinary native calls require no unsafe permission context (" +
-            unsafeCallDiagnostic + ")");
+                 "ordinary native calls require no unsafe permission context (" + unsafeCallDiagnostic + ")");
 
     const std::filesystem::path rawDereference = writeProject(root / "raw-deref", "RawDeref", R"NS(
 namespace RawDeref
@@ -148,7 +139,7 @@ namespace RawDeref
 )NS");
     std::string rawDiagnostic;
     tests.expect(compilesToMir(rawDereference, rawDiagnostic),
-        "raw pointer dereference is part of the native language surface (" + rawDiagnostic + ")");
+                 "raw pointer dereference is part of the native language surface (" + rawDiagnostic + ")");
 
     const std::filesystem::path pointerCast = writeProject(root / "pointer-cast", "PointerCast", R"NS(
 namespace PointerCast
@@ -165,8 +156,7 @@ namespace PointerCast
 )NS");
     std::string castDiagnostic;
     tests.expect(compilesToMir(pointerCast, castDiagnostic),
-        "integer and pointer casts require no unsafe permission context (" +
-            castDiagnostic + ")");
+                 "integer and pointer casts require no unsafe permission context (" + castDiagnostic + ")");
 
     const std::filesystem::path ffi = writeProject(root / "ffi", "UnsafeFfi", R"NS(
 namespace UnsafeFfi
@@ -183,10 +173,9 @@ namespace UnsafeFfi
 )NS");
     std::string ffiDiagnostic;
     tests.expect(compilesToMir(ffi, ffiDiagnostic),
-        "FFI invocation requires no unsafe permission context (" + ffiDiagnostic + ")");
+                 "FFI invocation requires no unsafe permission context (" + ffiDiagnostic + ")");
 
-    const std::filesystem::path unsafeTrait = writeProject(
-        root / "unsafe-trait", "UnsafeTrait", R"NS(
+    const std::filesystem::path unsafeTrait = writeProject(root / "unsafe-trait", "UnsafeTrait", R"NS(
 namespace UnsafeTrait
 {
     trait RawContract
@@ -203,8 +192,8 @@ namespace UnsafeTrait
 )NS");
     std::string traitDiagnostic;
     tests.expect(compilesToMir(unsafeTrait, traitDiagnostic),
-        "trait implementations are validated by method contracts, not an unsafe marker (" +
-            traitDiagnostic + ")");
+                 "trait implementations are validated by method contracts, not an unsafe marker (" + traitDiagnostic +
+                     ")");
 
     const std::filesystem::path assembly = writeProject(root / "asm", "UnsafeAsm", R"NS(
 namespace UnsafeAsm
@@ -221,7 +210,7 @@ namespace UnsafeAsm
 )NS");
     std::string asmDiagnostic;
     tests.expect(compilesToMir(assembly, asmDiagnostic),
-        "inline assembly requires no unsafe permission context (" + asmDiagnostic + ")");
+                 "inline assembly requires no unsafe permission context (" + asmDiagnostic + ")");
 
     const std::filesystem::path broad = writeProject(root / "broad", "BroadUnsafe", R"NS(
 namespace BroadUnsafe
@@ -243,10 +232,8 @@ namespace BroadUnsafe
     std::string broadError;
     broadCompilation.compileProjectOopMir(broad, broadError);
     const std::string broadDiagnostics = broadError + diagnosticsFor(broadCompilation);
-    tests.expect(!broadCompilation.diagnostics().hasErrors() &&
-            broadDiagnostics.find("unsafe") == std::string::npos,
-        "ordinary blocks do not produce permission-context diagnostics (" +
-            broadDiagnostics + ")");
+    tests.expect(!broadCompilation.diagnostics().hasErrors() && broadDiagnostics.find("unsafe") == std::string::npos,
+                 "ordinary blocks do not produce permission-context diagnostics (" + broadDiagnostics + ")");
 
     const std::filesystem::path rawFfi = writeProject(root / "raw-ffi", "RawPointerFfi", R"NS(
 namespace RawPointerFfi
@@ -267,9 +254,8 @@ namespace RawPointerFfi
     nativesharp::frontend::ProjectCompilation rawFfiCompilation;
     std::string rawFfiError;
     const bool rawFfiBuilt = rawFfiCompilation.compileProjectOopMir(rawFfi, rawFfiError);
-    tests.expect(rawFfiBuilt,
-        "raw-pointer and FFI calls compile without a permission wrapper (" + rawFfiError +
-            diagnosticsFor(rawFfiCompilation) + ")");
+    tests.expect(rawFfiBuilt, "raw-pointer and FFI calls compile without a permission wrapper (" + rawFfiError +
+                                  diagnosticsFor(rawFfiCompilation) + ")");
 
     return tests.result();
 }

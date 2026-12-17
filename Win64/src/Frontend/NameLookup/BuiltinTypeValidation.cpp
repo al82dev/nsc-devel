@@ -29,42 +29,33 @@
 
 namespace nativesharp::frontend
 {
-bool ProjectNameLookup::isBuiltinTypeSurface(
-    const ast::TypeSyntax* syntax,
-    bool portableSimd)
+bool ProjectNameLookup::isBuiltinTypeSurface(const ast::TypeSyntax* syntax, bool portableSimd)
 {
     // A future may also carry an explicit error type.
     const bool futureSurface =
-        syntax->baseName() == "Future" &&
-        (syntax->typeArguments().size() == 1 || syntax->typeArguments().size() == 2);
+        syntax->baseName() == "Future" && (syntax->typeArguments().size() == 1 || syntax->typeArguments().size() == 2);
     // NS304-T06-F02: `Iterator<T>` is a structural opaque surface (iterator:<T>).
-    const bool iteratorSurface =
-        syntax->baseName() == "Iterator" && syntax->typeArguments().size() == 1;
+    const bool iteratorSurface = syntax->baseName() == "Iterator" && syntax->typeArguments().size() == 1;
     // NS304-T06-F07: `Iterator<T,E>` is also a structural opaque surface (iterator:<T>|<E>).
-    const bool iteratorErrorSurface =
-        syntax->baseName() == "Iterator" && syntax->typeArguments().size() == 2;
+    const bool iteratorErrorSurface = syntax->baseName() == "Iterator" && syntax->typeArguments().size() == 2;
     // NS304-T07-F01: `AsyncIterator<T,E>` is a structural opaque surface (async-iterator:<T>|<E>).
-    const bool asyncIteratorSurface =
-        syntax->baseName() == "AsyncIterator" && syntax->typeArguments().size() == 2;
+    const bool asyncIteratorSurface = syntax->baseName() == "AsyncIterator" && syntax->typeArguments().size() == 2;
     // NS304-T15-F01: `decimal` is a builtin 128-bit value type (builtin:decimal).
     const bool decimalSurface = syntax->baseName() == "decimal" && syntax->typeArguments().empty();
-    return syntax->isFunction() || syntax->isTuple() || portableSimd || futureSurface ||
-        iteratorSurface || iteratorErrorSurface || asyncIteratorSurface || decimalSurface ||
-        lexer::isBuiltinTypeKeyword(syntax->baseTokenKind());
+    return syntax->isFunction() || syntax->isTuple() || portableSimd || futureSurface || iteratorSurface ||
+           iteratorErrorSurface || asyncIteratorSurface || decimalSurface ||
+           lexer::isBuiltinTypeKeyword(syntax->baseTokenKind());
 }
 
-void ProjectNameLookup::validatePortableSimdType(
-    const ast::TypeSyntax* syntax,
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectNameLookup::validatePortableSimdType(const ast::TypeSyntax* syntax,
+                                                 diagnostics::DiagnosticEngine& diagnostics)
 {
     const std::size_t expected = syntax->baseName() == "simd" ? 2U : 2U;
     if (syntax->typeArguments().size() != expected)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidType,
-            diagnostics::DiagnosticSeverity::Error,
-            syntax->range(),
-            "'" + syntax->baseName() + "' requires a lane type and a constant lane count");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error,
+                           syntax->range(),
+                           "'" + syntax->baseName() + "' requires a lane type and a constant lane count");
         return;
     }
     const ast::TypeSyntax* lane = syntax->typeArguments()[0];
@@ -72,44 +63,37 @@ void ProjectNameLookup::validatePortableSimdType(
     std::string markerType;
     std::string markerValue;
     std::size_t laneCount = 0;
-    const bool marker = language::parseConstGenericArgumentMarker(
-        count->baseName(), markerType, markerValue);
-    const auto parsed = std::from_chars(
-        markerValue.data(), markerValue.data() + markerValue.size(), laneCount);
+    const bool marker = language::parseConstGenericArgumentMarker(count->baseName(), markerType, markerValue);
+    const auto parsed = std::from_chars(markerValue.data(), markerValue.data() + markerValue.size(), laneCount);
     std::string simdError;
-    const std::string laneKey = lexer::isBuiltinTypeKeyword(lane->baseTokenKind())
-        ? "builtin:" + lane->baseName() : "unresolved:" + lane->baseName();
-    if (marker && parsed.ec == std::errc{} &&
-        parsed.ptr == markerValue.data() + markerValue.size() &&
-        language::portableSimdType(
-            laneKey, laneCount, syntax->baseName() == "mask", simdError).has_value())
+    const std::string laneKey = lexer::isBuiltinTypeKeyword(lane->baseTokenKind()) ? "builtin:" + lane->baseName()
+                                                                                   : "unresolved:" + lane->baseName();
+    if (marker && parsed.ec == std::errc{} && parsed.ptr == markerValue.data() + markerValue.size() &&
+        language::portableSimdType(laneKey, laneCount, syntax->baseName() == "mask", simdError).has_value())
+    {
         return;
-    diagnostics.report(
-        diagnostics::DiagnosticId::InvalidType,
-        diagnostics::DiagnosticSeverity::Error,
-        syntax->range(),
-        simdError.empty() ? "portable SIMD lane count must be a constant integer" : simdError);
+    }
+    diagnostics.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error, syntax->range(),
+                       simdError.empty() ? "portable SIMD lane count must be a constant integer" : simdError);
 }
 
-void ProjectNameLookup::validateBuiltinTypeBinding(
-    const ast::TypeSyntax* syntax,
-    bool portableSimd,
-    TypeNameBinding& binding,
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectNameLookup::validateBuiltinTypeBinding(const ast::TypeSyntax* syntax, bool portableSimd,
+                                                   TypeNameBinding& binding, diagnostics::DiagnosticEngine& diagnostics)
 {
     binding.kind = TypeNameBindingKind::Builtin;
-    if (portableSimd) validatePortableSimdType(syntax, diagnostics);
-    if (!syntax->isDynamicTrait()) return;
-    diagnostics.report(
-        diagnostics::DiagnosticId::InvalidType,
-        diagnostics::DiagnosticSeverity::Error,
-        syntax->range(),
-        "'dyn' requires a trait or interface type, not a builtin, tuple, or function type");
+    if (portableSimd)
+    {
+        validatePortableSimdType(syntax, diagnostics);
+    }
+    if (!syntax->isDynamicTrait())
+    {
+        return;
+    }
+    diagnostics.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error, syntax->range(),
+                       "'dyn' requires a trait or interface type, not a builtin, tuple, or function type");
 }
 
-void ProjectNameLookup::appendObjectTypeRoot(
-    TypeNameBinding& binding,
-    const ast::TypeSyntax* syntax) const
+void ProjectNameLookup::appendObjectTypeRoot(TypeNameBinding& binding, const ast::TypeSyntax* syntax) const
 {
     // C8 "type root": `object` is the lowercase spelling of NativeSharp.Core.Object, the way
     // `string` is of the native string type. Deliberately NOT a lexer keyword and resolved
@@ -117,7 +101,10 @@ void ProjectNameLookup::appendObjectTypeRoot(
     // the root in view keeps `object` as an ordinary identifier, and one that declares its own
     // type called `object` still wins. Same shape as the alias expansion just above -- the
     // binding's writtenName stays "object", so diagnostics say what the programmer wrote.
-    if (!binding.candidateTypeOrdinals.empty() || syntax->baseName() != "object") return;
+    if (!binding.candidateTypeOrdinals.empty() || syntax->baseName() != "object")
+    {
+        return;
+    }
     for (std::size_t ordinal = 0; ordinal < namedTypes_.size(); ++ordinal)
     {
         if (namedTypes_[ordinal].kind == NamedTypeDeclarationKind::Class &&
@@ -129,4 +116,4 @@ void ProjectNameLookup::appendObjectTypeRoot(
     }
 }
 
-}
+} // namespace nativesharp::frontend

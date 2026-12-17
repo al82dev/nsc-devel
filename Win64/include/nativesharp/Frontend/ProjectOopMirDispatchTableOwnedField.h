@@ -18,4 +18,4 @@ struct ProjectOopMirDispatchTable::OwnedField final
     bool isNativeArray = false;
     std::string arrayTypeKey;
 };
-}
+} // namespace nativesharp::frontend

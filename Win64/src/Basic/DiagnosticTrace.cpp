@@ -30,11 +30,17 @@ std::string environmentValue(const char* name)
 #if defined(_WIN32)
     char value[4096]{};
     const DWORD length = GetEnvironmentVariableA(name, value, static_cast<DWORD>(sizeof(value)));
-    if (length == 0U || length >= sizeof(value)) return {};
+    if (length == 0U || length >= sizeof(value))
+    {
+        return {};
+    }
     return std::string(value, length);
 #else
     const char* value = std::getenv(name);
-    if (value == nullptr) return {};
+    if (value == nullptr)
+    {
+        return {};
+    }
     return std::string(value);
 #endif
 }
@@ -42,18 +48,54 @@ std::string environmentValue(const char* name)
 std::uint32_t channelBit(std::string_view name)
 {
     using Channel = DiagnosticTrace::Channel;
-    if (name == "phase") return static_cast<std::uint32_t>(Channel::Phase);
-    if (name == "scope") return static_cast<std::uint32_t>(Channel::Scope);
-    if (name == "cpp") return static_cast<std::uint32_t>(Channel::Cpp);
-    if (name == "session") return static_cast<std::uint32_t>(Channel::Session);
-    if (name == "action") return static_cast<std::uint32_t>(Channel::Action);
-    if (name == "adapter") return static_cast<std::uint32_t>(Channel::Adapter);
-    if (name == "model") return static_cast<std::uint32_t>(Channel::Model);
-    if (name == "compare") return static_cast<std::uint32_t>(Channel::Compare);
-    if (name == "heap") return static_cast<std::uint32_t>(Channel::Heap);
-    if (name == "memory") return static_cast<std::uint32_t>(Channel::Memory);
-    if (name == "symbol") return static_cast<std::uint32_t>(Channel::Symbol);
-    if (name == "all" || name == "1") return static_cast<std::uint32_t>(Channel::All);
+    if (name == "phase")
+    {
+        return static_cast<std::uint32_t>(Channel::Phase);
+    }
+    if (name == "scope")
+    {
+        return static_cast<std::uint32_t>(Channel::Scope);
+    }
+    if (name == "cpp")
+    {
+        return static_cast<std::uint32_t>(Channel::Cpp);
+    }
+    if (name == "session")
+    {
+        return static_cast<std::uint32_t>(Channel::Session);
+    }
+    if (name == "action")
+    {
+        return static_cast<std::uint32_t>(Channel::Action);
+    }
+    if (name == "adapter")
+    {
+        return static_cast<std::uint32_t>(Channel::Adapter);
+    }
+    if (name == "model")
+    {
+        return static_cast<std::uint32_t>(Channel::Model);
+    }
+    if (name == "compare")
+    {
+        return static_cast<std::uint32_t>(Channel::Compare);
+    }
+    if (name == "heap")
+    {
+        return static_cast<std::uint32_t>(Channel::Heap);
+    }
+    if (name == "memory")
+    {
+        return static_cast<std::uint32_t>(Channel::Memory);
+    }
+    if (name == "symbol")
+    {
+        return static_cast<std::uint32_t>(Channel::Symbol);
+    }
+    if (name == "all" || name == "1")
+    {
+        return static_cast<std::uint32_t>(Channel::All);
+    }
     return 0U;
 }
 
@@ -66,10 +108,19 @@ std::uint32_t parseChannelMask(const std::string& value)
         const std::size_t separator = value.find(',', start);
         const std::size_t end = separator == std::string::npos ? value.size() : separator;
         std::string_view name(value.data() + start, end - start);
-        while (!name.empty() && (name.front() == ' ' || name.front() == '\t')) name.remove_prefix(1);
-        while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) name.remove_suffix(1);
+        while (!name.empty() && (name.front() == ' ' || name.front() == '\t'))
+        {
+            name.remove_prefix(1);
+        }
+        while (!name.empty() && (name.back() == ' ' || name.back() == '\t'))
+        {
+            name.remove_suffix(1);
+        }
         mask |= channelBit(name);
-        if (separator == std::string::npos) break;
+        if (separator == std::string::npos)
+        {
+            break;
+        }
         start = separator + 1U;
     }
     return mask;
@@ -80,19 +131,32 @@ const char* channelName(DiagnosticTrace::Channel channel)
     using Channel = DiagnosticTrace::Channel;
     switch (channel)
     {
-    case Channel::Phase: return "phase";
-    case Channel::Scope: return "scope";
-    case Channel::Cpp: return "cpp";
-    case Channel::Session: return "session";
-    case Channel::Action: return "action";
-    case Channel::Adapter: return "adapter";
-    case Channel::Model: return "model";
-    case Channel::Compare: return "compare";
-    case Channel::Heap: return "heap";
-    case Channel::Memory: return "memory";
-    case Channel::Symbol: return "symbol";
-    case Channel::None: return "none";
-    case Channel::All: return "all";
+    case Channel::Phase:
+        return "phase";
+    case Channel::Scope:
+        return "scope";
+    case Channel::Cpp:
+        return "cpp";
+    case Channel::Session:
+        return "session";
+    case Channel::Action:
+        return "action";
+    case Channel::Adapter:
+        return "adapter";
+    case Channel::Model:
+        return "model";
+    case Channel::Compare:
+        return "compare";
+    case Channel::Heap:
+        return "heap";
+    case Channel::Memory:
+        return "memory";
+    case Channel::Symbol:
+        return "symbol";
+    case Channel::None:
+        return "none";
+    case Channel::All:
+        return "all";
     }
     return "other";
 }
@@ -109,12 +173,15 @@ struct TraceSettings final
 
 const TraceSettings& settings()
 {
-    static const TraceSettings value = [] {
+    static const TraceSettings value = []
+    {
         TraceSettings parsed;
         parsed.mask = parseChannelMask(environmentValue("NSC_TRACE"));
         const std::string source = environmentValue("NSC_TRACE_SOURCE");
         if (!source.empty() && source.find_first_not_of("0123456789") == std::string::npos)
+        {
             parsed.sourcePrefix = static_cast<std::size_t>(std::strtoull(source.c_str(), nullptr, 10));
+        }
         const std::string memory = environmentValue("NSC_TRACE_MEMORY");
         parsed.withMemory = !memory.empty() && memory != "0";
         parsed.filePath = environmentValue("NSC_TRACE_FILE");
@@ -145,12 +212,17 @@ std::deque<std::string>& recentLineBuffer()
 
 std::FILE* traceFile()
 {
-    static std::FILE* const file = [] () -> std::FILE* {
+    static std::FILE* const file = []() -> std::FILE*
+    {
         const std::string& path = settings().filePath;
-        if (path.empty()) return nullptr;
+        if (path.empty())
+        {
+            return nullptr;
+        }
 #if defined(_WIN32)
         std::FILE* opened = nullptr;
-        if (fopen_s(&opened, path.c_str(), "wb") != 0) return nullptr;
+        if (fopen_s(&opened, path.c_str(), "wb") != 0)
+            return nullptr;
         return opened;
 #else
         return std::fopen(path.c_str(), "wb");
@@ -202,14 +274,19 @@ std::uint64_t DiagnosticTrace::workingSetBytes() noexcept
     PROCESS_MEMORY_COUNTERS counters{};
     counters.cb = sizeof(counters);
     if (K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, static_cast<DWORD>(sizeof(counters))) != 0)
+    {
         return static_cast<std::uint64_t>(counters.WorkingSetSize);
+    }
 #endif
     return 0U;
 }
 
 void DiagnosticTrace::write(Channel channel, std::string_view text)
 {
-    if (!enabled(channel)) return;
+    if (!enabled(channel))
+    {
+        return;
+    }
 
     std::string line = "-- nsc ";
     line += std::to_string(elapsedMilliseconds());
@@ -238,9 +315,15 @@ void DiagnosticTrace::write(Channel channel, std::string_view text)
         std::fflush(file);
     }
     std::deque<std::string>& recent = recentLineBuffer();
-    if (!line.empty() && line.back() == '\n') line.pop_back();
+    if (!line.empty() && line.back() == '\n')
+    {
+        line.pop_back();
+    }
     recent.push_back(std::move(line));
-    while (recent.size() > kRecentLineCapacity) recent.pop_front();
+    while (recent.size() > kRecentLineCapacity)
+    {
+        recent.pop_front();
+    }
 }
 
 std::size_t DiagnosticTrace::enter(Channel channel, std::string_view name)
@@ -248,7 +331,10 @@ std::size_t DiagnosticTrace::enter(Channel channel, std::string_view name)
     // EN: The scope is pushed even when its channel is off, so that the depth and the crash stack stay the
     //     same whichever channels the run enabled. / ES: El ambito se apila aunque su canal este apagado, para
     //     que la profundidad y la pila del fallo no dependan de los canales encendidos.
-    if (!anyEnabled()) return 0U;
+    if (!anyEnabled())
+    {
+        return 0U;
+    }
     write(channel, std::string("> ") + std::string(name));
     scopeStack().emplace_back(name);
     return scopeStack().size();
@@ -256,16 +342,25 @@ std::size_t DiagnosticTrace::enter(Channel channel, std::string_view name)
 
 void DiagnosticTrace::leave(Channel channel, std::string_view name, std::uint64_t micros)
 {
-    if (!anyEnabled()) return;
+    if (!anyEnabled())
+    {
+        return;
+    }
     std::vector<std::string>& stack = scopeStack();
     const bool matched = !stack.empty() && stack.back() == name;
-    if (!stack.empty()) stack.pop_back();
+    if (!stack.empty())
+    {
+        stack.pop_back();
+    }
     std::string text = "< ";
     text += std::string(name);
     text += ' ';
     text += std::to_string(micros);
     text += "us";
-    if (!matched) text += " UNBALANCED";
+    if (!matched)
+    {
+        text += " UNBALANCED";
+    }
     write(channel, text);
 }
 
@@ -275,7 +370,10 @@ std::string DiagnosticTrace::currentStack()
     std::string joined;
     for (const std::string& name : stack)
     {
-        if (!joined.empty()) joined += " / ";
+        if (!joined.empty())
+        {
+            joined += " / ";
+        }
         joined += name;
     }
     return joined;
@@ -290,7 +388,10 @@ std::vector<std::string> DiagnosticTrace::recentLines()
 
 std::string DiagnosticTrace::sourceExcerpt(std::string_view source, std::size_t length)
 {
-    if (length == 0U || source.empty()) return {};
+    if (length == 0U || source.empty())
+    {
+        return {};
+    }
     const std::size_t taken = source.size() < length ? source.size() : length;
     std::string excerpt;
     excerpt.reserve(taken + 8U);
@@ -299,7 +400,10 @@ std::string DiagnosticTrace::sourceExcerpt(std::string_view source, std::size_t 
         const unsigned char character = static_cast<unsigned char>(source[index]);
         excerpt.push_back(character < 0x20U || character == 0x7FU ? ' ' : static_cast<char>(character));
     }
-    if (taken < source.size()) excerpt += " ...";
+    if (taken < source.size())
+    {
+        excerpt += " ...";
+    }
     return excerpt;
 }
 } // namespace nativesharp::basic

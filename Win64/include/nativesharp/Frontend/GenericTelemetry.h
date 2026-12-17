@@ -26,14 +26,14 @@ namespace nativesharp::frontend
 struct GenericTelemetry final
 {
     using TimingSink = std::function<void(std::string_view, std::chrono::nanoseconds)>;
-#if 0 // INSTRUMENTATION CODE
+#if 0  // INSTRUMENTATION CODE
     using ProgressSink = std::function<void(const basic::CompilationEvent&)>;
 #endif // INSTRUMENTATION CODE
 
     bool enabled = false;
     bool detailed = false;
     TimingSink timingSink;
-#if 0 // INSTRUMENTATION CODE
+#if 0  // INSTRUMENTATION CODE
     // Live, crash-surviving breadcrumbs are independent from timing collection. The driver sink
     // serializes concurrent worker events and flushes every rendered line before returning.
     ProgressSink progressSink;
@@ -70,12 +70,13 @@ struct GenericTelemetry final
         std::uint64_t materializations = 0;
         std::uint64_t exclusiveMicros = 0;
     };
+
     // Keyed by the template canonical key; populated only while `detailed` is enabled.
     std::unordered_map<std::string, TemplateDetail> templates;
 
     void recordSubPhase(std::string_view name, std::chrono::nanoseconds elapsed);
 
-#if 0 // INSTRUMENTATION CODE
+#if 0  // INSTRUMENTATION CODE
     void reportProgress(
         basic::CompilationEventKind kind,
         std::string_view phase,
@@ -97,8 +98,7 @@ struct GenericTelemetry final
 
     void noteSpecializationHit();
 
-    void noteMaterialization(
-        std::string_view canonicalKey, std::chrono::nanoseconds elapsed);
+    void noteMaterialization(std::string_view canonicalKey, std::chrono::nanoseconds elapsed);
 
     void noteDemand(bool duplicated);
 
@@ -124,4 +124,4 @@ struct GenericTelemetry final
     // in ProjectGenericModel.cpp to keep this header free of <sstream>.
     std::string renderSummary() const;
 };
-}
+} // namespace nativesharp::frontend

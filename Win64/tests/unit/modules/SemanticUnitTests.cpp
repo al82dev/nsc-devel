@@ -29,7 +29,8 @@ void addLegacyEntry(TestRegistry& registry, const char* id, const char* componen
         component,
         "historical semantic contract",
         {"legacy-parity", "exclusive"},
-        [entry](TestContext& context) {
+        [entry](TestContext& context)
+        {
             if (entry() != 0)
             {
                 context.fail("historical semantic contract reported at least one failed assertion");
@@ -45,7 +46,8 @@ void addCc1Entry(TestRegistry& registry, const char* id, const char* selector)
         "sema",
         "historical CC1 semantic fixture",
         {"legacy-parity", "cc1", "exclusive"},
-        [selector](TestContext& context) {
+        [selector](TestContext& context)
+        {
             std::string executable = "nsc_unit_tests";
             std::string selectedFixture = selector;
             std::array<char*, 2> arguments{executable.data(), selectedFixture.data()};
@@ -56,7 +58,7 @@ void addCc1Entry(TestRegistry& registry, const char* id, const char* selector)
         },
     });
 }
-}
+} // namespace
 
 void registerSemanticUnitTests(TestRegistry& registry)
 {
@@ -68,4 +70,4 @@ void registerSemanticUnitTests(TestRegistry& registry)
 #undef NSC_CC1_ENTRY
 #undef NSC_SEMANTIC_ENTRY
 }
-}
+} // namespace nsc::test

@@ -11,8 +11,7 @@ struct LibraryMetadataNamespaceState final
 {
     std::uint8_t accessibility = 0;
     std::uint8_t flags = 0;
-    LibraryMetadataNamespaceStateInitializerKind initializerKind =
-        LibraryMetadataNamespaceStateInitializerKind::Zero;
+    LibraryMetadataNamespaceStateInitializerKind initializerKind = LibraryMetadataNamespaceStateInitializerKind::Zero;
     std::string namespaceName;
     std::string name;
     std::string declaredTypeKey;
@@ -26,4 +25,4 @@ struct LibraryMetadataNamespaceState final
     //     no lleva: kMetadataPointeeConst y kMetadataPointeeVolatile. Cero para cualquier otro tipo.
     std::uint8_t declaredPointeeQualifiers = 0;
 };
-}
+} // namespace nativesharp::interop

@@ -11,8 +11,7 @@
 
 namespace
 {
-std::unique_ptr<nativesharp::frontend::ProjectOopMirNode> node(
-    nativesharp::frontend::ProjectOopMirNodeKind kind)
+std::unique_ptr<nativesharp::frontend::ProjectOopMirNode> node(nativesharp::frontend::ProjectOopMirNodeKind kind)
 {
     auto result = std::make_unique<nativesharp::frontend::ProjectOopMirNode>();
     result->kind = kind;
@@ -33,8 +32,7 @@ std::unique_ptr<nativesharp::frontend::ProjectOopMirNode> deepCostTree(std::size
     return root;
 }
 
-void destroyMirTreeIteratively(
-    std::unique_ptr<nativesharp::frontend::ProjectOopMirNode> root)
+void destroyMirTreeIteratively(std::unique_ptr<nativesharp::frontend::ProjectOopMirNode> root)
 {
     using nativesharp::frontend::ProjectOopMirNode;
     std::vector<std::unique_ptr<ProjectOopMirNode>> pending;
@@ -44,7 +42,12 @@ void destroyMirTreeIteratively(
         std::unique_ptr<ProjectOopMirNode> current = std::move(pending.back());
         pending.pop_back();
         for (auto& child : current->children)
-            if (child != nullptr) pending.push_back(std::move(child));
+        {
+            if (child != nullptr)
+            {
+                pending.push_back(std::move(child));
+            }
+        }
     }
 }
 
@@ -58,14 +61,12 @@ void testDeepCostTraversal(nativesharp::tests::TestContext& tests)
     std::vector<ProjectOopMirFunction> functions;
     functions.push_back(std::move(function));
     const ProjectCostReport report = exploreProjectCosts(functions);
-    tests.expect(report.functions.size() == 1 &&
-            report.functions.front().moveSites == depth &&
-            report.functions.front().causes.size() == depth &&
-            report.totals.moveSites == depth,
-        "cost explorer visits 32768 MIR levels and ignores null slots without recursion");
+    tests.expect(report.functions.size() == 1 && report.functions.front().moveSites == depth &&
+                     report.functions.front().causes.size() == depth && report.totals.moveSites == depth,
+                 "cost explorer visits 32768 MIR levels and ignores null slots without recursion");
     destroyMirTreeIteratively(std::move(functions.front().body));
 }
-}
+} // namespace
 
 int main()
 {
@@ -75,10 +76,11 @@ int main()
 
     const std::string optimization = llvmOptimizationContractManifest();
     tests.expect(optimization.find("NSOPTIMIZATION 1.0") != std::string::npos &&
-            optimization.find("cache-key=pipeline-name-and-version") != std::string::npos &&
-            optimization.find("O0 pipeline=default<O0> version=1 intent=fast-debug") != std::string::npos &&
-            optimization.find("O3 pipeline=default<O3> version=1 intent=aggressive-budgeted") != std::string::npos,
-        "O0 through O3 publish one versioned optimization and cache contract");
+                     optimization.find("cache-key=pipeline-name-and-version") != std::string::npos &&
+                     optimization.find("O0 pipeline=default<O0> version=1 intent=fast-debug") != std::string::npos &&
+                     optimization.find("O3 pipeline=default<O3> version=1 intent=aggressive-budgeted") !=
+                         std::string::npos,
+                 "O0 through O3 publish one versioned optimization and cache contract");
 
     ProjectOopMirFunction function;
     function.debugDisplayName = "Costs.Sample";
@@ -103,27 +105,25 @@ int main()
     functions.push_back(std::move(function));
 
     const ProjectCostReport report = exploreProjectCosts(functions);
-    tests.expect(report.functions.size() == 1 &&
-            report.functions[0].staticStackBytesLowerBound == 32 &&
-            report.functions[0].arenaAllocationSites == 1 &&
-            report.functions[0].heapAllocationSites == 1 &&
-            report.functions[0].moveSites == 1 && report.functions[0].dropSites == 1,
-        "cost explorer derives stack, arena, heap, move and cleanup costs from MIR");
-    tests.expect(report.functions[0].dynamicDispatchSites == 1 &&
-            report.functions[0].lockSites == 1 && report.functions[0].atomicSites == 1 &&
-            report.functions[0].unwindSites == 2 && report.functions[0].monomorphizations == 1,
-        "cost explorer exposes dispatch, synchronization, unwind and specialization costs");
+    tests.expect(report.functions.size() == 1 && report.functions[0].staticStackBytesLowerBound == 32 &&
+                     report.functions[0].arenaAllocationSites == 1 && report.functions[0].heapAllocationSites == 1 &&
+                     report.functions[0].moveSites == 1 && report.functions[0].dropSites == 1,
+                 "cost explorer derives stack, arena, heap, move and cleanup costs from MIR");
+    tests.expect(report.functions[0].dynamicDispatchSites == 1 && report.functions[0].lockSites == 1 &&
+                     report.functions[0].atomicSites == 1 && report.functions[0].unwindSites == 2 &&
+                     report.functions[0].monomorphizations == 1,
+                 "cost explorer exposes dispatch, synchronization, unwind and specialization costs");
     const std::string text = projectCostReportText(report);
     const std::string json = projectCostReportJson(report);
     tests.expect(text.find("NSCOST 1.0") != std::string::npos &&
-            text.find("cause: heap <- allocate-and-construct") != std::string::npos &&
-            text.find("cause: arena <- placement-construct") != std::string::npos &&
-            text.find("totals arena-sites=1 heap-sites=1") != std::string::npos,
-        "text cost report includes deterministic causal chains and totals");
+                     text.find("cause: heap <- allocate-and-construct") != std::string::npos &&
+                     text.find("cause: arena <- placement-construct") != std::string::npos &&
+                     text.find("totals arena-sites=1 heap-sites=1") != std::string::npos,
+                 "text cost report includes deterministic causal chains and totals");
     tests.expect(json.find("\"schema\":\"NSCOST 1.0\"") != std::string::npos &&
-            json.find("\"dynamicDispatchSites\":1") != std::string::npos &&
-            json.find("\"function\":\"Costs.Sample\"") != std::string::npos,
-        "JSON cost report carries the same machine-readable facts");
+                     json.find("\"dynamicDispatchSites\":1") != std::string::npos &&
+                     json.find("\"function\":\"Costs.Sample\"") != std::string::npos,
+                 "JSON cost report carries the same machine-readable facts");
     testDeepCostTraversal(tests);
 
     nativesharp::driver::Driver driver;
@@ -131,24 +131,23 @@ int main()
     std::ostringstream error;
     constexpr std::string_view explainOptimization[] = {"explain", "optimization"};
     tests.expect(driver.run(explainOptimization, output, error) == nativesharp::ExitCode::Success &&
-            output.str() == optimization && error.str().empty(),
-        "nsc explain optimization routes to the versioned productive contract");
+                     output.str() == optimization && error.str().empty(),
+                 "nsc explain optimization routes to the versioned productive contract");
     output.str({});
     output.clear();
     error.str({});
     error.clear();
-    constexpr std::string_view explainSession[] = {
-        "explain", "session", "--output-format=json"};
+    constexpr std::string_view explainSession[] = {"explain", "session", "--output-format=json"};
     tests.expect(driver.run(explainSession, output, error) == nativesharp::ExitCode::Success &&
-            output.str().find("\"status\":\"partial\"") != std::string::npos &&
-            output.str().find("persistent isolated compiler server") != std::string::npos,
-        "nsc explain reports session evidence and the persistent-server gap honestly");
+                     output.str().find("\"status\":\"partial\"") != std::string::npos &&
+                     output.str().find("persistent isolated compiler server") != std::string::npos,
+                 "nsc explain reports session evidence and the persistent-server gap honestly");
     output.str({});
     output.clear();
     constexpr std::string_view explainAllocator[] = {"explain", "debug-allocator"};
     tests.expect(driver.run(explainAllocator, output, error) == nativesharp::ExitCode::Success &&
-            output.str().find("status=missing") != std::string::npos &&
-            output.str().find("leak, UAF and double-drop") != std::string::npos,
-        "nsc explain does not claim the debug allocator from MIR visibility alone");
+                     output.str().find("status=missing") != std::string::npos &&
+                     output.str().find("leak, UAF and double-drop") != std::string::npos,
+                 "nsc explain does not claim the debug allocator from MIR visibility alone");
     return tests.result();
 }

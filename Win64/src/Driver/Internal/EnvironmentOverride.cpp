@@ -10,7 +10,9 @@ namespace nativesharp::driver
 EnvironmentOverride::EnvironmentOverride(std::string name, std::optional<std::string> value) : name_(std::move(name))
 {
     if (!value.has_value())
+    {
         return;
+    }
     active_ = true;
     previous_ = environmentValue(name_.c_str());
     set(*value);
@@ -19,14 +21,20 @@ EnvironmentOverride::EnvironmentOverride(std::string name, std::optional<std::st
 EnvironmentOverride::~EnvironmentOverride()
 {
     if (!active_)
+    {
         return;
+    }
     if (previous_.has_value())
+    {
         set(*previous_);
+    }
     else
+    {
         clear();
+    }
 }
 
-void EnvironmentOverride::set(const std::string &value)
+void EnvironmentOverride::set(const std::string& value)
 {
 #if defined(_WIN32)
     _putenv_s(name_.c_str(), value.c_str());

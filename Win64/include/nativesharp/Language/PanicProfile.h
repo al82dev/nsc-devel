@@ -2,5 +2,9 @@
 
 namespace nativesharp::language
 {
-enum class PanicProfile { Abort, NativeUnwind };
-}
+enum class PanicProfile
+{
+    Abort,
+    NativeUnwind
+};
+} // namespace nativesharp::language

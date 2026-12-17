@@ -10,4 +10,4 @@ struct CoffObjectInfo final
     std::uint16_t sectionCount = 0;
     std::uint16_t optionalHeaderSize = 0;
 };
-}
+} // namespace nativesharp::llvm_backend

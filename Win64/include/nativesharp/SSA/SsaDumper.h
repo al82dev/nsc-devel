@@ -8,7 +8,7 @@ class MirBlock;
 class MirFunction;
 class MirInstruction;
 class MirValue;
-}
+} // namespace nativesharp::mir
 
 namespace nativesharp::sema
 {
@@ -27,18 +27,10 @@ public:
 
 private:
     void dumpFunction(const SsaFunction* function, std::ostream& output) const;
-    void dumpBlock(
-        const mir::MirBlock* block,
-        const mir::MirFunction* function,
-        std::ostream& output) const;
-    void dumpInstruction(
-        const mir::MirInstruction* instruction,
-        const mir::MirFunction* function,
-        std::ostream& output) const;
-    void dumpSymbol(
-        const sema::Symbol* symbol,
-        const mir::MirFunction* function,
-        std::ostream& output) const;
+    void dumpBlock(const mir::MirBlock* block, const mir::MirFunction* function, std::ostream& output) const;
+    void dumpInstruction(const mir::MirInstruction* instruction, const mir::MirFunction* function,
+                         std::ostream& output) const;
+    void dumpSymbol(const sema::Symbol* symbol, const mir::MirFunction* function, std::ostream& output) const;
     void dumpValue(const mir::MirValue* value, std::ostream& output) const;
 };
-}
+} // namespace nativesharp::ssa

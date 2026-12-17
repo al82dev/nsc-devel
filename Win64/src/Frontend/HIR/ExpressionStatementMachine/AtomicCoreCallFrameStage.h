@@ -10,4 +10,4 @@ enum class AtomicCoreCallFrameStage : std::uint8_t
     Values,
     Ready,
 };
-}
+} // namespace nativesharp::frontend::internal

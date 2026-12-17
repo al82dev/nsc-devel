@@ -7,23 +7,18 @@
 
 namespace nativesharp::frontend
 {
-ProjectCallableAnalysisResult::ProjectCallableAnalysisResult(
-    std::size_t callableOrdinal,
-    std::size_t waveOrdinal,
-    std::unique_ptr<ProjectMethodBodyModel> shard,
-    diagnostics::DiagnosticEngine diagnostics) noexcept
-    : callableOrdinal_(callableOrdinal),
-      waveOrdinal_(waveOrdinal),
-      shard_(std::move(shard)),
+ProjectCallableAnalysisResult::ProjectCallableAnalysisResult(std::size_t callableOrdinal, std::size_t waveOrdinal,
+                                                             std::unique_ptr<ProjectMethodBodyModel> shard,
+                                                             diagnostics::DiagnosticEngine diagnostics) noexcept
+    : callableOrdinal_(callableOrdinal), waveOrdinal_(waveOrdinal), shard_(std::move(shard)),
       diagnostics_(std::move(diagnostics))
 {
 }
 
 ProjectCallableAnalysisResult::~ProjectCallableAnalysisResult() = default;
-ProjectCallableAnalysisResult::ProjectCallableAnalysisResult(
-    ProjectCallableAnalysisResult&&) noexcept = default;
-ProjectCallableAnalysisResult& ProjectCallableAnalysisResult::operator=(
-    ProjectCallableAnalysisResult&&) noexcept = default;
+ProjectCallableAnalysisResult::ProjectCallableAnalysisResult(ProjectCallableAnalysisResult&&) noexcept = default;
+ProjectCallableAnalysisResult&
+ProjectCallableAnalysisResult::operator=(ProjectCallableAnalysisResult&&) noexcept = default;
 
 std::size_t ProjectCallableAnalysisResult::callableOrdinal() const noexcept
 {
@@ -63,13 +58,12 @@ void ProjectCallableAnalysisResult::addDiscoveredCallable(std::size_t callableOr
 void ProjectCallableAnalysisResult::normalizeDiscoveredCallables()
 {
     std::ranges::sort(discoveredCallables_);
-    discoveredCallables_.erase(
-        std::unique(discoveredCallables_.begin(), discoveredCallables_.end()),
-        discoveredCallables_.end());
+    discoveredCallables_.erase(std::unique(discoveredCallables_.begin(), discoveredCallables_.end()),
+                               discoveredCallables_.end());
 }
 
 std::span<const std::size_t> ProjectCallableAnalysisResult::discoveredCallables() const noexcept
 {
     return discoveredCallables_;
 }
-}
+} // namespace nativesharp::frontend

@@ -17,11 +17,7 @@ struct LibraryCapabilitySurface final
     std::vector<std::string> missing;
 };
 
-std::vector<LibraryCapabilitySurface> auditLibraryCapabilitySurfaces(
-    std::span<const LibraryMetadata> modules);
+std::vector<LibraryCapabilitySurface> auditLibraryCapabilitySurfaces(std::span<const LibraryMetadata> modules);
 std::string libraryCapabilitySurfaceReport(std::span<const LibraryMetadata> modules);
-bool auditLibraryCapabilityDirectory(
-    const std::filesystem::path& root,
-    std::string& report,
-    std::string& error);
-}
+bool auditLibraryCapabilityDirectory(const std::filesystem::path& root, std::string& report, std::string& error);
+} // namespace nativesharp::interop

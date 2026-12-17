@@ -24,7 +24,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 struct ProjectOopMirStructLayout final
@@ -46,4 +45,4 @@ struct ProjectOopMirStructLayout final
     // T12-001: Clang devuelve este record C++ por valor desde una funcion libre en memoria, sea cual sea su tamano.
     bool cppIndirectReturn = false;
 };
-}
+} // namespace nativesharp::frontend

@@ -25,25 +25,19 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+std::filesystem::path writeProject(const std::filesystem::path& directory, std::string_view name,
+                                   std::string_view source)
 {
     const std::filesystem::path project = directory / (std::string(name) + ".nsproj");
-    writeFile(project,
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><OutputType>Exe</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-        "</ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>" + std::string(name) +
+                           "</Name><OutputType>Exe</OutputType>"
+                           "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                           "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return project;
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -54,17 +48,13 @@ ExitCode runDriver(
     return result;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& project,
-    int expected,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& project, int expected, std::string& diagnostic)
 {
-    const std::filesystem::path executable = project.parent_path() /
-        (project.stem().string() + ".exe");
+    const std::filesystem::path executable = project.parent_path() / (project.stem().string() + ".exe");
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, "-O0", "-o",
+                                                       executableText};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
@@ -75,45 +65,42 @@ bool compileAndRun(
         return false;
     }
     const int observed = std::system(("\"" + executableText + "\"").c_str());
-    if (observed == expected) return true;
-    diagnostic += "process exit code " + std::to_string(observed) +
-        ", expected " + std::to_string(expected);
+    if (observed == expected)
+    {
+        return true;
+    }
+    diagnostic += "process exit code " + std::to_string(observed) + ", expected " + std::to_string(expected);
     return false;
 }
 
-bool rejectedWith(
-    const std::filesystem::path& project,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejectedWith(const std::filesystem::path& project, std::string_view expected, std::string& diagnostic)
 {
     nativesharp::frontend::ProjectCompilation compilation;
     std::string error;
     const bool built = compilation.compileProjectOopMir(project, error);
     diagnostic = error;
     for (const auto& item : compilation.diagnostics().diagnostics())
+    {
         diagnostic += item.message() + " | ";
+    }
     return !built && diagnostic.find(expected) != std::string::npos;
 }
-}
+} // namespace
 
 int main()
 {
     nativesharp::tests::TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3-t08-f05-directed";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3-t08-f05-directed";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     const std::string runtime =
-        (std::filesystem::path(NSC_BINARY_DIR) /
-            "generated/NativeSharp.Runtime.Win32.lib").string();
+        (std::filesystem::path(NSC_BINARY_DIR) / "generated/NativeSharp.Runtime.Win32.lib").string();
     _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", runtime.c_str());
 
     const auto layout = nativesharp::language::windowsX64BoundMethodLayout();
-    tests.expect(layout.size == 32 && layout.alignment == 8,
-        "bound method uses the native ABI 1.1 four-pointer cell");
+    tests.expect(layout.size == 32 && layout.alignment == 8, "bound method uses the native ABI 1.1 four-pointer cell");
 
-    const std::filesystem::path dynamic = writeProject(
-        root / "dynamic", "DynamicMethodValues", R"NS(
+    const std::filesystem::path dynamic = writeProject(root / "dynamic", "DynamicMethodValues", R"NS(
 namespace DynamicMethodValues
 {
     public delegate int Transform(int value);
@@ -147,11 +134,9 @@ namespace DynamicMethodValues
 )NS");
     std::string dynamicDiagnostic;
     tests.expect(compileAndRun(dynamic, 42, dynamicDiagnostic),
-        "O0/NSLink bound methods preserve virtual and interface dispatch (" +
-            dynamicDiagnostic + ")");
+                 "O0/NSLink bound methods preserve virtual and interface dispatch (" + dynamicDiagnostic + ")");
 
-    const std::filesystem::path moved = writeProject(
-        root / "moved", "MovedReceiverMethodValue", R"NS(
+    const std::filesystem::path moved = writeProject(root / "moved", "MovedReceiverMethodValue", R"NS(
 namespace MovedReceiverMethodValue
 {
     public delegate int Transform(int value);
@@ -180,11 +165,10 @@ namespace MovedReceiverMethodValue
 )NS");
     std::string movedDiagnostic;
     tests.expect(compileAndRun(moved, 42, movedDiagnostic),
-        "move(receiver.Method) transfers receiver ownership and destroys it exactly once (" +
-            movedDiagnostic + ")");
+                 "move(receiver.Method) transfers receiver ownership and destroys it exactly once (" + movedDiagnostic +
+                     ")");
 
-    const std::filesystem::path explicitThis = writeProject(
-        root / "this", "ExplicitThisCapture", R"NS(
+    const std::filesystem::path explicitThis = writeProject(root / "this", "ExplicitThisCapture", R"NS(
 namespace ExplicitThisCapture
 {
     public delegate int Transform(int value);
@@ -210,10 +194,9 @@ namespace ExplicitThisCapture
 )NS");
     std::string thisDiagnostic;
     tests.expect(compileAndRun(explicitThis, 42, thisDiagnostic),
-        "[ref this] is an explicit borrowed receiver capture (" + thisDiagnostic + ")");
+                 "[ref this] is an explicit borrowed receiver capture (" + thisDiagnostic + ")");
 
-    const std::filesystem::path escaping = writeProject(
-        root / "escape", "BorrowedMethodEscape", R"NS(
+    const std::filesystem::path escaping = writeProject(root / "escape", "BorrowedMethodEscape", R"NS(
 namespace BorrowedMethodEscape
 {
     public delegate int Transform(int value);
@@ -231,10 +214,9 @@ namespace BorrowedMethodEscape
 )NS");
     std::string escapeDiagnostic;
     tests.expect(rejectedWith(escaping, "bound method borrows its receiver", escapeDiagnostic),
-        "a borrowed receiver method value cannot escape by return (" + escapeDiagnostic + ")");
+                 "a borrowed receiver method value cannot escape by return (" + escapeDiagnostic + ")");
 
-    const std::filesystem::path invalidThis = writeProject(
-        root / "invalid-this", "InvalidThisCapture", R"NS(
+    const std::filesystem::path invalidThis = writeProject(root / "invalid-this", "InvalidThisCapture", R"NS(
 namespace InvalidThisCapture
 {
     public delegate int Transform(int value);
@@ -248,10 +230,9 @@ namespace InvalidThisCapture
 )NS");
     std::string invalidThisDiagnostic;
     tests.expect(rejectedWith(invalidThis, "'this' is a borrowed receiver", invalidThisDiagnostic),
-        "copy/move cannot invent ownership for this (" + invalidThisDiagnostic + ")");
+                 "copy/move cannot invent ownership for this (" + invalidThisDiagnostic + ")");
 
-    const std::filesystem::path temporary = writeProject(
-        root / "temporary", "TemporaryReceiverMethodValue", R"NS(
+    const std::filesystem::path temporary = writeProject(root / "temporary", "TemporaryReceiverMethodValue", R"NS(
 namespace TemporaryReceiverMethodValue
 {
     public delegate int Transform(int value);
@@ -268,10 +249,9 @@ namespace TemporaryReceiverMethodValue
 )NS");
     std::string temporaryDiagnostic;
     tests.expect(rejectedWith(temporary, "temporary receiver cannot be borrowed", temporaryDiagnostic),
-        "a temporary receiver requires explicit move ownership (" + temporaryDiagnostic + ")");
+                 "a temporary receiver requires explicit move ownership (" + temporaryDiagnostic + ")");
 
-    const std::filesystem::path readonlyThis = writeProject(
-        root / "readonly-this", "ReadonlyThisCapture", R"NS(
+    const std::filesystem::path readonlyThis = writeProject(root / "readonly-this", "ReadonlyThisCapture", R"NS(
 namespace ReadonlyThisCapture
 {
     public delegate int Transform(int value);
@@ -287,9 +267,8 @@ namespace ReadonlyThisCapture
 }
 )NS");
     std::string readonlyThisDiagnostic;
-    tests.expect(rejectedWith(
-            readonlyThis, "readonly method cannot capture 'this' as 'ref mut this'",
-            readonlyThisDiagnostic),
+    tests.expect(
+        rejectedWith(readonlyThis, "readonly method cannot capture 'this' as 'ref mut this'", readonlyThisDiagnostic),
         "readonly receivers reject mutable this captures (" + readonlyThisDiagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);

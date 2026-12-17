@@ -57,4 +57,4 @@ enum class MirOpcode
 
 std::string_view mirOpcodeName(MirOpcode opcode) noexcept;
 bool isMirTerminator(MirOpcode opcode) noexcept;
-}
+} // namespace nativesharp::mir

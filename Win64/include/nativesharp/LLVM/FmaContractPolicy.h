@@ -8,4 +8,4 @@ enum class FmaContractPolicy
     On,
     Fast
 };
-}
+} // namespace nativesharp::llvm_backend

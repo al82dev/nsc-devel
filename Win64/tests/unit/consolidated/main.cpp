@@ -97,9 +97,7 @@ Options parseOptions(int argumentCount, char** arguments)
     return options;
 }
 
-void writeReport(
-    const std::filesystem::path& path,
-    const std::vector<nsc::test::TestResult>& results)
+void writeReport(const std::filesystem::path& path, const std::vector<nsc::test::TestResult>& results)
 {
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
     if (!output)
@@ -118,22 +116,20 @@ void writeReport(
     for (std::size_t index = 0; index < results.size(); ++index)
     {
         const auto& result = results[index];
-        output << (index == 0 ? "\n" : ",\n")
-               << "    {\"id\": \"" << escapeJson(result.id) << "\", "
+        output << (index == 0 ? "\n" : ",\n") << "    {\"id\": \"" << escapeJson(result.id) << "\", "
                << "\"component\": \"" << escapeJson(result.component) << "\", "
                << "\"passed\": " << (result.passed ? "true" : "false") << ", "
                << "\"duration_us\": " << result.duration.count() << ", "
                << "\"failures\": [";
         for (std::size_t failure = 0; failure < result.failures.size(); ++failure)
         {
-            output << (failure == 0 ? "" : ", ") << "\""
-                   << escapeJson(result.failures[failure]) << "\"";
+            output << (failure == 0 ? "" : ", ") << "\"" << escapeJson(result.failures[failure]) << "\"";
         }
         output << "]}";
     }
     output << (results.empty() ? "" : "\n") << "  ]\n}\n";
 }
-}
+} // namespace
 
 int main(int argumentCount, char** arguments)
 {
@@ -164,8 +160,7 @@ int main(int argumentCount, char** arguments)
         {
             for (const auto& testCase : registry.cases())
             {
-                std::cout << testCase.id << '\t' << testCase.component << '\t' << testCase.name
-                          << '\n';
+                std::cout << testCase.id << '\t' << testCase.component << '\t' << testCase.name << '\n';
             }
             std::cout << "cases=" << registry.cases().size() << '\n';
             return 0;
@@ -211,8 +206,8 @@ int main(int argumentCount, char** arguments)
         {
             writeReport(*options.reportJson, results);
         }
-        std::cout << "selected=" << results.size() << " passed=" << passed
-                  << " failed=" << (results.size() - passed) << '\n';
+        std::cout << "selected=" << results.size() << " passed=" << passed << " failed=" << (results.size() - passed)
+                  << '\n';
         return passed == results.size() ? 0 : 1;
     }
     catch (const std::exception& error)

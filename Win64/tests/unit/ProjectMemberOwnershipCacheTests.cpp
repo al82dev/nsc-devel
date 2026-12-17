@@ -19,7 +19,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     std::ofstream stream(path, std::ios::binary);
     stream << text;
 }
-}
+} // namespace
 
 int main()
 {
@@ -27,22 +27,17 @@ int main()
     using nativesharp::tests::TestContext;
 
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::temp_directory_path() / "nativesharp_member_ownership_cache";
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / "nativesharp_member_ownership_cache";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
-    writeFile(
-        root / "OwnershipCache.nsproj",
-        "<Project><PropertyGroup><Name>OwnershipCache</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
-    writeFile(
-        root / "Main.ns",
-        "class Resource {}\n"
-        "struct Leaf { public owned Resource Value; }\n"
-        "struct Middle { public Leaf Value; }\n"
-        "struct Root { public Middle Value; }\n"
-        "struct Plain { public int Value; }\n");
+    writeFile(root / "OwnershipCache.nsproj", "<Project><PropertyGroup><Name>OwnershipCache</Name></PropertyGroup>"
+                                              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(root / "Main.ns", "class Resource {}\n"
+                                "struct Leaf { public owned Resource Value; }\n"
+                                "struct Middle { public Leaf Value; }\n"
+                                "struct Root { public Middle Value; }\n"
+                                "struct Plain { public int Value; }\n");
 
     ProjectCompilation compilation;
     std::string error;
@@ -67,26 +62,28 @@ int main()
         std::vector<std::thread> readers;
         for (std::size_t reader = 0; reader < 8; ++reader)
         {
-            readers.emplace_back([&model, &stable, leaf, middle, rootType, plain]()
-            {
-                for (std::size_t iteration = 0; iteration < 10000; ++iteration)
+            readers.emplace_back(
+                [&model, &stable, leaf, middle, rootType, plain]()
                 {
-                    const bool expected =
-                        model.typeTransitivelyOwnsStorage(leaf) &&
-                        model.typeTransitivelyOwnsStorage(middle) &&
-                        model.typeTransitivelyOwnsStorage(rootType) &&
-                        !model.typeTransitivelyOwnsStorage(plain);
-                    if (!expected)
+                    for (std::size_t iteration = 0; iteration < 10000; ++iteration)
                     {
-                        stable.store(false, std::memory_order_relaxed);
-                        break;
+                        const bool expected =
+                            model.typeTransitivelyOwnsStorage(leaf) && model.typeTransitivelyOwnsStorage(middle) &&
+                            model.typeTransitivelyOwnsStorage(rootType) && !model.typeTransitivelyOwnsStorage(plain);
+                        if (!expected)
+                        {
+                            stable.store(false, std::memory_order_relaxed);
+                            break;
+                        }
                     }
-                }
-            });
+                });
         }
-        for (std::thread& reader : readers) reader.join();
+        for (std::thread& reader : readers)
+        {
+            reader.join();
+        }
         tests.expect(stable.load(std::memory_order_relaxed),
-            "concurrent ownership queries remain stable and read-only");
+                     "concurrent ownership queries remain stable and read-only");
     }
 
     std::filesystem::remove_all(root, cleanupError);

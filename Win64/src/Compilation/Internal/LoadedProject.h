@@ -14,4 +14,4 @@ struct LoadedProject final
     std::optional<Project> project;
     std::string error;
 };
-}
+} // namespace nativesharp::compilation::detail

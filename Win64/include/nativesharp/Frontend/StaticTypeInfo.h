@@ -34,4 +34,4 @@ struct StaticTypeInfo final
     std::optional<std::uint64_t> alignment;
     std::vector<StaticMemberInfo> members;
 };
-}
+} // namespace nativesharp::frontend

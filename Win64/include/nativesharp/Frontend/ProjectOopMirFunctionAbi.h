@@ -24,7 +24,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 struct ProjectOopMirFunctionAbi final
@@ -35,4 +34,4 @@ struct ProjectOopMirFunctionAbi final
     std::vector<std::size_t> parameterPhysicalOrdinals;
     std::size_t physicalParameterCount = 0;
 };
-}
+} // namespace nativesharp::frontend

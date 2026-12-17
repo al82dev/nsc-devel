@@ -3,7 +3,12 @@
 #include "nativesharp/Frontend/FnOnceCandidateVisit.h"
 #include <cstddef>
 #include <optional>
-namespace nativesharp::ast { class AstNode; }
+
+namespace nativesharp::ast
+{
+class AstNode;
+}
+
 namespace nativesharp::frontend
 {
 struct FnOnceCreationCandidate final
@@ -17,4 +22,4 @@ struct FnOnceCreationCandidate final
     FnOnceCandidateStatus status = FnOnceCandidateStatus::Unknown;
     FnOnceCandidateVisit visit = FnOnceCandidateVisit::Unknown;
 };
-}
+} // namespace nativesharp::frontend

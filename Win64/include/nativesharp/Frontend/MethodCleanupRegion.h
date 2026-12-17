@@ -54,4 +54,4 @@ struct MethodCleanupRegion final
     std::optional<std::size_t> disposeImplementationMemberOrdinal;
     std::size_t depth = 0;
 };
-}
+} // namespace nativesharp::frontend

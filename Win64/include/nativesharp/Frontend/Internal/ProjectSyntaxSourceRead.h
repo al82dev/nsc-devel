@@ -20,4 +20,4 @@ struct ProjectSyntaxSourceRead final
     std::string error;
     bool requiresComptime = false;
 };
-}
+} // namespace nativesharp::frontend

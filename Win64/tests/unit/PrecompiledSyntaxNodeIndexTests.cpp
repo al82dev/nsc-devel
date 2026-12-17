@@ -35,11 +35,8 @@ namespace
 {
 using namespace nativesharp;
 
-const ast::AstNode* parseFile(
-    const std::filesystem::path& path,
-    source::SourceManager& sources,
-    ast::AstArena& arena,
-    std::vector<lexer::Token>& tokens)
+const ast::AstNode* parseFile(const std::filesystem::path& path, source::SourceManager& sources, ast::AstArena& arena,
+                              std::vector<lexer::Token>& tokens)
 {
     std::ifstream stream(path, std::ios::binary);
     std::string text((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
@@ -55,18 +52,25 @@ std::vector<std::filesystem::path> sourceFiles(const std::filesystem::path& root
 {
     std::vector<std::filesystem::path> files;
     std::error_code error;
-    if (!std::filesystem::is_directory(root, error)) return files;
-    for (std::filesystem::recursive_directory_iterator entry(root, error), end; entry != end;
-         entry.increment(error))
+    if (!std::filesystem::is_directory(root, error))
     {
-        if (error) break;
+        return files;
+    }
+    for (std::filesystem::recursive_directory_iterator entry(root, error), end; entry != end; entry.increment(error))
+    {
+        if (error)
+        {
+            break;
+        }
         if (entry->is_directory(error) && entry->path().filename() == "obj")
         {
             entry.disable_recursion_pending();
             continue;
         }
         if (entry->is_regular_file(error) && entry->path().extension() == ".ns")
+        {
             files.push_back(entry->path());
+        }
     }
     std::sort(files.begin(), files.end());
     return files;
@@ -81,27 +85,55 @@ bool indexIsClosed(const frontend::PrecompiledSyntaxNodeIndex& index)
     {
         const ast::AstNode* node = index.nodes()[position];
         const std::optional<std::size_t> first = index.indexOf(node);
-        if (!first.has_value() || *first > position || index.nodes()[*first] != node) return false;
-        for (const ast::AstNode* operand : {node->first(), node->second(), node->third()})
-            if (operand != nullptr && !index.indexOf(operand).has_value()) return false;
-        for (const ast::AstNode* child : node->children())
-            if (!index.indexOf(child).has_value()) return false;
-        if (node->typeSyntax() != nullptr && !index.indexOf(node->typeSyntax()).has_value())
+        if (!first.has_value() || *first > position || index.nodes()[*first] != node)
+        {
             return false;
+        }
+        for (const ast::AstNode* operand : {node->first(), node->second(), node->third()})
+        {
+            if (operand != nullptr && !index.indexOf(operand).has_value())
+            {
+                return false;
+            }
+        }
+        for (const ast::AstNode* child : node->children())
+        {
+            if (!index.indexOf(child).has_value())
+            {
+                return false;
+            }
+        }
+        if (node->typeSyntax() != nullptr && !index.indexOf(node->typeSyntax()).has_value())
+        {
+            return false;
+        }
         for (const ast::TypeSyntax* type : node->typeSyntaxes())
-            if (!index.indexOf(type).has_value()) return false;
+        {
+            if (!index.indexOf(type).has_value())
+            {
+                return false;
+            }
+        }
     }
     for (std::size_t position = 0; position < index.types().size(); ++position)
     {
         const ast::TypeSyntax* type = index.types()[position];
         const std::optional<std::size_t> first = index.indexOf(type);
-        if (!first.has_value() || *first > position || index.types()[*first] != type) return false;
+        if (!first.has_value() || *first > position || index.types()[*first] != type)
+        {
+            return false;
+        }
         for (const ast::TypeSyntax* argument : type->typeArguments())
-            if (!index.indexOf(argument).has_value()) return false;
+        {
+            if (!index.indexOf(argument).has_value())
+            {
+                return false;
+            }
+        }
     }
     return true;
 }
-}
+} // namespace
 
 int main()
 {
@@ -121,23 +153,31 @@ int main()
         ast::AstArena restoredArena;
         const auto* restored = frontend::internal::deserializeAstNodeTree(restoredArena, reader);
         const auto* restoredType = restored ? restored->typeSyntax() : nullptr;
-        tests.expect(restoredType && restoredType->isPointeeVolatile() &&
-                     restoredType->modifiers().size() == 2 &&
-                     restoredType->modifiers()[0].importedCRestrict &&
-                     !restoredType->modifiers()[1].importedCRestrict,
+        tests.expect(restoredType && restoredType->isPointeeVolatile() && restoredType->modifiers().size() == 2 &&
+                         restoredType->modifiers()[0].importedCRestrict &&
+                         !restoredType->modifiers()[1].importedCRestrict,
                      "syntax serialization preserves volatile pointee and restrict on the correct pointer level");
     }
     const std::string oldPrefix = "ns" + std::to_string(7) + "-";
-    struct MarkerCase { ast::AstNodeKind kind; std::string input; std::string expected; };
+
+    struct MarkerCase
+    {
+        ast::AstNodeKind kind;
+        std::string input;
+        std::string expected;
+    };
+
     const std::vector<MarkerCase> markerCases = {
         {ast::AstNodeKind::InterfaceDeclaration, oldPrefix + "trait", "nsc-trait"},
         {ast::AstNodeKind::ClassDeclaration, oldPrefix + "trait-impl", "nsc-trait-impl"},
-        {ast::AstNodeKind::FunctionDeclaration, "stage;nsc-meta:" + oldPrefix + "extension", "stage;nsc-meta:nsc-extension"},
+        {ast::AstNodeKind::FunctionDeclaration, "stage;nsc-meta:" + oldPrefix + "extension",
+         "stage;nsc-meta:nsc-extension"},
         {ast::AstNodeKind::MethodDeclaration, "other|" + oldPrefix + "extension-static", "other|nsc-extension-static"},
         {ast::AstNodeKind::InterfaceDeclaration, oldPrefix + "trait|" + oldPrefix + "trait", "nsc-trait|nsc-trait"},
         {ast::AstNodeKind::InterfaceDeclaration, "nsc-trait", "nsc-trait"},
         {ast::AstNodeKind::InterfaceDeclaration, oldPrefix + "traitor", oldPrefix + "traitor"},
-        {ast::AstNodeKind::MethodDeclaration, oldPrefix + "extension-static-extra", oldPrefix + "extension-static-extra"},
+        {ast::AstNodeKind::MethodDeclaration, oldPrefix + "extension-static-extra",
+         oldPrefix + "extension-static-extra"},
         {ast::AstNodeKind::InterfaceDeclaration, "prefix" + oldPrefix + "trait", "prefix" + oldPrefix + "trait"},
         {ast::AstNodeKind::IdentifierExpression, oldPrefix + "trait", oldPrefix + "trait"},
         {ast::AstNodeKind::FunctionDeclaration, oldPrefix + "trait", oldPrefix + "trait"},
@@ -149,11 +189,9 @@ int main()
         const std::string serialized = frontend::internal::serializeAstNodeTree(&node);
         frontend::internal::CachePayloadReader reader(serialized);
         ast::AstArena restoredArena;
-        const ast::AstNode* restored =
-            frontend::internal::deserializeAstNodeTree(restoredArena, reader);
-        tests.expect(restored != nullptr && restored->auxiliaryText() == expected &&
-                reader.remaining().empty(),
-            "cached syntax normalizes known historical markers without changing other text");
+        const ast::AstNode* restored = frontend::internal::deserializeAstNodeTree(restoredArena, reader);
+        tests.expect(restored != nullptr && restored->auxiliaryText() == expected && reader.remaining().empty(),
+                     "cached syntax normalizes known historical markers without changing other text");
     }
     const std::filesystem::path sourceRoot(NSC_SOURCE_DIR);
     std::size_t compared = 0;
@@ -174,43 +212,49 @@ int main()
         ast::AstArena arena;
         std::vector<lexer::Token> tokens;
         const ast::AstNode* root = parseFile(file, sources, arena, tokens);
-        if (root == nullptr) continue;
+        if (root == nullptr)
+        {
+            continue;
+        }
         frontend::PrecompiledSyntaxNodeIndex parsed;
         parsed.build(root);
         const std::string product = frontend::internal::serializeAstNodeTree(root);
         frontend::internal::CachePayloadReader reader(product);
         ast::AstArena restoredArena;
-        const ast::AstNode* restoredRoot =
-            frontend::internal::deserializeAstNodeTree(restoredArena, reader);
+        const ast::AstNode* restoredRoot = frontend::internal::deserializeAstNodeTree(restoredArena, reader);
         frontend::PrecompiledSyntaxNodeIndex restored;
         restored.build(restoredRoot);
         ++compared;
         if (restoredRoot == nullptr || parsed.nodes().size() != restored.nodes().size() ||
-            parsed.types().size() != restored.types().size() ||
-            parsed.kindDigest() != restored.kindDigest())
+            parsed.types().size() != restored.types().size() || parsed.kindDigest() != restored.kindDigest())
         {
             mismatches.push_back(file.generic_string());
         }
-        if (!indexIsClosed(parsed)) openIndexes.push_back(file.generic_string());
-        if (parsed.nodes().empty() || parsed.nodes().front() != root)
+        if (!indexIsClosed(parsed))
+        {
             openIndexes.push_back(file.generic_string());
+        }
+        if (parsed.nodes().empty() || parsed.nodes().front() != root)
+        {
+            openIndexes.push_back(file.generic_string());
+        }
         digests.push_back(parsed.kindDigest());
     }
     tests.expect(compared >= 50U,
-        "the library corpus has at least 50 parsed sources (found " + std::to_string(compared) + ")");
+                 "the library corpus has at least 50 parsed sources (found " + std::to_string(compared) + ")");
     tests.expect(mismatches.empty(),
-        "the parsed and the restored tree index alike for every source" +
-            (mismatches.empty() ? std::string{} : " (first mismatch: " + mismatches.front() + ")"));
+                 "the parsed and the restored tree index alike for every source" +
+                     (mismatches.empty() ? std::string{} : " (first mismatch: " + mismatches.front() + ")"));
     tests.expect(openIndexes.empty(),
-        "the root is index 0, indexOf() finds the first occurrence and every slot is indexed" +
-            (openIndexes.empty() ? std::string{} : " (first failure: " + openIndexes.front() + ")"));
+                 "the root is index 0, indexOf() finds the first occurrence and every slot is indexed" +
+                     (openIndexes.empty() ? std::string{} : " (first failure: " + openIndexes.front() + ")"));
     std::sort(digests.begin(), digests.end());
     tests.expect(std::unique(digests.begin(), digests.end()) - digests.begin() > 1,
-        "different sources do not all share one kind digest");
+                 "different sources do not all share one kind digest");
 
     frontend::PrecompiledSyntaxNodeIndex empty;
     empty.build(nullptr);
     tests.expect(empty.nodes().empty() && empty.types().empty() && empty.kindDigest().size() == 64U,
-        "an absent tree has an empty index and a digest");
+                 "an absent tree has an empty index and a digest");
     return tests.result();
 }

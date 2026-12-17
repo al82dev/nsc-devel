@@ -15,4 +15,4 @@ struct ExceptionHandlerContext final
     std::size_t retainedCleanupDepth = 0;
     std::size_t funcletDepthAtEntry = 0;
 };
-}
+} // namespace nativesharp::llvm_backend

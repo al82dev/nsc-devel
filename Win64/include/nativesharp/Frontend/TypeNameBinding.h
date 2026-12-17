@@ -55,4 +55,4 @@ struct TypeNameBinding final
     // responda necesita saber desde donde se escribio.
     std::vector<std::size_t> enclosingTypeOrdinals;
 };
-}
+} // namespace nativesharp::frontend

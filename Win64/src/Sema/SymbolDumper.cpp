@@ -22,10 +22,22 @@ void dumpSymbol(const Symbol* symbol, std::ostream& output, int depth)
     {
         output << " : " << symbol->type()->displayName();
     }
-    if (symbol->isConst()) output << " const";
-    if (symbol->isExternC()) output << " extern-C";
-    if (symbol->isDefined()) output << " defined";
-    if (symbol->kind() == SymbolKind::EnumMember) output << " = " << symbol->enumValue();
+    if (symbol->isConst())
+    {
+        output << " const";
+    }
+    if (symbol->isExternC())
+    {
+        output << " extern-C";
+    }
+    if (symbol->isDefined())
+    {
+        output << " defined";
+    }
+    if (symbol->kind() == SymbolKind::EnumMember)
+    {
+        output << " = " << symbol->enumValue();
+    }
     if (symbol->kind() == SymbolKind::Field && symbol->hasFieldOffset())
     {
         output << " offset=" << symbol->fieldOffset();
@@ -42,7 +54,7 @@ void dumpSymbol(const Symbol* symbol, std::ostream& output, int depth)
         dumpSymbol(member, output, depth + 1);
     }
 }
-}
+} // namespace
 
 void SymbolDumper::dump(std::span<Symbol* const> symbols, std::ostream& output) const
 {
@@ -51,4 +63,4 @@ void SymbolDumper::dump(std::span<Symbol* const> symbols, std::ostream& output) 
         dumpSymbol(symbol, output, 0);
     }
 }
-}
+} // namespace nativesharp::sema

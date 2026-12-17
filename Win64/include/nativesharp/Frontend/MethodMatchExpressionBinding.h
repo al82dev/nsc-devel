@@ -54,4 +54,4 @@ struct MethodMatchExpressionBinding final
     std::vector<std::vector<std::int64_t>> armTags;
     std::vector<ProjectImplicitConversion> armConversions;
 };
-}
+} // namespace nativesharp::frontend

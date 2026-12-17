@@ -19,4 +19,4 @@ struct BoundCallFrameState final
     bool nullConditional = false;
     bool hasOwnedTemporary = false;
 };
-}
+} // namespace nativesharp::frontend::internal

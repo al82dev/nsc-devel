@@ -53,57 +53,58 @@ namespace nativesharp::driver
 class CompilationWorkerPool;
 }
 
-namespace nativesharp::interop { struct LibraryMetadata; }
+namespace nativesharp::interop
+{
+struct LibraryMetadata;
+}
 
 namespace nativesharp::frontend
 {
 class CppProviderMemo;
 struct ProjectBodyReuse;
+
 class ProjectCompilation final
 {
 public:
-    using SourceBufferProvider =
-        std::function<std::optional<std::string>(const std::filesystem::path&)>;
+    using SourceBufferProvider = std::function<std::optional<std::string>(const std::filesystem::path&)>;
     using CppFunctionProvider = std::function<bool(
         const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
-        std::span<const std::unique_ptr<ProjectSyntaxUnit>>,
-        std::span<const CppFunctionDemand>,
-        std::vector<NamespaceFunctionSymbol>&,
-        std::vector<interop::CppDeferredFunctionCandidate>&, std::string&)>;
-    using CppNamespaceProvider = std::function<bool(
-        const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
-        std::vector<std::pair<std::size_t, std::string>>&, std::string&)>;
-    using CppGlobalProvider = std::function<bool(
-        const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
-        std::span<const CppFunctionDemand>, std::vector<NamespaceStateSymbol>&, std::string&)>;
-    using ExperimentalCppTypeProvider = std::function<bool(
-        const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
-        std::vector<CppImportedTypeDeclaration>&, std::string&)>;
-    using CppTypeAliasProvider = std::function<bool(
-        const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
-        std::vector<CppImportedTypeAlias>&, std::string&)>;
-    using ExperimentalCppTypeSelector = std::function<bool(
-        const ProjectCompilation&, std::vector<CppImportedTypeDeclaration>&, std::string&)>;
-    using CppPrecompiledParserTypeProvider = std::function<bool(
-        const ProjectCompilation&, std::vector<CppImportedTypeDeclaration>&, std::string&)>;
-    using ExperimentalCppInstanceMethodProvider = std::function<bool(
-        const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
-        const ProjectNameLookup&, std::vector<CppImportedInstanceMethod>&, std::string&)>;
-    using ExperimentalCppLifetimeMethodProvider = std::function<bool(
-        const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
-        const ProjectNameLookup&, std::vector<CppImportedLifetimeMethod>&, std::string&)>;
-    using ExperimentalCppInstanceFieldProvider = std::function<bool(
-        const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
-        const ProjectNameLookup&, std::vector<CppImportedInstanceField>&, std::string&)>;
-    using ExperimentalCppStaticMethodProvider = std::function<bool(
-        const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
-        const ProjectNameLookup&, std::vector<CppImportedStaticMethod>&, std::string&)>;
-    using ExperimentalCppStaticFieldProvider = std::function<bool(
-        const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
-        const ProjectNameLookup&, std::vector<CppImportedStaticField>&, std::string&)>;
+        std::span<const std::unique_ptr<ProjectSyntaxUnit>>, std::span<const CppFunctionDemand>,
+        std::vector<NamespaceFunctionSymbol>&, std::vector<interop::CppDeferredFunctionCandidate>&, std::string&)>;
+    using CppNamespaceProvider =
+        std::function<bool(const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
+                           std::vector<std::pair<std::size_t, std::string>>&, std::string&)>;
+    using CppGlobalProvider =
+        std::function<bool(const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
+                           std::span<const CppFunctionDemand>, std::vector<NamespaceStateSymbol>&, std::string&)>;
+    using ExperimentalCppTypeProvider =
+        std::function<bool(const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
+                           std::vector<CppImportedTypeDeclaration>&, std::string&)>;
+    using CppTypeAliasProvider =
+        std::function<bool(const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
+                           std::vector<CppImportedTypeAlias>&, std::string&)>;
+    using ExperimentalCppTypeSelector =
+        std::function<bool(const ProjectCompilation&, std::vector<CppImportedTypeDeclaration>&, std::string&)>;
+    using CppPrecompiledParserTypeProvider =
+        std::function<bool(const ProjectCompilation&, std::vector<CppImportedTypeDeclaration>&, std::string&)>;
+    using ExperimentalCppInstanceMethodProvider =
+        std::function<bool(const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
+                           const ProjectNameLookup&, std::vector<CppImportedInstanceMethod>&, std::string&)>;
+    using ExperimentalCppLifetimeMethodProvider =
+        std::function<bool(const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
+                           const ProjectNameLookup&, std::vector<CppImportedLifetimeMethod>&, std::string&)>;
+    using ExperimentalCppInstanceFieldProvider =
+        std::function<bool(const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
+                           const ProjectNameLookup&, std::vector<CppImportedInstanceField>&, std::string&)>;
+    using ExperimentalCppStaticMethodProvider =
+        std::function<bool(const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
+                           const ProjectNameLookup&, std::vector<CppImportedStaticMethod>&, std::string&)>;
+    using ExperimentalCppStaticFieldProvider =
+        std::function<bool(const compilation::ProjectGraph&, std::span<const interop::CppProjectSessions>,
+                           const ProjectNameLookup&, std::vector<CppImportedStaticField>&, std::string&)>;
     using CppRecordObserver = std::function<void(const ProjectCompilation&)>;
-    using CppMetadataCatalogProvider = std::function<bool(
-        const ProjectCompilation&, const interop::LibraryMetadata&, std::vector<std::uint8_t>&, std::string&)>;
+    using CppMetadataCatalogProvider = std::function<bool(const ProjectCompilation&, const interop::LibraryMetadata&,
+                                                          std::vector<std::uint8_t>&, std::string&)>;
 
     void setLifetime(ProjectCompilationLifetime& lifetime) noexcept;
     // Must be called before the first compilation attempt. Ownership is transferred.
@@ -114,11 +115,13 @@ public:
     // ES: T19-003. Agrega las sesiones de expansion de macros de proyectos precompilados, antes de compilar.
     bool appendCppProjectSessions(std::vector<interop::CppProjectSessions> sessions, std::string& error);
     std::span<const interop::CppProjectSessions> cppProjectSessions() const noexcept;
+
     struct CppTemplateDemand
     {
         std::string templateKey;
         CppFunctionDemand demand;
     };
+
     // Candidates retain the producer's lookup context; they are not resolved C bindings.
     std::span<const CppTemplateDemand> cppTemplateDemands() const noexcept;
     bool setCppImportedFunctions(std::vector<NamespaceFunctionSymbol> functions, std::string& error);
@@ -135,9 +138,17 @@ public:
     bool setCppPrecompiledParserTypeProvider(CppPrecompiledParserTypeProvider provider, std::string& error);
     bool setExperimentalCppInstanceMethodProvider(ExperimentalCppInstanceMethodProvider provider, std::string& error);
     bool setExperimentalCppLifetimeMethodProvider(ExperimentalCppLifetimeMethodProvider provider, std::string& error);
+
     const std::set<std::pair<std::size_t, const interop::CppInteropSession*>>& cppClassTemplateSessions() const noexcept
-    { return cppClassTemplateSessions_; }
-    bool hasExperimentalCppLifetimeMethodProvider() const noexcept { return static_cast<bool>(experimentalCppLifetimeMethodProvider_); }
+    {
+        return cppClassTemplateSessions_;
+    }
+
+    bool hasExperimentalCppLifetimeMethodProvider() const noexcept
+    {
+        return static_cast<bool>(experimentalCppLifetimeMethodProvider_);
+    }
+
     bool setExperimentalCppInstanceFieldProvider(ExperimentalCppInstanceFieldProvider provider, std::string& error);
     bool setExperimentalCppStaticMethodProvider(ExperimentalCppStaticMethodProvider provider, std::string& error);
     bool setExperimentalCppStaticFieldProvider(ExperimentalCppStaticFieldProvider provider, std::string& error);
@@ -156,8 +167,8 @@ public:
     bool setCppGlobalProvider(CppGlobalProvider provider, std::string& error);
     bool setCppRecordObserver(CppRecordObserver observer, std::string& error);
     bool setCppMetadataCatalogProvider(CppMetadataCatalogProvider provider, std::string& error);
-    bool collectCppMetadataCatalog(const interop::LibraryMetadata& metadata,
-                                   std::vector<std::uint8_t>& output, std::string& error) const;
+    bool collectCppMetadataCatalog(const interop::LibraryMetadata& metadata, std::vector<std::uint8_t>& output,
+                                   std::string& error) const;
     void setCompilationJobs(std::size_t jobs) noexcept;
     void setProjectLoadOptions(compilation::ProjectLoadOptions options);
     const compilation::ProjectLoadOptions& projectLoadOptions() const noexcept;
@@ -167,24 +178,28 @@ public:
     void setCancellationCheck(std::function<bool()> check);
     // Called concurrently by syntax workers. Returning nullopt falls back to the file on disk.
     void setSourceBufferProvider(SourceBufferProvider provider);
-    void setPhaseTimingSink(
-        std::function<void(std::string_view, std::chrono::nanoseconds)> sink);
+    void setPhaseTimingSink(std::function<void(std::string_view, std::chrono::nanoseconds)> sink);
+
     const std::function<void(std::string_view, std::chrono::nanoseconds)>& phaseTimingSink() const noexcept
     {
         return phaseTimingSink_;
     }
+
     const std::shared_ptr<void>& cppRecordInventoryCache() const noexcept
     {
         return cppRecordInventoryCache_;
     }
+
     void setCppRecordInventoryCache(std::shared_ptr<void> cache) const noexcept
     {
         cppRecordInventoryCache_ = std::move(cache);
     }
+
     static std::shared_ptr<void>* activeCppRecordInventoryCacheSlot() noexcept
     {
         return activeCppRecordInventoryCacheSlotRef();
     }
+
     class ScopedCppRecordInventoryCacheSlot
     {
     public:
@@ -193,10 +208,12 @@ public:
         {
             activeCppRecordInventoryCacheSlotRef() = &compilation.cppRecordInventoryCache_;
         }
+
         ~ScopedCppRecordInventoryCacheSlot() noexcept
         {
             activeCppRecordInventoryCacheSlotRef() = previous_;
         }
+
         ScopedCppRecordInventoryCacheSlot(const ScopedCppRecordInventoryCacheSlot&) = delete;
         ScopedCppRecordInventoryCacheSlot& operator=(const ScopedCppRecordInventoryCacheSlot&) = delete;
 
@@ -214,6 +231,7 @@ public:
         std::string qualifiedName;
         std::uint64_t digest = 0;
     };
+
     struct CppMemberProjectionSessionScope
     {
         const std::set<std::pair<std::size_t, std::size_t>>* includedSessions = nullptr;
@@ -221,10 +239,12 @@ public:
         std::vector<CppSharedRecordPeerObservation>* sharedRecordPeers = nullptr;
         std::vector<std::pair<std::size_t, std::size_t>>* lifetimeMethodSessions = nullptr;
     };
+
     static const CppMemberProjectionSessionScope* activeCppMemberProjectionScope() noexcept
     {
         return activeCppMemberProjectionScopeRef();
     }
+
     class ScopedCppMemberProjectionScope
     {
     public:
@@ -233,16 +253,19 @@ public:
         {
             activeCppMemberProjectionScopeRef() = scope;
         }
+
         ~ScopedCppMemberProjectionScope() noexcept
         {
             activeCppMemberProjectionScopeRef() = previous_;
         }
+
         ScopedCppMemberProjectionScope(const ScopedCppMemberProjectionScope&) = delete;
         ScopedCppMemberProjectionScope& operator=(const ScopedCppMemberProjectionScope&) = delete;
 
     private:
         const CppMemberProjectionSessionScope* previous_;
     };
+
     void setProgressSink(std::function<void(const basic::CompilationEvent&)> sink);
     // EN: Receives the report lines of --time that are not phase timings (for example the
     //     precompiled snapshot counts). Unset, nothing is reported.
@@ -256,28 +279,43 @@ public:
     //     una DLL homonima con otro contenido en el cierre de otro runtime. HIR enlaza en ejecucion las funciones
     //     de un alias TLS de esa DLL, para que el cargador de alias aisle sus dependencias. Sin asignar, no se
     //     aisla nada.
-    using CppRuntimeIsolationResolver = std::function<bool(
-        const ProjectCompilation&, std::unordered_set<std::string>&, std::string&)>;
+    using CppRuntimeIsolationResolver =
+        std::function<bool(const ProjectCompilation&, std::unordered_set<std::string>&, std::string&)>;
     void setCppRuntimeIsolationResolver(CppRuntimeIsolationResolver resolver);
-#if 0 // INSTRUMENTATION CODE: detailed generics trace support.
+#if 0  // INSTRUMENTATION CODE: detailed generics trace support.
     // Detailed, high-volume diagnostics are routed separately so normal --progress output keeps
     // its stable concise contract. The driver currently uses this for --generics-trace=<file>.
     void setDetailedProgressSink(std::function<void(const basic::CompilationEvent&)> sink);
 #endif // INSTRUMENTATION CODE
-    bool setPrecompiledModules(
-        std::vector<PrecompiledSyntaxModule> modules,
-        std::string& error);
+    bool setPrecompiledModules(std::vector<PrecompiledSyntaxModule> modules, std::string& error);
+
     // The driver keeps this compilation alive through linking or bundle restoration.
-    void retainReceiverProductGuard(std::shared_ptr<void> guard) {
+    void retainReceiverProductGuard(std::shared_ptr<void> guard)
+    {
         receiverProductGuards_.push_back(std::move(guard));
     }
-    void setReceiverProductIdentity(std::string identity) { receiverProductIdentity_ = std::move(identity); }
-    std::string_view receiverProductIdentity() const noexcept { return receiverProductIdentity_; }
-    void setReceiverRequiresThinLtoSidecar(bool required) noexcept { receiverRequiresThinLtoSidecar_ = required; }
-    bool receiverRequiresThinLtoSidecar() const noexcept { return receiverRequiresThinLtoSidecar_; }
-    bool setPreloadedProjectGraph(
-        compilation::ProjectGraph graph,
-        std::string& error);
+
+    void setReceiverProductIdentity(std::string identity)
+    {
+        receiverProductIdentity_ = std::move(identity);
+    }
+
+    std::string_view receiverProductIdentity() const noexcept
+    {
+        return receiverProductIdentity_;
+    }
+
+    void setReceiverRequiresThinLtoSidecar(bool required) noexcept
+    {
+        receiverRequiresThinLtoSidecar_ = required;
+    }
+
+    bool receiverRequiresThinLtoSidecar() const noexcept
+    {
+        return receiverRequiresThinLtoSidecar_;
+    }
+
+    bool setPreloadedProjectGraph(compilation::ProjectGraph graph, std::string& error);
 
     bool compileProjectSyntax(const std::filesystem::path& projectFile, std::string& loadError);
     bool compileProjectNames(const std::filesystem::path& projectFile, std::string& loadError);
@@ -291,9 +329,7 @@ public:
     // constraints» analizaba ademas todos los cuerpos del proyecto y podia fallar por un error
     // que no tenia nada que ver con un `where`. Aqui la cadena para justo despues de las
     // interfaces, que es lo ultimo que la validacion necesita.
-    bool compileProjectGenericConstraints(
-        const std::filesystem::path& projectFile,
-        std::string& loadError);
+    bool compileProjectGenericConstraints(const std::filesystem::path& projectFile, std::string& loadError);
     // Construye el modelo de constraints dando por hecho que las fases anteriores YA estan.
     // Existe para que la fase propia y la de cuerpos compartan la construccion sin que la
     // segunda tenga que encadenarse por el valor de retorno de la primera.
@@ -321,10 +357,8 @@ public:
     ProjectCompilationIndexes& indexes() noexcept;
     const ProjectCompilationIndexes& indexes() const noexcept;
     const source::SourceManager& sourceManager() const noexcept;
-    bool cloneSyntaxForObservation(
-        std::vector<std::unique_ptr<ProjectSyntaxUnit>>& output,
-        diagnostics::DiagnosticEngine& diagnostics,
-        std::string& error) const;
+    bool cloneSyntaxForObservation(std::vector<std::unique_ptr<ProjectSyntaxUnit>>& output,
+                                   diagnostics::DiagnosticEngine& diagnostics, std::string& error) const;
     // EN: The C/C++ type aliases given to the name lookup, live and from precompiled catalogs.
     // ES: Los alias de tipos C/C++ que recibe la busqueda de nombres, vivos y de catalogos precompilados.
     std::span<const CppImportedTypeAlias> cppImportedTypeAliases() const noexcept;
@@ -366,63 +400,33 @@ public:
 private:
     bool cancellationRequested(std::string& loadError, std::string_view nextPhase) const;
     bool isSyntaxCompilationFresh(std::string& loadError) const;
-    bool ensureProjectGraph(
-        const std::filesystem::path& projectFile,
-        std::string& loadError);
+    bool ensureProjectGraph(const std::filesystem::path& projectFile, std::string& loadError);
     bool addPrecompiledProjects(std::string& loadError);
     std::vector<ProjectSyntaxSourceRead> collectSyntaxSourceReads() const;
-    bool readSyntaxSources(
-        std::vector<ProjectSyntaxSourceRead>& sourceReads,
-        driver::CompilationWorkerPool& syntaxWorkers,
-        std::string& loadError);
-    void appendComptimeRecord(
-        const ProjectSyntaxSourceRead& read,
-        const std::filesystem::path& relativePath);
-    void reportComptimeDiagnostics(
-        const ProjectSyntaxSourceRead& read,
-        FileId fileId);
-    bool materializeComptimeSource(
-        ProjectSyntaxSourceRead& read,
-        std::string& loadError);
-    bool executeSyntaxComptime(
-        std::vector<ProjectSyntaxSourceRead>& sourceReads,
-        driver::CompilationWorkerPool& syntaxWorkers,
-        std::string& loadError);
-    std::optional<std::size_t> precompiledProjectOrdinal(
-        const std::filesystem::path& canonicalMetadataPath) const;
-    bool materializePrecompiledUnit(
-        const PrecompiledSyntaxModule& module,
-        std::size_t projectOrdinal,
-        std::size_t sourceOrdinal,
-        std::string_view displaySuffix,
-        const std::string& sourceText,
-        std::string_view publishedSyntaxProduct,
-        bool isPrecompiled,
-        std::string_view productName,
-        std::string& loadError);
-    bool restorePublishedPrecompiledSyntaxUnit(
-        ProjectSyntaxUnit& unit,
-        std::string_view payload,
-        std::string_view productName,
-        std::string& loadError);
-    bool restorePrecompiledSyntaxUnit(
-        ProjectSyntaxUnit& unit,
-        std::string_view cacheKey);
-    bool materializePrecompiledModule(
-        const PrecompiledSyntaxModule& module,
-        std::set<std::string>& materializedMetadata,
-        std::string& loadError);
-    bool materializePrecompiledTemplateUnit(
-        const PrecompiledSyntaxModule& module,
-        std::size_t projectOrdinal,
-        std::string& loadError);
+    bool readSyntaxSources(std::vector<ProjectSyntaxSourceRead>& sourceReads,
+                           driver::CompilationWorkerPool& syntaxWorkers, std::string& loadError);
+    void appendComptimeRecord(const ProjectSyntaxSourceRead& read, const std::filesystem::path& relativePath);
+    void reportComptimeDiagnostics(const ProjectSyntaxSourceRead& read, FileId fileId);
+    bool materializeComptimeSource(ProjectSyntaxSourceRead& read, std::string& loadError);
+    bool executeSyntaxComptime(std::vector<ProjectSyntaxSourceRead>& sourceReads,
+                               driver::CompilationWorkerPool& syntaxWorkers, std::string& loadError);
+    std::optional<std::size_t> precompiledProjectOrdinal(const std::filesystem::path& canonicalMetadataPath) const;
+    bool materializePrecompiledUnit(const PrecompiledSyntaxModule& module, std::size_t projectOrdinal,
+                                    std::size_t sourceOrdinal, std::string_view displaySuffix,
+                                    const std::string& sourceText, std::string_view publishedSyntaxProduct,
+                                    bool isPrecompiled, std::string_view productName, std::string& loadError);
+    bool restorePublishedPrecompiledSyntaxUnit(ProjectSyntaxUnit& unit, std::string_view payload,
+                                               std::string_view productName, std::string& loadError);
+    bool restorePrecompiledSyntaxUnit(ProjectSyntaxUnit& unit, std::string_view cacheKey);
+    bool materializePrecompiledModule(const PrecompiledSyntaxModule& module,
+                                      std::set<std::string>& materializedMetadata, std::string& loadError);
+    bool materializePrecompiledTemplateUnit(const PrecompiledSyntaxModule& module, std::size_t projectOrdinal,
+                                            std::string& loadError);
     bool materializePrecompiledSyntax(std::string& loadError);
     void loadPrecompiledSnapshots();
-    bool loadPrecompiledSnapshot(
-        const PrecompiledSyntaxModule& module,
-        std::size_t unitOrdinal,
-        std::span<const compilation::PrecompiledSnapshotDependency> loadedDependencies,
-        std::string& reason);
+    bool loadPrecompiledSnapshot(const PrecompiledSyntaxModule& module, std::size_t unitOrdinal,
+                                 std::span<const compilation::PrecompiledSnapshotDependency> loadedDependencies,
+                                 std::string& reason);
     bool buildMemberModel(std::string& error);
     bool bindPrecompiledMembers(std::string& error);
     bool incorporateDeducedCppTypes(std::string& error);
@@ -441,17 +445,9 @@ private:
     void capturePristineSyntaxProducts(driver::CompilationWorkerPool& syntaxWorkers);
     std::string_view pristineSyntaxProduct(std::size_t index) const noexcept;
     void releasePristineSyntaxProducts() noexcept;
-    bool produceSyntaxCorpus(
-        driver::CompilationWorkerPool& syntaxWorkers,
-        std::string& loadError);
-    bool lexSyntaxUnits(
-        driver::CompilationWorkerPool& syntaxWorkers,
-        bool& lexicalOk,
-        std::string& loadError);
-    bool parseSyntaxUnits(
-        driver::CompilationWorkerPool& syntaxWorkers,
-        bool lexicalOk,
-        std::string& loadError);
+    bool produceSyntaxCorpus(driver::CompilationWorkerPool& syntaxWorkers, std::string& loadError);
+    bool lexSyntaxUnits(driver::CompilationWorkerPool& syntaxWorkers, bool& lexicalOk, std::string& loadError);
+    bool parseSyntaxUnits(driver::CompilationWorkerPool& syntaxWorkers, bool lexicalOk, std::string& loadError);
     bool refreshCppImportedTypes(std::string& loadError);
     bool applyCppTemplateUses(std::string& loadError);
     // L-099/L-100: instantiate C++ class templates whose arguments became concrete after generic substitution.
@@ -461,10 +457,8 @@ private:
     // T6: appends the deduced C++ constructor template specializations to the member model.
     bool incorporateDeducedCppConstructors(std::string& loadError);
     // T5: the class template specialization descriptions of the record arguments of a deduction request.
-    void describeCppRecordArguments(
-        std::size_t projectOrdinal,
-        std::vector<interop::CppTemplateArgument>& arguments,
-        std::vector<interop::CppTemplateArgument>& explicitArguments) const;
+    void describeCppRecordArguments(std::size_t projectOrdinal, std::vector<interop::CppTemplateArgument>& arguments,
+                                    std::vector<interop::CppTemplateArgument>& explicitArguments) const;
     bool compileSyntaxCore(const std::filesystem::path& projectFile, std::string& loadError);
     bool enterStage(CompilationStage stage, std::string& error);
 
@@ -478,9 +472,9 @@ private:
     std::string cppNativeMirrorLayoutKey(const interop::CppNativeStructLayout& layout) const; // L-146
     using CppNativeResult = std::optional<std::variant<std::shared_ptr<const interop::CppNativeStruct>, std::string>>;
     CppNativeResult resolveCppNativeStruct(std::size_t project, const std::string& path,
-        const std::vector<std::string>& scope, unsigned depth, bool pointer);
+                                           const std::vector<std::string>& scope, unsigned depth, bool pointer);
     std::optional<std::pair<std::string, std::string>> cppMirrorFieldType(std::size_t project,
-        const std::string& dottedName);
+                                                                          const std::string& dottedName);
     std::vector<CppTemplateDemand> cppTemplateDemands_;
     std::vector<NamespaceFunctionSymbol> cppImportedFunctions_;
     std::vector<NamespaceStateSymbol> experimentalCppImportedStates_;
@@ -519,6 +513,7 @@ private:
     // AB0 S3a (T083): the C/C++ provider results kept between deduction rounds (src/Frontend/CppProviderMemo.h).
     //     Created on first use; shared_ptr so this header does not need the complete type to destroy it.
     std::shared_ptr<CppProviderMemo> cppProviderMemo_;
+
     // AB0 S3d (T086): the per-project index of sessions, function-like macros and function templates that
     //     deduceCppTemplateCalls builds, kept between rounds. `key` is (session, generation) of every session in
     //     cppProjectSessions_ order plus the project count; the index is rebuilt only when it differs.
@@ -531,10 +526,12 @@ private:
         std::vector<std::unordered_map<std::string, std::vector<interop::CppInteropSession*>>>
             templateSessionsByProject;
     };
+
     std::optional<CppDeductionSessionIndex> cppDeductionSessionIndex_;
     // AB0 S3d (T087): for each project ordinal, the cppProjectSessions_ groups whose project file is that project's,
     //     by canonical path, computed once (rebuilt only if the number of projects or groups changes).
     std::vector<std::vector<std::size_t>> cppSessionGroupsByProject_;
+
     // AB0 S3b (T088, bounded option): the C/C++ function demands the observer pass of buildNamespaceFunctionModel
     //     collected, kept between deduction rounds. The observer has no imported C/C++ function, so its demands
     //     depend only on its inputs; `key` holds them (lookup and models by identity and size, append-only in the
@@ -544,6 +541,7 @@ private:
         std::vector<std::uintptr_t> key;
         std::vector<CppFunctionDemand> demands;
     };
+
     std::optional<CppObserverDemands> cppObserverDemands_;
     std::size_t cppSessionGroupsByProjectGroups_ = static_cast<std::size_t>(-1);
     std::unordered_map<const ast::AstNode*, std::string> cppMemberTemplateSelections_;
@@ -552,10 +550,12 @@ private:
     // C2-05: whether a macro argument has no side effects (see CppTemplateArgument::sideEffectFree). / Si un
     //     argumento de macro no tiene efectos.
     bool macroArgumentSideEffectFree(const ast::AstNode* argument) const;
+
     bool cppTemplateCallPending(const ast::AstNode* syntax) const
     {
         return cppTemplateDeductionRound_ < kCppTemplateDeductionRounds && !cppDeducedTemplateCalls_.contains(syntax);
     }
+
     // T13-007: the NativeSharp structs mirrored for C++ templates. / Los structs reflejados para plantillas C++.
     std::set<std::string, std::less<>> cppNativeMirrorTypes_;
     std::map<std::string, interop::CppNativeStructLayout, std::less<>> cppNativeMirrorLayouts_;
@@ -653,7 +653,7 @@ private:
     std::string_view startedPhase_;
     std::function<void(std::string_view)> reportSink_;
     CppRuntimeIsolationResolver cppRuntimeIsolationResolver_;
-#if 0 // INSTRUMENTATION CODE
+#if 0  // INSTRUMENTATION CODE
     std::function<void(const basic::CompilationEvent&)> detailedProgressSink_;
 #endif // INSTRUMENTATION CODE
     compilation::ProjectLoadOptions projectLoadOptions_;
@@ -669,11 +669,10 @@ private:
     std::vector<std::string> pristineSyntaxProductsByUnit_;
     static std::shared_ptr<void>*& activeCppRecordInventoryCacheSlotRef() noexcept;
     static const CppMemberProjectionSessionScope*& activeCppMemberProjectionScopeRef() noexcept;
-    bool projectCppMembersPerLibrary(std::uint8_t activeMask,
-                                     struct CppMemberProjectionBundle& outBundle,
+    bool projectCppMembersPerLibrary(std::uint8_t activeMask, struct CppMemberProjectionBundle& outBundle,
                                      std::string& error);
     mutable std::shared_ptr<void> cppRecordInventoryCache_;
     std::size_t compilationJobs_ = 1;
     CompilationStageTracker stageTracker_;
 };
-}
+} // namespace nativesharp::frontend

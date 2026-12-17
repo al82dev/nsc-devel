@@ -8,11 +8,8 @@
 
 namespace nativesharp::frontend
 {
-void ProjectDestructionModelDumper::dump(
-    const ProjectDestructionModel& model,
-    const ProjectNameLookup& nameLookup,
-    const ProjectMemberModel& memberModel,
-    std::ostream& output)
+void ProjectDestructionModelDumper::dump(const ProjectDestructionModel& model, const ProjectNameLookup& nameLookup,
+                                         const ProjectMemberModel& memberModel, std::ostream& output)
 {
     output << "NativeSharp Stage 35 destruction model\n";
     for (const ClassDestructionPlan& plan : model.plans())
@@ -22,13 +19,10 @@ void ProjectDestructionModelDumper::dump(
         {
             output << nameLookup.namedTypes()[plan.typeOrdinal].identity.key();
         }
-        output << " entry=" << plan.destructionEntryName
-               << " object-entry=" << plan.objectDestructionEntryName
-               << " xmod-abi=" << plan.crossModuleLifetimeAbiMajor
-               << " xmod-create=" << plan.crossModuleCreateEntryName
+        output << " entry=" << plan.destructionEntryName << " object-entry=" << plan.objectDestructionEntryName
+               << " xmod-abi=" << plan.crossModuleLifetimeAbiMajor << " xmod-create=" << plan.crossModuleCreateEntryName
                << " xmod-destroy=" << plan.crossModuleDestroyEntryName
-               << " xmod-deallocate=" << plan.crossModuleDeallocateEntryName
-               << " explicit=";
+               << " xmod-deallocate=" << plan.crossModuleDeallocateEntryName << " explicit=";
         if (plan.explicitDestructorMemberOrdinal.has_value())
         {
             output << *plan.explicitDestructorMemberOrdinal;
@@ -61,4 +55,4 @@ void ProjectDestructionModelDumper::dump(
         output << '\n';
     }
 }
-}
+} // namespace nativesharp::frontend

@@ -15,4 +15,4 @@ struct ThreadSafetyMemberFacts final
     bool dynamicTraitSend = false;
     bool dynamicTraitSync = false;
 };
-}
+} // namespace nativesharp::language

@@ -36,4 +36,4 @@ private:
     std::vector<Type*> ownedTypes_;
     std::vector<Type*> builtins_;
 };
-}
+} // namespace nativesharp::sema

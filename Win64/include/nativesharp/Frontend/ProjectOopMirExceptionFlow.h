@@ -24,7 +24,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 struct ProjectOopMirExceptionFlow final
@@ -35,4 +34,4 @@ struct ProjectOopMirExceptionFlow final
     std::size_t finallyRegionCount = 0;
     std::vector<ProjectOopMirNonlocalExit> nonlocalExits;
 };
-}
+} // namespace nativesharp::frontend

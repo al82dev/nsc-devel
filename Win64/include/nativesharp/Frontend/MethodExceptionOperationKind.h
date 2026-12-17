@@ -45,4 +45,4 @@ enum class MethodExceptionOperationKind
     Throw,
     Rethrow
 };
-}
+} // namespace nativesharp::frontend

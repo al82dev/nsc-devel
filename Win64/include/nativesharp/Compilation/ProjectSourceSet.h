@@ -20,10 +20,8 @@ public:
     bool add(const std::filesystem::path& sourcePath, std::string& error);
     // Adds an already validated source. The caller must supply a canonical regular .ns file
     // and its normalized path relative to this project; only duplicate/finalization checks run.
-    bool addCanonical(
-        const std::filesystem::path& canonicalSource,
-        const std::filesystem::path& projectRelativePath,
-        std::string& error);
+    bool addCanonical(const std::filesystem::path& canonicalSource, const std::filesystem::path& projectRelativePath,
+                      std::string& error);
     bool finalize(std::string& error, bool allowEmpty = false);
 
     const std::filesystem::path& projectDirectory() const noexcept;
@@ -45,4 +43,4 @@ private:
     std::unordered_set<std::string> sourceKeys_;
     bool finalized_ = false;
 };
-}
+} // namespace nativesharp::compilation

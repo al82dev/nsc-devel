@@ -12,4 +12,4 @@ struct LifetimeOutlivesConstraint
     std::string shorter;
     SourceRange range;
 };
-}
+} // namespace nativesharp::ast

@@ -2,5 +2,9 @@
 
 namespace nativesharp::language
 {
-enum class CostOptimization { Off, On };
-}
+enum class CostOptimization
+{
+    Off,
+    On
+};
+} // namespace nativesharp::language

@@ -33,13 +33,15 @@ std::string readText(const std::filesystem::path& path)
     }
     stream.seekg(0, std::ios::end);
     const std::streamoff fileSize = stream.tellg();
-    if (fileSize < 0 || static_cast<std::uintmax_t>(fileSize) >
-            std::numeric_limits<std::size_t>::max())
+    if (fileSize < 0 || static_cast<std::uintmax_t>(fileSize) > std::numeric_limits<std::size_t>::max())
     {
         return {};
     }
     stream.seekg(0, std::ios::beg);
-    if (!stream) return {};
+    if (!stream)
+    {
+        return {};
+    }
 
     std::string text(static_cast<std::size_t>(fileSize), '\0');
     constexpr std::size_t ReadBlockSize = 64U * 1024U;
@@ -130,7 +132,10 @@ bool hasNonAsciiSpelling(const std::filesystem::path& path)
 {
     const std::u8string encoded = path.generic_u8string();
     return std::any_of(encoded.begin(), encoded.end(),
-        [](char8_t character) { return static_cast<unsigned char>(character) >= 0x80; });
+                       [](char8_t character)
+                       {
+                           return static_cast<unsigned char>(character) >= 0x80;
+                       });
 }
 
 /// EN: File name NSLink can open for `path`: its own name when ASCII, otherwise `__nsc_output` plus the
@@ -140,10 +145,16 @@ bool hasNonAsciiSpelling(const std::filesystem::path& path)
 std::filesystem::path asciiProductName(const std::filesystem::path& path)
 {
     const std::filesystem::path name = path.filename();
-    if (!hasNonAsciiSpelling(name)) return name;
+    if (!hasNonAsciiSpelling(name))
+    {
+        return name;
+    }
     const std::filesystem::path extension = name.extension();
     std::filesystem::path ascii("__nsc_output");
-    if (!hasNonAsciiSpelling(extension)) ascii += extension;
+    if (!hasNonAsciiSpelling(extension))
+    {
+        ascii += extension;
+    }
     return ascii;
 }
 
@@ -196,12 +207,10 @@ std::vector<std::filesystem::path> pathCandidates(std::string_view fileName)
     while (begin <= pathText.size())
     {
         const std::size_t end = pathText.find(separator, begin);
-        const std::string component = pathText.substr(
-            begin,
-            end == std::string::npos ? std::string::npos : end - begin);
-        std::filesystem::path directory = component.empty()
-            ? std::filesystem::current_path()
-            : std::filesystem::path(component);
+        const std::string component =
+            pathText.substr(begin, end == std::string::npos ? std::string::npos : end - begin);
+        std::filesystem::path directory =
+            component.empty() ? std::filesystem::current_path() : std::filesystem::path(component);
         result.push_back(directory / std::string(fileName));
         if (end == std::string::npos)
         {
@@ -215,9 +224,11 @@ std::vector<std::filesystem::path> pathCandidates(std::string_view fileName)
 std::string executableName(std::filesystem::path executable)
 {
     std::string name = utf8Path(executable.filename());
-    std::ranges::transform(name, name.begin(), [](const unsigned char character) {
-        return static_cast<char>(std::tolower(character));
-    });
+    std::ranges::transform(name, name.begin(),
+                           [](const unsigned char character)
+                           {
+                               return static_cast<char>(std::tolower(character));
+                           });
     return name;
 }
 
@@ -236,9 +247,18 @@ bool isLldLinkExecutable(const std::filesystem::path& executable)
 std::string linkerProductName(const std::filesystem::path& executable)
 {
     const std::string name = executableName(executable);
-    if (name == "llvm-lib" || name == "llvm-lib.exe") return "llvm-lib";
-    if (isLldLinkExecutable(executable)) return "lld-link";
-    if (name == "llvm-objcopy" || name == "llvm-objcopy.exe") return "llvm-objcopy";
+    if (name == "llvm-lib" || name == "llvm-lib.exe")
+    {
+        return "llvm-lib";
+    }
+    if (isLldLinkExecutable(executable))
+    {
+        return "lld-link";
+    }
+    if (name == "llvm-objcopy" || name == "llvm-objcopy.exe")
+    {
+        return "llvm-objcopy";
+    }
     return "NSLink";
 }
 
@@ -246,8 +266,7 @@ std::filesystem::path currentExecutablePath()
 {
 #ifdef _WIN32
     std::wstring buffer(32768, L'\0');
-    const DWORD length = GetModuleFileNameW(
-        nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+    const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
     if (length != 0 && length < buffer.size())
     {
         buffer.resize(length);
@@ -257,9 +276,7 @@ std::filesystem::path currentExecutablePath()
     return {};
 }
 
-std::filesystem::path resolveConfiguredNsLink(
-    std::string_view configured,
-    std::string& error)
+std::filesystem::path resolveConfiguredNsLink(std::string_view configured, std::string& error)
 {
     const std::filesystem::path candidate(configured);
     if (!isNsLinkExecutable(candidate) && !isLldLinkExecutable(candidate))
@@ -271,14 +288,19 @@ std::filesystem::path resolveConfiguredNsLink(
     {
         std::error_code filesystemError;
         if (std::filesystem::is_regular_file(candidate, filesystemError) && !filesystemError)
+        {
             return candidate;
+        }
         error = "NSC_LINKER executable does not exist: '" + utf8Path(candidate) + "'";
         return {};
     }
 
     std::vector<std::string> names{candidate.string()};
 #ifdef _WIN32
-    if (!candidate.has_extension()) names.push_back(candidate.string() + ".exe");
+    if (!candidate.has_extension())
+    {
+        names.push_back(candidate.string() + ".exe");
+    }
 #endif
     for (const std::string& name : names)
     {
@@ -286,7 +308,9 @@ std::filesystem::path resolveConfiguredNsLink(
         {
             std::error_code filesystemError;
             if (std::filesystem::is_regular_file(pathCandidate, filesystemError) && !filesystemError)
+            {
                 return pathCandidate;
+            }
         }
     }
     error = "NSC_LINKER executable '" + std::string(configured) + "' was not found in PATH";
@@ -297,7 +321,9 @@ std::filesystem::path findNsLink(std::string& error)
 {
     const std::string overridePath = getEnvironmentVariable("NSC_LINKER");
     if (!overridePath.empty())
+    {
         return resolveConfiguredNsLink(overridePath, error);
+    }
 
     const std::filesystem::path compiler = currentExecutablePath();
     if (!compiler.empty())
@@ -334,9 +360,9 @@ std::filesystem::path findLibrarian(const std::filesystem::path& linker)
 
     const std::filesystem::path sibling = linker.parent_path() /
 #ifdef _WIN32
-        "llvm-lib.exe";
+                                          "llvm-lib.exe";
 #else
-        "llvm-lib";
+                                          "llvm-lib";
 #endif
     std::error_code filesystemError;
     if (std::filesystem::is_regular_file(sibling, filesystemError) && !filesystemError)
@@ -361,10 +387,7 @@ std::filesystem::path findLibrarian(const std::filesystem::path& linker)
     return {};
 }
 
-bool writeResponseFile(
-    const std::filesystem::path& path,
-    const std::vector<std::string>& arguments,
-    std::string& error)
+bool writeResponseFile(const std::filesystem::path& path, const std::vector<std::string>& arguments, std::string& error)
 {
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
     if (!stream)
@@ -384,10 +407,8 @@ bool writeResponseFile(
     return true;
 }
 
-bool validateObjectFiles(
-    std::span<const std::filesystem::path> objectFiles,
-    std::string_view productName,
-    std::string& error)
+bool validateObjectFiles(std::span<const std::filesystem::path> objectFiles, std::string_view productName,
+                         std::string& error)
 {
     if (objectFiles.empty())
     {
@@ -398,25 +419,21 @@ bool validateObjectFiles(
     {
         if (!std::filesystem::is_regular_file(path) || containsQuote(path))
         {
-            error = std::string(productName) +
-                " received a missing object file or unsupported object path";
+            error = std::string(productName) + " received a missing object file or unsupported object path";
             return false;
         }
     }
     return true;
 }
 
-bool validateLibraries(
-    std::span<const std::filesystem::path> libraries,
-    std::string_view productName,
-    std::string& error)
+bool validateLibraries(std::span<const std::filesystem::path> libraries, std::string_view productName,
+                       std::string& error)
 {
     for (const std::filesystem::path& path : libraries)
     {
         if (!std::filesystem::is_regular_file(path) || containsQuote(path))
         {
-            error = std::string(productName) +
-                " received a missing import library or unsupported library path";
+            error = std::string(productName) + " received a missing import library or unsupported library path";
             return false;
         }
     }
@@ -424,45 +441,36 @@ bool validateLibraries(
 }
 
 #ifdef _WIN32
-bool openLinkerHandles(
-    const std::filesystem::path& executable,
-    const std::filesystem::path& logPath,
-    SECURITY_ATTRIBUTES& securityAttributes,
-    HANDLE& inputHandle,
-    HANDLE& logHandle,
-    std::string& error)
+bool openLinkerHandles(const std::filesystem::path& executable, const std::filesystem::path& logPath,
+                       SECURITY_ATTRIBUTES& securityAttributes, HANDLE& inputHandle, HANDLE& logHandle,
+                       std::string& error)
 {
     securityAttributes.nLength = sizeof(securityAttributes);
     securityAttributes.bInheritHandle = TRUE;
-    logHandle = CreateFileW(
-        logPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &securityAttributes,
-        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    logHandle = CreateFileW(logPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &securityAttributes, CREATE_ALWAYS,
+                            FILE_ATTRIBUTE_NORMAL, nullptr);
     if (logHandle == INVALID_HANDLE_VALUE)
     {
-        error = "could not create " + linkerProductName(executable) + " log file: " +
-            std::system_category().message(static_cast<int>(GetLastError()));
+        error = "could not create " + linkerProductName(executable) +
+                " log file: " + std::system_category().message(static_cast<int>(GetLastError()));
         return false;
     }
-    inputHandle = CreateFileW(
-        L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &securityAttributes,
-        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (inputHandle != INVALID_HANDLE_VALUE) return true;
+    inputHandle = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &securityAttributes,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (inputHandle != INVALID_HANDLE_VALUE)
+    {
+        return true;
+    }
     const DWORD lastError = GetLastError();
     CloseHandle(logHandle);
-    error = "could not open NUL for " + linkerProductName(executable) + " stdin: " +
-        std::system_category().message(static_cast<int>(lastError));
+    error = "could not open NUL for " + linkerProductName(executable) +
+            " stdin: " + std::system_category().message(static_cast<int>(lastError));
     return false;
 }
 
-bool startLinkerProcess(
-    const std::filesystem::path& executable,
-    const std::filesystem::path& responsePath,
-    const std::filesystem::path& workingDirectory,
-    bool libraryMode,
-    HANDLE inputHandle,
-    HANDLE logHandle,
-    PROCESS_INFORMATION& processInfo,
-    std::string& error)
+bool startLinkerProcess(const std::filesystem::path& executable, const std::filesystem::path& responsePath,
+                        const std::filesystem::path& workingDirectory, bool libraryMode, HANDLE inputHandle,
+                        HANDLE logHandle, PROCESS_INFORMATION& processInfo, std::string& error)
 {
     STARTUPINFOW startupInfo{};
     startupInfo.cb = sizeof(startupInfo);
@@ -475,32 +483,33 @@ bool startLinkerProcess(
     // ES: Un archivo de respuesta dentro del directorio de trabajo se nombra relativo a el, asi un directorio
     //     de enlace cuyo nombre no cabe en la pagina ANSI no llega a la linea de comandos de NSLink (T08-002).
     const std::filesystem::path responseArgument =
-        !workingDirectory.empty() && responsePath.parent_path() == workingDirectory
-            ? responsePath.filename()
-            : responsePath;
+        !workingDirectory.empty() && responsePath.parent_path() == workingDirectory ? responsePath.filename()
+                                                                                    : responsePath;
     std::wstring commandLine = L"\"" + executable.wstring() + L"\"";
-    if (libraryMode) commandLine += L" /lib";
+    if (libraryMode)
+    {
+        commandLine += L" /lib";
+    }
     commandLine += L" @\"" + responseArgument.wstring() + L"\"";
     std::vector<wchar_t> mutableCommandLine(commandLine.begin(), commandLine.end());
     mutableCommandLine.push_back(L'\0');
-    const BOOL created = CreateProcessW(
-        executable.c_str(), mutableCommandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
-        nullptr, workingDirectory.empty() ? nullptr : workingDirectory.c_str(),
-        &startupInfo, &processInfo);
+    const BOOL created =
+        CreateProcessW(executable.c_str(), mutableCommandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
+                       workingDirectory.empty() ? nullptr : workingDirectory.c_str(), &startupInfo, &processInfo);
     const DWORD createError = created ? ERROR_SUCCESS : GetLastError();
     CloseHandle(inputHandle);
     CloseHandle(logHandle);
-    if (created) return true;
+    if (created)
+    {
+        return true;
+    }
     error = "could not start " + linkerProductName(executable) + ": " +
-        std::system_category().message(static_cast<int>(createError));
+            std::system_category().message(static_cast<int>(createError));
     return false;
 }
 
-bool waitForLinkerProcess(
-    const std::filesystem::path& executable,
-    const std::filesystem::path& logPath,
-    PROCESS_INFORMATION& processInfo,
-    std::string& error)
+bool waitForLinkerProcess(const std::filesystem::path& executable, const std::filesystem::path& logPath,
+                          PROCESS_INFORMATION& processInfo, std::string& error)
 {
     const DWORD waitResult = WaitForSingleObject(processInfo.hProcess, INFINITE);
     if (waitResult != WAIT_OBJECT_0)
@@ -508,8 +517,8 @@ bool waitForLinkerProcess(
         const DWORD waitError = GetLastError();
         CloseHandle(processInfo.hThread);
         CloseHandle(processInfo.hProcess);
-        error = "waiting for " + linkerProductName(executable) + " failed: " +
-            std::system_category().message(static_cast<int>(waitError));
+        error = "waiting for " + linkerProductName(executable) +
+                " failed: " + std::system_category().message(static_cast<int>(waitError));
         return false;
     }
     DWORD exitCode = 0;
@@ -518,46 +527,54 @@ bool waitForLinkerProcess(
         const DWORD exitError = GetLastError();
         CloseHandle(processInfo.hThread);
         CloseHandle(processInfo.hProcess);
-        error = "could not obtain " + linkerProductName(executable) + " exit code: " +
-            std::system_category().message(static_cast<int>(exitError));
+        error = "could not obtain " + linkerProductName(executable) +
+                " exit code: " + std::system_category().message(static_cast<int>(exitError));
         return false;
     }
     CloseHandle(processInfo.hThread);
     CloseHandle(processInfo.hProcess);
     const std::string diagnostic = trimTrailingWhitespace(readText(logPath));
-    if (exitCode == 0) return true;
+    if (exitCode == 0)
+    {
+        return true;
+    }
     std::ostringstream message;
     message << linkerProductName(executable) << " failed with process status " << exitCode;
-    if (!diagnostic.empty()) message << ":\n" << diagnostic;
+    if (!diagnostic.empty())
+    {
+        message << ":\n" << diagnostic;
+    }
     error = message.str();
     return false;
 }
 #else
-bool runPortableLinkerProcess(
-    const std::filesystem::path& executable,
-    const std::filesystem::path& responsePath,
-    const std::filesystem::path& logPath,
-    bool libraryMode,
-    std::string& error)
+bool runPortableLinkerProcess(const std::filesystem::path& executable, const std::filesystem::path& responsePath,
+                              const std::filesystem::path& logPath, bool libraryMode, std::string& error)
 {
-    const std::string command =
-        shellQuote(executable) + (libraryMode ? " /lib @" : " @") +
-        shellQuote(responsePath) + " >" + shellQuote(logPath) + " 2>&1";
+    const std::string command = shellQuote(executable) + (libraryMode ? " /lib @" : " @") + shellQuote(responsePath) +
+                                " >" + shellQuote(logPath) + " 2>&1";
     const int status = std::system(command.c_str());
     const std::string diagnostic = trimTrailingWhitespace(readText(logPath));
-    if (status == 0) return true;
+    if (status == 0)
+    {
+        return true;
+    }
     std::ostringstream message;
     message << linkerProductName(executable) << " failed with process status " << status;
-    if (!diagnostic.empty()) message << ":\n" << diagnostic;
+    if (!diagnostic.empty())
+    {
+        message << ":\n" << diagnostic;
+    }
     error = message.str();
     return false;
 }
 #endif
-}
+} // namespace
 
 namespace
 {
-// EN: AB0 I2 (T131, T132). Without NSC_KEEP_LINK_TEMPS nsc removes the response file after the link (keepLinkTemporaries), so the
+// EN: AB0 I2 (T131, T132). Without NSC_KEEP_LINK_TEMPS nsc removes the response file after the link
+// (keepLinkTemporaries), so the
 //     exact link line is lost. NSC_KEEP_LINK_RESPONSE=<directory> copies every response file nsc hands to the
 //     linker into that directory before the linker runs, as `<name>`, or `<name>.<n>` when that name is taken.
 //     Unset: nothing changes. A copy that fails fails the link, naming the directory: the copy was asked for.
@@ -565,9 +582,12 @@ namespace
 bool copyLinkResponse(const std::filesystem::path& responsePath, std::string& error)
 {
     const std::string directoryText = getEnvironmentVariable("NSC_KEEP_LINK_RESPONSE");
-    if (directoryText.empty()) return true;
-    const std::filesystem::path directory = std::filesystem::path(
-        std::u8string(directoryText.begin(), directoryText.end()));
+    if (directoryText.empty())
+    {
+        return true;
+    }
+    const std::filesystem::path directory =
+        std::filesystem::path(std::u8string(directoryText.begin(), directoryText.end()));
     std::error_code filesystemError;
     std::filesystem::create_directories(directory, filesystemError);
     if (filesystemError)
@@ -581,12 +601,12 @@ bool copyLinkResponse(const std::filesystem::path& responsePath, std::string& er
         target = directory / responsePath.filename();
         target += "." + std::to_string(suffix);
     }
-    std::filesystem::copy_file(
-        responsePath, target, std::filesystem::copy_options::overwrite_existing, filesystemError);
+    std::filesystem::copy_file(responsePath, target, std::filesystem::copy_options::overwrite_existing,
+                               filesystemError);
     if (filesystemError)
     {
         error = "NSC_KEEP_LINK_RESPONSE: cannot copy '" + utf8Path(responsePath) + "' to '" + utf8Path(target) +
-            "': " + filesystemError.message();
+                "': " + filesystemError.message();
         return false;
     }
     return true;
@@ -602,11 +622,13 @@ bool readLinkerCapabilities(const std::filesystem::path& executable, std::vector
     securityAttributes.bInheritHandle = TRUE;
     HANDLE readHandle = nullptr;
     HANDLE writeHandle = nullptr;
-    if (!CreatePipe(&readHandle, &writeHandle, &securityAttributes, 0)) return false;
+    if (!CreatePipe(&readHandle, &writeHandle, &securityAttributes, 0))
+    {
+        return false;
+    }
     SetHandleInformation(readHandle, HANDLE_FLAG_INHERIT, 0);
-    HANDLE inputHandle = CreateFileW(
-        L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &securityAttributes,
-        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE inputHandle = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &securityAttributes,
+                                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (inputHandle == INVALID_HANDLE_VALUE)
     {
         CloseHandle(readHandle);
@@ -623,9 +645,8 @@ bool readLinkerCapabilities(const std::filesystem::path& executable, std::vector
     std::vector<wchar_t> mutableCommandLine(commandLine.begin(), commandLine.end());
     mutableCommandLine.push_back(L'\0');
     PROCESS_INFORMATION processInfo{};
-    const BOOL created = CreateProcessW(
-        executable.c_str(), mutableCommandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
-        nullptr, nullptr, &startupInfo, &processInfo);
+    const BOOL created = CreateProcessW(executable.c_str(), mutableCommandLine.data(), nullptr, nullptr, TRUE,
+                                        CREATE_NO_WINDOW, nullptr, nullptr, &startupInfo, &processInfo);
     CloseHandle(inputHandle);
     CloseHandle(writeHandle);
     if (!created)
@@ -638,21 +659,38 @@ bool readLinkerCapabilities(const std::filesystem::path& executable, std::vector
     DWORD read = 0;
     // The output is three short lines; the cap keeps a misbehaving executable from growing it without end.
     while (output.size() < 65536 && ReadFile(readHandle, buffer, sizeof(buffer), &read, nullptr) && read != 0)
+    {
         output.append(buffer, read);
+    }
     CloseHandle(readHandle);
     DWORD exitCode = 1;
     const bool finished = WaitForSingleObject(processInfo.hProcess, 10000) == WAIT_OBJECT_0;
-    if (!finished) TerminateProcess(processInfo.hProcess, 1);
-    else if (!GetExitCodeProcess(processInfo.hProcess, &exitCode)) exitCode = 1;
+    if (!finished)
+    {
+        TerminateProcess(processInfo.hProcess, 1);
+    }
+    else if (!GetExitCodeProcess(processInfo.hProcess, &exitCode))
+    {
+        exitCode = 1;
+    }
     CloseHandle(processInfo.hThread);
     CloseHandle(processInfo.hProcess);
-    if (!finished || exitCode != 0) return false;
+    if (!finished || exitCode != 0)
+    {
+        return false;
+    }
     std::istringstream stream(output);
     std::string line;
     while (std::getline(stream, line))
     {
-        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
-        if (!line.empty()) lines.push_back(line);
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+        {
+            line.pop_back();
+        }
+        if (!line.empty())
+        {
+            lines.push_back(line);
+        }
     }
     return true;
 #else
@@ -660,22 +698,31 @@ bool readLinkerCapabilities(const std::filesystem::path& executable, std::vector
     return false;
 #endif
 }
-}
+} // namespace
 
 bool LldLinker::configuredLinkerDeclares(std::string_view capability)
 {
     const std::string configured = getEnvironmentVariable("NSC_LINKER");
-    if (configured.empty()) return false;
+    if (configured.empty())
+    {
+        return false;
+    }
     std::string resolveError;
     const std::filesystem::path executable = resolveConfiguredNsLink(configured, resolveError);
-    if (executable.empty() || isLldLinkExecutable(executable)) return false;
+    if (executable.empty() || isLldLinkExecutable(executable))
+    {
+        return false;
+    }
     static std::mutex cacheMutex;
     static std::map<std::filesystem::path, std::vector<std::string>> cache;
     std::vector<std::string> lines;
     {
         std::lock_guard<std::mutex> lock(cacheMutex);
         const auto known = cache.find(executable);
-        if (known != cache.end()) lines = known->second;
+        if (known != cache.end())
+        {
+            lines = known->second;
+        }
         else
         {
             readLinkerCapabilities(executable, lines);
@@ -685,8 +732,7 @@ bool LldLinker::configuredLinkerDeclares(std::string_view capability)
     return std::find(lines.begin(), lines.end(), capability) != lines.end();
 }
 
-LldLinker::LldLinker(std::filesystem::path executablePath) noexcept
-    : executablePath_(std::move(executablePath))
+LldLinker::LldLinker(std::filesystem::path executablePath) noexcept : executablePath_(std::move(executablePath))
 {
 }
 
@@ -697,7 +743,9 @@ std::unique_ptr<LldLinker> LldLinker::discover(std::string& error)
     if (executable.empty())
     {
         if (error.empty())
+        {
             error = "NSLink was not found beside nsc.exe or in PATH; set NSC_LINKER to nslink.exe";
+        }
         return nullptr;
     }
     if (containsQuote(executable))
@@ -711,7 +759,10 @@ std::unique_ptr<LldLinker> LldLinker::discover(std::string& error)
 std::unique_ptr<LldLinker> LldLinker::discoverSelected(std::string_view selection, std::string& error)
 {
     error.clear();
-    if (selection.empty()) return discover(error);
+    if (selection.empty())
+    {
+        return discover(error);
+    }
     if (selection != "NSLink" && selection != "LLD")
     {
         error = "linker must be NSLink or LLD";
@@ -721,7 +772,10 @@ std::unique_ptr<LldLinker> LldLinker::discoverSelected(std::string_view selectio
     if (!configured.empty())
     {
         const auto path = resolveConfiguredNsLink(configured, error);
-        if (path.empty()) return nullptr;
+        if (path.empty())
+        {
+            return nullptr;
+        }
         if ((selection == "LLD") != isLldLinkExecutable(path))
         {
             error = "project linker selection conflicts with NSC_LINKER";
@@ -734,18 +788,25 @@ std::unique_ptr<LldLinker> LldLinker::discoverSelected(std::string_view selectio
         }
         return std::unique_ptr<LldLinker>(new LldLinker(path));
     }
-    if (selection == "NSLink") return discover(error);
+    if (selection == "NSLink")
+    {
+        return discover(error);
+    }
     const auto compiler = currentExecutablePath();
     if (!compiler.empty())
     {
         const auto sibling = compiler.parent_path() / "lld-link.exe";
         std::error_code filesystemError;
-        if (std::filesystem::is_regular_file(sibling, filesystemError) && !filesystemError &&
-            !containsQuote(sibling))
+        if (std::filesystem::is_regular_file(sibling, filesystemError) && !filesystemError && !containsQuote(sibling))
+        {
             return std::unique_ptr<LldLinker>(new LldLinker(sibling));
+        }
     }
     const auto path = resolveConfiguredNsLink("lld-link", error);
-    if (path.empty()) return nullptr;
+    if (path.empty())
+    {
+        return nullptr;
+    }
     if (containsQuote(path))
     {
         error = "linker executable path contains an unsupported quote character";
@@ -774,12 +835,9 @@ std::filesystem::path LldLinker::librarianExecutablePath() const
     return findLibrarian(executablePath_);
 }
 
-bool LldLinker::runResponseFile(
-    const std::filesystem::path& responsePath,
-    const std::filesystem::path& logPath,
-    std::string& error,
-    bool libraryMode,
-    const std::filesystem::path& workingDirectory) const
+bool LldLinker::runResponseFile(const std::filesystem::path& responsePath, const std::filesystem::path& logPath,
+                                std::string& error, bool libraryMode,
+                                const std::filesystem::path& workingDirectory) const
 {
     error.clear();
     if (containsQuote(responsePath) || containsQuote(logPath))
@@ -788,21 +846,22 @@ bool LldLinker::runResponseFile(
         return false;
     }
     // AB0 I2 (T132): the response file, kept where NSC_KEEP_LINK_RESPONSE says.
-    if (!copyLinkResponse(responsePath, error)) return false;
+    if (!copyLinkResponse(responsePath, error))
+    {
+        return false;
+    }
 
 #ifdef _WIN32
     SECURITY_ATTRIBUTES securityAttributes{};
     HANDLE inputHandle = INVALID_HANDLE_VALUE;
     HANDLE logHandle = INVALID_HANDLE_VALUE;
-    if (!openLinkerHandles(
-            executablePath_, logPath, securityAttributes, inputHandle, logHandle, error))
+    if (!openLinkerHandles(executablePath_, logPath, securityAttributes, inputHandle, logHandle, error))
     {
         return false;
     }
     PROCESS_INFORMATION processInfo{};
-    if (!startLinkerProcess(
-            executablePath_, responsePath, workingDirectory, libraryMode,
-            inputHandle, logHandle, processInfo, error))
+    if (!startLinkerProcess(executablePath_, responsePath, workingDirectory, libraryMode, inputHandle, logHandle,
+                            processInfo, error))
     {
         return false;
     }
@@ -812,11 +871,8 @@ bool LldLinker::runResponseFile(
 #endif
 }
 
-bool LldLinker::createImportLibrary(
-    std::string_view dllName,
-    std::span<const std::string_view> symbols,
-    const std::filesystem::path& outputPath,
-    std::string& error) const
+bool LldLinker::createImportLibrary(std::string_view dllName, std::span<const std::string_view> symbols,
+                                    const std::filesystem::path& outputPath, std::string& error) const
 {
     error.clear();
     if (dllName.empty() || symbols.empty())
@@ -862,13 +918,12 @@ bool LldLinker::createImportLibrary(
         return false;
     }
 
-    const std::vector<std::string> arguments = {
-        "/dll",
-        "/noentry",
-        "/machine:x64",
-        responsePathArgument("/def:", definitionPath),
-        responsePathArgument("/implib:", outputPath),
-        responsePathArgument("/out:", dummyPath)};
+    const std::vector<std::string> arguments = {"/dll",
+                                                "/noentry",
+                                                "/machine:x64",
+                                                responsePathArgument("/def:", definitionPath),
+                                                responsePathArgument("/implib:", outputPath),
+                                                responsePathArgument("/out:", dummyPath)};
     if (!writeResponseFile(responsePath, arguments, error))
     {
         return false;
@@ -890,8 +945,8 @@ bool LldLinker::createImportLibrary(
     }
     if (!std::filesystem::is_regular_file(outputPath))
     {
-        error = linkerProductName(executablePath_) +
-            " reported success but did not create the requested import library";
+        error =
+            linkerProductName(executablePath_) + " reported success but did not create the requested import library";
         return false;
     }
     return true;
@@ -899,14 +954,14 @@ bool LldLinker::createImportLibrary(
 
 namespace
 {
-bool validateStaticLibraryRequest(
-    std::span<const std::filesystem::path> objectFiles,
-    const std::filesystem::path& outputPath,
-    const std::filesystem::path& linkerPath,
-    std::filesystem::path& librarianPath,
-    std::string& error)
+bool validateStaticLibraryRequest(std::span<const std::filesystem::path> objectFiles,
+                                  const std::filesystem::path& outputPath, const std::filesystem::path& linkerPath,
+                                  std::filesystem::path& librarianPath, std::string& error)
 {
-    if (!validateObjectFiles(objectFiles, "static-library generation", error)) return false;
+    if (!validateObjectFiles(objectFiles, "static-library generation", error))
+    {
+        return false;
+    }
     if (outputPath.empty() || containsQuote(outputPath))
     {
         error = "static-library output path is empty or contains an unsupported quote character";
@@ -916,13 +971,14 @@ bool validateStaticLibraryRequest(
     if (librarianPath.empty())
     {
         error = "static-library generation requires llvm-lib when NSC_LINKER selects a "
-            "linker without /lib mode; set NSC_LLVM_LIB to the librarian executable";
+                "linker without /lib mode; set NSC_LLVM_LIB to the librarian executable";
         return false;
     }
     if (std::filesystem::is_regular_file(librarianPath) && !containsQuote(librarianPath))
+    {
         return true;
-    error = "NSC_LLVM_LIB does not name a usable librarian executable: " +
-        librarianPath.string();
+    }
+    error = "NSC_LLVM_LIB does not name a usable librarian executable: " + librarianPath.string();
     return false;
 }
 
@@ -943,15 +999,13 @@ bool validateStaticLibraryRequest(
 ///     Algoritmo: compara el padre absoluto de cada objeto con el del primero, escrito igual que en
 ///     `appendStaticLibraryObjects`, para que ambos helpers coincidan en que objetos se acortan.
 #ifdef _WIN32
-std::filesystem::path commonObjectDirectory(
-    std::span<const std::filesystem::path> objectFiles)
+std::filesystem::path commonObjectDirectory(std::span<const std::filesystem::path> objectFiles)
 {
     std::filesystem::path common;
     for (const std::filesystem::path& path : objectFiles)
     {
         std::error_code absoluteError;
-        const std::filesystem::path parent =
-            std::filesystem::absolute(path, absoluteError).parent_path();
+        const std::filesystem::path parent = std::filesystem::absolute(path, absoluteError).parent_path();
         if (absoluteError || parent.empty())
         {
             return {};
@@ -987,9 +1041,8 @@ std::filesystem::path commonObjectDirectory(
 ///     Motivo: la generacion particionada escribe sus objetos en un directorio temporal nuevo cuyo
 ///     nombre lleva una marca de reloj. Pasar esas rutas absolutas hacia que cada archivo difiriera
 ///     byte a byte entre dos builds de la misma entrada (HECHO, auditoria incremental 2026-10-22).
-std::filesystem::path staticLibraryWorkingDirectory(
-    const std::filesystem::path& outputPath,
-    std::span<const std::filesystem::path> objectFiles)
+std::filesystem::path staticLibraryWorkingDirectory(const std::filesystem::path& outputPath,
+                                                    std::span<const std::filesystem::path> objectFiles)
 {
 #ifdef _WIN32
     // llvm-lib preserves the spelling of an input path as the COFF archive member name.  Use
@@ -1007,18 +1060,15 @@ std::filesystem::path staticLibraryWorkingDirectory(
 #endif
 }
 
-void appendStaticLibraryObjects(
-    std::vector<std::string>& arguments,
-    std::span<const std::filesystem::path> objectFiles,
-    const std::filesystem::path& workingDirectory)
+void appendStaticLibraryObjects(std::vector<std::string>& arguments, std::span<const std::filesystem::path> objectFiles,
+                                const std::filesystem::path& workingDirectory)
 {
     for (const std::filesystem::path& path : objectFiles)
     {
 #ifdef _WIN32
         std::error_code objectError;
         const std::filesystem::path absoluteObject = std::filesystem::absolute(path, objectError);
-        if (!objectError && !workingDirectory.empty() &&
-            absoluteObject.parent_path() == workingDirectory)
+        if (!objectError && !workingDirectory.empty() && absoluteObject.parent_path() == workingDirectory)
         {
             arguments.push_back(responseFileArgument(absoluteObject.filename()));
         }
@@ -1030,12 +1080,13 @@ void appendStaticLibraryObjects(
     }
 }
 
-void cleanupLinkerTemporaries(
-    const std::filesystem::path& responsePath,
-    const std::filesystem::path& logPath,
-    std::error_code& cleanupError)
+void cleanupLinkerTemporaries(const std::filesystem::path& responsePath, const std::filesystem::path& logPath,
+                              std::error_code& cleanupError)
 {
-    if (keepLinkTemporaries()) return;
+    if (keepLinkTemporaries())
+    {
+        return;
+    }
     std::filesystem::remove(responsePath, cleanupError);
     std::filesystem::remove(logPath, cleanupError);
 }
@@ -1044,10 +1095,11 @@ void cleanupLinkerTemporaries(
 std::string foldedLinkInputName(const std::filesystem::path& name)
 {
     std::string folded = utf8Path(name);
-    std::transform(folded.begin(), folded.end(), folded.begin(), [](unsigned char character)
-    {
-        return static_cast<char>(std::tolower(character));
-    });
+    std::transform(folded.begin(), folded.end(), folded.begin(),
+                   [](unsigned char character)
+                   {
+                       return static_cast<char>(std::tolower(character));
+                   });
     return folded;
 }
 #endif
@@ -1079,12 +1131,9 @@ std::string foldedLinkInputName(const std::filesystem::path& name)
 ///     directorios temporales cuyo nombre lleva una marca de reloj, asi que dos builds O0 -g de la
 ///     misma entrada producian PDB y PE distintos (HECHO, optimizacion parte 2 punto 6,
 ///     2026-10-25).
-bool prepareStableLinkInputs(
-    const std::filesystem::path& outputPath,
-    std::span<const std::filesystem::path> objectFiles,
-    std::filesystem::path& directory,
-    std::vector<std::filesystem::path>& objectNames,
-    std::string& error)
+bool prepareStableLinkInputs(const std::filesystem::path& outputPath,
+                             std::span<const std::filesystem::path> objectFiles, std::filesystem::path& directory,
+                             std::vector<std::filesystem::path>& objectNames, std::string& error)
 {
 #ifndef _WIN32
     // The portable launcher has no working directory, so the inputs keep their own paths.
@@ -1104,8 +1153,8 @@ bool prepareStableLinkInputs(
     std::filesystem::create_directories(directory, filesystemError);
     if (filesystemError)
     {
-        error = "could not create the linker input directory '" + utf8Path(directory) + "': " +
-            filesystemError.message();
+        error =
+            "could not create the linker input directory '" + utf8Path(directory) + "': " + filesystemError.message();
         return false;
     }
     std::vector<std::string> usedNames;
@@ -1118,11 +1167,10 @@ bool prepareStableLinkInputs(
         const std::filesystem::path baseName = asciiProductName(objectFiles[ordinal]);
         std::filesystem::path name = baseName;
         for (std::size_t attempt = 0;
-            std::find(usedNames.begin(), usedNames.end(), foldedLinkInputName(name)) != usedNames.end();
-            ++attempt)
+             std::find(usedNames.begin(), usedNames.end(), foldedLinkInputName(name)) != usedNames.end(); ++attempt)
         {
-            const std::string prefix = std::to_string(ordinal) + "-" +
-                (attempt == 0 ? std::string() : std::to_string(attempt) + "-");
+            const std::string prefix =
+                std::to_string(ordinal) + "-" + (attempt == 0 ? std::string() : std::to_string(attempt) + "-");
             name = std::filesystem::path(prefix);
             name += baseName;
         }
@@ -1137,8 +1185,8 @@ bool prepareStableLinkInputs(
         }
         if (filesystemError)
         {
-            error = "could not stage linker input '" + utf8Path(objectFiles[ordinal]) + "': " +
-                filesystemError.message();
+            error =
+                "could not stage linker input '" + utf8Path(objectFiles[ordinal]) + "': " + filesystemError.message();
             return false;
         }
         objectNames.push_back(name);
@@ -1150,9 +1198,8 @@ bool prepareStableLinkInputs(
 // NSLink's response-file path handling cannot open some non-ASCII archive
 // names. Keep their contents unchanged and supply ASCII names in the private
 // link working directory; the original paths remain the source of identity.
-bool stageUnicodeLinkLibraries(const std::filesystem::path& directory,
-    std::span<const std::filesystem::path> libraries,
-    std::vector<std::filesystem::path>& staged, std::string& error)
+bool stageUnicodeLinkLibraries(const std::filesystem::path& directory, std::span<const std::filesystem::path> libraries,
+                               std::vector<std::filesystem::path>& staged, std::string& error)
 {
     staged.clear();
     for (std::size_t index = 0; index < libraries.size(); ++index)
@@ -1196,7 +1243,10 @@ bool stageUnicodeLinkLibraries(const std::filesystem::path& directory,
 ///     archivo o se detenia con estado 0xC0000409 (T08-002-09m7c0g2b).
 void placeResponseFile(const std::filesystem::path& directory, std::filesystem::path& responsePath)
 {
-    if (!directory.empty() && hasNonAsciiSpelling(responsePath)) responsePath = directory / "__nsc_link.rsp";
+    if (!directory.empty() && hasNonAsciiSpelling(responsePath))
+    {
+        responsePath = directory / "__nsc_link.rsp";
+    }
 }
 
 /// EN: Returns how `/pdb:` names the PDB: its file name inside the link directory on Windows,
@@ -1234,23 +1284,30 @@ struct LinkerProductSpelling
     bool relocated = false;
 };
 
-LinkerProductSpelling linkerProductSpelling(
-    const std::filesystem::path& directory,
-    const std::filesystem::path& outputPath,
-    const std::filesystem::path& importLibraryPath,
-    const std::filesystem::path& pdbPath)
+LinkerProductSpelling linkerProductSpelling(const std::filesystem::path& directory,
+                                            const std::filesystem::path& outputPath,
+                                            const std::filesystem::path& importLibraryPath,
+                                            const std::filesystem::path& pdbPath)
 {
     LinkerProductSpelling spelling{outputPath, importLibraryPath, linkerPdbSpelling(pdbPath), {}, false};
     if (directory.empty() ||
-        !(hasNonAsciiSpelling(outputPath) || hasNonAsciiSpelling(importLibraryPath) ||
-          hasNonAsciiSpelling(pdbPath))) return spelling;
+        !(hasNonAsciiSpelling(outputPath) || hasNonAsciiSpelling(importLibraryPath) || hasNonAsciiSpelling(pdbPath)))
+    {
+        return spelling;
+    }
     spelling.relocated = true;
     spelling.output = asciiProductName(outputPath);
-    if (!importLibraryPath.empty()) spelling.importLibrary = asciiProductName(importLibraryPath);
+    if (!importLibraryPath.empty())
+    {
+        spelling.importLibrary = asciiProductName(importLibraryPath);
+    }
     if (!pdbPath.empty())
     {
         spelling.pdb = asciiProductName(pdbPath);
-        if (spelling.pdb != pdbPath.filename()) spelling.pdbAltPath = utf8Path(pdbPath.filename());
+        if (spelling.pdb != pdbPath.filename())
+        {
+            spelling.pdbAltPath = utf8Path(pdbPath.filename());
+        }
     }
     return spelling;
 }
@@ -1259,7 +1316,10 @@ LinkerProductSpelling linkerProductSpelling(
 /// ES: Agrega los switches de informacion de depuracion de `spelling`; nada si el enlace no tiene PDB.
 void appendPdbArguments(std::vector<std::string>& arguments, const LinkerProductSpelling& spelling)
 {
-    if (spelling.pdb.empty()) return;
+    if (spelling.pdb.empty())
+    {
+        return;
+    }
     arguments.push_back("/debug:full");
     // NSLink runs inside the private link directory and records this spelling in the PDB.
     // NSLink corre dentro del directorio de enlace privado y guarda esta escritura en el PDB.
@@ -1268,18 +1328,20 @@ void appendPdbArguments(std::vector<std::string>& arguments, const LinkerProduct
                                                     : "/pdbaltpath:\"" + spelling.pdbAltPath + "\"");
 }
 
-bool publishRelocatedProduct(
-    const std::filesystem::path& written, const std::filesystem::path& target, std::string& error)
+bool publishRelocatedProduct(const std::filesystem::path& written, const std::filesystem::path& target,
+                             std::string& error)
 {
     std::error_code filesystemError;
     std::filesystem::rename(written, target, filesystemError);
     if (filesystemError)
     {
         filesystemError.clear();
-        std::filesystem::copy_file(written, target, std::filesystem::copy_options::overwrite_existing,
-            filesystemError);
+        std::filesystem::copy_file(written, target, std::filesystem::copy_options::overwrite_existing, filesystemError);
     }
-    if (!filesystemError) return true;
+    if (!filesystemError)
+    {
+        return true;
+    }
     error = "could not publish the linked product '" + utf8Path(target) + "': " + filesystemError.message();
     return false;
 }
@@ -1290,22 +1352,26 @@ bool publishRelocatedProduct(
 /// ES: Mueve los productos de un enlace reubicado del directorio de enlace a las rutas pedidas. Retorna
 ///     `linked`, o false con `error`; un producto que el enlazador no escribio sigue ausente para que la
 ///     verificacion habitual lo reporte. El PDB lo publica `finishStableLinkInputs`.
-bool publishRelocatedProducts(
-    const std::filesystem::path& directory,
-    const LinkerProductSpelling& spelling,
-    const std::filesystem::path& outputPath,
-    const std::filesystem::path& importLibraryPath,
-    bool linked,
-    std::string& error)
+bool publishRelocatedProducts(const std::filesystem::path& directory, const LinkerProductSpelling& spelling,
+                              const std::filesystem::path& outputPath, const std::filesystem::path& importLibraryPath,
+                              bool linked, std::string& error)
 {
-    if (!linked || !spelling.relocated) return linked;
+    if (!linked || !spelling.relocated)
+    {
+        return linked;
+    }
     const std::filesystem::path writtenOutput = directory / spelling.output;
     if (std::filesystem::is_regular_file(writtenOutput) && !publishRelocatedProduct(writtenOutput, outputPath, error))
+    {
         return false;
-    if (importLibraryPath.empty()) return true;
+    }
+    if (importLibraryPath.empty())
+    {
+        return true;
+    }
     const std::filesystem::path writtenLibrary = directory / spelling.importLibrary;
     return !std::filesystem::is_regular_file(writtenLibrary) ||
-        publishRelocatedProduct(writtenLibrary, importLibraryPath, error);
+           publishRelocatedProduct(writtenLibrary, importLibraryPath, error);
 }
 
 /// EN: Publishes the PDB that NSLink wrote inside the link directory and removes the directory.
@@ -1322,14 +1388,13 @@ bool publishRelocatedProducts(
 ///     salvo con NSC_KEEP_LINK_TEMPS.
 ///     Motivo: NSLink guarda dentro del PDB lo que recibe en `/pdb:`, asi que recibe el nombre
 ///     simple relativo al directorio de enlace en lugar de la ruta de staging transaccional.
-bool finishStableLinkInputs(
-    const std::filesystem::path& directory,
-    const std::filesystem::path& linkerPdb,
-    const std::filesystem::path& pdbPath,
-    bool linked,
-    std::string& error)
+bool finishStableLinkInputs(const std::filesystem::path& directory, const std::filesystem::path& linkerPdb,
+                            const std::filesystem::path& pdbPath, bool linked, std::string& error)
 {
-    if (directory.empty()) return linked;
+    if (directory.empty())
+    {
+        return linked;
+    }
     std::error_code filesystemError;
     if (linked && !pdbPath.empty())
     {
@@ -1338,51 +1403,48 @@ bool finishStableLinkInputs(
         if (filesystemError)
         {
             filesystemError.clear();
-            std::filesystem::copy_file(written, pdbPath,
-                std::filesystem::copy_options::overwrite_existing, filesystemError);
+            std::filesystem::copy_file(written, pdbPath, std::filesystem::copy_options::overwrite_existing,
+                                       filesystemError);
         }
         if (filesystemError)
         {
-            error = "could not publish the linked PDB '" + utf8Path(pdbPath) + "': " +
-                filesystemError.message();
+            error = "could not publish the linked PDB '" + utf8Path(pdbPath) + "': " + filesystemError.message();
             linked = false;
         }
     }
     std::error_code cleanupError;
-    if (!keepLinkTemporaries()) std::filesystem::remove_all(directory, cleanupError);
+    if (!keepLinkTemporaries())
+    {
+        std::filesystem::remove_all(directory, cleanupError);
+    }
     return linked;
 }
-}
+} // namespace
 
-bool LldLinker::createStaticLibrary(
-    std::span<const std::filesystem::path> objectFiles,
-    const std::filesystem::path& outputPath,
-    std::string& error) const
+bool LldLinker::createStaticLibrary(std::span<const std::filesystem::path> objectFiles,
+                                    const std::filesystem::path& outputPath, std::string& error) const
 {
     error.clear();
     std::filesystem::path librarianPath;
-    if (!validateStaticLibraryRequest(
-            objectFiles, outputPath, executablePath_, librarianPath, error)) return false;
+    if (!validateStaticLibraryRequest(objectFiles, outputPath, executablePath_, librarianPath, error))
+    {
+        return false;
+    }
     std::filesystem::path responsePath = outputPath;
     std::filesystem::path logPath = outputPath;
     responsePath += ".lib.rsp";
     logPath += ".lib.log";
-    std::vector<std::string> arguments = {
-        "/machine:x64",
-        responsePathArgument("/out:", outputPath)};
-    const std::filesystem::path workingDirectory =
-        staticLibraryWorkingDirectory(outputPath, objectFiles);
+    std::vector<std::string> arguments = {"/machine:x64", responsePathArgument("/out:", outputPath)};
+    const std::filesystem::path workingDirectory = staticLibraryWorkingDirectory(outputPath, objectFiles);
     appendStaticLibraryObjects(arguments, objectFiles, workingDirectory);
-    if (!writeResponseFile(responsePath, arguments, error)) return false;
+    if (!writeResponseFile(responsePath, arguments, error))
+    {
+        return false;
+    }
     std::error_code cleanupError;
     std::filesystem::remove(outputPath, cleanupError);
     LldLinker librarian(librarianPath);
-    const bool success = librarian.runResponseFile(
-        responsePath,
-        logPath,
-        error,
-        false,
-        workingDirectory);
+    const bool success = librarian.runResponseFile(responsePath, logPath, error, false, workingDirectory);
     cleanupLinkerTemporaries(responsePath, logPath, cleanupError);
     if (!success)
     {
@@ -1399,20 +1461,19 @@ bool LldLinker::createStaticLibrary(
 
 namespace
 {
-bool validateDynamicLibraryRequest(
-    std::span<const std::filesystem::path> objectFiles,
-    std::span<const std::filesystem::path> importLibraries,
-    std::span<const std::string> exportSymbols,
-    const std::filesystem::path& outputPath,
-    const std::filesystem::path& importLibraryPath,
-    const std::filesystem::path& pdbPath,
-    std::string& error)
+bool validateDynamicLibraryRequest(std::span<const std::filesystem::path> objectFiles,
+                                   std::span<const std::filesystem::path> importLibraries,
+                                   std::span<const std::string> exportSymbols, const std::filesystem::path& outputPath,
+                                   const std::filesystem::path& importLibraryPath, const std::filesystem::path& pdbPath,
+                                   std::string& error)
 {
     if (!validateObjectFiles(objectFiles, "DLL linking", error) ||
-        !validateLibraries(importLibraries, "DLL linking", error)) return false;
-    if (outputPath.empty() || importLibraryPath.empty() ||
-        containsQuote(outputPath) || containsQuote(importLibraryPath) ||
-        (!pdbPath.empty() && containsQuote(pdbPath)))
+        !validateLibraries(importLibraries, "DLL linking", error))
+    {
+        return false;
+    }
+    if (outputPath.empty() || importLibraryPath.empty() || containsQuote(outputPath) ||
+        containsQuote(importLibraryPath) || (!pdbPath.empty() && containsQuote(pdbPath)))
     {
         error = "DLL or import-library output path is empty or contains an unsupported quote character";
         return false;
@@ -1428,18 +1489,19 @@ bool validateDynamicLibraryRequest(
     return true;
 }
 
-std::vector<std::string> dynamicLibraryArguments(
-    std::span<const std::filesystem::path> objectFiles,
-    std::span<const std::filesystem::path> importLibraries,
-    std::span<const std::string> exportSymbols,
-    const LinkerProductSpelling& spelling,
-    bool removeUnreferencedSections,
-    bool lldLink)
+std::vector<std::string> dynamicLibraryArguments(std::span<const std::filesystem::path> objectFiles,
+                                                 std::span<const std::filesystem::path> importLibraries,
+                                                 std::span<const std::string> exportSymbols,
+                                                 const LinkerProductSpelling& spelling, bool removeUnreferencedSections,
+                                                 bool lldLink)
 {
     std::vector<std::string> arguments = {
-        "/dll", "/noentry", "/nodefaultlib", "/machine:x64", "/dynamicbase", "/nxcompat",
-        "/highentropyva", responsePathArgument("/out:", spelling.output)};
-    if (removeUnreferencedSections) arguments.push_back("/opt:ref");
+        "/dll",         "/noentry",  "/nodefaultlib",  "/machine:x64",
+        "/dynamicbase", "/nxcompat", "/highentropyva", responsePathArgument("/out:", spelling.output)};
+    if (removeUnreferencedSections)
+    {
+        arguments.push_back("/opt:ref");
+    }
     // When a /noentry DLL links msvcrt.lib (for static /MD C++ libraries such as ImGui calling atexit),
     // msvcrt.lib(utility.obj) references the 11 CRT init/term symbols whose weak aliases normally live in
     // msvcrt.lib(dll_dllmain.obj). Because /noentry never pulls dll_dllmain.obj, supply the same /MD
@@ -1450,7 +1512,10 @@ std::vector<std::string> dynamicLibraryArguments(
         for (const std::filesystem::path& path : importLibraries)
         {
             std::string name = path.filename().string();
-            for (char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            for (char& ch : name)
+            {
+                ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            }
             if (name == "msvcrt.lib" || name == "msvcrtd.lib")
             {
                 linksMsvcrt = true;
@@ -1472,55 +1537,62 @@ std::vector<std::string> dynamicLibraryArguments(
                 "/alternatename:__vcrt_thread_detach=__scrt_stub_for_acrt_thread_detach",
                 "/alternatename:_is_c_termination_complete=__scrt_stub_for_is_c_termination_complete",
             };
-            for (const char* alias : kMsvcrtStubAliases) arguments.emplace_back(alias);
+            for (const char* alias : kMsvcrtStubAliases)
+            {
+                arguments.emplace_back(alias);
+            }
         }
     }
     // NSLink ya fija TimeDateStamp=0 y deliberadamente rechaza switches desconocidos. /Brepro
     // sólo pertenece a lld-link; allí elimina el reloj de pared sin reescribir el PE después.
     appendPdbArguments(arguments, spelling);
     if (!exportSymbols.empty())
+    {
         arguments.push_back(responsePathArgument("/implib:", spelling.importLibrary));
+    }
     for (const std::string& symbol : exportSymbols)
+    {
         arguments.push_back("/export:" + symbol);
+    }
     for (const std::filesystem::path& path : objectFiles)
+    {
         arguments.push_back(responseFileArgument(path));
+    }
     for (const std::filesystem::path& path : importLibraries)
+    {
         arguments.push_back(responseFileArgument(path));
+    }
     return arguments;
 }
 
-void removeDynamicLibraryOutputs(
-    const std::filesystem::path& outputPath,
-    const std::filesystem::path& importLibraryPath,
-    const std::filesystem::path& pdbPath,
-    std::error_code& cleanupError)
+void removeDynamicLibraryOutputs(const std::filesystem::path& outputPath,
+                                 const std::filesystem::path& importLibraryPath, const std::filesystem::path& pdbPath,
+                                 std::error_code& cleanupError)
 {
     std::filesystem::remove(outputPath, cleanupError);
     std::filesystem::remove(importLibraryPath, cleanupError);
-    if (!pdbPath.empty()) std::filesystem::remove(pdbPath, cleanupError);
+    if (!pdbPath.empty())
+    {
+        std::filesystem::remove(pdbPath, cleanupError);
+    }
 }
 
-bool verifyDynamicLibraryProducts(
-    const LldLinker& linker,
-    std::span<const std::filesystem::path> objectFiles,
-    std::span<const std::string> exportSymbols,
-    const std::filesystem::path& outputPath,
-    const std::filesystem::path& importLibraryPath,
-    const std::filesystem::path& pdbPath,
-    std::string& error)
+bool verifyDynamicLibraryProducts(const LldLinker& linker, std::span<const std::filesystem::path> objectFiles,
+                                  std::span<const std::string> exportSymbols, const std::filesystem::path& outputPath,
+                                  const std::filesystem::path& importLibraryPath, const std::filesystem::path& pdbPath,
+                                  std::string& error)
 {
     std::error_code cleanupError;
     if (!std::filesystem::is_regular_file(outputPath))
     {
-        error = linkerProductName(linker.executablePath()) +
-            " reported success but did not create the requested DLL";
+        error = linkerProductName(linker.executablePath()) + " reported success but did not create the requested DLL";
         removeDynamicLibraryOutputs(outputPath, importLibraryPath, pdbPath, cleanupError);
         return false;
     }
     if (!pdbPath.empty() && !std::filesystem::is_regular_file(pdbPath))
     {
-        error = linkerProductName(linker.executablePath()) +
-            " reported success but did not create the requested DLL PDB";
+        error =
+            linkerProductName(linker.executablePath()) + " reported success but did not create the requested DLL PDB";
         removeDynamicLibraryOutputs(outputPath, importLibraryPath, pdbPath, cleanupError);
         return false;
     }
@@ -1531,33 +1603,44 @@ bool verifyDynamicLibraryProducts(
         // the NSMETA-only product, so archive one producer object without inventing
         // an import thunk or a callable export.
         const std::span<const std::filesystem::path> companionObject = objectFiles.first(1);
-        if (linker.createStaticLibrary(companionObject, importLibraryPath, error)) return true;
+        if (linker.createStaticLibrary(companionObject, importLibraryPath, error))
+        {
+            return true;
+        }
         std::filesystem::remove(outputPath, cleanupError);
-        if (!pdbPath.empty()) std::filesystem::remove(pdbPath, cleanupError);
+        if (!pdbPath.empty())
+        {
+            std::filesystem::remove(pdbPath, cleanupError);
+        }
         return false;
     }
-    if (std::filesystem::is_regular_file(importLibraryPath)) return true;
+    if (std::filesystem::is_regular_file(importLibraryPath))
+    {
+        return true;
+    }
     error = linkerProductName(linker.executablePath()) +
-        " reported success but did not create the requested import library";
+            " reported success but did not create the requested import library";
     std::filesystem::remove(outputPath, cleanupError);
-    if (!pdbPath.empty()) std::filesystem::remove(pdbPath, cleanupError);
+    if (!pdbPath.empty())
+    {
+        std::filesystem::remove(pdbPath, cleanupError);
+    }
     return false;
 }
-}
+} // namespace
 
-bool LldLinker::linkDynamicLibrary(
-    std::span<const std::filesystem::path> objectFiles,
-    std::span<const std::filesystem::path> importLibraries,
-    std::span<const std::string> exportSymbols,
-    const std::filesystem::path& outputPath,
-    const std::filesystem::path& importLibraryPath,
-    const std::filesystem::path& pdbPath,
-    std::string& error) const
+bool LldLinker::linkDynamicLibrary(std::span<const std::filesystem::path> objectFiles,
+                                   std::span<const std::filesystem::path> importLibraries,
+                                   std::span<const std::string> exportSymbols, const std::filesystem::path& outputPath,
+                                   const std::filesystem::path& importLibraryPath, const std::filesystem::path& pdbPath,
+                                   std::string& error) const
 {
     error.clear();
-    if (!validateDynamicLibraryRequest(
-            objectFiles, importLibraries, exportSymbols,
-            outputPath, importLibraryPath, pdbPath, error)) return false;
+    if (!validateDynamicLibraryRequest(objectFiles, importLibraries, exportSymbols, outputPath, importLibraryPath,
+                                       pdbPath, error))
+    {
+        return false;
+    }
     // EN: NSLink opens the paths of its response file through the ANSI code page. A DLL whose name is not ASCII
     //     is linked under an ASCII name and published under the requested one; the export directory keeps the
     //     ASCII name, and the builder replaces the import library with the Unicode loader (T08-D01), because
@@ -1575,19 +1658,25 @@ bool LldLinker::linkDynamicLibrary(
     std::filesystem::path linkDirectory;
     std::vector<std::filesystem::path> stableObjects;
     if (!prepareStableLinkInputs(outputPath, objectFiles, linkDirectory, stableObjects, error))
+    {
         return false;
+    }
     const std::filesystem::path nsLinkDirectory = nsLink ? linkDirectory : std::filesystem::path();
     placeResponseFile(nsLinkDirectory, responsePath);
     std::vector<std::filesystem::path> stableLibraries;
     if (!stageUnicodeLinkLibraries(linkDirectory, importLibraries, stableLibraries, error))
+    {
         return finishStableLinkInputs(linkDirectory, {}, {}, false, error);
+    }
     const LinkerProductSpelling spelling =
         linkerProductSpelling(nsLinkDirectory, outputPath, importLibraryPath, pdbPath);
-    const std::vector<std::string> arguments = dynamicLibraryArguments(
-        stableObjects, stableLibraries, exportSymbols, spelling, removeUnreferencedSections_, !nsLink);
+    const std::vector<std::string> arguments = dynamicLibraryArguments(stableObjects, stableLibraries, exportSymbols,
+                                                                       spelling, removeUnreferencedSections_, !nsLink);
     std::error_code cleanupError;
     if (!writeResponseFile(responsePath, arguments, error))
+    {
         return finishStableLinkInputs(linkDirectory, {}, {}, false, error);
+    }
     removeDynamicLibraryOutputs(outputPath, importLibraryPath, pdbPath, cleanupError);
     bool success = runResponseFile(responsePath, logPath, error, false, linkDirectory);
     success = publishRelocatedProducts(linkDirectory, spelling, outputPath, importLibraryPath, success, error);
@@ -1598,110 +1687,113 @@ bool LldLinker::linkDynamicLibrary(
         removeDynamicLibraryOutputs(outputPath, importLibraryPath, pdbPath, cleanupError);
         return false;
     }
-    return verifyDynamicLibraryProducts(
-        *this, objectFiles, exportSymbols, outputPath, importLibraryPath, pdbPath, error);
+    return verifyDynamicLibraryProducts(*this, objectFiles, exportSymbols, outputPath, importLibraryPath, pdbPath,
+                                        error);
 }
 
 namespace
 {
-bool validateExecutableRequest(
-    std::span<const std::filesystem::path> objectFiles,
-    std::span<const std::filesystem::path> importLibraries,
-    const std::filesystem::path& outputPath,
-    const std::filesystem::path& pdbPath,
-    std::string& error)
+bool validateExecutableRequest(std::span<const std::filesystem::path> objectFiles,
+                               std::span<const std::filesystem::path> importLibraries,
+                               const std::filesystem::path& outputPath, const std::filesystem::path& pdbPath,
+                               std::string& error)
 {
     if (!validateObjectFiles(objectFiles, "PE linking", error) ||
-        !validateLibraries(importLibraries, "PE linking", error)) return false;
+        !validateLibraries(importLibraries, "PE linking", error))
+    {
+        return false;
+    }
     if (outputPath.empty() || containsQuote(outputPath))
     {
         error = "PE output path is empty or contains an unsupported quote character";
         return false;
     }
-    if (pdbPath.empty() || !containsQuote(pdbPath)) return true;
+    if (pdbPath.empty() || !containsQuote(pdbPath))
+    {
+        return true;
+    }
     error = "PDB output path contains an unsupported quote character";
     return false;
 }
 
-std::vector<std::string> executableArguments(
-    std::span<const std::filesystem::path> objectFiles,
-    std::span<const std::filesystem::path> importLibraries,
-    const LinkerProductSpelling& spelling,
-    WindowsExecutableSubsystem subsystem,
-    bool removeUnreferencedSections,
-    std::string_view entrySymbol)
+std::vector<std::string> executableArguments(std::span<const std::filesystem::path> objectFiles,
+                                             std::span<const std::filesystem::path> importLibraries,
+                                             const LinkerProductSpelling& spelling,
+                                             WindowsExecutableSubsystem subsystem, bool removeUnreferencedSections,
+                                             std::string_view entrySymbol)
 {
-    std::vector<std::string> arguments = {
-        "/nodefaultlib",
-        "/entry:" + std::string(entrySymbol),
-        subsystem == WindowsExecutableSubsystem::Windows
-            ? "/subsystem:windows"
-            : "/subsystem:console",
-        "/machine:x64",
-        "/dynamicbase",
-        "/nxcompat",
-        "/highentropyva",
-        responsePathArgument("/out:", spelling.output)};
-    if (removeUnreferencedSections) arguments.push_back("/opt:ref");
+    std::vector<std::string> arguments = {"/nodefaultlib",
+                                          "/entry:" + std::string(entrySymbol),
+                                          subsystem == WindowsExecutableSubsystem::Windows ? "/subsystem:windows"
+                                                                                           : "/subsystem:console",
+                                          "/machine:x64",
+                                          "/dynamicbase",
+                                          "/nxcompat",
+                                          "/highentropyva",
+                                          responsePathArgument("/out:", spelling.output)};
+    if (removeUnreferencedSections)
+    {
+        arguments.push_back("/opt:ref");
+    }
     appendPdbArguments(arguments, spelling);
     for (const std::filesystem::path& path : objectFiles)
+    {
         arguments.push_back(responseFileArgument(path));
+    }
     for (const std::filesystem::path& path : importLibraries)
+    {
         arguments.push_back(responseFileArgument(path));
+    }
     return arguments;
 }
 
-void removeExecutableOutputs(
-    const std::filesystem::path& outputPath,
-    const std::filesystem::path& pdbPath,
-    std::error_code& cleanupError)
+void removeExecutableOutputs(const std::filesystem::path& outputPath, const std::filesystem::path& pdbPath,
+                             std::error_code& cleanupError)
 {
     std::filesystem::remove(outputPath, cleanupError);
-    if (!pdbPath.empty()) std::filesystem::remove(pdbPath, cleanupError);
+    if (!pdbPath.empty())
+    {
+        std::filesystem::remove(pdbPath, cleanupError);
+    }
 }
 
-bool verifyExecutableProducts(
-    const std::filesystem::path& executable,
-    const std::filesystem::path& outputPath,
-    const std::filesystem::path& pdbPath,
-    std::string& error)
+bool verifyExecutableProducts(const std::filesystem::path& executable, const std::filesystem::path& outputPath,
+                              const std::filesystem::path& pdbPath, std::string& error)
 {
     if (!std::filesystem::is_regular_file(outputPath))
     {
-        error = linkerProductName(executable) +
-            " reported success but did not create the requested PE executable";
+        error = linkerProductName(executable) + " reported success but did not create the requested PE executable";
         return false;
     }
-    if (pdbPath.empty() || std::filesystem::is_regular_file(pdbPath)) return true;
+    if (pdbPath.empty() || std::filesystem::is_regular_file(pdbPath))
+    {
+        return true;
+    }
     std::error_code cleanupError;
     std::filesystem::remove(outputPath, cleanupError);
-    error = linkerProductName(executable) +
-        " reported success but did not create the requested PDB";
+    error = linkerProductName(executable) + " reported success but did not create the requested PDB";
     return false;
 }
-}
+} // namespace
 
-bool LldLinker::linkExecutable(
-    std::span<const std::filesystem::path> objectFiles,
-    std::span<const std::filesystem::path> importLibraries,
-    const std::filesystem::path& outputPath,
-    WindowsExecutableSubsystem subsystem,
-    std::string& error) const
+bool LldLinker::linkExecutable(std::span<const std::filesystem::path> objectFiles,
+                               std::span<const std::filesystem::path> importLibraries,
+                               const std::filesystem::path& outputPath, WindowsExecutableSubsystem subsystem,
+                               std::string& error) const
 {
     return linkExecutable(objectFiles, importLibraries, outputPath, subsystem, {}, error);
 }
 
-bool LldLinker::linkExecutable(
-    std::span<const std::filesystem::path> objectFiles,
-    std::span<const std::filesystem::path> importLibraries,
-    const std::filesystem::path& outputPath,
-    WindowsExecutableSubsystem subsystem,
-    const std::filesystem::path& pdbPath,
-    std::string& error) const
+bool LldLinker::linkExecutable(std::span<const std::filesystem::path> objectFiles,
+                               std::span<const std::filesystem::path> importLibraries,
+                               const std::filesystem::path& outputPath, WindowsExecutableSubsystem subsystem,
+                               const std::filesystem::path& pdbPath, std::string& error) const
 {
     error.clear();
-    if (!validateExecutableRequest(
-            objectFiles, importLibraries, outputPath, pdbPath, error)) return false;
+    if (!validateExecutableRequest(objectFiles, importLibraries, outputPath, pdbPath, error))
+    {
+        return false;
+    }
     std::filesystem::path responsePath = outputPath;
     std::filesystem::path logPath = outputPath;
     responsePath += ".link.rsp";
@@ -1709,7 +1801,9 @@ bool LldLinker::linkExecutable(
     std::filesystem::path linkDirectory;
     std::vector<std::filesystem::path> stableObjects;
     if (!prepareStableLinkInputs(outputPath, objectFiles, linkDirectory, stableObjects, error))
+    {
         return false;
+    }
     // EN: Only NSLink needs ASCII spellings; lld-link reads UTF-8 (T08-002-09m7c0g2b).
     // ES: Solo NSLink necesita nombres ASCII; lld-link lee UTF-8 (T08-002-09m7c0g2b).
     const std::filesystem::path nsLinkDirectory =
@@ -1717,13 +1811,17 @@ bool LldLinker::linkExecutable(
     placeResponseFile(nsLinkDirectory, responsePath);
     std::vector<std::filesystem::path> stableLibraries;
     if (!stageUnicodeLinkLibraries(linkDirectory, importLibraries, stableLibraries, error))
+    {
         return finishStableLinkInputs(linkDirectory, {}, {}, false, error);
+    }
     const LinkerProductSpelling spelling = linkerProductSpelling(nsLinkDirectory, outputPath, {}, pdbPath);
-    const std::vector<std::string> arguments = executableArguments(
-        stableObjects, stableLibraries, spelling, subsystem, removeUnreferencedSections_, entrySymbol_);
+    const std::vector<std::string> arguments = executableArguments(stableObjects, stableLibraries, spelling, subsystem,
+                                                                   removeUnreferencedSections_, entrySymbol_);
     std::error_code cleanupError;
     if (!writeResponseFile(responsePath, arguments, error))
+    {
         return finishStableLinkInputs(linkDirectory, {}, {}, false, error);
+    }
     removeExecutableOutputs(outputPath, pdbPath, cleanupError);
     bool success = runResponseFile(responsePath, logPath, error, false, linkDirectory);
     success = publishRelocatedProducts(linkDirectory, spelling, outputPath, {}, success, error);
@@ -1737,10 +1835,8 @@ bool LldLinker::linkExecutable(
     return verifyExecutableProducts(executablePath_, outputPath, pdbPath, error);
 }
 
-bool LldLinker::validateAddressSanitizerRuntime(
-    const std::filesystem::path& clang,
-    const std::filesystem::path& runtime,
-    std::string& error)
+bool LldLinker::validateAddressSanitizerRuntime(const std::filesystem::path& clang,
+                                                const std::filesystem::path& runtime, std::string& error)
 {
     error.clear();
     if (!std::filesystem::is_regular_file(clang) || !std::filesystem::is_regular_file(runtime))
@@ -1749,14 +1845,23 @@ bool LldLinker::validateAddressSanitizerRuntime(
         return false;
     }
     auto temp = ScopedTemporaryDirectory::create("nsc-asan-runtime-", "ASan runtime", {}, error);
-    if (temp == nullptr) return false;
+    if (temp == nullptr)
+    {
+        return false;
+    }
     const auto responsePath = temp->path() / "query.rsp";
     const auto logPath = temp->path() / "query.log";
-    const std::vector<std::string> arguments = {
-        "--target=x86_64-pc-windows-msvc", "-print-file-name=clang_rt.asan_dynamic-x86_64.dll"};
-    if (!writeResponseFile(responsePath, arguments, error)) return false;
+    const std::vector<std::string> arguments = {"--target=x86_64-pc-windows-msvc",
+                                                "-print-file-name=clang_rt.asan_dynamic-x86_64.dll"};
+    if (!writeResponseFile(responsePath, arguments, error))
+    {
+        return false;
+    }
     const LldLinker clangDriver(clang);
-    if (!clangDriver.runResponseFile(responsePath, logPath, error)) return false;
+    if (!clangDriver.runResponseFile(responsePath, logPath, error))
+    {
+        return false;
+    }
     const std::string reported = trimTrailingWhitespace(readText(logPath));
     const std::filesystem::path expected(std::u8string(reported.begin(), reported.end()));
     if (!expected.is_absolute() || !std::filesystem::is_regular_file(expected))
@@ -1767,20 +1872,23 @@ bool LldLinker::validateAddressSanitizerRuntime(
     basic::Sha256Digest expectedHash{}, actualHash{};
     std::uintmax_t expectedSize = 0, actualSize = 0;
     if (!basic::sha256File(expected, expectedHash, expectedSize, error) ||
-        !basic::sha256File(runtime, actualHash, actualSize, error)) return false;
-    if (expectedSize == actualSize && expectedHash == actualHash) return true;
+        !basic::sha256File(runtime, actualHash, actualSize, error))
+    {
+        return false;
+    }
+    if (expectedSize == actualSize && expectedHash == actualHash)
+    {
+        return true;
+    }
     error = "AddressSanitizer runtime does not match the DLL supplied by the selected Clang";
     return false;
 }
 
-bool LldLinker::adaptAddressSanitizerRuntime(
-    const std::filesystem::path& input,
-    const std::filesystem::path& output,
-    std::string& error)
+bool LldLinker::adaptAddressSanitizerRuntime(const std::filesystem::path& input, const std::filesystem::path& output,
+                                             std::string& error)
 {
     error.clear();
-    if (input == output || containsQuote(input) || containsQuote(output) ||
-        !std::filesystem::is_regular_file(input))
+    if (input == output || containsQuote(input) || containsQuote(output) || !std::filesystem::is_regular_file(input))
     {
         error = "AddressSanitizer runtime adaptation requires distinct valid input and output paths";
         return false;
@@ -1788,8 +1896,7 @@ bool LldLinker::adaptAddressSanitizerRuntime(
 #ifdef _WIN32
     const DWORD pathSize = GetEnvironmentVariableW(L"PATH", nullptr, 0);
     std::vector<wchar_t> searchPath(pathSize);
-    const DWORD pathLength = pathSize == 0 ? 0 :
-        GetEnvironmentVariableW(L"PATH", searchPath.data(), pathSize);
+    const DWORD pathLength = pathSize == 0 ? 0 : GetEnvironmentVariableW(L"PATH", searchPath.data(), pathSize);
     if (pathLength == 0 || pathLength >= pathSize)
     {
         error = "AddressSanitizer runtime adaptation requires llvm-objcopy.exe in PATH";
@@ -1802,8 +1909,7 @@ bool LldLinker::adaptAddressSanitizerRuntime(
         return false;
     }
     std::vector<wchar_t> resolved(size);
-    const DWORD length = SearchPathW(
-        searchPath.data(), L"llvm-objcopy.exe", nullptr, size, resolved.data(), nullptr);
+    const DWORD length = SearchPathW(searchPath.data(), L"llvm-objcopy.exe", nullptr, size, resolved.data(), nullptr);
     if (length == 0 || length >= size)
     {
         error = "could not resolve llvm-objcopy.exe for AddressSanitizer runtime adaptation";
@@ -1818,15 +1924,19 @@ bool LldLinker::adaptAddressSanitizerRuntime(
     responsePath += ".rsp";
     logPath += ".log";
     const std::vector<std::string> arguments = {
-        "--redefine-sym=HeapAlloc=nsc_asan_heap_alloc",
-        "--redefine-sym=HeapReAlloc=nsc_asan_heap_realloc",
-        "--redefine-sym=HeapFree=nsc_asan_heap_free",
-        responseFileArgument(input), responseFileArgument(output)};
-    if (!writeResponseFile(responsePath, arguments, error)) return false;
+        "--redefine-sym=HeapAlloc=nsc_asan_heap_alloc", "--redefine-sym=HeapReAlloc=nsc_asan_heap_realloc",
+        "--redefine-sym=HeapFree=nsc_asan_heap_free", responseFileArgument(input), responseFileArgument(output)};
+    if (!writeResponseFile(responsePath, arguments, error))
+    {
+        return false;
+    }
     const bool success = objcopy.runResponseFile(responsePath, logPath, error);
     std::error_code cleanupError;
     cleanupLinkerTemporaries(responsePath, logPath, cleanupError);
-    if (!success) return false;
+    if (!success)
+    {
+        return false;
+    }
     if (!std::filesystem::is_regular_file(output))
     {
         error = "llvm-objcopy did not produce the AddressSanitizer runtime copy";
@@ -1835,12 +1945,10 @@ bool LldLinker::adaptAddressSanitizerRuntime(
     return true;
 }
 
-bool LldLinker::linkAddressSanitizedExecutable(
-    const std::filesystem::path& clang,
-    std::span<const std::filesystem::path> objectFiles,
-    std::span<const std::filesystem::path> libraries,
-    const std::filesystem::path& outputPath,
-    std::string& error)
+bool LldLinker::linkAddressSanitizedExecutable(const std::filesystem::path& clang,
+                                               std::span<const std::filesystem::path> objectFiles,
+                                               std::span<const std::filesystem::path> libraries,
+                                               const std::filesystem::path& outputPath, std::string& error)
 {
     error.clear();
     if (clang.empty() || containsQuote(clang) || !std::filesystem::is_regular_file(clang))
@@ -1848,18 +1956,29 @@ bool LldLinker::linkAddressSanitizedExecutable(
         error = "AddressSanitizer requires a valid Clang executable path";
         return false;
     }
-    if (!validateExecutableRequest(objectFiles, libraries, outputPath, {}, error)) return false;
+    if (!validateExecutableRequest(objectFiles, libraries, outputPath, {}, error))
+    {
+        return false;
+    }
     std::filesystem::path responsePath = outputPath;
     std::filesystem::path logPath = outputPath;
     responsePath += ".asan-link.rsp";
     logPath += ".asan-link.log";
-    std::vector<std::string> arguments = {
-        "--target=x86_64-pc-windows-msvc", "-fuse-ld=lld", "-fsanitize=address"};
-    for (const auto& object : objectFiles) arguments.push_back(responseFileArgument(object));
-    for (const auto& library : libraries) arguments.push_back(responseFileArgument(library));
+    std::vector<std::string> arguments = {"--target=x86_64-pc-windows-msvc", "-fuse-ld=lld", "-fsanitize=address"};
+    for (const auto& object : objectFiles)
+    {
+        arguments.push_back(responseFileArgument(object));
+    }
+    for (const auto& library : libraries)
+    {
+        arguments.push_back(responseFileArgument(library));
+    }
     arguments.push_back("-o");
     arguments.push_back(responseFileArgument(outputPath));
-    if (!writeResponseFile(responsePath, arguments, error)) return false;
+    if (!writeResponseFile(responsePath, arguments, error))
+    {
+        return false;
+    }
     std::error_code cleanupError;
     removeExecutableOutputs(outputPath, {}, cleanupError);
     const LldLinker clangDriver(clang);
@@ -1872,4 +1991,4 @@ bool LldLinker::linkAddressSanitizedExecutable(
     }
     return verifyExecutableProducts(clang, outputPath, {}, error);
 }
-}
+} // namespace nativesharp::linker

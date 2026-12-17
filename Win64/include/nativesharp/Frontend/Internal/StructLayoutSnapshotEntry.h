@@ -18,4 +18,4 @@ struct StructLayoutSnapshotEntry final
     StructValueLayout layout;
     std::vector<std::pair<bool, std::size_t>> layoutNeeds;
 };
-}
+} // namespace nativesharp::frontend

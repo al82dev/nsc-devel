@@ -15,4 +15,4 @@ struct ClassInheritanceInfo final
     std::size_t depth = 0;
     std::vector<std::size_t> directlyDerivedTypeOrdinals;
 };
-}
+} // namespace nativesharp::frontend

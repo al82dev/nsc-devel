@@ -39,28 +39,37 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-void collectNodes(
-    const ProjectOopMirNode* node,
-    ProjectOopMirNodeKind kind,
-    std::vector<const ProjectOopMirNode*>& output)
+void collectNodes(const ProjectOopMirNode* node, ProjectOopMirNodeKind kind,
+                  std::vector<const ProjectOopMirNode*>& output)
 {
-    if (node == nullptr) return;
-    if (node->kind == kind) output.push_back(node);
-    for (const auto& child : node->children) collectNodes(child.get(), kind, output);
+    if (node == nullptr)
+    {
+        return;
+    }
+    if (node->kind == kind)
+    {
+        output.push_back(node);
+    }
+    for (const auto& child : node->children)
+    {
+        collectNodes(child.get(), kind, output);
+    }
 }
 
 std::uint64_t stableTypeId(const ProjectOopMirModel& mir, std::size_t typeOrdinal)
 {
     for (const ProjectOopMirDispatchTable& table : mir.dispatchTables())
     {
-        if (table.typeOrdinal == typeOrdinal) return table.stableTypeId;
+        if (table.typeOrdinal == typeOrdinal)
+        {
+            return table.stableTypeId;
+        }
     }
     return 0;
 }
@@ -68,7 +77,10 @@ std::uint64_t stableTypeId(const ProjectOopMirModel& mir, std::size_t typeOrdina
 std::string llvmI64Literal(std::uint64_t value)
 {
     constexpr std::uint64_t signedMax = 0x7fffffffffffffffULL;
-    if (value <= signedMax) return std::to_string(value);
+    if (value <= signedMax)
+    {
+        return std::to_string(value);
+    }
     const std::uint64_t magnitude = (~value) + 1ULL;
     return "-" + std::to_string(magnitude);
 }
@@ -77,7 +89,10 @@ bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view t
 {
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (diagnostic.message().find(text) != std::string::npos) return true;
+        if (diagnostic.message().find(text) != std::string::npos)
+        {
+            return true;
+        }
     }
     return false;
 }
@@ -91,8 +106,14 @@ std::vector<std::string> catchPadLines(const std::string& text)
         const std::size_t end = text.find('\n', offset);
         const std::size_t length = end == std::string::npos ? text.size() - offset : end - offset;
         std::string line = text.substr(offset, length);
-        if (line.find("catchpad within") != std::string::npos) lines.push_back(std::move(line));
-        if (end == std::string::npos) break;
+        if (line.find("catchpad within") != std::string::npos)
+        {
+            lines.push_back(std::move(line));
+        }
+        if (end == std::string::npos)
+        {
+            break;
+        }
         offset = end + 1;
     }
     return lines;
@@ -101,7 +122,7 @@ std::vector<std::string> catchPadLines(const std::string& text)
 std::uint16_t readU16(const std::array<unsigned char, 20>& bytes, std::size_t offset)
 {
     return static_cast<std::uint16_t>(bytes[offset]) |
-        static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
+           static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
 }
 
 std::vector<std::string> coffSectionNames(const std::filesystem::path& path)
@@ -109,7 +130,10 @@ std::vector<std::string> coffSectionNames(const std::filesystem::path& path)
     std::ifstream stream(path, std::ios::binary);
     std::array<unsigned char, 20> header{};
     stream.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
-    if (!stream) return {};
+    if (!stream)
+    {
+        return {};
+    }
     const std::uint16_t sectionCount = readU16(header, 2);
     const std::uint16_t optionalHeaderSize = readU16(header, 16);
     stream.seekg(static_cast<std::streamoff>(20U + optionalHeaderSize), std::ios::beg);
@@ -118,9 +142,15 @@ std::vector<std::string> coffSectionNames(const std::filesystem::path& path)
     {
         std::array<char, 40> section{};
         stream.read(section.data(), static_cast<std::streamsize>(section.size()));
-        if (!stream) return {};
+        if (!stream)
+        {
+            return {};
+        }
         std::size_t length = 0;
-        while (length < 8 && section[length] != '\0') ++length;
+        while (length < 8 && section[length] != '\0')
+        {
+            ++length;
+        }
         names.emplace_back(section.data(), length);
     }
     return names;
@@ -130,7 +160,10 @@ bool containsName(const std::vector<std::string>& names, std::string_view expect
 {
     for (const std::string& name : names)
     {
-        if (name == expected) return true;
+        if (name == expected)
+        {
+            return true;
+        }
     }
     return false;
 }
@@ -192,34 +225,49 @@ class Runner
     tests.expect(ok, "Stage 45.11 typed hierarchy sample reaches OOP MIR");
     tests.expect(error.empty(), "Stage 45.11 typed hierarchy MIR construction has no diagnostic");
     tests.expect(compilation.oopMirModel() != nullptr && compilation.nameLookup() != nullptr,
-        "Stage 45.11 retains MIR and name lookup for typed EH lowering");
-    if (!ok || compilation.oopMirModel() == nullptr || compilation.nameLookup() == nullptr) return;
+                 "Stage 45.11 retains MIR and name lookup for typed EH lowering");
+    if (!ok || compilation.oopMirModel() == nullptr || compilation.nameLookup() == nullptr)
+    {
+        return;
+    }
 
     const ProjectOopMirModel& mir = *compilation.oopMirModel();
     std::vector<const ProjectOopMirNode*> catches;
-    for (const auto& function : mir.functions()) collectNodes(function.body.get(), ProjectOopMirNodeKind::CatchRegion, catches);
+    for (const auto& function : mir.functions())
+    {
+        collectNodes(function.body.get(), ProjectOopMirNodeKind::CatchRegion, catches);
+    }
     tests.expect(catches.size() == 3, "MIR preserves the three source-order catch handlers");
-    if (catches.size() != 3) return;
+    if (catches.size() != 3)
+    {
+        return;
+    }
     tests.expect(!catches[0]->catchAll && catches[0]->exceptionTypeOrdinal.has_value(),
-        "first MIR handler is the DerivedProblem typed catch");
+                 "first MIR handler is the DerivedProblem typed catch");
     tests.expect(!catches[1]->catchAll && catches[1]->exceptionTypeOrdinal.has_value(),
-        "second MIR handler is the BaseProblem typed catch");
+                 "second MIR handler is the BaseProblem typed catch");
     tests.expect(catches[2]->catchAll && !catches[2]->exceptionTypeOrdinal.has_value(),
-        "third MIR handler remains the terminal catch-all");
+                 "third MIR handler remains the terminal catch-all");
     tests.expect(catches[0]->localOrdinal.has_value() && catches[1]->localOrdinal.has_value(),
-        "typed catch variables retain dedicated MIR local ordinals");
-    if (!catches[0]->exceptionTypeOrdinal.has_value() || !catches[1]->exceptionTypeOrdinal.has_value()) return;
+                 "typed catch variables retain dedicated MIR local ordinals");
+    if (!catches[0]->exceptionTypeOrdinal.has_value() || !catches[1]->exceptionTypeOrdinal.has_value())
+    {
+        return;
+    }
 
     const std::uint64_t derivedId = stableTypeId(mir, *catches[0]->exceptionTypeOrdinal);
     const std::uint64_t baseId = stableTypeId(mir, *catches[1]->exceptionTypeOrdinal);
     tests.expect(derivedId != 0 && baseId != 0 && derivedId != baseId,
-        "typed catches resolve distinct stable RTTI ids from existing class descriptors");
+                 "typed catches resolve distinct stable RTTI ids from existing class descriptors");
 
     ProjectOopLlvmLowerer lowerer;
     std::unique_ptr<LlvmModule> module = lowerer.lower(*compilation.nameLookup(), mir);
     tests.expect(module != nullptr, "Stage 45.11 lowers typed/multi-catch MIR to LLVM Win64 EH");
     tests.expect(lowerer.error().empty(), "Stage 45.11 LLVM typed catch lowering has no internal diagnostic");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
 
     std::string verificationError;
     tests.expect(module->verify(verificationError), "Stage 45.11 typed catch LLVM passes LLVMVerifyModule");
@@ -229,26 +277,26 @@ class Runner
     const std::string derivedFilter = "__nativesharp_eh_filter_type_" + std::to_string(derivedId);
     const std::string baseFilter = "__nativesharp_eh_filter_type_" + std::to_string(baseId);
     tests.expect(text.find("define internal i32 @" + derivedFilter) != std::string::npos,
-        "LLVM defines a module-local constant SEH filter function for DerivedProblem");
+                 "LLVM defines a module-local constant SEH filter function for DerivedProblem");
     tests.expect(text.find("define internal i32 @" + baseFilter) != std::string::npos,
-        "LLVM defines a module-local constant SEH filter function for BaseProblem");
+                 "LLVM defines a module-local constant SEH filter function for BaseProblem");
     std::size_t filterDefinitionCount = 0;
     std::size_t filterOffset = 0;
-    while ((filterOffset = text.find(
-                "define internal i32 @__nativesharp_eh_filter_type_", filterOffset)) != std::string::npos)
+    while ((filterOffset = text.find("define internal i32 @__nativesharp_eh_filter_type_", filterOffset)) !=
+           std::string::npos)
     {
         ++filterDefinitionCount;
         ++filterOffset;
     }
     tests.expect(filterDefinitionCount == 2,
-        "LLVM emits typed SEH filter wrappers only for exception types actually used by catch clauses");
+                 "LLVM emits typed SEH filter wrappers only for exception types actually used by catch clauses");
     tests.expect(text.find("call i32 @__nativesharp_eh_filter") != std::string::npos,
-        "typed filters first reject non-NativeSharp SEH records through the domain filter");
+                 "typed filters first reject non-NativeSharp SEH records through the domain filter");
     tests.expect(text.find("call i1 @__nativesharp_rtti_is_class") != std::string::npos,
-        "typed filters reuse the Stage 39 class-ancestry RTTI helper");
+                 "typed filters reuse the Stage 39 class-ancestry RTTI helper");
     tests.expect(text.find("i64 " + llvmI64Literal(derivedId)) != std::string::npos &&
-            text.find("i64 " + llvmI64Literal(baseId)) != std::string::npos,
-        "typed filters embed the resolved stable type ids rather than names/reflection");
+                     text.find("i64 " + llvmI64Literal(baseId)) != std::string::npos,
+                 "typed filters embed the resolved stable type ids rather than names/reflection");
 
     // UPDATED (multi-catch fix, see ProjectOopLlvmLowerer.cpp's catchswitch comment and
     // tests/unit/Stage45_10EhRaiiReuseAfterCatchTests.cpp scenario 11): this used to assert one
@@ -267,49 +315,56 @@ class Runner
     // ES: Desde d00b3a869 el bloque finally también corre en funclets catch (`eh.finally.pad` y su
     //     catch de reemplazo), así que aquí solo se cuenta el pad propio de las cláusulas catch.
     std::vector<std::string> padLines = catchPadLines(text);
-    std::erase_if(padLines, [](const std::string& line) { return line.find("%eh.finally") != std::string::npos; });
+    std::erase_if(padLines,
+                  [](const std::string& line)
+                  {
+                      return line.find("%eh.finally") != std::string::npos;
+                  });
     tests.expect(padLines.size() == 1, "LLVM catchswitch owns exactly one catchpad handler");
     if (padLines.size() == 1)
     {
         tests.expect(padLines[0].find("@__nativesharp_eh_filter") != std::string::npos &&
-                padLines[0].find("_type_") == std::string::npos,
-            "the single catchpad screens on the NativeSharp domain filter, not on one clause's type");
+                         padLines[0].find("_type_") == std::string::npos,
+                     "the single catchpad screens on the NativeSharp domain filter, not on one clause's type");
     }
     const std::size_t derivedTest = text.find("i64 " + llvmI64Literal(derivedId));
     const std::size_t baseTest = text.find("i64 " + llvmI64Literal(baseId));
     tests.expect(derivedTest != std::string::npos && baseTest != std::string::npos,
-        "clause dispatch tests both DerivedProblem and BaseProblem by stable type id");
+                 "clause dispatch tests both DerivedProblem and BaseProblem by stable type id");
     tests.expect(text.find("eh.catch.select") != std::string::npos,
-        "clause dispatch happens in ordinary parent code reached by catchret, not inside a funclet");
+                 "clause dispatch happens in ordinary parent code reached by catchret, not inside a funclet");
     tests.expect(text.find("eh.catch.unmatched") != std::string::npos,
-        "clause dispatch keeps an explicit no-clause-matched path for enclosing cleanups + rethrow");
+                 "clause dispatch keeps an explicit no-clause-matched path for enclosing cleanups + rethrow");
     tests.expect(text.find("store ptr %eh.caught.exception") != std::string::npos,
-        "entered typed catch stores the current exception object into its catch-local storage");
+                 "entered typed catch stores the current exception object into its catch-local storage");
     tests.expect(text.find("cleanuppad within") != std::string::npos &&
-            text.find("cleanupret from") != std::string::npos,
-        "typed catch dispatch composes with the Stage 45.10 finally cleanup path");
+                     text.find("cleanupret from") != std::string::npos,
+                 "typed catch dispatch composes with the Stage 45.10 finally cleanup path");
     tests.expect(text.find("catchret from") != std::string::npos,
-        "typed handlers still exit Windows funclets through catchret");
+                 "typed handlers still exit Windows funclets through catchret");
 
     std::string targetError;
     std::unique_ptr<LlvmTargetMachine> target = LlvmTargetMachine::createWindowsX64(targetError);
     tests.expect(target != nullptr && targetError.empty(), "Stage 45.11 obtains a Windows x64 target machine");
-    if (target == nullptr) return;
+    if (target == nullptr)
+    {
+        return;
+    }
     const std::filesystem::path objectPath = root / "stage45_11_typed_catch.obj";
     std::string emissionError;
     tests.expect(target->emit(*module, objectPath, LlvmCodeGenFileType::Object, emissionError),
-        "Stage 45.11 emits a real AMD64 COFF object for typed EH");
+                 "Stage 45.11 emits a real AMD64 COFF object for typed EH");
     tests.expect(emissionError.empty(), "Stage 45.11 typed EH COFF emission has no diagnostic");
     CoffObjectVerifier verifier;
     tests.expect(verifier.verify(objectPath), "COFF verifier accepts the Stage 45.11 typed EH object");
     const std::vector<std::string> sections = coffSectionNames(objectPath);
     tests.expect(containsName(sections, ".pdata") && containsName(sections, ".xdata"),
-        "typed EH COFF retains Win64 .pdata/.xdata metadata");
+                 "typed EH COFF retains Win64 .pdata/.xdata metadata");
     const std::string objectBytes = readBinary(objectPath);
     tests.expect(objectBytes.find("__C_specific_handler") != std::string::npos,
-        "typed EH COFF retains the Windows language-specific handler dependency");
+                 "typed EH COFF retains the Windows language-specific handler dependency");
     tests.expect(objectBytes.find("__nativesharp_rtti_is_class") != std::string::npos,
-        "typed EH COFF retains the native RTTI ancestry helper");
+                 "typed EH COFF retains the native RTTI ancestry helper");
 }
 
 void testTypedOnlyCatchPropagatesOnMismatch(TestContext& tests, const std::filesystem::path& root)
@@ -332,24 +387,27 @@ class Runner
     ProjectCompilation compilation;
     std::string error;
     tests.expect(compilation.compileProjectOopMir(directory / "TypedOnly.nsproj", error),
-        "typed-only catch sample remains semantically valid");
-    if (compilation.oopMirModel() == nullptr || compilation.nameLookup() == nullptr) return;
+                 "typed-only catch sample remains semantically valid");
+    if (compilation.oopMirModel() == nullptr || compilation.nameLookup() == nullptr)
+    {
+        return;
+    }
     ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*compilation.nameLookup(), *compilation.oopMirModel());
-    tests.expect(module != nullptr && lowerer.error().empty(),
-        "typed-only catch lowers without inventing a catch-all");
-    if (module == nullptr) return;
+    tests.expect(module != nullptr && lowerer.error().empty(), "typed-only catch lowers without inventing a catch-all");
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "typed-only catch LLVM verifies");
     const std::string text = module->text();
     tests.expect(text.find("catchswitch within none") != std::string::npos &&
-            text.find("unwind to caller") != std::string::npos,
-        "a typed-only catch continues unwinding to the caller when its RTTI filter rejects the exception");
+                     text.find("unwind to caller") != std::string::npos,
+                 "a typed-only catch continues unwinding to the caller when its RTTI filter rejects the exception");
 }
 
-void testNestedFinallyKeepsUnmatchedCleanupTraversalStable(
-    TestContext& tests,
-    const std::filesystem::path& root)
+void testNestedFinallyKeepsUnmatchedCleanupTraversalStable(TestContext& tests, const std::filesystem::path& root)
 {
     const auto directory = root / "NestedFinallyUnmatched";
     writeProject(directory, "NestedFinallyUnmatched", R"NS(
@@ -385,15 +443,20 @@ class Runner
 
     ProjectCompilation compilation;
     std::string error;
-    const bool ok =
-        compilation.compileProjectOopMir(directory / "NestedFinallyUnmatched.nsproj", error);
+    const bool ok = compilation.compileProjectOopMir(directory / "NestedFinallyUnmatched.nsproj", error);
     tests.expect(ok, "nested finally/unmatched typed catch sample reaches OOP MIR");
-    if (!ok || compilation.oopMirModel() == nullptr || compilation.nameLookup() == nullptr) return;
+    if (!ok || compilation.oopMirModel() == nullptr || compilation.nameLookup() == nullptr)
+    {
+        return;
+    }
     ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*compilation.nameLookup(), *compilation.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(),
-        "nested finally lowering does not invalidate the unmatched cleanup traversal");
-    if (module == nullptr) return;
+                 "nested finally lowering does not invalidate the unmatched cleanup traversal");
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "nested finally/unmatched typed catch LLVM verifies");
 }
@@ -419,13 +482,12 @@ class Runner
     ProjectCompilation compilation;
     std::string error;
     tests.expect(!compilation.compileProjectOopMir(directory / "BadOrdering.nsproj", error),
-        "semantic analysis still rejects base-before-derived catch ordering before LLVM");
-    tests.expect(hasDiagnosticText(
-            compilation,
-            "unreachable because an earlier catch handles the same or a base exception type"),
-        "invalid catch hierarchy reports the precise Stage 45 semantic ordering diagnostic");
+                 "semantic analysis still rejects base-before-derived catch ordering before LLVM");
+    tests.expect(hasDiagnosticText(compilation,
+                                   "unreachable because an earlier catch handles the same or a base exception type"),
+                 "invalid catch hierarchy reports the precise Stage 45 semantic ordering diagnostic");
 }
-}
+} // namespace
 
 int main()
 {

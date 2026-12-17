@@ -7,7 +7,7 @@ namespace nativesharp::mir
 {
 class MirBlock;
 class MirFunction;
-}
+} // namespace nativesharp::mir
 
 namespace nativesharp::cfg
 {
@@ -45,4 +45,4 @@ private:
     std::vector<CfgNode*> exitNodes_;
     std::vector<CfgNode*> reachableExitNodes_;
 };
-}
+} // namespace nativesharp::cfg

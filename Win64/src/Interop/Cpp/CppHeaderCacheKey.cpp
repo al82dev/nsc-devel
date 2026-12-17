@@ -18,7 +18,9 @@ namespace
 void appendUint64(std::vector<std::uint8_t>& out, std::uint64_t value)
 {
     for (unsigned i = 0; i < 8; ++i)
+    {
         out.push_back(static_cast<std::uint8_t>((value >> (i * 8)) & 0xFFU));
+    }
 }
 
 void appendString(std::vector<std::uint8_t>& out, std::string_view value)
@@ -26,7 +28,7 @@ void appendString(std::vector<std::uint8_t>& out, std::string_view value)
     appendUint64(out, value.size());
     out.insert(out.end(), value.begin(), value.end());
 }
-}
+} // namespace
 
 std::string_view cppHeaderIndexClangVersion() noexcept
 {
@@ -35,7 +37,10 @@ std::string_view cppHeaderIndexClangVersion() noexcept
 
 std::string normalizePathForCppCacheKey(const std::filesystem::path& path)
 {
-    if (path.empty()) return {};
+    if (path.empty())
+    {
+        return {};
+    }
     const auto normalized = path.lexically_normal();
     const auto encoded = normalized.generic_u8string();
     std::string text(reinterpret_cast<const char*>(encoded.data()), encoded.size());
@@ -45,18 +50,25 @@ std::string normalizePathForCppCacheKey(const std::filesystem::path& path)
     for (std::size_t i = 0; i < text.size(); ++i)
     {
         if (text[i] == '/' && i > 0 && text[i - 1] == '/' && !(i == 1 && text[0] == '/'))
+        {
             continue;
+        }
         collapsed.push_back(text[i]);
     }
     // Strip trailing slash unless it is root `/` or drive root `c:/`.
     while (collapsed.size() > 1 && collapsed.back() == '/')
     {
-        if (collapsed.size() == 3 && collapsed[1] == ':') break;
+        if (collapsed.size() == 3 && collapsed[1] == ':')
+        {
+            break;
+        }
         collapsed.pop_back();
     }
 #ifdef _WIN32
     for (char& ch : collapsed)
+    {
         ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
 #endif
     return collapsed;
 }
@@ -70,8 +82,12 @@ CppSessionOptions normalizeCppSessionOptionsForCacheKey(const CppSessionOptions&
     //     normalized absolute path, as before.
     // ES: AB0 I3 (T148). Las rutas de la clave en forma simbolica.
     const CppPathTokens tokens = CppPathTokens::fromSessionOptions(options);
-    const auto toPath = [&tokens](const std::filesystem::path& value) -> std::filesystem::path {
-        if (value.empty()) return {};
+    const auto toPath = [&tokens](const std::filesystem::path& value) -> std::filesystem::path
+    {
+        if (value.empty())
+        {
+            return {};
+        }
         const std::string symbolic = tokens.toSymbolic(value);
         return symbolic.empty() ? std::filesystem::path{}
                                 : std::filesystem::path(std::u8string(symbolic.begin(), symbolic.end()));
@@ -85,11 +101,18 @@ CppSessionOptions normalizeCppSessionOptionsForCacheKey(const CppSessionOptions&
     //     with every path absolute it is left out. The same rule cppDepsOptionsIdentity applies to `.cppdeps`.
     // ES: AB0 I3 (T147). El directorio de trabajo solo entra en la clave si alguna ruta es relativa.
     bool anyRelativePath = false;
-    for (const auto& include : options.includePaths) anyRelativePath = anyRelativePath || include.path.is_relative();
+    for (const auto& include : options.includePaths)
+    {
+        anyRelativePath = anyRelativePath || include.path.is_relative();
+    }
     if (const auto* file = std::get_if<CppFileInput>(&options.input))
+    {
         anyRelativePath = anyRelativePath || file->path.is_relative();
+    }
     else
+    {
         anyRelativePath = anyRelativePath || std::get<CppBufferInput>(options.input).virtualPath.is_relative();
+    }
     normalized.workingDirectory = anyRelativePath ? toPath(options.workingDirectory) : std::filesystem::path{};
 
     // Deduplicate identical (kind, normalizedPath) entries while strictly preserving include search order.
@@ -106,7 +129,9 @@ CppSessionOptions normalizeCppSessionOptionsForCacheKey(const CppSessionOptions&
         key.push_back(':');
         key.append(norm);
         if (seenIncludes.insert(key).second)
+        {
             dedupIncludes.push_back(CppIncludePath{toPath(include.path), include.kind});
+        }
     }
     normalized.includePaths = std::move(dedupIncludes);
 
@@ -126,8 +151,8 @@ CppSessionOptions normalizeCppSessionOptionsForCacheKey(const CppSessionOptions&
 
 basic::Sha256Digest cppHeaderIndexHashString(std::string_view text)
 {
-    return basic::sha256(std::span<const std::uint8_t>(
-        reinterpret_cast<const std::uint8_t*>(text.data()), text.size()));
+    return basic::sha256(
+        std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(text.data()), text.size()));
 }
 
 basic::Sha256Digest computeCppHeaderConfigHash(const CppSessionOptions& options)
@@ -167,8 +192,7 @@ basic::Sha256Digest computeCppHeaderConfigHash(const CppSessionOptions& options)
     return basic::sha256(bytes);
 }
 
-std::string computeCppHeaderCacheKey(const CppSessionOptions& options,
-                                     std::string_view nscBuildHash,
+std::string computeCppHeaderCacheKey(const CppSessionOptions& options, std::string_view nscBuildHash,
                                      std::string_view clangVersion)
 {
     const auto configDigest = computeCppHeaderConfigHash(options);
@@ -183,4 +207,4 @@ std::string computeCppHeaderCacheKey(const CppSessionOptions& options,
     appendString(bytes, configHex);
     return basic::sha256Hex(basic::sha256(bytes));
 }
-}
+} // namespace nativesharp::interop

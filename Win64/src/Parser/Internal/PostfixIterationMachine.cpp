@@ -26,10 +26,9 @@
 namespace nativesharp::parser
 {
 using lexer::TokenKind;
-Parser::PostfixIterationMachine::PostfixIterationMachine(
-    Parser& parser,
-    bool resumable,
-    ContinuationRequestKind rootKind) noexcept
+
+Parser::PostfixIterationMachine::PostfixIterationMachine(Parser& parser, bool resumable,
+                                                         ContinuationRequestKind rootKind) noexcept
     : parser_(parser), resumable_(resumable), rootKind_(rootKind)
 {
 }
@@ -47,7 +46,10 @@ std::size_t Parser::PostfixIterationMachine::makeSlot()
 void Parser::PostfixIterationMachine::complete(std::size_t slot, ast::AstNode* value)
 {
 #if defined(NSC_PARSER_SCHEDULER_TEST_HOOKS)
-    if (!results_[slot].ready && outstandingResults_ != 0U) --outstandingResults_;
+    if (!results_[slot].ready && outstandingResults_ != 0U)
+    {
+        --outstandingResults_;
+    }
 #endif
     results_[slot] = {value, true};
 }
@@ -74,14 +76,12 @@ ast::AstNode* Parser::PostfixIterationMachine::parseBinary()
     return parseRoot(WorkKind::Expression, 5);
 }
 
-ast::AstNode* Parser::PostfixIterationMachine::parseRoot(
-    WorkKind rootKind,
-    std::uint8_t precedence)
+ast::AstNode* Parser::PostfixIterationMachine::parseRoot(WorkKind rootKind, std::uint8_t precedence)
 {
 #if defined(NSC_PARSER_SCHEDULER_TEST_HOOKS)
     ++scheduler_test_hooks::activeDepth;
-    scheduler_test_hooks::maximumDepth = std::max(
-        scheduler_test_hooks::maximumDepth, scheduler_test_hooks::activeDepth);
+    scheduler_test_hooks::maximumDepth =
+        std::max(scheduler_test_hooks::maximumDepth, scheduler_test_hooks::activeDepth);
 #endif
     initializeRoot(rootKind, precedence);
     while (!results_[rootSlot_].ready)
@@ -99,9 +99,7 @@ ast::AstNode* Parser::PostfixIterationMachine::parseRoot(
     return parsed;
 }
 
-void Parser::PostfixIterationMachine::initializeRoot(
-    WorkKind rootKind,
-    std::uint8_t precedence)
+void Parser::PostfixIterationMachine::initializeRoot(WorkKind rootKind, std::uint8_t precedence)
 {
     assert(!started_);
     rootSlot_ = makeSlot();
@@ -115,52 +113,111 @@ void Parser::PostfixIterationMachine::execute(Work work)
 {
     switch (work.kind)
     {
-    case WorkKind::Expression: startExpression(std::move(work)); break;
-    case WorkKind::ExpressionTail: continueExpression(std::move(work)); break;
-    case WorkKind::Unary: startUnary(std::move(work)); break;
-    case WorkKind::FinishUnary: finishUnary(std::move(work)); break;
-    case WorkKind::FinishBinary: finishBinary(std::move(work)); break;
-    case WorkKind::FinishAssignment: finishAssignment(std::move(work)); break;
-    case WorkKind::FinishConditionalTrue: finishConditionalTrue(std::move(work)); break;
-    case WorkKind::FinishConditionalFalse: finishConditionalFalse(std::move(work)); break;
-    case WorkKind::FinishTypeRelation: finishTypeRelation(std::move(work)); break;
-    case WorkKind::FinishRangeEnd: finishRangeEnd(std::move(work)); break;
-    case WorkKind::FinishRangeStep: finishRangeStep(std::move(work)); break;
-    case WorkKind::Postfix: startPostfix(std::move(work)); break;
-    case WorkKind::Primary: startPrimary(std::move(work)); break;
-    case WorkKind::Loop: startLoop(std::move(work)); break;
-    case WorkKind::Comprehension: startComprehension(std::move(work)); break;
+    case WorkKind::Expression:
+        startExpression(std::move(work));
+        break;
+    case WorkKind::ExpressionTail:
+        continueExpression(std::move(work));
+        break;
+    case WorkKind::Unary:
+        startUnary(std::move(work));
+        break;
+    case WorkKind::FinishUnary:
+        finishUnary(std::move(work));
+        break;
+    case WorkKind::FinishBinary:
+        finishBinary(std::move(work));
+        break;
+    case WorkKind::FinishAssignment:
+        finishAssignment(std::move(work));
+        break;
+    case WorkKind::FinishConditionalTrue:
+        finishConditionalTrue(std::move(work));
+        break;
+    case WorkKind::FinishConditionalFalse:
+        finishConditionalFalse(std::move(work));
+        break;
+    case WorkKind::FinishTypeRelation:
+        finishTypeRelation(std::move(work));
+        break;
+    case WorkKind::FinishRangeEnd:
+        finishRangeEnd(std::move(work));
+        break;
+    case WorkKind::FinishRangeStep:
+        finishRangeStep(std::move(work));
+        break;
+    case WorkKind::Postfix:
+        startPostfix(std::move(work));
+        break;
+    case WorkKind::Primary:
+        startPrimary(std::move(work));
+        break;
+    case WorkKind::Loop:
+        startLoop(std::move(work));
+        break;
+    case WorkKind::Comprehension:
+        startComprehension(std::move(work));
+        break;
     case WorkKind::FinishComprehensionBuilder:
-        finishComprehensionBuilder(std::move(work)); break;
-    case WorkKind::Grouping: continueGrouping(std::move(work)); break;
-    case WorkKind::Collection: continueCollection(std::move(work)); break;
-    case WorkKind::FinishNameOf: finishNameOf(std::move(work)); break;
-    case WorkKind::FinishOverflowPolicy: finishOverflowPolicy(std::move(work)); break;
-    case WorkKind::ContinueInterpolation: finishInterpolationHole(std::move(work)); break;
-    case WorkKind::Call: continueCall(std::move(work)); break;
-    case WorkKind::Index: continueIndex(std::move(work)); break;
-    case WorkKind::With: continueWith(std::move(work)); break;
-    case WorkKind::NewArguments: continueNewArguments(std::move(work)); break;
-    case WorkKind::PlacementNew: continuePlacementNew(std::move(work)); break;
-    case WorkKind::ArrayNew: continueArrayNew(std::move(work)); break;
-    case WorkKind::ArrayInitializer: continueArrayInitializer(std::move(work)); break;
+        finishComprehensionBuilder(std::move(work));
+        break;
+    case WorkKind::Grouping:
+        continueGrouping(std::move(work));
+        break;
+    case WorkKind::Collection:
+        continueCollection(std::move(work));
+        break;
+    case WorkKind::FinishNameOf:
+        finishNameOf(std::move(work));
+        break;
+    case WorkKind::FinishOverflowPolicy:
+        finishOverflowPolicy(std::move(work));
+        break;
+    case WorkKind::ContinueInterpolation:
+        finishInterpolationHole(std::move(work));
+        break;
+    case WorkKind::Call:
+        continueCall(std::move(work));
+        break;
+    case WorkKind::Index:
+        continueIndex(std::move(work));
+        break;
+    case WorkKind::With:
+        continueWith(std::move(work));
+        break;
+    case WorkKind::NewArguments:
+        continueNewArguments(std::move(work));
+        break;
+    case WorkKind::PlacementNew:
+        continuePlacementNew(std::move(work));
+        break;
+    case WorkKind::ArrayNew:
+        continueArrayNew(std::move(work));
+        break;
+    case WorkKind::ArrayInitializer:
+        continueArrayInitializer(std::move(work));
+        break;
     }
 }
 
-Parser::ExpressionContinuationStatus Parser::PostfixIterationMachine::advance(
-    ast::AstNode* completedBlock)
+Parser::ExpressionContinuationStatus Parser::PostfixIterationMachine::advance(ast::AstNode* completedBlock)
 {
 #if defined(NSC_PARSER_SCHEDULER_TEST_HOOKS)
     ++scheduler_test_hooks::activeDepth;
-    scheduler_test_hooks::maximumDepth = std::max(
-        scheduler_test_hooks::maximumDepth, scheduler_test_hooks::activeDepth);
+    scheduler_test_hooks::maximumDepth =
+        std::max(scheduler_test_hooks::maximumDepth, scheduler_test_hooks::activeDepth);
 #endif
     if (!started_)
     {
         WorkKind root = WorkKind::Expression;
-        if (rootKind_ == ContinuationRequestKind::LoopExpression) root = WorkKind::Loop;
+        if (rootKind_ == ContinuationRequestKind::LoopExpression)
+        {
+            root = WorkKind::Loop;
+        }
         else if (rootKind_ == ContinuationRequestKind::ComprehensionExpression)
+        {
             root = WorkKind::Comprehension;
+        }
         initializeRoot(root, 1);
     }
     else
@@ -184,9 +241,8 @@ Parser::ExpressionContinuationStatus Parser::PostfixIterationMachine::advance(
         work_.pop_back();
         execute(std::move(work));
     }
-    const ExpressionContinuationStatus status = results_[rootSlot_].ready
-        ? ExpressionContinuationStatus::Complete
-        : ExpressionContinuationStatus::NeedsBlock;
+    const ExpressionContinuationStatus status =
+        results_[rootSlot_].ready ? ExpressionContinuationStatus::Complete : ExpressionContinuationStatus::NeedsBlock;
 #if defined(NSC_PARSER_SCHEDULER_TEST_HOOKS)
     scheduler_test_hooks::unfinishedResults = outstandingResults_;
     --scheduler_test_hooks::activeDepth;
@@ -217,14 +273,17 @@ void Parser::PostfixIterationMachine::startExpression(Work work)
         scheduleChild(child);
         return;
     }
-    if (work.precedence <= 4 &&
-        (parser_.at(TokenKind::DotDot) || parser_.at(TokenKind::DotDotEqual)))
+    if (work.precedence <= 4 && (parser_.at(TokenKind::DotDot) || parser_.at(TokenKind::DotDotEqual)))
     {
         Work range{WorkKind::FinishRangeEnd, work.resultSlot};
         range.range = parser_.consume().range();
         range.tokenKind = parser_.tokens_[parser_.index_ - 1].kind();
         range.precedence = work.precedence;
-        if (rangeOperandEnds(parser_.current().kind())) { finishRangeEnd(std::move(range)); return; }
+        if (rangeOperandEnds(parser_.current().kind()))
+        {
+            finishRangeEnd(std::move(range));
+            return;
+        }
         range.childSlot = makeSlot();
         work_.push_back(range);
         Work rhs{WorkKind::Expression, range.childSlot};
@@ -276,7 +335,11 @@ void Parser::PostfixIterationMachine::continueExpression(Work work)
         range.range = parser_.consume().range();
         range.tokenKind = operation;
         range.precedence = work.precedence;
-        if (rangeOperandEnds(parser_.current().kind())) { finishRangeEnd(std::move(range)); return; }
+        if (rangeOperandEnds(parser_.current().kind()))
+        {
+            finishRangeEnd(std::move(range));
+            return;
+        }
         range.childSlot = makeSlot();
         work_.push_back(range);
         Work rhs{WorkKind::Expression, range.childSlot};
@@ -285,12 +348,15 @@ void Parser::PostfixIterationMachine::continueExpression(Work work)
         return;
     }
     parser_.consume();
-    const bool reference = lexer::isAssignmentOperator(operation) && operation == TokenKind::Equal &&
-        parser_.atContextualKeyword("ref");
-    if (reference) parser_.consume();
+    const bool reference =
+        lexer::isAssignmentOperator(operation) && operation == TokenKind::Equal && parser_.atContextualKeyword("ref");
+    if (reference)
+    {
+        parser_.consume();
+    }
     const std::size_t child = makeSlot();
-    const WorkKind finishKind = lexer::isAssignmentOperator(operation)
-        ? WorkKind::FinishAssignment : WorkKind::FinishBinary;
+    const WorkKind finishKind =
+        lexer::isAssignmentOperator(operation) ? WorkKind::FinishAssignment : WorkKind::FinishBinary;
     Work finish{finishKind, work.resultSlot, child, left};
     finish.tokenKind = operation;
     finish.flag = reference;
@@ -303,20 +369,19 @@ void Parser::PostfixIterationMachine::continueExpression(Work work)
         return;
     }
     Work rhs{WorkKind::Expression, child};
-    rhs.precedence = binary.has_value()
-        ? binary->rightBindingPower
-        : (postfixBridgeRightAssociative(operation) ? precedence : precedence + 1);
+    rhs.precedence = binary.has_value() ? binary->rightBindingPower
+                                        : (postfixBridgeRightAssociative(operation) ? precedence : precedence + 1);
     work_.push_back(std::move(rhs));
 }
 
 bool Parser::PostfixIterationMachine::startSimpleUnary(Work& work)
 {
     const TokenKind kind = parser_.current().kind();
-    const bool ordinary = kind == TokenKind::Plus || kind == TokenKind::Minus ||
-        kind == TokenKind::Bang || kind == TokenKind::Tilde || kind == TokenKind::Amp ||
-        kind == TokenKind::Star || kind == TokenKind::PlusPlus || kind == TokenKind::MinusMinus;
+    const bool ordinary = kind == TokenKind::Plus || kind == TokenKind::Minus || kind == TokenKind::Bang ||
+                          kind == TokenKind::Tilde || kind == TokenKind::Amp || kind == TokenKind::Star ||
+                          kind == TokenKind::PlusPlus || kind == TokenKind::MinusMinus;
     const bool awaiting = parser_.atContextualKeyword("await") && parser_.peek().kind() != TokenKind::Equal &&
-        parser_.peek().kind() != TokenKind::LeftParen;
+                          parser_.peek().kind() != TokenKind::LeftParen;
     if (ordinary || awaiting || kind == TokenKind::Caret)
     {
         const lexer::Token& token = parser_.consume();
@@ -371,8 +436,7 @@ bool Parser::PostfixIterationMachine::startDelimitedUnary(Work& work)
         return true;
     }
     if (parser_.at(TokenKind::Identifier) && parser_.peek().kind() == TokenKind::Less &&
-        (parser_.current().lexeme() == "static_cast" ||
-         parser_.current().lexeme() == "reinterpret_cast" ||
+        (parser_.current().lexeme() == "static_cast" || parser_.current().lexeme() == "reinterpret_cast" ||
          parser_.current().lexeme() == "const_cast"))
     {
         const lexer::Token& name = parser_.consume();
@@ -405,9 +469,15 @@ bool Parser::PostfixIterationMachine::startDelimitedUnary(Work& work)
 bool Parser::PostfixIterationMachine::startAtomicUnary(Work& work)
 {
     if (parser_.at(TokenKind::KwOffsetof))
-        { complete(work.resultSlot, parser_.parseOffsetofExpression()); return true; }
+    {
+        complete(work.resultSlot, parser_.parseOffsetofExpression());
+        return true;
+    }
     if (parser_.at(TokenKind::KwDefault))
-        { complete(work.resultSlot, parser_.parseDefaultValueExpression()); return true; }
+    {
+        complete(work.resultSlot, parser_.parseDefaultValueExpression());
+        return true;
+    }
     if (parser_.at(TokenKind::KwSizeof) || parser_.at(TokenKind::KwAlignof))
     {
         const bool align = parser_.at(TokenKind::KwAlignof);
@@ -420,9 +490,9 @@ bool Parser::PostfixIterationMachine::startAtomicUnary(Work& work)
         {
             finish.typeSyntax = parser_.parseType();
             parser_.expect(TokenKind::RightParen, "')'");
-            ast::AstNode* node = parser_.arena_.make<ast::AstNode>(align
-                    ? ast::AstNodeKind::AlignofTypeExpression : ast::AstNodeKind::SizeofTypeExpression,
-                parser_.tokenRangeFrom(checkpoint));
+            ast::AstNode* node = parser_.arena_.make<ast::AstNode>(align ? ast::AstNodeKind::AlignofTypeExpression
+                                                                         : ast::AstNodeKind::SizeofTypeExpression,
+                                                                   parser_.tokenRangeFrom(checkpoint));
             node->setTypeSyntax(finish.typeSyntax);
             node->setRange(parser_.join(finish.range, parser_.tokens_[parser_.index_ - 1].range()));
             complete(work.resultSlot, node);
@@ -438,27 +508,57 @@ bool Parser::PostfixIterationMachine::startAtomicUnary(Work& work)
 
 void Parser::PostfixIterationMachine::startUnary(Work work)
 {
-    if (startSimpleUnary(work) || startDelimitedUnary(work) || startAtomicUnary(work)) return;
-    if (parser_.at(TokenKind::KwNew)) { startNewExpression(std::move(work)); return; }
+    if (startSimpleUnary(work) || startDelimitedUnary(work) || startAtomicUnary(work))
+    {
+        return;
+    }
+    if (parser_.at(TokenKind::KwNew))
+    {
+        startNewExpression(std::move(work));
+        return;
+    }
     work_.push_back({WorkKind::Postfix, work.resultSlot});
 }
 
-ast::AstNode* Parser::PostfixIterationMachine::buildUnaryNode(
-    Work& work,
-    ast::AstNode* operand)
+ast::AstNode* Parser::PostfixIterationMachine::buildUnaryNode(Work& work, ast::AstNode* operand)
 {
     ast::AstNodeKind kind = ast::AstNodeKind::UnaryExpression;
-    if (work.text == "await") kind = ast::AstNodeKind::AwaitExpression;
-    else if (work.text == "from-end") kind = ast::AstNodeKind::FromEndExpression;
-    else if (work.text == "parenthesized-cast") kind = ast::AstNodeKind::CastExpression;
-    else if (work.text == "delete") kind = ast::AstNodeKind::DeleteExpression;
-    else if (work.text == "destroy") kind = ast::AstNodeKind::DestroyExpression;
-    const SourceRange range = work.text == "await" ? work.range :
-        parser_.join(work.range, operand != nullptr ? operand->range() : work.range);
+    if (work.text == "await")
+    {
+        kind = ast::AstNodeKind::AwaitExpression;
+    }
+    else if (work.text == "from-end")
+    {
+        kind = ast::AstNodeKind::FromEndExpression;
+    }
+    else if (work.text == "parenthesized-cast")
+    {
+        kind = ast::AstNodeKind::CastExpression;
+    }
+    else if (work.text == "delete")
+    {
+        kind = ast::AstNodeKind::DeleteExpression;
+    }
+    else if (work.text == "destroy")
+    {
+        kind = ast::AstNodeKind::DestroyExpression;
+    }
+    const SourceRange range = work.text == "await"
+                                  ? work.range
+                                  : parser_.join(work.range, operand != nullptr ? operand->range() : work.range);
     ast::AstNode* node = parser_.arena_.make<ast::AstNode>(kind, range);
-    if (work.text == "ordinary" || work.text == "from-end") node->setTokenKind(work.tokenKind);
-    if (work.text == "parenthesized-cast") node->setTypeSyntax(work.typeSyntax);
-    if (work.text == "delete") node->setFlag(work.flag);
+    if (work.text == "ordinary" || work.text == "from-end")
+    {
+        node->setTokenKind(work.tokenKind);
+    }
+    if (work.text == "parenthesized-cast")
+    {
+        node->setTypeSyntax(work.typeSyntax);
+    }
+    if (work.text == "delete")
+    {
+        node->setFlag(work.flag);
+    }
     node->setFirst(operand);
     return node;
 }
@@ -469,27 +569,44 @@ void Parser::PostfixIterationMachine::finishDelimitedUnary(Work work)
     ast::AstNodeKind kind = ast::AstNodeKind::MoveExpression;
     std::string_view closing = "')' after move operand";
     if (work.text == "named-cast")
-        { kind = ast::AstNodeKind::CastExpression; closing = "')' after named cast operand"; }
+    {
+        kind = ast::AstNodeKind::CastExpression;
+        closing = "')' after named cast operand";
+    }
     else if (work.text == "sizeof")
-        { kind = ast::AstNodeKind::SizeofExpression; closing = "')'"; }
+    {
+        kind = ast::AstNodeKind::SizeofExpression;
+        closing = "')'";
+    }
     else if (work.text == "alignof")
-        { kind = ast::AstNodeKind::AlignofExpression; closing = "')'"; }
+    {
+        kind = ast::AstNodeKind::AlignofExpression;
+        closing = "')'";
+    }
     else if (work.text == "stackalloc")
-        { kind = ast::AstNodeKind::StackallocExpression; closing = "']'"; }
-    parser_.expect(work.text == "stackalloc" ? TokenKind::RightBracket : TokenKind::RightParen,
-        std::string(closing));
-    ast::AstNode* node = parser_.arena_.make<ast::AstNode>(kind,
-        parser_.join(work.range, parser_.tokens_[parser_.index_ - 1].range()));
+    {
+        kind = ast::AstNodeKind::StackallocExpression;
+        closing = "']'";
+    }
+    parser_.expect(work.text == "stackalloc" ? TokenKind::RightBracket : TokenKind::RightParen, std::string(closing));
+    ast::AstNode* node =
+        parser_.arena_.make<ast::AstNode>(kind, parser_.join(work.range, parser_.tokens_[parser_.index_ - 1].range()));
     node->setFirst(operand);
-    if (work.typeSyntax != nullptr) node->setTypeSyntax(work.typeSyntax);
-    if (!work.auxiliaryText.empty()) node->setAuxiliaryText(work.auxiliaryText);
+    if (work.typeSyntax != nullptr)
+    {
+        node->setTypeSyntax(work.typeSyntax);
+    }
+    if (!work.auxiliaryText.empty())
+    {
+        node->setAuxiliaryText(work.auxiliaryText);
+    }
     complete(work.resultSlot, node);
 }
 
 void Parser::PostfixIterationMachine::finishUnary(Work work)
 {
-    if (work.text == "move" || work.text == "named-cast" || work.text == "sizeof" ||
-        work.text == "alignof" || work.text == "stackalloc")
+    if (work.text == "move" || work.text == "named-cast" || work.text == "sizeof" || work.text == "alignof" ||
+        work.text == "stackalloc")
     {
         finishDelimitedUnary(std::move(work));
         return;
@@ -508,11 +625,10 @@ void Parser::PostfixIterationMachine::finishBinary(Work work)
     //     sigue convirtiendose a `sbyte const*` / `byte const*` como un literal unico.
     if (work.tokenKind == TokenKind::Plus && work.node != nullptr && right != nullptr &&
         work.node->kind() == ast::AstNodeKind::StringLiteralExpression &&
-        right->kind() == ast::AstNodeKind::StringLiteralExpression &&
-        work.node->tokenKind() == right->tokenKind())
+        right->kind() == ast::AstNodeKind::StringLiteralExpression && work.node->tokenKind() == right->tokenKind())
     {
-        ast::AstNode* folded = parser_.arena_.make<ast::AstNode>(
-            ast::AstNodeKind::StringLiteralExpression, parser_.join(work.node->range(), right->range()));
+        ast::AstNode* folded = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::StringLiteralExpression,
+                                                                 parser_.join(work.node->range(), right->range()));
         folded->setTokenKind(work.node->tokenKind());
         folded->setText(work.node->text() + right->text());
         Work tail{WorkKind::ExpressionTail, work.resultSlot, noSlot, folded};
@@ -522,10 +638,9 @@ void Parser::PostfixIterationMachine::finishBinary(Work work)
     }
     const std::optional<BinaryOperatorInfo> binary = binaryOperatorInfo(work.tokenKind);
     const ast::AstNodeKind kind = work.tokenKind == TokenKind::QuestionQuestion
-        ? ast::AstNodeKind::NullCoalescingExpression
-        : (binary.has_value() ? binary->resultKind : ast::AstNodeKind::BinaryExpression);
-    ast::AstNode* node = parser_.arena_.make<ast::AstNode>(
-        kind, parser_.join(work.node->range(), right->range()));
+                                      ? ast::AstNodeKind::NullCoalescingExpression
+                                      : (binary.has_value() ? binary->resultKind : ast::AstNodeKind::BinaryExpression);
+    ast::AstNode* node = parser_.arena_.make<ast::AstNode>(kind, parser_.join(work.node->range(), right->range()));
     node->setTokenKind(work.tokenKind);
     node->setFirst(work.node);
     node->setSecond(right);
@@ -543,8 +658,8 @@ void Parser::PostfixIterationMachine::finishAssignment(Work work)
         complete(work.resultSlot, work.node);
         return;
     }
-    ast::AstNode* node = parser_.arena_.make<ast::AstNode>(
-        ast::AstNodeKind::AssignmentExpression, parser_.join(work.node->range(), value->range()));
+    ast::AstNode* node = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::AssignmentExpression,
+                                                           parser_.join(work.node->range(), value->range()));
     node->setTokenKind(work.tokenKind);
     node->setFirst(work.node);
     node->setSecond(value);
@@ -556,7 +671,7 @@ void Parser::PostfixIterationMachine::finishConditionalTrue(Work work)
 {
     parser_.expect(TokenKind::Colon, "':' in a conditional expression");
     Work finish{WorkKind::FinishConditionalFalse, work.resultSlot, makeSlot(), work.node,
-        results_[work.childSlot].value};
+                results_[work.childSlot].value};
     finish.flag = work.flag; // L-108
     finish.secondFlag = parser_.consumeConditionalBranchReference();
     work_.push_back(finish);
@@ -566,7 +681,8 @@ void Parser::PostfixIterationMachine::finishConditionalTrue(Work work)
 void Parser::PostfixIterationMachine::finishConditionalFalse(Work work)
 {
     ast::AstNode* value = results_[work.childSlot].value;
-    ast::AstNode* node = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::ConditionalExpression,
+    ast::AstNode* node = parser_.arena_.make<ast::AstNode>(
+        ast::AstNodeKind::ConditionalExpression,
         parser_.join(work.node->range(), value != nullptr ? value->range() : work.node->range()));
     node->setFirst(work.node);
     node->setSecond(work.first);
@@ -578,12 +694,14 @@ void Parser::PostfixIterationMachine::finishConditionalFalse(Work work)
 void Parser::PostfixIterationMachine::finishTypeRelation(Work work)
 {
     ast::TypeSyntax* type = parser_.parseType();
-    if (type == nullptr) { complete(work.resultSlot, work.node); return; }
+    if (type == nullptr)
+    {
+        complete(work.resultSlot, work.node);
+        return;
+    }
     const std::optional<BinaryOperatorInfo> binary = binaryOperatorInfo(work.tokenKind);
-    const ast::AstNodeKind kind = binary.has_value()
-        ? binary->resultKind : ast::AstNodeKind::BinaryExpression;
-    ast::AstNode* node = parser_.arena_.make<ast::AstNode>(
-        kind, parser_.join(work.node->range(), type->range()));
+    const ast::AstNodeKind kind = binary.has_value() ? binary->resultKind : ast::AstNodeKind::BinaryExpression;
+    ast::AstNode* node = parser_.arena_.make<ast::AstNode>(kind, parser_.join(work.node->range(), type->range()));
     node->setTokenKind(work.tokenKind);
     node->setTypeSyntax(type);
     node->setFirst(work.node);
@@ -599,9 +717,11 @@ void Parser::PostfixIterationMachine::finishRangeEnd(Work work)
     {
         const SourceRange stepKeyword = parser_.consume().range();
         if (rangeOperandEnds(parser_.current().kind()))
+        {
             parser_.diagnostics_.report(diagnostics::DiagnosticId::ExpectedExpression,
-                diagnostics::DiagnosticSeverity::Error, stepKeyword,
-                "expected an integral expression after range step");
+                                        diagnostics::DiagnosticSeverity::Error, stepKeyword,
+                                        "expected an integral expression after range step");
+        }
         else
         {
             Work finish{WorkKind::FinishRangeStep, work.resultSlot, makeSlot(), nullptr, work.first};
@@ -628,13 +748,15 @@ void Parser::PostfixIterationMachine::finishRangeStep(Work work)
     ast::AstNode* step = work.childSlot == noSlot ? nullptr : results_[work.childSlot].value;
     const bool inclusive = work.tokenKind == TokenKind::DotDotEqual;
     if (inclusive && work.node == nullptr)
-        parser_.diagnostics_.report(diagnostics::DiagnosticId::InvalidIndex,
-            diagnostics::DiagnosticSeverity::Error, work.range,
-            "an inclusive range requires an end endpoint");
-    ast::AstNode* range = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::RangeExpression,
+    {
+        parser_.diagnostics_.report(diagnostics::DiagnosticId::InvalidIndex, diagnostics::DiagnosticSeverity::Error,
+                                    work.range, "an inclusive range requires an end endpoint");
+    }
+    ast::AstNode* range = parser_.arena_.make<ast::AstNode>(
+        ast::AstNodeKind::RangeExpression,
         SourceRange(work.first != nullptr ? work.first->range().begin() : work.range.begin(),
-            step != nullptr ? step->range().end() :
-            (work.node != nullptr ? work.node->range().end() : work.range.end())));
+                    step != nullptr ? step->range().end()
+                                    : (work.node != nullptr ? work.node->range().end() : work.range.end())));
     range->setTokenKind(work.tokenKind);
     range->setFirst(work.first);
     range->setSecond(work.node);
@@ -650,22 +772,23 @@ void Parser::PostfixIterationMachine::validateConstantRange(ast::AstNode* range)
 {
     const std::optional<std::int64_t> begin = signedIntegerLiteral(range->first());
     const std::optional<std::int64_t> end = signedIntegerLiteral(range->second());
-    const std::optional<std::int64_t> step = range->third() != nullptr
-        ? signedIntegerLiteral(range->third()) : std::optional<std::int64_t>(1);
-    if (!begin.has_value() || !end.has_value() || !step.has_value()) return;
+    const std::optional<std::int64_t> step =
+        range->third() != nullptr ? signedIntegerLiteral(range->third()) : std::optional<std::int64_t>(1);
+    if (!begin.has_value() || !end.has_value() || !step.has_value())
+    {
+        return;
+    }
 
     std::string error;
-    if (language::lazyRangeCount({*begin, *end, *step, range->flag()}, error).has_value()) return;
-    parser_.diagnostics_.report(
-        diagnostics::DiagnosticId::InvalidOperand,
-        diagnostics::DiagnosticSeverity::Error,
-        range->range(),
-        error);
+    if (language::lazyRangeCount({*begin, *end, *step, range->flag()}, error).has_value())
+    {
+        return;
+    }
+    parser_.diagnostics_.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
+                                range->range(), error);
 }
 
-void Parser::PostfixIterationMachine::schedulePrimaryArgument(
-    Work work,
-    bool tupleElement)
+void Parser::PostfixIterationMachine::schedulePrimaryArgument(Work work, bool tupleElement)
 {
     work.childSlot = makeSlot();
     work.flag = false;
@@ -684,16 +807,14 @@ void Parser::PostfixIterationMachine::schedulePrimaryArgument(
             work.auxiliaryText = std::string(parser_.consume().lexeme());
             parser_.consume();
         }
-        const bool reference = (parser_.atContextualKeyword("ref") ||
-            parser_.atContextualKeyword("out") || parser_.at(TokenKind::KwIn)) &&
-            parser_.peek().kind() != TokenKind::Comma &&
-            parser_.peek().kind() != TokenKind::RightParen;
+        const bool reference =
+            (parser_.atContextualKeyword("ref") || parser_.atContextualKeyword("out") || parser_.at(TokenKind::KwIn)) &&
+            parser_.peek().kind() != TokenKind::Comma && parser_.peek().kind() != TokenKind::RightParen;
         if (reference)
         {
             const lexer::Token& keyword = parser_.consume();
             work.range = keyword.range();
-            work.text = keyword.kind() == TokenKind::KwIn
-                ? "in" : std::string(keyword.lexeme());
+            work.text = keyword.kind() == TokenKind::KwIn ? "in" : std::string(keyword.lexeme());
             work.flag = true;
         }
     }
@@ -712,7 +833,10 @@ void Parser::PostfixIterationMachine::schedulePrimaryArgument(
 ast::AstNode* Parser::PostfixIterationMachine::finishPrimaryArgument(Work& work)
 {
     ast::AstNode* argument = finishArgument(work);
-    if (work.tokenKind != TokenKind::DotDot) return argument;
+    if (work.tokenKind != TokenKind::DotDot)
+    {
+        return argument;
+    }
     ast::AstNode* spread = parser_.arena_.make<ast::AstNode>(
         ast::AstNodeKind::SpreadElementExpression,
         parser_.join(work.range, argument != nullptr ? argument->range() : work.range));
@@ -730,32 +854,38 @@ void Parser::PostfixIterationMachine::continueGrouping(Work work)
         {
             parser_.expect(TokenKind::RightParen, "')'");
             if (argument != nullptr)
-                argument->setRange(SourceRange(
-                    work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
+            {
+                argument->setRange(
+                    SourceRange(work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
+            }
             complete(work.resultSlot, argument);
             return;
         }
-        work.node = parser_.arena_.make<ast::AstNode>(
-            ast::AstNodeKind::TupleExpression, work.outerRange);
-        if (argument != nullptr) work.node->addChild(argument);
+        work.node = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::TupleExpression, work.outerRange);
+        if (argument != nullptr)
+        {
+            work.node->addChild(argument);
+        }
         if (parser_.at(TokenKind::RightParen) || parser_.at(TokenKind::EndOfFile))
         {
             parser_.expect(TokenKind::RightParen, "')' after tuple");
-            work.node->setRange(SourceRange(
-                work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
+            work.node->setRange(
+                SourceRange(work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
             complete(work.resultSlot, work.node);
             return;
         }
         schedulePrimaryArgument(std::move(work), true);
         return;
     }
-    if (argument != nullptr) work.node->addChild(argument);
+    if (argument != nullptr)
+    {
+        work.node->addChild(argument);
+    }
     const bool comma = parser_.consumeIf(TokenKind::Comma);
     if (!comma || parser_.at(TokenKind::RightParen) || parser_.at(TokenKind::EndOfFile))
     {
         parser_.expect(TokenKind::RightParen, "')' after tuple");
-        work.node->setRange(SourceRange(
-            work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
+        work.node->setRange(SourceRange(work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
         complete(work.resultSlot, work.node);
         return;
     }
@@ -774,13 +904,14 @@ void Parser::PostfixIterationMachine::continueCollection(Work work)
         spread->setFirst(element);
         element = spread;
     }
-    if (element != nullptr) work.node->addChild(element);
-    if (!parser_.consumeIf(TokenKind::Comma) || parser_.at(TokenKind::RightBracket) ||
-        parser_.at(TokenKind::EndOfFile))
+    if (element != nullptr)
+    {
+        work.node->addChild(element);
+    }
+    if (!parser_.consumeIf(TokenKind::Comma) || parser_.at(TokenKind::RightBracket) || parser_.at(TokenKind::EndOfFile))
     {
         parser_.expect(TokenKind::RightBracket, "']' after collection expression");
-        work.node->setRange(SourceRange(
-            work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
+        work.node->setRange(SourceRange(work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
         complete(work.resultSlot, work.node);
         return;
     }
@@ -801,16 +932,19 @@ void Parser::PostfixIterationMachine::finishNameOf(Work work)
     ast::AstNode* operand = results_[work.childSlot].value;
     const SourceRange end = parser_.current().range();
     parser_.expect(TokenKind::RightParen, "')' after 'nameof' argument");
-    ast::AstNode* expression = parser_.arena_.make<ast::AstNode>(
-        ast::AstNodeKind::NameOfExpression, parser_.join(work.range, end));
+    ast::AstNode* expression =
+        parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::NameOfExpression, parser_.join(work.range, end));
     expression->setFirst(operand);
     const ast::AstNode* named = operand;
-    while (named != nullptr && (named->kind() == ast::AstNodeKind::CallExpression ||
-        named->kind() == ast::AstNodeKind::IndexExpression)) named = named->first();
+    while (named != nullptr &&
+           (named->kind() == ast::AstNodeKind::CallExpression || named->kind() == ast::AstNodeKind::IndexExpression))
+    {
+        named = named->first();
+    }
     if (named != nullptr && (named->kind() == ast::AstNodeKind::IdentifierExpression ||
-        named->kind() == ast::AstNodeKind::MemberExpression ||
-        named->kind() == ast::AstNodeKind::PointerMemberExpression ||
-        named->kind() == ast::AstNodeKind::NullConditionalMemberExpression))
+                             named->kind() == ast::AstNodeKind::MemberExpression ||
+                             named->kind() == ast::AstNodeKind::PointerMemberExpression ||
+                             named->kind() == ast::AstNodeKind::NullConditionalMemberExpression))
     {
         expression->setText(named->text());
     }
@@ -821,9 +955,9 @@ void Parser::PostfixIterationMachine::finishOverflowPolicy(Work work)
 {
     ast::AstNode* operand = results_[work.childSlot].value;
     parser_.expect(TokenKind::RightParen, "')' after '" + work.text + "' operand");
-    ast::AstNode* node = parser_.arena_.make<ast::AstNode>(
-        ast::AstNodeKind::OverflowPolicyExpression,
-        parser_.join(work.range, parser_.tokens_[parser_.index_ - 1U].range()));
+    ast::AstNode* node =
+        parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::OverflowPolicyExpression,
+                                          parser_.join(work.range, parser_.tokens_[parser_.index_ - 1U].range()));
     node->setFirst(operand);
     node->setAuxiliaryText(std::move(work.text));
     complete(work.resultSlot, node);
@@ -834,24 +968,21 @@ void Parser::PostfixIterationMachine::enterInterpolationFragment(InterpolationFr
     const language::InterpolationPart& part = frame.parts[frame.partIndex];
     const lexer::Token& token = *frame.token;
     const std::uint32_t tokenOffset = token.range().begin().offset();
-    const std::uint64_t requestedOffset =
-        static_cast<std::uint64_t>(tokenOffset) + 2U + part.expressionOffset;
-    const std::size_t prefix = requestedOffset <=
-            static_cast<std::uint64_t>(std::numeric_limits<std::uint32_t>::max())
-        ? static_cast<std::size_t>(requestedOffset) : static_cast<std::size_t>(tokenOffset);
+    const std::uint64_t requestedOffset = static_cast<std::uint64_t>(tokenOffset) + 2U + part.expressionOffset;
+    const std::size_t prefix = requestedOffset <= static_cast<std::uint64_t>(std::numeric_limits<std::uint32_t>::max())
+                                   ? static_cast<std::size_t>(requestedOffset)
+                                   : static_cast<std::size_t>(tokenOffset);
     std::string fragment(prefix, ' ');
     fragment += part.text;
     frame.fragmentSource = std::make_unique<source::SourceFile>(
-        token.range().begin().fileId(),
-        frame.runtime ? "<runtime-interpolation>" : "<interpolation-hole>",
+        token.range().begin().fileId(), frame.runtime ? "<runtime-interpolation>" : "<interpolation-hole>",
         std::move(fragment));
     lexer::Lexer lexer(*frame.fragmentSource, parser_.diagnostics_);
     frame.fragmentTokens = lexer.lexAll();
     frame.outerTokens = parser_.tokens_;
     frame.outerIndex = parser_.index_;
     frame.outerQuestionIndex = std::move(parser_.conditionalQuestionIndex_);
-    frame.outerComprehensionDelimiterIndex =
-        std::move(parser_.comprehensionDelimiterIndex_);
+    frame.outerComprehensionDelimiterIndex = std::move(parser_.comprehensionDelimiterIndex_);
     frame.outerPendingGenericGreater = parser_.pendingGenericGreater_;
     parser_.tokens_ = std::span<const lexer::Token>(frame.fragmentTokens);
     parser_.index_ = 0;
@@ -865,16 +996,13 @@ void Parser::PostfixIterationMachine::restoreInterpolationParser(InterpolationFr
     parser_.tokens_ = frame.outerTokens;
     parser_.index_ = frame.outerIndex;
     parser_.conditionalQuestionIndex_ = std::move(frame.outerQuestionIndex);
-    parser_.comprehensionDelimiterIndex_ =
-        std::move(frame.outerComprehensionDelimiterIndex);
+    parser_.comprehensionDelimiterIndex_ = std::move(frame.outerComprehensionDelimiterIndex);
     parser_.pendingGenericGreater_ = frame.outerPendingGenericGreater;
     frame.fragmentTokens.clear();
     frame.fragmentSource.reset();
 }
 
-void Parser::PostfixIterationMachine::scheduleInterpolation(
-    std::size_t frameIndex,
-    std::size_t resultSlot)
+void Parser::PostfixIterationMachine::scheduleInterpolation(std::size_t frameIndex, std::size_t resultSlot)
 {
     InterpolationFrame& frame = interpolationFrames_[frameIndex];
     while (frame.partIndex < frame.parts.size())
@@ -893,8 +1021,7 @@ void Parser::PostfixIterationMachine::scheduleInterpolation(
         if (frame.runtime && !part.text.empty())
         {
             ast::AstNode* piece = parser_.makeInterpolationStringLiteral(*frame.token, part.text);
-            frame.runtimeResult = parser_.makeBinaryExpression(
-                TokenKind::Plus, frame.runtimeResult, piece);
+            frame.runtimeResult = parser_.makeBinaryExpression(TokenKind::Plus, frame.runtimeResult, piece);
             frame.runtimeResult->setRange(frame.token->range());
         }
         ++frame.partIndex;
@@ -909,32 +1036,39 @@ void Parser::PostfixIterationMachine::finishInterpolationHole(Work work)
     const bool hasTrailingTokens = !parser_.at(TokenKind::EndOfFile);
     restoreInterpolationParser(frame);
     if (frame.runtime && hasTrailingTokens)
+    {
         parser_.diagnostics_.report(diagnostics::DiagnosticId::ExpectedExpression,
-            diagnostics::DiagnosticSeverity::Error, frame.token->range(),
-            "interpolation hole must contain exactly one expression");
-    if (hole == nullptr) hole = parser_.makeErrorExpression();
+                                    diagnostics::DiagnosticSeverity::Error, frame.token->range(),
+                                    "interpolation hole must contain exactly one expression");
+    }
+    if (hole == nullptr)
+    {
+        hole = parser_.makeErrorExpression();
+    }
     if (frame.runtime)
     {
-        ast::AstNode* piece = parser_.formatRuntimeInterpolationHole(
-            *frame.token, frame.parts[frame.partIndex], hole);
-        frame.runtimeResult = parser_.makeBinaryExpression(
-            TokenKind::Plus, frame.runtimeResult, piece);
+        ast::AstNode* piece = parser_.formatRuntimeInterpolationHole(*frame.token, frame.parts[frame.partIndex], hole);
+        frame.runtimeResult = parser_.makeBinaryExpression(TokenKind::Plus, frame.runtimeResult, piece);
         frame.runtimeResult->setRange(frame.token->range());
     }
-    else frame.staticNode->addChild(hole);
+    else
+    {
+        frame.staticNode->addChild(hole);
+    }
     ++frame.partIndex;
     scheduleInterpolation(work.frameIndex, work.resultSlot);
 }
 
-void Parser::PostfixIterationMachine::startInterpolationToken(
-    Work work,
-    const lexer::Token& token)
+void Parser::PostfixIterationMachine::startInterpolationToken(Work work, const lexer::Token& token)
 {
     std::string value;
-    if (const auto* decoded = std::get_if<std::string>(&token.value())) value = *decoded;
+    if (const auto* decoded = std::get_if<std::string>(&token.value()))
+    {
+        value = *decoded;
+    }
     parser_.consume();
-    ast::AstNode* node = parser_.arena_.make<ast::AstNode>(
-        ast::AstNodeKind::InterpolatedStringExpression, token.range());
+    ast::AstNode* node =
+        parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::InterpolatedStringExpression, token.range());
     node->setTokenKind(token.kind());
     node->setText(value);
     interpolationFrames_.emplace_back();
@@ -946,16 +1080,17 @@ void Parser::PostfixIterationMachine::startInterpolationToken(
     if (!language::parseStaticInterpolation(value, frame.parts, error))
     {
         parser_.diagnostics_.report(diagnostics::DiagnosticId::InvalidStringLiteral,
-            diagnostics::DiagnosticSeverity::Error, token.range(), std::move(error));
+                                    diagnostics::DiagnosticSeverity::Error, token.range(), std::move(error));
         node->setIntegerValue(0U);
         complete(work.resultSlot, node);
         return;
     }
     node->setIntegerValue(frame.parts.size());
-    frame.runtime = !std::ranges::all_of(
-        frame.parts, language::builtinStaticInterpolationHoleSupported);
+    frame.runtime = !std::ranges::all_of(frame.parts, language::builtinStaticInterpolationHoleSupported);
     if (frame.runtime)
+    {
         frame.runtimeResult = parser_.makeInterpolationStringLiteral(token, "");
+    }
     scheduleInterpolation(frameIndex, work.resultSlot);
 }
 
@@ -964,15 +1099,14 @@ void Parser::PostfixIterationMachine::startLoop(Work work)
     work.beginIndex = parser_.index_;
     parser_.consume();
     if (parser_.at(TokenKind::Identifier) && parser_.peek().kind() == TokenKind::LeftBrace)
+    {
         work.text = std::string(parser_.consume().lexeme());
+    }
     if (!parser_.at(TokenKind::LeftBrace))
     {
         parser_.diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedToken,
-            diagnostics::DiagnosticSeverity::Error,
-            parser_.current().range(),
-            "expected '{' after loop expression" +
-                (work.text.empty() ? std::string{} : " label '" + work.text + "'"));
+            diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error, parser_.current().range(),
+            "expected '{' after loop expression" + (work.text.empty() ? std::string{} : " label '" + work.text + "'"));
     }
     if (resumable_)
     {
@@ -983,12 +1117,10 @@ void Parser::PostfixIterationMachine::startLoop(Work work)
     finishLoopBody(std::move(work), parser_.parseBlock());
 }
 
-void Parser::PostfixIterationMachine::finishLoopBody(
-    Work work,
-    ast::AstNode* body)
+void Parser::PostfixIterationMachine::finishLoopBody(Work work, ast::AstNode* body)
 {
-    ast::AstNode* loop = parser_.arena_.make<ast::AstNode>(
-        ast::AstNodeKind::LoopExpression, parser_.tokenRangeFrom(work.beginIndex));
+    ast::AstNode* loop =
+        parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::LoopExpression, parser_.tokenRangeFrom(work.beginIndex));
     loop->setFirst(body);
     loop->setText(std::move(work.text));
     complete(work.resultSlot, loop);
@@ -1017,13 +1149,9 @@ void Parser::PostfixIterationMachine::finishComprehensionBuilder(Work work)
 
     if (!parser_.at(TokenKind::LeftBrace))
     {
-        parser_.diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedToken,
-            diagnostics::DiagnosticSeverity::Error,
-            parser_.current().range(),
-            "expected '{' after comprehension builder");
-        ast::AstNode* body = parser_.arena_.make<ast::AstNode>(
-            ast::AstNodeKind::BlockStatement, work.range);
+        parser_.diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                                    parser_.current().range(), "expected '{' after comprehension builder");
+        ast::AstNode* body = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, work.range);
         finishComprehensionBody(std::move(work), body);
         return;
     }
@@ -1037,9 +1165,7 @@ void Parser::PostfixIterationMachine::finishComprehensionBuilder(Work work)
     finishComprehensionBody(std::move(work), parser_.parseBlock());
 }
 
-void Parser::PostfixIterationMachine::finishComprehensionBody(
-    Work work,
-    ast::AstNode* body)
+void Parser::PostfixIterationMachine::finishComprehensionBody(Work work, ast::AstNode* body)
 {
     assert(!parser_.comprehensionContexts_.empty());
     assert(parser_.comprehensionContexts_.back().builderName == work.text);
@@ -1047,28 +1173,22 @@ void Parser::PostfixIterationMachine::finishComprehensionBody(
     parser_.comprehensionContexts_.pop_back();
 
     const SourceRange range = parser_.tokenRangeFrom(work.beginIndex);
-    ast::AstNode* loopBody = parser_.arena_.make<ast::AstNode>(
-        ast::AstNodeKind::BlockStatement, range);
-    ast::TypeSyntax* inferred = parser_.arena_.make<ast::TypeSyntax>(
-        range, TokenKind::KwVar, std::string("var"));
-    ast::AstNode* builderDeclaration = parser_.makeVariableDeclaration(
-        inferred, work.text, work.node, false);
+    ast::AstNode* loopBody = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, range);
+    ast::TypeSyntax* inferred = parser_.arena_.make<ast::TypeSyntax>(range, TokenKind::KwVar, std::string("var"));
+    ast::AstNode* builderDeclaration = parser_.makeVariableDeclaration(inferred, work.text, work.node, false);
     builderDeclaration->setAuxiliaryText("local:comprehension-builder");
     loopBody->addChild(builderDeclaration);
     loopBody->addChild(body);
 
-    ast::AstNode* finish = parser_.arena_.make<ast::AstNode>(
-        ast::AstNodeKind::BreakStatement, range);
+    ast::AstNode* finish = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::BreakStatement, range);
     finish->setText(work.label);
-    ast::AstNode* result = parser_.arena_.make<ast::AstNode>(
-        ast::AstNodeKind::MoveExpression, range);
+    ast::AstNode* result = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::MoveExpression, range);
     result->setFirst(parser_.makeIdentifierExpression(range, work.text));
     result->setAuxiliaryText("comprehension-result");
     finish->setFirst(result);
     loopBody->addChild(finish);
 
-    ast::AstNode* loop = parser_.arena_.make<ast::AstNode>(
-        ast::AstNodeKind::LoopExpression, range);
+    ast::AstNode* loop = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::LoopExpression, range);
     loop->setText(work.label);
     loop->setAuxiliaryText("comprehension:explicit-builder");
     loop->setFirst(loopBody);
@@ -1078,14 +1198,22 @@ void Parser::PostfixIterationMachine::finishComprehensionBody(
 bool Parser::PostfixIterationMachine::startReservedPrimary(Work& work)
 {
     if (parser_.startsParenthesizedBlock("match"))
-        { complete(work.resultSlot, parser_.parseMatchExpression()); return true; }
+    {
+        complete(work.resultSlot, parser_.parseMatchExpression());
+        return true;
+    }
     if (parser_.atContextualKeyword("loop") &&
         (parser_.peek().kind() == TokenKind::LeftBrace ||
-         (parser_.peek().kind() == TokenKind::Identifier &&
-          parser_.peek(2).kind() == TokenKind::LeftBrace)))
-        { startLoop(std::move(work)); return true; }
+         (parser_.peek().kind() == TokenKind::Identifier && parser_.peek(2).kind() == TokenKind::LeftBrace)))
+    {
+        startLoop(std::move(work));
+        return true;
+    }
     if (parser_.comprehensionExpressionStartsHere())
-        { startComprehension(std::move(work)); return true; }
+    {
+        startComprehension(std::move(work));
+        return true;
+    }
     return false;
 }
 
@@ -1094,13 +1222,18 @@ bool Parser::PostfixIterationMachine::startKeywordPrimary(Work& work)
     if (parser_.atContextualKeyword("nameof") && parser_.peek().kind() == TokenKind::LeftParen)
     {
         if (parser_.nameOfHasQualifiedGenericOperand())
-            { complete(work.resultSlot, parser_.parseNameOfExpression()); return true; }
+        {
+            complete(work.resultSlot, parser_.parseNameOfExpression());
+            return true;
+        }
         work.range = parser_.consume().range();
         parser_.expect(TokenKind::LeftParen, "'(' after 'nameof'");
         work.kind = WorkKind::FinishNameOf;
         work.childSlot = makeSlot();
         const std::size_t childSlot = work.childSlot;
-        work_.push_back(std::move(work)); scheduleChild(childSlot); return true;
+        work_.push_back(std::move(work));
+        scheduleChild(childSlot);
+        return true;
     }
     if ((parser_.atContextualKeyword("checked") || parser_.atContextualKeyword("saturating") ||
          parser_.atContextualKeyword("unchecked") || parser_.atContextualKeyword("wrapping")) &&
@@ -1108,10 +1241,14 @@ bool Parser::PostfixIterationMachine::startKeywordPrimary(Work& work)
     {
         const lexer::Token& policy = parser_.consume();
         work.kind = WorkKind::FinishOverflowPolicy;
-        work.range = policy.range(); work.text = std::string(policy.lexeme());
+        work.range = policy.range();
+        work.text = std::string(policy.lexeme());
         parser_.expect(TokenKind::LeftParen, "'(' after '" + work.text + "'");
-        work.childSlot = makeSlot(); const std::size_t childSlot = work.childSlot;
-        work_.push_back(std::move(work)); scheduleChild(childSlot); return true;
+        work.childSlot = makeSlot();
+        const std::size_t childSlot = work.childSlot;
+        work_.push_back(std::move(work));
+        scheduleChild(childSlot);
+        return true;
     }
     return false;
 }
@@ -1120,33 +1257,41 @@ bool Parser::PostfixIterationMachine::startAggregatePrimary(Work& work)
 {
     if (parser_.at(TokenKind::LeftBracket))
     {
-        work.kind = WorkKind::Collection; work.outerRange = parser_.consume().range();
-        work.node = parser_.arena_.make<ast::AstNode>(
-            ast::AstNodeKind::CollectionExpression, work.outerRange);
+        work.kind = WorkKind::Collection;
+        work.outerRange = parser_.consume().range();
+        work.node = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::CollectionExpression, work.outerRange);
         work.node->setAuxiliaryText("inferred-array-initializer");
         if (parser_.at(TokenKind::RightBracket))
         {
-            parser_.consume(); work.node->setRange(parser_.join(
-                work.outerRange, parser_.tokens_[parser_.index_ - 1U].range()));
-            complete(work.resultSlot, work.node); return true;
+            parser_.consume();
+            work.node->setRange(parser_.join(work.outerRange, parser_.tokens_[parser_.index_ - 1U].range()));
+            complete(work.resultSlot, work.node);
+            return true;
         }
         work.tokenKind = parser_.at(TokenKind::DotDot) ? parser_.consume().kind() : TokenKind::Invalid;
         if (work.tokenKind == TokenKind::DotDot)
+        {
             work.range = parser_.tokens_[parser_.index_ - 1U].range();
-        work.childSlot = makeSlot(); const std::size_t childSlot = work.childSlot;
-        work_.push_back(std::move(work)); scheduleChild(childSlot); return true;
+        }
+        work.childSlot = makeSlot();
+        const std::size_t childSlot = work.childSlot;
+        work_.push_back(std::move(work));
+        scheduleChild(childSlot);
+        return true;
     }
     if (parser_.at(TokenKind::LeftParen))
     {
-        work.kind = WorkKind::Grouping; work.outerRange = parser_.consume().range();
+        work.kind = WorkKind::Grouping;
+        work.outerRange = parser_.consume().range();
         if (parser_.at(TokenKind::RightParen))
         {
             ast::AstNode* tuple = parser_.arena_.make<ast::AstNode>(
-                ast::AstNodeKind::TupleExpression,
-                parser_.join(work.outerRange, parser_.consume().range()));
-            complete(work.resultSlot, tuple); return true;
+                ast::AstNodeKind::TupleExpression, parser_.join(work.outerRange, parser_.consume().range()));
+            complete(work.resultSlot, tuple);
+            return true;
         }
-        schedulePrimaryArgument(std::move(work), false); return true;
+        schedulePrimaryArgument(std::move(work), false);
+        return true;
     }
     return false;
 }
@@ -1154,14 +1299,15 @@ bool Parser::PostfixIterationMachine::startAggregatePrimary(Work& work)
 void Parser::PostfixIterationMachine::startPrimary(Work work)
 {
     if (startReservedPrimary(work) || startKeywordPrimary(work) || startAggregatePrimary(work))
+    {
         return;
+    }
     // L-091: direct-list-initialization `Type{ ... }` in expression position (e.g.
     // `std.unordered_set<std.u32string>{u32line}`).
     if (parser_.at(TokenKind::Identifier))
     {
         std::size_t afterType = parser_.index_;
-        if (parser_.scanTypeAt(parser_.index_, afterType) &&
-            afterType < parser_.tokens_.size() &&
+        if (parser_.scanTypeAt(parser_.index_, afterType) && afterType < parser_.tokens_.size() &&
             parser_.tokens_[afterType].kind() == TokenKind::LeftBrace)
         {
             ast::TypeSyntax* type = parser_.parseType();
@@ -1176,23 +1322,34 @@ void Parser::PostfixIterationMachine::startPrimary(Work work)
         }
     }
     if (ast::AstNode* literal = parser_.tryParseCStyleFloatingLiteral())
-        { complete(work.resultSlot, literal); return; }
+    {
+        complete(work.resultSlot, literal);
+        return;
+    }
     const lexer::Token& token = parser_.current();
     const auto kind = parser_.classifyPrimaryToken(token.kind());
     if (kind == ast::AstNodeKind::InterpolatedStringExpression)
-        { startInterpolationToken(std::move(work), token); return; }
+    {
+        startInterpolationToken(std::move(work), token);
+        return;
+    }
     if (kind.has_value())
-        { complete(work.resultSlot, parser_.makeTokenPrimaryExpression(token, *kind)); return; }
-    parser_.diagnostics_.report(diagnostics::DiagnosticId::ExpectedExpression,
-        diagnostics::DiagnosticSeverity::Error, token.range(), "expected expression");
-    if (!parser_.at(TokenKind::EndOfFile)) parser_.consume();
+    {
+        complete(work.resultSlot, parser_.makeTokenPrimaryExpression(token, *kind));
+        return;
+    }
+    parser_.diagnostics_.report(diagnostics::DiagnosticId::ExpectedExpression, diagnostics::DiagnosticSeverity::Error,
+                                token.range(), "expected expression");
+    if (!parser_.at(TokenKind::EndOfFile))
+    {
+        parser_.consume();
+    }
     complete(work.resultSlot, parser_.makeErrorExpression());
 }
 
 void Parser::PostfixIterationMachine::startPostfix(Work work)
 {
-    if (work.node == nullptr && work.childSlot == noSlot &&
-        !parser_.looksLikeClosedGenericTypeReference())
+    if (work.node == nullptr && work.childSlot == noSlot && !parser_.looksLikeClosedGenericTypeReference())
     {
         work.childSlot = makeSlot();
         const std::size_t primarySlot = work.childSlot;
@@ -1202,8 +1359,13 @@ void Parser::PostfixIterationMachine::startPostfix(Work work)
     }
     ast::AstNode* expression = work.node;
     if (expression == nullptr && work.childSlot != noSlot)
+    {
         expression = results_[work.childSlot].value;
-    if (expression == nullptr) expression = parser_.parsePostfixBaseExpression();
+    }
+    if (expression == nullptr)
+    {
+        expression = parser_.parsePostfixBaseExpression();
+    }
     if (expression == nullptr)
     {
         work.childSlot = makeSlot();
@@ -1215,48 +1377,58 @@ void Parser::PostfixIterationMachine::startPostfix(Work work)
     std::vector<ast::TypeSyntax*> genericArguments;
     const bool explicitGenerics = parser_.looksLikeGenericCallTypeArguments();
     // X4-04: a C++ variable template written as a value. / Una plantilla de variable C++ escrita como valor.
-    if (!explicitGenerics && (expression->kind() == ast::AstNodeKind::IdentifierExpression ||
-            expression->kind() == ast::AstNodeKind::MemberExpression) &&
+    if (!explicitGenerics &&
+        (expression->kind() == ast::AstNodeKind::IdentifierExpression ||
+         expression->kind() == ast::AstNodeKind::MemberExpression) &&
         parser_.looksLikeVariableTemplateArguments())
     {
         const SourceRange begin = expression->range();
         parser_.parseTypeArgumentList(genericArguments);
-        ast::AstNode* value = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::VariableTemplateExpression,
-            parser_.join(begin, parser_.tokens_[parser_.index_ - 1U].range()));
+        ast::AstNode* value =
+            parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::VariableTemplateExpression,
+                                              parser_.join(begin, parser_.tokens_[parser_.index_ - 1U].range()));
         value->setFirst(expression);
-        for (ast::TypeSyntax* type : genericArguments) value->addTypeSyntax(type);
+        for (ast::TypeSyntax* type : genericArguments)
+        {
+            value->addTypeSyntax(type);
+        }
         continuePostfix(std::move(work), value);
         return;
     }
-    if (explicitGenerics) parser_.parseTypeArgumentList(genericArguments);
+    if (explicitGenerics)
+    {
+        parser_.parseTypeArgumentList(genericArguments);
+    }
     if (parser_.consumeIf(TokenKind::LeftParen))
     {
-        ast::AstNode* call = parser_.arena_.make<ast::AstNode>(
-            ast::AstNodeKind::CallExpression, expression->range());
+        ast::AstNode* call = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::CallExpression, expression->range());
         call->setFirst(expression);
         call->setFlag(explicitGenerics);
-        for (ast::TypeSyntax* type : genericArguments) call->addTypeSyntax(type);
+        for (ast::TypeSyntax* type : genericArguments)
+        {
+            call->addTypeSyntax(type);
+        }
         work_.push_back({WorkKind::Call, work.resultSlot, noSlot, call});
         return;
     }
     if (!genericArguments.empty())
     {
-        parser_.diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken,
-            diagnostics::DiagnosticSeverity::Error, parser_.current().range(),
-            "generic type arguments in an expression must be followed by a call in Stage 44");
+        parser_.diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                                    parser_.current().range(),
+                                    "generic type arguments in an expression must be followed by a call in Stage 44");
         complete(work.resultSlot, expression);
         return;
     }
     continuePostfix(std::move(work), expression);
 }
 
-void Parser::PostfixIterationMachine::continuePostfix(
-    Work work,
-    ast::AstNode* expression)
+void Parser::PostfixIterationMachine::continuePostfix(Work work, ast::AstNode* expression)
 {
     work.node = expression;
     if (parser_.consumeIf(TokenKind::LeftBracket))
+    {
         work_.push_back(Work{WorkKind::Index, work.resultSlot, noSlot, expression});
+    }
     else if (parser_.at(TokenKind::QuestionBracket))
     {
         parser_.consume();
@@ -1265,27 +1437,35 @@ void Parser::PostfixIterationMachine::continuePostfix(
         work_.push_back(std::move(index));
     }
     else if (parser_.at(TokenKind::QuestionDot))
-        work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot,
-            parser_.parseNullConditionalMemberSuffix(expression)});
+    {
+        work_.push_back(
+            {WorkKind::Postfix, work.resultSlot, noSlot, parser_.parseNullConditionalMemberSuffix(expression)});
+    }
     else if (parser_.at(TokenKind::Dot) || parser_.at(TokenKind::Arrow))
-        work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot,
-            parser_.parseMemberSuffix(expression)});
+    {
+        work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, parser_.parseMemberSuffix(expression)});
+    }
     else if (parser_.at(TokenKind::PlusPlus) || parser_.at(TokenKind::MinusMinus))
-        work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot,
-            parser_.parsePostfixOperatorSuffix(expression)});
+    {
+        work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, parser_.parsePostfixOperatorSuffix(expression)});
+    }
     else if (parser_.at(TokenKind::Question) && !parser_.questionBeginsConditional())
-        work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot,
-            parser_.parseResultPropagationSuffix(expression)});
+    {
+        work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, parser_.parseResultPropagationSuffix(expression)});
+    }
     else if (parser_.atContextualKeyword("with"))
     {
         const SourceRange keyword = parser_.consume().range();
-        ast::AstNode* with = parser_.arena_.make<ast::AstNode>(
-            ast::AstNodeKind::WithExpression, parser_.join(expression->range(), keyword));
+        ast::AstNode* with = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::WithExpression,
+                                                               parser_.join(expression->range(), keyword));
         with->setFirst(expression);
         parser_.expect(TokenKind::LeftBrace, "'{' after with");
         work_.push_back({WorkKind::With, work.resultSlot, noSlot, with});
     }
-    else complete(work.resultSlot, expression);
+    else
+    {
+        complete(work.resultSlot, expression);
+    }
 }
 
 ast::AstNode* Parser::PostfixIterationMachine::finishArgument(Work& work)
@@ -1300,33 +1480,41 @@ ast::AstNode* Parser::PostfixIterationMachine::finishArgument(Work& work)
     }
     if (work.flag)
     {
-        ast::AstNode* wrapper = parser_.arena_.make<ast::AstNode>(
-            ast::AstNodeKind::UnaryExpression, work.range);
+        ast::AstNode* wrapper = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::UnaryExpression, work.range);
         wrapper->setTokenKind(TokenKind::Amp);
         wrapper->setFirst(argument);
         wrapper->setAuxiliaryText("pass:" + work.text);
-        if (argument != nullptr) wrapper->setRange(parser_.join(work.range, argument->range()));
+        if (argument != nullptr)
+        {
+            wrapper->setRange(parser_.join(work.range, argument->range()));
+        }
         argument = wrapper;
     }
     if (argument != nullptr && !work.auxiliaryText.empty())
+    {
         argument->setArgumentName(work.auxiliaryText);
+    }
     return argument;
 }
 
 void Parser::PostfixIterationMachine::finishCall(Work& work)
 {
     parser_.expect(TokenKind::RightParen, "')'");
-    work.node->setRange(SourceRange(work.node->first()->range().begin(),
-        parser_.tokens_[parser_.index_ - 1].range().end()));
+    work.node->setRange(
+        SourceRange(work.node->first()->range().begin(), parser_.tokens_[parser_.index_ - 1].range().end()));
     ast::AstNode* callee = work.node->first();
     if (callee->kind() == ast::AstNodeKind::IdentifierExpression && callee->typeSyntax() == nullptr)
     {
         const std::string& name = callee->text();
         if (name == "assert" || name == "unreachable" || name == "assume" || name == "panic")
+        {
             work.node->setAuxiliaryText("builtin-" + name);
+        }
         // L-062: C's variadic-argument operations are compiler intrinsics.
         else if (name == "va_start" || name == "va_end" || name == "va_copy" || name == "va_arg")
+        {
             work.node->setAuxiliaryText("builtin-" + name);
+        }
     }
     work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, work.node});
 }
@@ -1336,23 +1524,33 @@ void Parser::PostfixIterationMachine::continueCall(Work work)
     if (work.childSlot != noSlot)
     {
         ast::AstNode* argument = finishArgument(work);
-        if (argument != nullptr) work.node->addChild(argument);
+        if (argument != nullptr)
+        {
+            work.node->addChild(argument);
+        }
         work.childSlot = noSlot;
         work.text.clear();
         work.auxiliaryText.clear();
         work.flag = false;
-        if (!parser_.consumeIf(TokenKind::Comma)) { finishCall(work); return; }
+        if (!parser_.consumeIf(TokenKind::Comma))
+        {
+            finishCall(work);
+            return;
+        }
     }
     if (parser_.at(TokenKind::RightParen) || parser_.at(TokenKind::EndOfFile))
-    { finishCall(work); return; }
+    {
+        finishCall(work);
+        return;
+    }
     if (parser_.at(TokenKind::Identifier) && parser_.peek().kind() == TokenKind::Colon)
     {
         work.auxiliaryText = std::string(parser_.consume().lexeme());
         parser_.consume();
     }
-    const bool reference = (parser_.atContextualKeyword("ref") || parser_.atContextualKeyword("out") ||
-        parser_.at(TokenKind::KwIn)) && parser_.peek().kind() != TokenKind::Comma &&
-        parser_.peek().kind() != TokenKind::RightParen;
+    const bool reference =
+        (parser_.atContextualKeyword("ref") || parser_.atContextualKeyword("out") || parser_.at(TokenKind::KwIn)) &&
+        parser_.peek().kind() != TokenKind::Comma && parser_.peek().kind() != TokenKind::RightParen;
     if (reference)
     {
         const lexer::Token& keyword = parser_.consume();
@@ -1367,20 +1565,27 @@ void Parser::PostfixIterationMachine::continueCall(Work work)
     std::size_t cursor = parser_.index_;
     const auto& tokens = parser_.tokens_;
     const bool typeArgument = !reference && work.auxiliaryText.empty() && cursor < tokens.size() &&
-        lexer::isBuiltinTypeKeyword(tokens[cursor].kind()) && [&] {
-            for (++cursor; cursor < tokens.size() && tokens[cursor].kind() == TokenKind::Star; ++cursor) {}
-            return cursor < tokens.size() && (tokens[cursor].kind() == TokenKind::Comma ||
-                                              tokens[cursor].kind() == TokenKind::RightParen);
-        }();
+                              lexer::isBuiltinTypeKeyword(tokens[cursor].kind()) && [&]
+    {
+        for (++cursor; cursor < tokens.size() && tokens[cursor].kind() == TokenKind::Star; ++cursor)
+        {
+        }
+        return cursor < tokens.size() &&
+               (tokens[cursor].kind() == TokenKind::Comma || tokens[cursor].kind() == TokenKind::RightParen);
+    }();
     if (typeArgument)
     {
         const SourceRange start = tokens[parser_.index_].range();
         ast::TypeSyntax* type = parser_.parseType();
-        ast::AstNode* argument = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::TypeArgumentExpression,
-            parser_.join(start, tokens[parser_.index_ - 1].range()));
+        ast::AstNode* argument = parser_.arena_.make<ast::AstNode>(
+            ast::AstNodeKind::TypeArgumentExpression, parser_.join(start, tokens[parser_.index_ - 1].range()));
         argument->setTypeSyntax(type);
         work.node->addChild(argument);
-        if (!parser_.consumeIf(TokenKind::Comma)) { finishCall(work); return; }
+        if (!parser_.consumeIf(TokenKind::Comma))
+        {
+            finishCall(work);
+            return;
+        }
         work_.push_back(work);
         return;
     }
@@ -1398,7 +1603,10 @@ void Parser::PostfixIterationMachine::continueCall(Work work)
 
 void Parser::PostfixIterationMachine::appendIndex(Work& work, ast::AstNode* value)
 {
-    if (value != nullptr) work.children.push_back(value);
+    if (value != nullptr)
+    {
+        work.children.push_back(value);
+    }
     work.childSlot = noSlot;
     work.first = nullptr;
 }
@@ -1407,13 +1615,21 @@ void Parser::PostfixIterationMachine::finishIndex(Work& work)
 {
     parser_.expect(TokenKind::RightBracket, "']'");
     ast::AstNode* node = parser_.arena_.make<ast::AstNode>(
-        work.flag ? ast::AstNodeKind::NullConditionalIndexExpression
-                  : ast::AstNodeKind::IndexExpression,
+        work.flag ? ast::AstNodeKind::NullConditionalIndexExpression : ast::AstNodeKind::IndexExpression,
         SourceRange(work.node->range().begin(), parser_.tokens_[parser_.index_ - 1].range().end()));
-    if (work.flag) node->setTokenKind(TokenKind::QuestionBracket);
+    if (work.flag)
+    {
+        node->setTokenKind(TokenKind::QuestionBracket);
+    }
     node->setFirst(work.node);
-    if (!work.children.empty()) node->setSecond(work.children.front());
-    for (ast::AstNode* index : work.children) node->addChild(index);
+    if (!work.children.empty())
+    {
+        node->setSecond(work.children.front());
+    }
+    for (ast::AstNode* index : work.children)
+    {
+        node->addChild(index);
+    }
     work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, node});
 }
 
@@ -1438,9 +1654,10 @@ void Parser::PostfixIterationMachine::continueIndex(Work work)
         }
         if (work.text == "range")
         {
-            ast::AstNode* range = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::RangeExpression,
+            ast::AstNode* range = parser_.arena_.make<ast::AstNode>(
+                ast::AstNodeKind::RangeExpression,
                 SourceRange(work.first != nullptr ? work.first->range().begin() : work.range.begin(),
-                    value != nullptr ? value->range().end() : work.range.end()));
+                            value != nullptr ? value->range().end() : work.range.end()));
             range->setTokenKind(TokenKind::DotDot);
             range->setFirst(work.first);
             range->setSecond(value);
@@ -1449,10 +1666,17 @@ void Parser::PostfixIterationMachine::continueIndex(Work work)
             work.text.clear();
         }
         appendIndex(work, value);
-        if (!parser_.consumeIf(TokenKind::Comma)) { finishIndex(work); return; }
+        if (!parser_.consumeIf(TokenKind::Comma))
+        {
+            finishIndex(work);
+            return;
+        }
     }
     if (parser_.at(TokenKind::RightBracket) || parser_.at(TokenKind::EndOfFile))
-    { finishIndex(work); return; }
+    {
+        finishIndex(work);
+        return;
+    }
     if (parser_.at(TokenKind::DotDot))
     {
         work.range = parser_.consume().range();
@@ -1484,8 +1708,8 @@ void Parser::PostfixIterationMachine::continueWith(Work work)
         if (!parser_.consumeIf(TokenKind::Comma))
         {
             parser_.expect(TokenKind::RightBrace, "'}' after with expression");
-            work.node->setRange(SourceRange(work.node->first()->range().begin(),
-                parser_.tokens_[parser_.index_ - 1].range().end()));
+            work.node->setRange(
+                SourceRange(work.node->first()->range().begin(), parser_.tokens_[parser_.index_ - 1].range().end()));
             work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, work.node});
             return;
         }
@@ -1493,8 +1717,8 @@ void Parser::PostfixIterationMachine::continueWith(Work work)
     if (parser_.at(TokenKind::RightBrace) || parser_.at(TokenKind::EndOfFile))
     {
         parser_.expect(TokenKind::RightBrace, "'}' after with expression");
-        work.node->setRange(SourceRange(work.node->first()->range().begin(),
-            parser_.tokens_[parser_.index_ - 1].range().end()));
+        work.node->setRange(
+            SourceRange(work.node->first()->range().begin(), parser_.tokens_[parser_.index_ - 1].range().end()));
         work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, work.node});
         return;
     }
@@ -1516,7 +1740,10 @@ void Parser::PostfixIterationMachine::continueNewArguments(Work work)
     if (work.childSlot != noSlot)
     {
         ast::AstNode* argument = finishArgument(work);
-        if (argument != nullptr) work.node->addChild(argument);
+        if (argument != nullptr)
+        {
+            work.node->addChild(argument);
+        }
         work.childSlot = noSlot;
         work.text.clear();
         work.auxiliaryText.clear();
@@ -1524,9 +1751,12 @@ void Parser::PostfixIterationMachine::continueNewArguments(Work work)
         if (!parser_.consumeIf(TokenKind::Comma))
         {
             parser_.expect(TokenKind::RightParen, work.label);
-            work.node->setRange(SourceRange(
-                work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
-            if (work.first != nullptr) work.node->addChild(work.first);
+            work.node->setRange(
+                SourceRange(work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
+            if (work.first != nullptr)
+            {
+                work.node->addChild(work.first);
+            }
             ast::AstNode* creation = work.node;
             work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, creation});
             return;
@@ -1535,9 +1765,11 @@ void Parser::PostfixIterationMachine::continueNewArguments(Work work)
     if (parser_.at(TokenKind::RightParen) || parser_.at(TokenKind::EndOfFile))
     {
         parser_.expect(TokenKind::RightParen, work.label);
-        work.node->setRange(SourceRange(
-            work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
-        if (work.first != nullptr) work.node->addChild(work.first);
+        work.node->setRange(SourceRange(work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
+        if (work.first != nullptr)
+        {
+            work.node->addChild(work.first);
+        }
         ast::AstNode* creation = work.node;
         work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, creation});
         return;
@@ -1563,19 +1795,28 @@ void Parser::PostfixIterationMachine::continuePlacementNew(Work work)
     {
         if (parser_.atContextualKeyword("trailing") && parser_.peek().kind() == TokenKind::Colon)
         {
-            parser_.consume(); parser_.consume();
-            work.precedence = 2; work.childSlot = makeSlot();
+            parser_.consume();
+            parser_.consume();
+            work.precedence = 2;
+            work.childSlot = makeSlot();
             const std::size_t child = work.childSlot;
-            work_.push_back(std::move(work)); scheduleChild(child); return;
+            work_.push_back(std::move(work));
+            scheduleChild(child);
+            return;
         }
         if (parser_.atContextualKeyword("failure") && parser_.peek().kind() == TokenKind::Colon)
         {
-            parser_.consume(); parser_.consume();
+            parser_.consume();
+            parser_.consume();
             if (parser_.atContextualKeyword("panic") || parser_.atContextualKeyword("result") ||
                 parser_.atContextualKeyword("throws") || parser_.at(TokenKind::KwNull))
+            {
                 work.auxiliaryText = std::string(parser_.consume().lexeme());
-            else parser_.expect(TokenKind::Colon,
-                "'panic', 'null', 'result' or 'throws' after 'failure:'");
+            }
+            else
+            {
+                parser_.expect(TokenKind::Colon, "'panic', 'null', 'result' or 'throws' after 'failure:'");
+            }
             continue;
         }
         parser_.expect(TokenKind::Colon, "':' after placement option");
@@ -1583,17 +1824,29 @@ void Parser::PostfixIterationMachine::continuePlacementNew(Work work)
     }
     parser_.expect(TokenKind::RightParen, "')' after placement storage");
     work.typeSyntax = parser_.parseAllocationElementType();
-    ast::AstNode* creation = parser_.arena_.make<ast::AstNode>(
-        ast::AstNodeKind::PlacementConstructionExpression, work.range);
-    creation->setFirst(work.first); creation->setTypeSyntax(work.typeSyntax);
-    if (work.node != nullptr) creation->setAuxiliaryText("trailing");
-    if (!work.auxiliaryText.empty()) creation->setAllocatorFailureProfile(work.auxiliaryText);
-    if (work.auxiliaryText == "result") parser_.attachPlacementResultType(creation, work.typeSyntax);
+    ast::AstNode* creation =
+        parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::PlacementConstructionExpression, work.range);
+    creation->setFirst(work.first);
+    creation->setTypeSyntax(work.typeSyntax);
+    if (work.node != nullptr)
+    {
+        creation->setAuxiliaryText("trailing");
+    }
+    if (!work.auxiliaryText.empty())
+    {
+        creation->setAllocatorFailureProfile(work.auxiliaryText);
+    }
+    if (work.auxiliaryText == "result")
+    {
+        parser_.attachPlacementResultType(creation, work.typeSyntax);
+    }
     if (!parser_.expect(TokenKind::LeftParen, "'(' after placement construction type"))
     {
-        if (work.node != nullptr) creation->addChild(work.node);
-        creation->setRange(SourceRange(
-            work.range.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
+        if (work.node != nullptr)
+        {
+            creation->addChild(work.node);
+        }
+        creation->setRange(SourceRange(work.range.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
         complete(work.resultSlot, creation);
         return;
     }
@@ -1610,36 +1863,43 @@ void Parser::PostfixIterationMachine::finishArrayGroup(Work& work)
     if (work.children.size() > 1U)
     {
         if (work.node->first() != nullptr || !work.ranges.empty())
+        {
             parser_.diagnostics_.report(diagnostics::DiagnosticId::UnexpectedToken,
-                diagnostics::DiagnosticSeverity::Error, work.children.front()->range(),
-                "a rectangular allocation uses one counted bracket group");
-        work.node->setAuxiliaryText("range-array-allocation:" +
-            std::to_string(work.children.size()));
+                                        diagnostics::DiagnosticSeverity::Error, work.children.front()->range(),
+                                        "a rectangular allocation uses one counted bracket group");
+        }
+        work.node->setAuxiliaryText("range-array-allocation:" + std::to_string(work.children.size()));
         work.node->setFirst(work.children.front());
         for (std::size_t index = 1; index < work.children.size(); ++index)
+        {
             work.node->addChild(work.children[index]);
+        }
     }
-    else if (work.node->first() == nullptr) work.node->setFirst(work.children.front());
-    else parser_.diagnostics_.report(diagnostics::DiagnosticId::UnexpectedToken,
-        diagnostics::DiagnosticSeverity::Error, work.children.front()->range(),
-        "dynamic jagged allocation accepts exactly one counted dimension");
+    else if (work.node->first() == nullptr)
+    {
+        work.node->setFirst(work.children.front());
+    }
+    else
+    {
+        parser_.diagnostics_.report(diagnostics::DiagnosticId::UnexpectedToken, diagnostics::DiagnosticSeverity::Error,
+                                    work.children.front()->range(),
+                                    "dynamic jagged allocation accepts exactly one counted dimension");
+    }
     work.children.clear();
 }
 
 void Parser::PostfixIterationMachine::finishArrayNew(Work work)
 {
-    const bool inferred = work.ordinal == 0 && !work.ranges.empty() &&
-        parser_.at(TokenKind::LeftBrace);
+    const bool inferred = work.ordinal == 0 && !work.ranges.empty() && parser_.at(TokenKind::LeftBrace);
     const std::size_t modifiers = inferred ? work.ranges.size() - 1U : work.ranges.size();
     for (std::size_t index = 0; index < modifiers; ++index)
     {
         const SourceRange& range = work.ranges[index];
-        work.typeSyntax->addModifier(ast::TypeModifierSyntax{
-            ast::TypeModifierSyntaxKind::DynamicArray, nullptr, range});
+        work.typeSyntax->addModifier(
+            ast::TypeModifierSyntax{ast::TypeModifierSyntaxKind::DynamicArray, nullptr, range});
         work.typeSyntax->setRange(parser_.join(work.typeSyntax->range(), range));
     }
-    const bool explicitInitializer = work.ordinal == 1 && work.ranges.empty() &&
-        parser_.at(TokenKind::LeftBrace);
+    const bool explicitInitializer = work.ordinal == 1 && work.ranges.empty() && parser_.at(TokenKind::LeftBrace);
     if (inferred || explicitInitializer)
     {
         parser_.consume();
@@ -1649,11 +1909,12 @@ void Parser::PostfixIterationMachine::finishArrayNew(Work work)
         return;
     }
     if (work.ordinal == 0)
+    {
         parser_.diagnostics_.report(diagnostics::DiagnosticId::ExpectedExpression,
-            diagnostics::DiagnosticSeverity::Error, work.node->range(),
-            "dynamic array allocation requires one count or an aggregate initializer");
-    work.node->setRange(SourceRange(
-        work.range.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
+                                    diagnostics::DiagnosticSeverity::Error, work.node->range(),
+                                    "dynamic array allocation requires one count or an aggregate initializer");
+    }
+    work.node->setRange(SourceRange(work.range.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
     complete(work.resultSlot, work.node);
 }
 
@@ -1665,8 +1926,11 @@ void Parser::PostfixIterationMachine::continueArrayNew(Work work)
         work.childSlot = noSlot;
         if (parser_.consumeIf(TokenKind::Comma))
         {
-            work.childSlot = makeSlot(); const std::size_t child = work.childSlot;
-            work_.push_back(std::move(work)); scheduleChild(child); return;
+            work.childSlot = makeSlot();
+            const std::size_t child = work.childSlot;
+            work_.push_back(std::move(work));
+            scheduleChild(child);
+            return;
         }
         parser_.expect(TokenKind::RightBracket, "']'");
         finishArrayGroup(work);
@@ -1679,8 +1943,11 @@ void Parser::PostfixIterationMachine::continueArrayNew(Work work)
             work.ranges.push_back(parser_.join(left, parser_.consume().range()));
             continue;
         }
-        work.childSlot = makeSlot(); const std::size_t child = work.childSlot;
-        work_.push_back(std::move(work)); scheduleChild(child); return;
+        work.childSlot = makeSlot();
+        const std::size_t child = work.childSlot;
+        work_.push_back(std::move(work));
+        scheduleChild(child);
+        return;
     }
     finishArrayNew(std::move(work));
 }
@@ -1689,13 +1956,15 @@ void Parser::PostfixIterationMachine::continueArrayInitializer(Work work)
 {
     if (work.childSlot != noSlot)
     {
-        if (ast::AstNode* value = results_[work.childSlot].value) work.node->addChild(value);
+        if (ast::AstNode* value = results_[work.childSlot].value)
+        {
+            work.node->addChild(value);
+        }
         work.childSlot = noSlot;
         if (!parser_.consumeIf(TokenKind::Comma) || parser_.at(TokenKind::RightBrace))
         {
             parser_.expect(TokenKind::RightBrace, "'}'");
-            work.node->setRange(SourceRange(
-                work.range.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
+            work.node->setRange(SourceRange(work.range.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
             complete(work.resultSlot, work.node);
             return;
         }
@@ -1703,13 +1972,14 @@ void Parser::PostfixIterationMachine::continueArrayInitializer(Work work)
     if (parser_.at(TokenKind::RightBrace) || parser_.at(TokenKind::EndOfFile))
     {
         parser_.expect(TokenKind::RightBrace, "'}'");
-        work.node->setRange(SourceRange(
-            work.range.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
+        work.node->setRange(SourceRange(work.range.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
         complete(work.resultSlot, work.node);
         return;
     }
-    work.childSlot = makeSlot(); const std::size_t child = work.childSlot;
-    work_.push_back(std::move(work)); scheduleChild(child);
+    work.childSlot = makeSlot();
+    const std::size_t child = work.childSlot;
+    work_.push_back(std::move(work));
+    scheduleChild(child);
 }
 
 void Parser::PostfixIterationMachine::startNewExpression(Work work)
@@ -1717,52 +1987,58 @@ void Parser::PostfixIterationMachine::startNewExpression(Work work)
     const SourceRange start = parser_.consume().range();
     if (parser_.at(TokenKind::LeftParen) && parser_.peek().kind() == TokenKind::RightParen)
     {
-        parser_.consume(); parser_.consume();
-        ast::AstNode* creation = parser_.arena_.make<ast::AstNode>(
-            ast::AstNodeKind::ObjectCreationExpression, start);
+        parser_.consume();
+        parser_.consume();
+        ast::AstNode* creation = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::ObjectCreationExpression, start);
         creation->setAuxiliaryText("target-typed");
         creation->setRange(parser_.join(start, parser_.tokens_[parser_.index_ - 1U].range()));
-        work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, creation}); return;
+        work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, creation});
+        return;
     }
     if (parser_.consumeIf(TokenKind::LeftParen))
     {
         if (parser_.parenthesizedNewIsPlacement())
         {
             Work placement{WorkKind::PlacementNew, work.resultSlot, makeSlot()};
-            placement.range = start; const std::size_t child = placement.childSlot;
-            work_.push_back(std::move(placement)); scheduleChild(child); return;
+            placement.range = start;
+            const std::size_t child = placement.childSlot;
+            work_.push_back(std::move(placement));
+            scheduleChild(child);
+            return;
         }
-        ast::AstNode* creation = parser_.arena_.make<ast::AstNode>(
-            ast::AstNodeKind::ObjectCreationExpression, start);
+        ast::AstNode* creation = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::ObjectCreationExpression, start);
         creation->setAuxiliaryText("target-typed");
         Work arguments{WorkKind::NewArguments, work.resultSlot, noSlot, creation};
         arguments.range = start;
         arguments.outerRange = start;
         arguments.label = "')' after target-typed new arguments";
-        continueNewArguments(std::move(arguments)); return;
+        continueNewArguments(std::move(arguments));
+        return;
     }
     ast::TypeSyntax* type = parser_.parseAllocationElementType();
     if (parser_.consumeIf(TokenKind::LeftParen))
     {
-        ast::AstNode* creation = parser_.arena_.make<ast::AstNode>(
-            ast::AstNodeKind::ObjectCreationExpression, start);
+        ast::AstNode* creation = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::ObjectCreationExpression, start);
         creation->setTypeSyntax(type);
         Work arguments{WorkKind::NewArguments, work.resultSlot, noSlot, creation};
         arguments.range = start;
         arguments.outerRange = start;
         arguments.label = "')'";
-        continueNewArguments(std::move(arguments)); return;
+        continueNewArguments(std::move(arguments));
+        return;
     }
     ast::AstNode* node = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::NewExpression, start);
     node->setTypeSyntax(type);
     if (!parser_.at(TokenKind::LeftBracket))
     {
         node->setRange(SourceRange(start.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
-        complete(work.resultSlot, node); return;
+        complete(work.resultSlot, node);
+        return;
     }
     node->setFlag(true);
     Work array{WorkKind::ArrayNew, work.resultSlot, noSlot, node};
-    array.range = start; array.typeSyntax = type;
+    array.range = start;
+    array.typeSyntax = type;
     continueArrayNew(std::move(array));
 }
-}
+} // namespace nativesharp::parser

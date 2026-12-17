@@ -26,7 +26,6 @@
 #include <unordered_map>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 struct ProjectOopHirFunction final
@@ -71,7 +70,8 @@ struct ProjectOopHirFunction final
     //     declared itself. / Una fabrica C++; sus llamadas construyen en sitio por su constructor de fabrica.
     bool cppFactoryConstruction = false;
     // X2-05: a NativeSharp function returning a non-trivial C++ record constructs it in the caller's storage (sret).
-    //     / Una funcion NativeSharp que devuelve un record C++ no trivial lo construye en el almacenamiento del llamador.
+    //     / Una funcion NativeSharp que devuelve un record C++ no trivial lo construye en el almacenamiento del
+    //     llamador.
     bool cppConstructedResult = false;
     // X2-05: the parameters (by-value records) whose temporary the callee destroys; the caller clears their drop
     //     flags just before the call. / Los parametros cuyo temporal destruye el llamado.
@@ -136,4 +136,4 @@ struct ProjectOopHirFunction final
     std::vector<std::size_t> localOrdinals;
     std::unique_ptr<ProjectOopHirNode> body;
 };
-}
+} // namespace nativesharp::frontend

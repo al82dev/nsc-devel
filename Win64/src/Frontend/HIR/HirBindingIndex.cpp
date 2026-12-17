@@ -14,10 +14,16 @@ void ProjectOopHirModel::setCppConsumerVolatileModes(
 std::optional<compilation::CppConsumerVolatileMode>
 ProjectOopHirModel::cppConsumerVolatileModeForFile(FileId file) const noexcept
 {
-    if (!file.isValid()) return std::nullopt;
+    if (!file.isValid())
+    {
+        return std::nullopt;
+    }
     const auto* source = lookupSource_ == nullptr ? this : lookupSource_;
     const auto found = source->cppConsumerVolatileModes_.find(file.value());
-    if (found == source->cppConsumerVolatileModes_.end()) return std::nullopt;
+    if (found == source->cppConsumerVolatileModes_.end())
+    {
+        return std::nullopt;
+    }
     return found->second;
 }
 
@@ -35,7 +41,10 @@ bool ProjectOopHirModel::cppDllRequiresIsolation(std::string_view identity) cons
 std::optional<compilation::CppConsumerVolatileMode>
 ProjectOopHirModel::cppConsumerVolatileModeForSyntax(const ast::AstNode* syntax) const noexcept
 {
-    if (!syntax || !syntax->range().isValid()) return std::nullopt;
+    if (!syntax || !syntax->range().isValid())
+    {
+        return std::nullopt;
+    }
     return cppConsumerVolatileModeForFile(syntax->range().begin().fileId());
 }
 
@@ -60,12 +69,11 @@ const MethodCallBinding* ProjectOopHirModel::callBinding(const ast::AstNode* syn
     return found == index.end() ? nullptr : found->second;
 }
 
-const NamespaceFunctionCallBinding* ProjectOopHirModel::namespaceFunctionCallBinding(
-    const ast::AstNode* syntax) const noexcept
+const NamespaceFunctionCallBinding*
+ProjectOopHirModel::namespaceFunctionCallBinding(const ast::AstNode* syntax) const noexcept
 {
-    const auto& index = lookupSource_ == nullptr
-        ? namespaceFunctionCallBySyntax_
-        : lookupSource_->namespaceFunctionCallBySyntax_;
+    const auto& index =
+        lookupSource_ == nullptr ? namespaceFunctionCallBySyntax_ : lookupSource_->namespaceFunctionCallBySyntax_;
     const auto found = index.find(syntax);
     return found == index.end() ? nullptr : found->second;
 }
@@ -77,10 +85,10 @@ const MethodSwitchBinding* ProjectOopHirModel::switchBinding(const ast::AstNode*
     return found == index.end() ? nullptr : found->second;
 }
 
-const MethodRuntimeTypeBinding* ProjectOopHirModel::runtimeTypeBinding(
-    const ast::AstNode* syntax) const noexcept
+const MethodRuntimeTypeBinding* ProjectOopHirModel::runtimeTypeBinding(const ast::AstNode* syntax) const noexcept
 {
-    const auto& index = lookupSource_ == nullptr ? runtimeTypeBindingBySyntax_ : lookupSource_->runtimeTypeBindingBySyntax_;
+    const auto& index =
+        lookupSource_ == nullptr ? runtimeTypeBindingBySyntax_ : lookupSource_->runtimeTypeBindingBySyntax_;
     const auto found = index.find(syntax);
     return found == index.end() ? nullptr : found->second;
 }
@@ -88,7 +96,10 @@ const MethodRuntimeTypeBinding* ProjectOopHirModel::runtimeTypeBinding(
 const MethodLambdaBinding* ProjectOopHirModel::lambdaBinding(const ast::AstNode* syntax) const noexcept
 {
     const ProjectOopHirModel* source = lookupSource_ == nullptr ? this : lookupSource_;
-    if (source->indexes_ != nullptr) return source->indexes_->hirLambdaForSyntax(syntax);
+    if (source->indexes_ != nullptr)
+    {
+        return source->indexes_->hirLambdaForSyntax(syntax);
+    }
     const auto& index = lookupSource_ == nullptr ? lambdaBindingBySyntax_ : lookupSource_->lambdaBindingBySyntax_;
     const auto found = index.find(syntax);
     return found == index.end() ? nullptr : found->second;
@@ -97,19 +108,28 @@ const MethodLambdaBinding* ProjectOopHirModel::lambdaBinding(const ast::AstNode*
 const MethodLambdaValueBinding* ProjectOopHirModel::lambdaValueBinding(const ast::AstNode* syntax) const noexcept
 {
     const ProjectOopHirModel* source = lookupSource_ == nullptr ? this : lookupSource_;
-    if (source->indexes_ != nullptr) return source->indexes_->hirLambdaValueForSyntax(syntax);
-    const auto& index = lookupSource_ == nullptr ? lambdaValueBindingBySyntax_ : lookupSource_->lambdaValueBindingBySyntax_;
+    if (source->indexes_ != nullptr)
+    {
+        return source->indexes_->hirLambdaValueForSyntax(syntax);
+    }
+    const auto& index =
+        lookupSource_ == nullptr ? lambdaValueBindingBySyntax_ : lookupSource_->lambdaValueBindingBySyntax_;
     const auto found = index.find(syntax);
     return found == index.end() ? nullptr : found->second;
 }
 
 std::optional<std::size_t> ProjectOopHirModel::currentLambdaThisCapture() const noexcept
 {
-    if (currentLambda_ == nullptr) return std::nullopt;
+    if (currentLambda_ == nullptr)
+    {
+        return std::nullopt;
+    }
     for (std::size_t index = 0; index < currentLambda_->captures.size(); ++index)
     {
         if (currentLambda_->captures[index].kind == MethodLambdaCaptureKind::ThisReference)
+        {
             return index;
+        }
     }
     return std::nullopt;
 }
@@ -135,29 +155,28 @@ const MethodCoreBinding* ProjectOopHirModel::coreBinding(const ast::AstNode* syn
     return found == index.end() ? nullptr : found->second;
 }
 
-const MethodOptionalCarrierBinding* ProjectOopHirModel::optionalCarrierBinding(
-    const ast::AstNode* syntax) const noexcept
+const MethodOptionalCarrierBinding*
+ProjectOopHirModel::optionalCarrierBinding(const ast::AstNode* syntax) const noexcept
 {
-    const auto& index = lookupSource_ == nullptr
-        ? optionalCarrierBindingBySyntax_ : lookupSource_->optionalCarrierBindingBySyntax_;
+    const auto& index =
+        lookupSource_ == nullptr ? optionalCarrierBindingBySyntax_ : lookupSource_->optionalCarrierBindingBySyntax_;
     const auto found = index.find(syntax);
     return found == index.end() ? nullptr : found->second;
 }
 
-const MethodResultPropagationBinding* ProjectOopHirModel::resultPropagationBinding(
-    const ast::AstNode* syntax) const noexcept
+const MethodResultPropagationBinding*
+ProjectOopHirModel::resultPropagationBinding(const ast::AstNode* syntax) const noexcept
 {
-    const auto& index = lookupSource_ == nullptr
-        ? resultPropagationBindingBySyntax_ : lookupSource_->resultPropagationBindingBySyntax_;
+    const auto& index =
+        lookupSource_ == nullptr ? resultPropagationBindingBySyntax_ : lookupSource_->resultPropagationBindingBySyntax_;
     const auto found = index.find(syntax);
     return found == index.end() ? nullptr : found->second;
 }
 
-const MethodRangeSliceBinding* ProjectOopHirModel::rangeSliceBinding(
-    const ast::AstNode* syntax) const noexcept
+const MethodRangeSliceBinding* ProjectOopHirModel::rangeSliceBinding(const ast::AstNode* syntax) const noexcept
 {
-    const auto& index = lookupSource_ == nullptr
-        ? rangeSliceBindingBySyntax_ : lookupSource_->rangeSliceBindingBySyntax_;
+    const auto& index =
+        lookupSource_ == nullptr ? rangeSliceBindingBySyntax_ : lookupSource_->rangeSliceBindingBySyntax_;
     const auto found = index.find(syntax);
     return found == index.end() ? nullptr : found->second;
 }
@@ -172,7 +191,10 @@ const MethodExceptionBinding* ProjectOopHirModel::exceptionBinding(const ast::As
 const MethodCleanupRegion* ProjectOopHirModel::cleanupRegion(const ast::AstNode* syntax) const noexcept
 {
     const ProjectOopHirModel* source = lookupSource_ == nullptr ? this : lookupSource_;
-    if (source->indexes_ != nullptr) return source->indexes_->hirCleanupRegionForSyntax(syntax);
+    if (source->indexes_ != nullptr)
+    {
+        return source->indexes_->hirCleanupRegionForSyntax(syntax);
+    }
     const auto& index = lookupSource_ == nullptr ? cleanupRegionBySyntax_ : lookupSource_->cleanupRegionBySyntax_;
     const auto found = index.find(syntax);
     return found == index.end() ? nullptr : found->second;
@@ -216,9 +238,12 @@ const ObjectConstructionBinding* ProjectOopHirModel::constructionBinding(const a
 const MethodLocalSymbol* ProjectOopHirModel::localSymbol(const ast::AstNode* syntax) const noexcept
 {
     const ProjectOopHirModel* source = lookupSource_ == nullptr ? this : lookupSource_;
-    if (source->indexes_ != nullptr) return source->indexes_->hirLocalForSyntax(syntax);
+    if (source->indexes_ != nullptr)
+    {
+        return source->indexes_->hirLocalForSyntax(syntax);
+    }
     const auto& index = lookupSource_ == nullptr ? localBySyntax_ : lookupSource_->localBySyntax_;
     const auto found = index.find(syntax);
     return found == index.end() ? nullptr : found->second;
 }
-}
+} // namespace nativesharp::frontend

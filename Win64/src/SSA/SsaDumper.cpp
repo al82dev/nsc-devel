@@ -30,27 +30,39 @@ void dumpEscapedString(const std::string& value, std::ostream& output)
         const unsigned char character = static_cast<unsigned char>(rawCharacter);
         switch (character)
         {
-            case '\\': output << "\\\\"; break;
-            case '"': output << "\\\""; break;
-            case '\n': output << "\\n"; break;
-            case '\r': output << "\\r"; break;
-            case '\t': output << "\\t"; break;
-            case '\0': output << "\\0"; break;
-            default:
-                if (character >= 0x20 && character <= 0x7E)
-                {
-                    output << static_cast<char>(character);
-                }
-                else
-                {
-                    const std::ios_base::fmtflags flags = output.flags();
-                    const char fill = output.fill();
-                    output << "\\x" << std::hex << std::uppercase << std::setw(2)
-                           << std::setfill('0') << static_cast<unsigned int>(character);
-                    output.flags(flags);
-                    output.fill(fill);
-                }
-                break;
+        case '\\':
+            output << "\\\\";
+            break;
+        case '"':
+            output << "\\\"";
+            break;
+        case '\n':
+            output << "\\n";
+            break;
+        case '\r':
+            output << "\\r";
+            break;
+        case '\t':
+            output << "\\t";
+            break;
+        case '\0':
+            output << "\\0";
+            break;
+        default:
+            if (character >= 0x20 && character <= 0x7E)
+            {
+                output << static_cast<char>(character);
+            }
+            else
+            {
+                const std::ios_base::fmtflags flags = output.flags();
+                const char fill = output.fill();
+                output << "\\x" << std::hex << std::uppercase << std::setw(2) << std::setfill('0')
+                       << static_cast<unsigned int>(character);
+                output.flags(flags);
+                output.fill(fill);
+            }
+            break;
         }
     }
     output << '"';
@@ -60,16 +72,30 @@ void dumpConstant(const sema::ConstantValue& value, std::ostream& output)
 {
     switch (value.kind())
     {
-        case sema::ConstantKind::None: output << "<none>"; break;
-        case sema::ConstantKind::SignedInteger: output << value.signedInteger(); break;
-        case sema::ConstantKind::UnsignedInteger: output << value.unsignedInteger() << 'u'; break;
-        case sema::ConstantKind::Floating: output << std::setprecision(17) << value.floating(); break;
-        case sema::ConstantKind::Boolean: output << (value.boolean() ? "true" : "false"); break;
-        case sema::ConstantKind::Null: output << "null"; break;
-        case sema::ConstantKind::String: dumpEscapedString(value.string(), output); break;
+    case sema::ConstantKind::None:
+        output << "<none>";
+        break;
+    case sema::ConstantKind::SignedInteger:
+        output << value.signedInteger();
+        break;
+    case sema::ConstantKind::UnsignedInteger:
+        output << value.unsignedInteger() << 'u';
+        break;
+    case sema::ConstantKind::Floating:
+        output << std::setprecision(17) << value.floating();
+        break;
+    case sema::ConstantKind::Boolean:
+        output << (value.boolean() ? "true" : "false");
+        break;
+    case sema::ConstantKind::Null:
+        output << "null";
+        break;
+    case sema::ConstantKind::String:
+        dumpEscapedString(value.string(), output);
+        break;
     }
 }
-}
+} // namespace
 
 void SsaDumper::dump(const SsaModule* module, std::ostream& output) const
 {
@@ -111,8 +137,7 @@ void SsaDumper::dump(const SsaModule* module, std::ostream& output) const
 
         if (info == nullptr)
         {
-            output << "function @" << function->symbol()->name() << " : "
-                   << function->symbol()->type()->displayName();
+            output << "function @" << function->symbol()->name() << " : " << function->symbol()->type()->displayName();
             if (function->symbol()->isExternC())
             {
                 output << " extern-C";
@@ -155,10 +180,7 @@ void SsaDumper::dumpFunction(const SsaFunction* function, std::ostream& output) 
     }
 }
 
-void SsaDumper::dumpBlock(
-    const mir::MirBlock* block,
-    const mir::MirFunction* function,
-    std::ostream& output) const
+void SsaDumper::dumpBlock(const mir::MirBlock* block, const mir::MirFunction* function, std::ostream& output) const
 {
     output << "bb" << block->id() << ' ' << block->name() << ":\n";
     for (const mir::MirInstruction* instruction : block->instructions())
@@ -169,10 +191,8 @@ void SsaDumper::dumpBlock(
     }
 }
 
-void SsaDumper::dumpInstruction(
-    const mir::MirInstruction* instruction,
-    const mir::MirFunction* function,
-    std::ostream& output) const
+void SsaDumper::dumpInstruction(const mir::MirInstruction* instruction, const mir::MirFunction* function,
+                                std::ostream& output) const
 {
     if (instruction->result() != nullptr)
     {
@@ -236,10 +256,7 @@ void SsaDumper::dumpInstruction(
     }
 }
 
-void SsaDumper::dumpSymbol(
-    const sema::Symbol* symbol,
-    const mir::MirFunction* function,
-    std::ostream& output) const
+void SsaDumper::dumpSymbol(const sema::Symbol* symbol, const mir::MirFunction* function, std::ostream& output) const
 {
     output << '@' << symbol->name();
     if (function == nullptr)
@@ -261,4 +278,4 @@ void SsaDumper::dumpValue(const mir::MirValue* value, std::ostream& output) cons
 {
     output << "%v" << value->id() << ':' << value->type()->displayName();
 }
-}
+} // namespace nativesharp::ssa

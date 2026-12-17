@@ -22,23 +22,18 @@ public:
     // Records the ordinal of the newest binding for a syntax/callable pair.
     // A null syntax node is ignored because it cannot be queried unambiguously.
     // Average complexity: O(1). Worst case follows std::unordered_map collision behavior.
-    void record(
-        std::size_t callableOrdinal,
-        const ast::AstNode* syntax,
-        std::size_t bindingOrdinal);
+    void record(std::size_t callableOrdinal, const ast::AstNode* syntax, std::size_t bindingOrdinal);
 
     // Returns the newest binding ordinal for the exact composite key.
     // Average complexity: O(1). The method does not allocate or mutate the index.
-    [[nodiscard]] std::optional<std::size_t> latest(
-        const ast::AstNode* syntax,
-        std::size_t callableOrdinal) const noexcept;
+    [[nodiscard]] std::optional<std::size_t> latest(const ast::AstNode* syntax,
+                                                    std::size_t callableOrdinal) const noexcept;
 
     [[nodiscard]] std::size_t size() const noexcept;
 
 private:
-    std::unordered_map<
-        const ast::AstNode*,
-        std::unordered_map<std::size_t, std::size_t>> bindingOrdinalsBySyntaxAndCallable_;
+    std::unordered_map<const ast::AstNode*, std::unordered_map<std::size_t, std::size_t>>
+        bindingOrdinalsBySyntaxAndCallable_;
     std::size_t size_ = 0;
 };
-}
+} // namespace nativesharp::frontend

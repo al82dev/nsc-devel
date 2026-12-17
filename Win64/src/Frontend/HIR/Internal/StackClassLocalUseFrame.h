@@ -17,4 +17,4 @@ struct StackClassLocalUseFrame final
     std::size_t childIndex = 0;
     std::size_t parentChildIndex = 0;
 };
-}
+} // namespace nativesharp::frontend::internal

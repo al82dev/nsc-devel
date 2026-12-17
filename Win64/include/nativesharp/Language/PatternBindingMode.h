@@ -10,4 +10,4 @@ enum class PatternBindingMode
     Copy,
     ReferenceMutable
 };
-}
+} // namespace nativesharp::language

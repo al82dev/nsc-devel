@@ -26,7 +26,7 @@ bool relocationBeforeOffset(const CoffRelocation& relocation, std::uint32_t offs
 {
     return relocation.offset < offset;
 }
-}
+} // namespace
 
 bool CoffObjectFile::load(const std::filesystem::path& path, std::string& error)
 {
@@ -42,7 +42,10 @@ bool CoffObjectFile::load(const std::filesystem::path& path, std::string& error)
     }
     bytes_.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
     std::uint16_t machine = 0;
-    if (!readU16(0, machine) || machine != kMachineAmd64) return true;
+    if (!readU16(0, machine) || machine != kMachineAmd64)
+    {
+        return true;
+    }
 
     std::uint16_t sectionCount = 0;
     std::uint32_t symbolPointer = 0;
@@ -54,8 +57,8 @@ bool CoffObjectFile::load(const std::filesystem::path& path, std::string& error)
         error = "COFF object '" + path.string() + "' has a truncated file header";
         return false;
     }
-    const std::size_t stringTable = static_cast<std::size_t>(symbolPointer) +
-        static_cast<std::size_t>(symbolCount) * kSymbolSize;
+    const std::size_t stringTable =
+        static_cast<std::size_t>(symbolPointer) + static_cast<std::size_t>(symbolCount) * kSymbolSize;
     if (!loadSections(sectionCount, kFileHeaderSize + optionalHeaderSize, stringTable, error) ||
         !loadSymbols(symbolPointer, symbolCount, error))
     {
@@ -95,14 +98,20 @@ const std::vector<CoffSection>& CoffObjectFile::sections() const noexcept
 
 const std::uint8_t* CoffObjectFile::data(std::size_t offset, std::size_t size) const noexcept
 {
-    if (offset > bytes_.size() || size > bytes_.size() - offset) return nullptr;
+    if (offset > bytes_.size() || size > bytes_.size() - offset)
+    {
+        return nullptr;
+    }
     return bytes_.data() + offset;
 }
 
 bool CoffObjectFile::readU16(std::size_t offset, std::uint16_t& value) const noexcept
 {
     const std::uint8_t* field = data(offset, 2);
-    if (field == nullptr) return false;
+    if (field == nullptr)
+    {
+        return false;
+    }
     value = static_cast<std::uint16_t>(field[0] | (field[1] << 8U));
     return true;
 }
@@ -110,15 +119,21 @@ bool CoffObjectFile::readU16(std::size_t offset, std::uint16_t& value) const noe
 bool CoffObjectFile::readU32(std::size_t offset, std::uint32_t& value) const noexcept
 {
     const std::uint8_t* field = data(offset, 4);
-    if (field == nullptr) return false;
+    if (field == nullptr)
+    {
+        return false;
+    }
     value = static_cast<std::uint32_t>(field[0]) | (static_cast<std::uint32_t>(field[1]) << 8U) |
-        (static_cast<std::uint32_t>(field[2]) << 16U) | (static_cast<std::uint32_t>(field[3]) << 24U);
+            (static_cast<std::uint32_t>(field[2]) << 16U) | (static_cast<std::uint32_t>(field[3]) << 24U);
     return true;
 }
 
 bool CoffObjectFile::writeU32(std::size_t offset, std::uint32_t value) noexcept
 {
-    if (offset > bytes_.size() || bytes_.size() - offset < 4) return false;
+    if (offset > bytes_.size() || bytes_.size() - offset < 4)
+    {
+        return false;
+    }
     bytes_[offset] = static_cast<std::uint8_t>(value & 0xFFU);
     bytes_[offset + 1] = static_cast<std::uint8_t>((value >> 8U) & 0xFFU);
     bytes_[offset + 2] = static_cast<std::uint8_t>((value >> 16U) & 0xFFU);
@@ -126,34 +141,40 @@ bool CoffObjectFile::writeU32(std::size_t offset, std::uint32_t value) noexcept
     return true;
 }
 
-bool CoffObjectFile::relocationTarget(
-    const CoffSection& section,
-    std::uint32_t fieldOffset,
-    std::int32_t& sectionNumber,
-    std::uint32_t& sectionOffset) const
+bool CoffObjectFile::relocationTarget(const CoffSection& section, std::uint32_t fieldOffset,
+                                      std::int32_t& sectionNumber, std::uint32_t& sectionOffset) const
 {
-    const auto found = std::lower_bound(section.relocations.begin(), section.relocations.end(),
-        fieldOffset, relocationBeforeOffset);
-    if (found == section.relocations.end() || found->offset != fieldOffset) return false;
-    if (found->type != kRelocationAddr32Nb && found->type != kRelocationSecRel) return false;
-    if (found->symbolIndex >= symbols_.size() || !symbols_[found->symbolIndex].present) return false;
+    const auto found =
+        std::lower_bound(section.relocations.begin(), section.relocations.end(), fieldOffset, relocationBeforeOffset);
+    if (found == section.relocations.end() || found->offset != fieldOffset)
+    {
+        return false;
+    }
+    if (found->type != kRelocationAddr32Nb && found->type != kRelocationSecRel)
+    {
+        return false;
+    }
+    if (found->symbolIndex >= symbols_.size() || !symbols_[found->symbolIndex].present)
+    {
+        return false;
+    }
     const CoffSymbol& symbol = symbols_[found->symbolIndex];
     if (symbol.sectionNumber <= 0 || static_cast<std::size_t>(symbol.sectionNumber) > sections_.size())
+    {
         return false;
+    }
     std::uint32_t addend = 0;
     if (fieldOffset > section.dataSize || section.dataSize - fieldOffset < 4 ||
         !readU32(static_cast<std::size_t>(section.dataOffset) + fieldOffset, addend))
+    {
         return false;
+    }
     sectionNumber = symbol.sectionNumber;
     sectionOffset = symbol.value + addend;
     return true;
 }
 
-bool CoffObjectFile::loadSections(
-    std::uint16_t count,
-    std::size_t first,
-    std::size_t stringTable,
-    std::string& error)
+bool CoffObjectFile::loadSections(std::uint16_t count, std::size_t first, std::size_t stringTable, std::string& error)
 {
     sections_.reserve(count);
     for (std::uint16_t index = 0; index < count; ++index)
@@ -178,7 +199,8 @@ bool CoffObjectFile::loadSections(
             error = "section " + std::to_string(index + 1) + " has an invalid long name";
             return false;
         }
-        // EN: L-052. An uninitialized-data section (`.bss`, IMAGE_SCN_CNT_UNINITIALIZED_DATA) has a size but no bytes in
+        // EN: L-052. An uninitialized-data section (`.bss`, IMAGE_SCN_CNT_UNINITIALIZED_DATA) has a size but no bytes
+        // in
         //     the file: PointerToRawData is 0, so a large one (a 5.6 MB namespace array) "lay outside the file". It has
         //     no raw data to read. / Una seccion de datos sin inicializar tiene tamano pero ningun byte en el archivo.
         constexpr std::uint32_t kUninitializedData = 0x00000080U;
@@ -195,18 +217,17 @@ bool CoffObjectFile::loadSections(
         section.dataOffset = dataOffset;
         section.dataSize = dataSize;
         const bool extended = (characteristics & kRelocationOverflow) != 0 && relocationCount == 0xFFFF;
-        if (!loadRelocations(section, relocationPointer, relocationCount, extended, error)) return false;
+        if (!loadRelocations(section, relocationPointer, relocationCount, extended, error))
+        {
+            return false;
+        }
         sections_.push_back(std::move(section));
     }
     return true;
 }
 
-bool CoffObjectFile::loadRelocations(
-    CoffSection& section,
-    std::uint32_t pointer,
-    std::uint32_t count,
-    bool extended,
-    std::string& error)
+bool CoffObjectFile::loadRelocations(CoffSection& section, std::uint32_t pointer, std::uint32_t count, bool extended,
+                                     std::string& error)
 {
     std::size_t first = 0;
     if (extended)
@@ -265,20 +286,35 @@ bool CoffObjectFile::loadSymbols(std::size_t pointer, std::uint32_t count, std::
 bool CoffObjectFile::sectionName(const std::uint8_t* field, std::size_t stringTable, std::string& name) const
 {
     std::size_t length = 0;
-    while (length < 8 && field[length] != 0) ++length;
+    while (length < 8 && field[length] != 0)
+    {
+        ++length;
+    }
     name.assign(reinterpret_cast<const char*>(field), length);
-    if (name.empty() || name[0] != '/') return true;
+    if (name.empty() || name[0] != '/')
+    {
+        return true;
+    }
     std::size_t offset = 0;
     for (std::size_t index = 1; index < name.size(); ++index)
     {
-        if (name[index] < '0' || name[index] > '9') return false;
+        if (name[index] < '0' || name[index] > '9')
+        {
+            return false;
+        }
         offset = offset * 10U + static_cast<std::size_t>(name[index] - '0');
     }
     const std::size_t start = stringTable + offset;
     std::size_t end = start;
-    while (data(end, 1) != nullptr && bytes_[end] != 0) ++end;
-    if (data(end, 1) == nullptr) return false;
+    while (data(end, 1) != nullptr && bytes_[end] != 0)
+    {
+        ++end;
+    }
+    if (data(end, 1) == nullptr)
+    {
+        return false;
+    }
     name.assign(reinterpret_cast<const char*>(bytes_.data() + start), end - start);
     return true;
 }
-}
+} // namespace nativesharp::llvm_backend

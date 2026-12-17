@@ -12,4 +12,4 @@ struct ThreadSafetyDecision final
     bool usedUnsafeSync = false;
     std::string reason;
 };
-}
+} // namespace nativesharp::language

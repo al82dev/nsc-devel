@@ -20,4 +20,4 @@ struct TraitObjectContract final
     bool nullIsZero = true;
     bool conversionAllocates = false;
 };
-}
+} // namespace nativesharp::frontend

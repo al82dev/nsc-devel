@@ -14,4 +14,4 @@ struct ProjectGenericModel::ReservedDemand final
     std::string specializedName;
     SpecializationContext callerContext;
 };
-}
+} // namespace nativesharp::frontend

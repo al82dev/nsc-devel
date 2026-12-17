@@ -12,4 +12,4 @@ enum class FusionRejection
     ShortCircuitLost,
     BorrowedItemBuffered
 };
-}
+} // namespace nativesharp::language

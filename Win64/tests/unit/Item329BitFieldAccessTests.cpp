@@ -22,24 +22,18 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view outputType = {})
+void writeProject(const std::filesystem::path& root, std::string_view name, std::string_view source,
+                  std::string_view outputType = {})
 {
     writeFile(root / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) + "</Name>" +
-        (outputType.empty() ? "" : "<OutputType>" + std::string(outputType) + "</OutputType>") +
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-        "</ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>" + std::string(name) + "</Name>" +
+                  (outputType.empty() ? "" : "<OutputType>" + std::string(outputType) + "</OutputType>") +
+                  "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                  "</ItemGroup></Project>");
     writeFile(root / "Main.ns", source);
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -50,26 +44,21 @@ nativesharp::ExitCode runDriver(
     return code;
 }
 
-void expectRejected(
-    nativesharp::tests::TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view diagnostic)
+void expectRejected(nativesharp::tests::TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                    std::string_view source, std::string_view diagnostic)
 {
     const auto projectRoot = root / std::string(name);
     writeProject(projectRoot, name, source, "StaticLibrary");
     const std::string project = (projectRoot / (std::string(name) + ".nsproj")).string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-oop-llvm", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-oop-llvm", project, "-O0"};
     std::string output;
     std::string error;
     tests.expect(runDriver(arguments, output, error) != nativesharp::ExitCode::Success,
-        std::string(name) + " is rejected");
+                 std::string(name) + " is rejected");
     tests.expect(error.find(diagnostic) != std::string::npos,
-        std::string(name) + " reports '" + std::string(diagnostic) + "' (" + error + ")");
+                 std::string(name) + " reports '" + std::string(diagnostic) + "' (" + error + ")");
 }
-}
+} // namespace
 
 int main()
 {
@@ -215,20 +204,19 @@ public class Program
     const std::string project = (runtime / "BitFieldAccessItem329.nsproj").string();
     std::string output;
     std::string error;
-    const std::array<std::string_view, 3> mirArguments = {
-        "--dump-project-oop-mir", project, "-O0"};
+    const std::array<std::string_view, 3> mirArguments = {"--dump-project-oop-mir", project, "-O0"};
     const bool mir = runDriver(mirArguments, output, error) == ExitCode::Success;
     tests.expect(mir, "bit-field reads and writes reach OOP MIR (" + error + ")");
-    tests.expect(mir && output.find("schema=" +
-                     std::to_string(nativesharp::frontend::kProjectOopMirSchemaMajor) + "." +
-                     std::to_string(nativesharp::frontend::kProjectOopMirSchemaMinor)) != std::string::npos &&
+    tests.expect(mir &&
+                     output.find("schema=" + std::to_string(nativesharp::frontend::kProjectOopMirSchemaMajor) + "." +
+                                 std::to_string(nativesharp::frontend::kProjectOopMirSchemaMinor)) !=
+                         std::string::npos &&
                      output.find("bit-field-load type=builtin:uint") != std::string::npos &&
                      output.find("bit-field-address type=builtin:uint") != std::string::npos &&
                      output.find("storage=4 bit-offset=0 bit-width=3") != std::string::npos,
-        "current MIR carries logical bit-field lvalues and exact allocation-unit coordinates");
+                 "current MIR carries logical bit-field lvalues and exact allocation-unit coordinates");
 
-    const std::array<std::string_view, 3> llvmArguments = {
-        "--dump-project-oop-llvm", project, "-O0"};
+    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", project, "-O0"};
     output.clear();
     error.clear();
     const bool llvm = runDriver(llvmArguments, output, error) == ExitCode::Success;
@@ -237,17 +225,17 @@ public class Program
                      output.find("bitfield.storage.merge") != std::string::npos &&
                      output.find("bitfield.sign.extend") != std::string::npos &&
                      output.find("bitfield.bool") != std::string::npos,
-        "LLVM uses masked unit loads, read-modify-write stores, signed extension and bool normalization");
+                 "LLVM uses masked unit loads, read-modify-write stores, signed extension and bool normalization");
     tests.expect(llvm && output.find("load volatile") == std::string::npos &&
                      output.find("store volatile") == std::string::npos,
-        "item 329 does not silently assign item-330 volatile semantics");
+                 "item 329 does not silently assign item-330 volatile semantics");
 
     for (const std::string_view optimization : {std::string_view{"-O0"}, std::string_view{"-O2"}})
     {
         const std::string suffix = optimization == "-O0" ? "O0" : "O2";
         const std::string executable = (runtime / ("BitFieldAccess-" + suffix + ".exe")).string();
-        const std::array<std::string_view, 5> arguments = {
-            optimization, "--emit-project-oop-exe", project, "-o", executable};
+        const std::array<std::string_view, 5> arguments = {optimization, "--emit-project-oop-exe", project, "-o",
+                                                           executable};
         output.clear();
         error.clear();
         const bool emitted = runDriver(arguments, output, error) == ExitCode::Success;
@@ -255,14 +243,15 @@ public class Program
         if (emitted)
         {
             tests.expect(std::system(("\"" + executable + "\"").c_str()) == 0,
-                "bit-field reads, writes, truncation and single evaluation execute at " + suffix);
+                         "bit-field reads, writes, truncation and single evaluation execute at " + suffix);
         }
     }
 
     expectRejected(tests, root, "AddressOfBitField", R"NS(
 public struct Bits { public uint Value : 3; }
 public class Api { public static uint* Address(Bits* value) { return &value->Value; } }
-)NS", "bit fields have no address");
+)NS",
+                   "bit fields have no address");
 
     const auto addressableArray = root / "addressable-array-element";
     writeProject(addressableArray, "AddressableArrayElement", R"NS(
@@ -279,15 +268,13 @@ public class Program
     }
 }
 )NS");
-    const std::string addressableArrayProject =
-        (addressableArray / "AddressableArrayElement.nsproj").string();
-    const std::array<std::string_view, 2> addressableArrayArguments = {
-        "--check-project-oop-hir", addressableArrayProject};
+    const std::string addressableArrayProject = (addressableArray / "AddressableArrayElement.nsproj").string();
+    const std::array<std::string_view, 2> addressableArrayArguments = {"--check-project-oop-hir",
+                                                                       addressableArrayProject};
     output.clear();
     error.clear();
-    tests.expect(
-        runDriver(addressableArrayArguments, output, error) == ExitCode::Success,
-        "native array elements remain addressable after the bit-field guard (" + error + ")");
+    tests.expect(runDriver(addressableArrayArguments, output, error) == ExitCode::Success,
+                 "native array elements remain addressable after the bit-field guard (" + error + ")");
 
     const auto producer = root / "producer";
     writeProject(producer, "BitFieldProducer", R"NS(
@@ -303,23 +290,24 @@ namespace Shared
         public static export extern C int Read(Packet value) { return (int)value.Code + value.Delta; }
     }
 }
-)NS", "StaticLibrary");
+)NS",
+                 "StaticLibrary");
     const std::string producerProject = (producer / "BitFieldProducer.nsproj").string();
     const std::string producerLibrary = (producer / "BitFieldProducer.lib").string();
-    const std::array<std::string_view, 5> producerArguments = {
-        "-O0", "--emit-project-oop-lib", producerProject, "-o", producerLibrary};
+    const std::array<std::string_view, 5> producerArguments = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                               producerLibrary};
     output.clear();
     error.clear();
     const bool producerEmitted = runDriver(producerArguments, output, error) == ExitCode::Success;
-    tests.expect(producerEmitted,
-        "bit-field producer emits its library and NSMETA (" + error + ")");
+    tests.expect(producerEmitted, "bit-field producer emits its library and NSMETA (" + error + ")");
 
     const auto consumer = root / "consumer";
     writeFile(consumer / "BitFieldConsumer.nsproj",
-        "<Project><PropertyGroup><Name>BitFieldConsumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + producerLibrary + "\" Metadata=\"" +
-        (producer / "BitFieldProducer.nsmeta").string() + "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>BitFieldConsumer</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+              "<LibraryReference Include=\"" +
+                  producerLibrary + "\" Metadata=\"" + (producer / "BitFieldProducer.nsmeta").string() +
+                  "\" /></ItemGroup></Project>");
     writeFile(consumer / "Main.ns", R"NS(
 using Shared;
 public class Program
@@ -335,18 +323,16 @@ public class Program
 )NS");
     const std::string consumerProject = (consumer / "BitFieldConsumer.nsproj").string();
     const std::string consumerExecutable = (consumer / "BitFieldConsumer.exe").string();
-    const std::array<std::string_view, 5> consumerArguments = {
-        "-O0", "--emit-project-oop-exe", consumerProject, "-o", consumerExecutable};
+    const std::array<std::string_view, 5> consumerArguments = {"-O0", "--emit-project-oop-exe", consumerProject, "-o",
+                                                               consumerExecutable};
     output.clear();
     error.clear();
-    const bool consumerEmitted = producerEmitted &&
-        runDriver(consumerArguments, output, error) == ExitCode::Success;
-    tests.expect(consumerEmitted,
-        "LibraryReference reconstructs executable bit-field access (" + error + ")");
+    const bool consumerEmitted = producerEmitted && runDriver(consumerArguments, output, error) == ExitCode::Success;
+    tests.expect(consumerEmitted, "LibraryReference reconstructs executable bit-field access (" + error + ")");
     if (consumerEmitted)
     {
         tests.expect(std::system(("\"" + consumerExecutable + "\"").c_str()) == 0,
-            "cross-module bit-field coordinates execute correctly");
+                     "cross-module bit-field coordinates execute correctly");
     }
 
     return tests.resultKeeping(root);

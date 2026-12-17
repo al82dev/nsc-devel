@@ -8,6 +8,13 @@ namespace nativesharp::language
 //     confían igual; se agrega al final para que los valores guardados conserven su número.
 enum class EscapeClass
 {
-    NoEscape, Return, CallerOwned, Global, Unknown, RefSlotNoEscape, ObjectPointerGlobal, ForeignImport
+    NoEscape,
+    Return,
+    CallerOwned,
+    Global,
+    Unknown,
+    RefSlotNoEscape,
+    ObjectPointerGlobal,
+    ForeignImport
 };
-}
+} // namespace nativesharp::language

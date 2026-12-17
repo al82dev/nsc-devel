@@ -8,4 +8,4 @@ struct AtomicCoreCallChild final
 {
     const ast::AstNode* syntax = nullptr;
 };
-}
+} // namespace nativesharp::frontend::internal

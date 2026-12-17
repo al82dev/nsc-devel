@@ -2,7 +2,10 @@
 
 #include <string>
 
-namespace nativesharp::ast { class AstNode; }
+namespace nativesharp::ast
+{
+class AstNode;
+}
 
 namespace nativesharp::frontend::internal
 {
@@ -16,4 +19,4 @@ struct ComptimeWalkItem final
     bool classMember;
     bool ownerHasState;
 };
-}
+} // namespace nativesharp::frontend::internal

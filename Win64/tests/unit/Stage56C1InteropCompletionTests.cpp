@@ -54,14 +54,12 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& root, std::string_view name, std::string_view source)
+std::filesystem::path writeProject(const std::filesystem::path& root, std::string_view name, std::string_view source)
 {
     const auto directory = root / std::string(name);
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return directory / (std::string(name) + ".nsproj");
 }
@@ -73,16 +71,24 @@ bool commandAvailable(std::string_view command)
 
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
 int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
 {
-    const std::string command =
-        "WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1";
     const int raw = std::system(command.c_str());
 #ifdef WIFEXITED
     return WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
@@ -104,25 +110,20 @@ std::string dumpIr(TestContext& tests, const std::filesystem::path& projectPath,
     const std::string projectText = projectPath.string();
     const std::array<std::string_view, 2> args = {"--dump-project-oop-llvm", projectText};
     const ExitCode result = driver.run(args, out, err);
-    tests.expect(
-        result == ExitCode::Success, std::string(label) + ": lowers to LLVM (" + err.str() + ")");
+    tests.expect(result == ExitCode::Success, std::string(label) + ": lowers to LLVM (" + err.str() + ")");
     return out.str();
 }
 
-void expectIrContains(
-    TestContext& tests, const std::string& ir, std::string_view needle, std::string_view label)
+void expectIrContains(TestContext& tests, const std::string& ir, std::string_view needle, std::string_view label)
 {
-    tests.expect(
-        ir.find(std::string(needle)) != std::string::npos,
-        std::string(label) + ": IR contains '" + std::string(needle) + "'");
+    tests.expect(ir.find(std::string(needle)) != std::string::npos,
+                 std::string(label) + ": IR contains '" + std::string(needle) + "'");
 }
 
-void expectIrLacks(
-    TestContext& tests, const std::string& ir, std::string_view needle, std::string_view label)
+void expectIrLacks(TestContext& tests, const std::string& ir, std::string_view needle, std::string_view label)
 {
-    tests.expect(
-        ir.find(std::string(needle)) == std::string::npos,
-        std::string(label) + ": IR does not contain '" + std::string(needle) + "'");
+    tests.expect(ir.find(std::string(needle)) == std::string::npos,
+                 std::string(label) + ": IR does not contain '" + std::string(needle) + "'");
 }
 
 std::size_t countOccurrences(const std::string& haystack, std::string_view needle)
@@ -139,26 +140,24 @@ std::size_t countOccurrences(const std::string& haystack, std::string_view needl
 
 // Compile at one optimization level and, when Wine is available, run the result. `expected` is
 // the process exit code the fixture is written to produce.
-void compileAndRun(
-    TestContext& tests,
-    const std::filesystem::path& projectPath,
-    std::string_view optimizationFlag,
-    std::string_view label,
-    int expected)
+void compileAndRun(TestContext& tests, const std::filesystem::path& projectPath, std::string_view optimizationFlag,
+                   std::string_view label, int expected)
 {
-    const auto exePath =
-        projectPath.parent_path() / (std::string(optimizationFlag.substr(1)) + ".exe");
+    const auto exePath = projectPath.parent_path() / (std::string(optimizationFlag.substr(1)) + ".exe");
     const std::string projectText = projectPath.string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, optimizationFlag, "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, optimizationFlag, "-o",
+                                                  exeText};
 
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode result = driver.run(args, out, err);
     tests.expect(result == ExitCode::Success, std::string(label) + ": compiles (" + err.str() + ")");
-    if (result != ExitCode::Success) return;
+    if (result != ExitCode::Success)
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
@@ -167,30 +166,20 @@ void compileAndRun(
         return;
     }
     const int observed = runUnderWine(wine, exePath);
-    tests.expect(
-        observed == expected,
-        std::string(label) + ": observed " + std::to_string(observed) + ", expected " +
-            std::to_string(expected));
+    tests.expect(observed == expected, std::string(label) + ": observed " + std::to_string(observed) + ", expected " +
+                                           std::to_string(expected));
 }
 
-void runBoth(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    int expected)
+void runBoth(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view source,
+             int expected)
 {
     const auto projectPath = writeProject(root, name, source);
     compileAndRun(tests, projectPath, "-O0", std::string(name) + " [-O0]", expected);
     compileAndRun(tests, projectPath, "-O2", std::string(name) + " [-O2]", expected);
 }
 
-void reject(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view expectedFragment)
+void reject(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view source,
+            std::string_view expectedFragment)
 {
     const auto projectPath = writeProject(root, name, source);
     const std::string projectText = projectPath.string();
@@ -201,10 +190,9 @@ void reject(
     const ExitCode result = driver.run(args, out, err);
     tests.expect(result != ExitCode::Success, std::string(name) + ": is rejected at compile time");
     const std::string diagnostics = err.str() + out.str();
-    tests.expect(
-        diagnostics.find(std::string(expectedFragment)) != std::string::npos,
-        std::string(name) + ": diagnostic mentions '" + std::string(expectedFragment) +
-            "' (got: " + diagnostics.substr(0, 240) + ")");
+    tests.expect(diagnostics.find(std::string(expectedFragment)) != std::string::npos,
+                 std::string(name) + ": diagnostic mentions '" + std::string(expectedFragment) +
+                     "' (got: " + diagnostics.substr(0, 240) + ")");
 }
 
 // --- 1: function-pointer round trip ------------------------------------------------------------
@@ -283,8 +271,7 @@ namespace proj {
     runBoth(tests, root, "ReinterpretForeignSignature", source, 42);
 }
 
-void testImplicitConversionBetweenSignaturesStaysRejected(
-    TestContext& tests, const std::filesystem::path& root)
+void testImplicitConversionBetweenSignaturesStaysRejected(TestContext& tests, const std::filesystem::path& root)
 {
     // The negative half of the previous test, and the reason the cast has to be written: two
     // extern C delegate types with the SAME shape are still two types, because on Win64 the
@@ -333,8 +320,7 @@ namespace proj {
     expectIrContains(tests, ir, "declare ptr @wglGetProcAddress(ptr)", "FunctionPointerReturnImport");
 }
 
-void testFunctionPointerParameterAndReturnOnExport(
-    TestContext& tests, const std::filesystem::path& root)
+void testFunctionPointerParameterAndReturnOnExport(TestContext& tests, const std::filesystem::path& root)
 {
     // The mirror image, on the export side: NativeSharp code handing a function pointer OUT to a
     // C host, and taking one IN. Roadmap contract cases 3 and 4 ("function pointer parameter",
@@ -354,9 +340,9 @@ namespace proj {
 }
 )NS";
     runBoth(tests, root, "ExportFunctionPointerBothWays", source, 42);
-    const std::string ir = dumpIr(
-        tests, root / "ExportFunctionPointerBothWays" / "ExportFunctionPointerBothWays.nsproj",
-        "ExportFunctionPointerBothWays");
+    const std::string ir =
+        dumpIr(tests, root / "ExportFunctionPointerBothWays" / "ExportFunctionPointerBothWays.nsproj",
+               "ExportFunctionPointerBothWays");
     expectIrContains(tests, ir, "define ptr @GetAdder()", "ExportFunctionPointerBothWays");
 }
 
@@ -377,9 +363,8 @@ namespace proj {
     }
 }
 )NS";
-    reject(
-        tests, root, "OrdinaryDelegateToAddress", source,
-        "an ordinary delegate is a code+receiver cell, not an address");
+    reject(tests, root, "OrdinaryDelegateToAddress", source,
+           "an ordinary delegate is a code+receiver cell, not an address");
 }
 
 void testClassReferenceIsNotAFunctionPointer(TestContext& tests, const std::filesystem::path& root)
@@ -395,9 +380,8 @@ namespace proj {
     }
 }
 )NS";
-    reject(
-        tests, root, "ClassReferenceToFunctionPointer", source,
-        "an extern C function pointer converts only to and from");
+    reject(tests, root, "ClassReferenceToFunctionPointer", source,
+           "an extern C function pointer converts only to and from");
 }
 
 // --- 2: import identity ------------------------------------------------------------------------
@@ -434,14 +418,13 @@ namespace proj {
     const auto exePath = projectPath.parent_path() / "identity.exe";
     const std::string identityProjectText = projectPath.string();
     const std::string identityExeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", identityProjectText, "-O0", "-o", identityExeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", identityProjectText, "-O0", "-o",
+                                                  identityExeText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
-    tests.expect(
-        driver.run(args, out, err) == ExitCode::Success,
-        "TwoLibrariesSameSymbol: links to a real executable (" + err.str() + ")");
+    tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                 "TwoLibrariesSameSymbol: links to a real executable (" + err.str() + ")");
 }
 
 void testSingleClaimantStaysStaticallyBound(TestContext& tests, const std::filesystem::path& root)
@@ -465,22 +448,18 @@ namespace proj {
     const auto exePath = projectPath.parent_path() / "static.exe";
     const std::string staticProjectText = projectPath.string();
     const std::string staticExeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", staticProjectText, "-O0", "-o", staticExeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", staticProjectText, "-O0", "-o",
+                                                  staticExeText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode result = driver.run(args, out, err);
-    tests.expect(
-        result == ExitCode::Success,
-        "SingleClaimantStaticImport: links (" + err.str() + ")");
-    tests.expect(
-        out.str().find("user32.dll") != std::string::npos,
-        "SingleClaimantStaticImport: the PE still imports user32.dll by name");
+    tests.expect(result == ExitCode::Success, "SingleClaimantStaticImport: links (" + err.str() + ")");
+    tests.expect(out.str().find("user32.dll") != std::string::npos,
+                 "SingleClaimantStaticImport: the PE still imports user32.dll by name");
 }
 
-void testConflictingSignaturesForOneIdentityAreRejected(
-    TestContext& tests, const std::filesystem::path& root)
+void testConflictingSignaturesForOneIdentityAreRejected(TestContext& tests, const std::filesystem::path& root)
 {
     // The third component of the triple. Two declarations of the SAME (library, symbol) with
     // different signatures cannot both be right, and silently picking either one would miscompile
@@ -492,9 +471,7 @@ namespace proj {
     class Program { public static int Main() { return A.Ping(1) + B.Ping(); } }
 }
 )NS";
-    reject(
-        tests, root, "ConflictingImportSignatures", source,
-        "an import's identity is (library, symbol, signature)");
+    reject(tests, root, "ConflictingImportSignatures", source, "an import's identity is (library, symbol, signature)");
 }
 
 void testSameIdentityDeclaredTwiceIsAccepted(TestContext& tests, const std::filesystem::path& root)
@@ -515,16 +492,13 @@ namespace proj {
 }
 )NS";
     runBoth(tests, root, "SameIdentityTwice", source, 42);
-    const std::string ir =
-        dumpIr(tests, root / "SameIdentityTwice" / "SameIdentityTwice.nsproj", "SameIdentityTwice");
+    const std::string ir = dumpIr(tests, root / "SameIdentityTwice" / "SameIdentityTwice.nsproj", "SameIdentityTwice");
     expectIrLacks(tests, ir, "LoadLibraryA", "SameIdentityTwice");
-    tests.expect(
-        countOccurrences(ir, "declare i32 @GetCurrentProcessId()") == 1,
-        "SameIdentityTwice: one identity, one declaration");
+    tests.expect(countOccurrences(ir, "declare i32 @GetCurrentProcessId()") == 1,
+                 "SameIdentityTwice: one identity, one declaration");
 }
 
-void testArchiveSymbolCannotShareItsNameWithADll(
-    TestContext& tests, const std::filesystem::path& root)
+void testArchiveSymbolCannotShareItsNameWithADll(TestContext& tests, const std::filesystem::path& root)
 {
     // The one combination the triple cannot rescue, stated as a diagnostic rather than left to
     // fail in the linker: an `extern C { ... }` symbol resolves out of a static archive BY NAME,
@@ -536,9 +510,7 @@ namespace proj {
     class Program { public static int Main() { return Archive.Init() + Dynamic.Init(); } }
 }
 )NS";
-    reject(
-        tests, root, "ArchiveSymbolNameClash", source,
-        "a statically resolved symbol cannot share its name");
+    reject(tests, root, "ArchiveSymbolNameClash", source, "a statically resolved symbol cannot share its name");
 }
 
 // --- 3: callback exception boundary -------------------------------------------------------------
@@ -562,14 +534,14 @@ namespace proj {
     const std::string ir =
         dumpIr(tests, root / "CallbackGuardThunk" / "CallbackGuardThunk.nsproj", "CallbackGuardThunk");
     expectIrContains(tests, ir, "__c_boundary", "CallbackGuardThunk");
-    expectIrContains(tests, ir, "catchpad within %boundary.catchswitch [ptr @__nativesharp_eh_filter]", "CallbackGuardThunk");
+    expectIrContains(tests, ir, "catchpad within %boundary.catchswitch [ptr @__nativesharp_eh_filter]",
+                     "CallbackGuardThunk");
     expectIrContains(tests, ir, "call void @__nativesharp_trap(i32 13)", "CallbackGuardThunk");
     // "unwind to caller", not to a handler of ours: a foreign exception is none of our business.
     expectIrContains(tests, ir, "unwind to caller", "CallbackGuardThunk");
 }
 
-void testTheSameMethodAlwaysYieldsTheSameCallbackAddress(
-    TestContext& tests, const std::filesystem::path& root)
+void testTheSameMethodAlwaysYieldsTheSameCallbackAddress(TestContext& tests, const std::filesystem::path& root)
 {
     // The thunk is cached per target, and it has to be: a host that is handed the same callback
     // twice must see one pointer, or every identity check it does (unregistering a handler,
@@ -589,16 +561,13 @@ namespace proj {
 }
 )NS";
     runBoth(tests, root, "CallbackAddressIsStable", source, 42);
-    const std::string ir = dumpIr(
-        tests, root / "CallbackAddressIsStable" / "CallbackAddressIsStable.nsproj",
-        "CallbackAddressIsStable");
-    tests.expect(
-        countOccurrences(ir, "__c_boundary\"(i32 %0, i32 %1) #") == 1,
-        "CallbackAddressIsStable: one target, exactly one boundary thunk definition");
+    const std::string ir =
+        dumpIr(tests, root / "CallbackAddressIsStable" / "CallbackAddressIsStable.nsproj", "CallbackAddressIsStable");
+    tests.expect(countOccurrences(ir, "__c_boundary\"(i32 %0, i32 %1) #") == 1,
+                 "CallbackAddressIsStable: one target, exactly one boundary thunk definition");
 }
 
-void testExceptionInsideACallbackTrapsInsteadOfEscaping(
-    TestContext& tests, const std::filesystem::path& root)
+void testExceptionInsideACallbackTrapsInsteadOfEscaping(TestContext& tests, const std::filesystem::path& root)
 {
     // The contract itself, as a running program: a callback whose body throws, called through its
     // C function pointer. The exception never reaches Main's own handler-free frame -- it is
@@ -623,8 +592,7 @@ class Program {
     runBoth(tests, root, "CallbackExceptionTraps", source, 141);
 }
 
-void testExportedEntryPointCarriesTheSameBoundary(
-    TestContext& tests, const std::filesystem::path& root)
+void testExportedEntryPointCarriesTheSameBoundary(TestContext& tests, const std::filesystem::path& root)
 {
     // The other door foreign code enters through. An `export extern C` function is called by a
     // host exactly the way a callback is, so it carries the same hazard and gets the same guard --
@@ -653,23 +621,18 @@ namespace proj {
 // own directory, so the files can never rot into decoration.
 void testInteropContractFixturesCompile(TestContext& tests)
 {
-    const std::filesystem::path contractRoot =
-        std::filesystem::path(NSC_SOURCE_DIR) / "tests" / "interop_contract";
+    const std::filesystem::path contractRoot = std::filesystem::path(NSC_SOURCE_DIR) / "tests" / "interop_contract";
     if (!std::filesystem::exists(contractRoot))
     {
         tests.expect(false, "tests/interop_contract exists in the source tree");
         return;
     }
     const std::array<std::string_view, 5> fixtures = {
-        "c1_03_function_pointer_parameter",
-        "c1_04_function_pointer_return",
-        "c1_05_raw_pointer_cast",
-        "c1_13_two_libraries_same_symbol",
-        "c1_14_callback_exception_boundary"};
+        "c1_03_function_pointer_parameter", "c1_04_function_pointer_return", "c1_05_raw_pointer_cast",
+        "c1_13_two_libraries_same_symbol", "c1_14_callback_exception_boundary"};
     for (const std::string_view fixture : fixtures)
     {
-        const auto projectPath =
-            contractRoot / std::string(fixture) / (std::string(fixture) + ".nsproj");
+        const auto projectPath = contractRoot / std::string(fixture) / (std::string(fixture) + ".nsproj");
         if (!std::filesystem::exists(projectPath))
         {
             tests.expect(false, "contract fixture present: " + std::string(fixture));
@@ -679,21 +642,20 @@ void testInteropContractFixturesCompile(TestContext& tests)
         std::ostringstream out;
         std::ostringstream err;
         const std::string projectText = projectPath.string();
-        const std::array<std::string_view, 2> args = {
-            "--verify-project-oop-llvm", projectText};
-        tests.expect(
-            driver.run(args, out, err) == ExitCode::Success,
-            "contract fixture lowers and verifies: " + std::string(fixture) + " (" + err.str() + ")");
+        const std::array<std::string_view, 2> args = {"--verify-project-oop-llvm", projectText};
+        tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                     "contract fixture lowers and verifies: " + std::string(fixture) + " (" + err.str() + ")");
     }
 }
+
 // The packaged example (examples/project_stage56_c1) is the human-readable half of this round:
 // one program that walks every C1 primitive in roadmap order and returns its own numbered exit
 // code per failed check. It is compiled here, from the source tree, so it can never drift away
 // from the compiler it documents.
 void testPackagedExampleCompiles(TestContext& tests)
 {
-    const auto projectPath = std::filesystem::path(NSC_SOURCE_DIR) / "examples" /
-        "project_stage56_c1" / "Stage56C1InteropCompletion.nsproj";
+    const auto projectPath =
+        std::filesystem::path(NSC_SOURCE_DIR) / "examples" / "project_stage56_c1" / "Stage56C1InteropCompletion.nsproj";
     if (!std::filesystem::exists(projectPath))
     {
         tests.expect(false, "examples/project_stage56_c1 exists in the source tree");
@@ -707,26 +669,22 @@ void testPackagedExampleCompiles(TestContext& tests)
     {
         const std::string projectText = projectPath.string();
         const std::string exeText = (root / (std::string(level.substr(1)) + ".exe")).string();
-        const std::array<std::string_view, 5> args = {
-            "--emit-project-oop-exe", projectText, level, "-o", exeText};
+        const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, level, "-o", exeText};
         Driver driver;
         std::ostringstream out;
         std::ostringstream err;
-        tests.expect(
-            driver.run(args, out, err) == ExitCode::Success,
-            "packaged example compiles [" + std::string(level) + "] (" + err.str() + ")");
+        tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                     "packaged example compiles [" + std::string(level) + "] (" + err.str() + ")");
         const std::string wine = wineCommand();
         if (wine.empty())
         {
             tests.expect(true, "packaged example [" + std::string(level) + "]: Wine unavailable -- execution skipped");
             continue;
         }
-        tests.expect(
-            runUnderWine(wine, exeText) == 0,
-            "packaged example runs clean [" + std::string(level) + "]");
+        tests.expect(runUnderWine(wine, exeText) == 0, "packaged example runs clean [" + std::string(level) + "]");
     }
 }
-}
+} // namespace
 
 int main()
 {

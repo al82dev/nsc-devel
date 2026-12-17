@@ -14,8 +14,14 @@ public:
     ast::AstNode* parse();
 
 private:
-    enum class WorkKind { Assignment, Conditional, Deliver };
-    enum class ContinuationKind {
+    enum class WorkKind
+    {
+        Assignment,
+        Conditional,
+        Deliver
+    };
+    enum class ContinuationKind
+    {
         AssignmentTail,
         FinishAssignment,
         ExpressionLambda,
@@ -47,4 +53,4 @@ private:
     std::vector<Continuation> continuations_;
     ast::AstNode* value_ = nullptr;
 };
-}
+} // namespace nativesharp::parser

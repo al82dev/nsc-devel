@@ -9,4 +9,4 @@ enum class GenericParameterSyntaxKind
     TypePack,
     ConstantPack
 };
-}
+} // namespace nativesharp::ast

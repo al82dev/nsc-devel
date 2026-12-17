@@ -22,10 +22,8 @@ namespace nativesharp::sema
 class SemanticAnalyzer final
 {
 public:
-    SemanticAnalyzer(
-        TypeContext& types,
-        const target::TargetDataLayout& dataLayout,
-        diagnostics::DiagnosticEngine& diagnostics);
+    SemanticAnalyzer(TypeContext& types, const target::TargetDataLayout& dataLayout,
+                     diagnostics::DiagnosticEngine& diagnostics);
     SemanticAnalyzer(const SemanticAnalyzer&) = delete;
     SemanticAnalyzer& operator=(const SemanticAnalyzer&) = delete;
     ~SemanticAnalyzer();
@@ -52,12 +50,8 @@ private:
     void analyzeFunction(ast::AstNode* node, bool externC);
     std::vector<Type*> resolveFunctionParameterTypes(ast::AstNode* node);
     Symbol* declareFunctionSymbol(ast::AstNode* node, Type* functionType, bool externC);
-    void analyzeFunctionBody(
-        ast::AstNode* node,
-        Type* returnType,
-        const std::vector<Type*>& parameterTypes,
-        Symbol* functionSymbol,
-        bool externC);
+    void analyzeFunctionBody(ast::AstNode* node, Type* returnType, const std::vector<Type*>& parameterTypes,
+                             Symbol* functionSymbol, bool externC);
     void analyzeGlobalVariable(ast::AstNode* node);
 
     void analyzeBlock(ast::AstNode* node, bool createNestedScope);
@@ -76,48 +70,29 @@ private:
     ExpressionInfo analyzeLiteral(ast::AstNode* node);
     ExpressionInfo analyzeIntegerLiteral(ast::AstNode* node);
     ExpressionInfo analyzeUnary(ast::AstNode* node);
-    std::optional<ExpressionInfo> analyzeStorageUnary(
-        ast::AstNode* node,
-        const ExpressionInfo& operand,
-        lexer::TokenKind operation);
+    std::optional<ExpressionInfo> analyzeStorageUnary(ast::AstNode* node, const ExpressionInfo& operand,
+                                                      lexer::TokenKind operation);
     ExpressionInfo analyzeBinary(ast::AstNode* node);
-    std::optional<ExpressionInfo> analyzeLogicalBinary(
-        ast::AstNode* node,
-        const ExpressionInfo& left,
-        const ExpressionInfo& right,
-        lexer::TokenKind operation,
-        bool shortCircuit);
-    std::optional<ExpressionInfo> analyzeEqualityBinary(
-        ast::AstNode* node,
-        const ExpressionInfo& left,
-        const ExpressionInfo& right,
-        lexer::TokenKind operation,
-        bool shortCircuit);
-    std::optional<ExpressionInfo> analyzeRelationalBinary(
-        ast::AstNode* node,
-        const ExpressionInfo& left,
-        const ExpressionInfo& right,
-        lexer::TokenKind operation,
-        bool shortCircuit);
-    std::optional<ExpressionInfo> analyzeArithmeticBinary(
-        ast::AstNode* node,
-        const ExpressionInfo& left,
-        const ExpressionInfo& right,
-        lexer::TokenKind operation,
-        bool shortCircuit);
+    std::optional<ExpressionInfo> analyzeLogicalBinary(ast::AstNode* node, const ExpressionInfo& left,
+                                                       const ExpressionInfo& right, lexer::TokenKind operation,
+                                                       bool shortCircuit);
+    std::optional<ExpressionInfo> analyzeEqualityBinary(ast::AstNode* node, const ExpressionInfo& left,
+                                                        const ExpressionInfo& right, lexer::TokenKind operation,
+                                                        bool shortCircuit);
+    std::optional<ExpressionInfo> analyzeRelationalBinary(ast::AstNode* node, const ExpressionInfo& left,
+                                                          const ExpressionInfo& right, lexer::TokenKind operation,
+                                                          bool shortCircuit);
+    std::optional<ExpressionInfo> analyzeArithmeticBinary(ast::AstNode* node, const ExpressionInfo& left,
+                                                          const ExpressionInfo& right, lexer::TokenKind operation,
+                                                          bool shortCircuit);
     ExpressionInfo analyzeConditional(ast::AstNode* node);
     ExpressionInfo analyzeAssignment(ast::AstNode* node);
     ExpressionInfo analyzeCall(ast::AstNode* node);
     ExpressionInfo analyzeIndex(ast::AstNode* node);
-    bool validateIndexOperands(
-        ast::AstNode* node,
-        const ExpressionInfo& base,
-        const std::vector<std::pair<ast::AstNode*, ExpressionInfo>>& indices);
-    Type* resolveIndexedElement(
-        ast::AstNode* node,
-        const ExpressionInfo& base,
-        const std::vector<std::pair<ast::AstNode*, ExpressionInfo>>& indices,
-        bool& fixedArray);
+    bool validateIndexOperands(ast::AstNode* node, const ExpressionInfo& base,
+                               const std::vector<std::pair<ast::AstNode*, ExpressionInfo>>& indices);
+    Type* resolveIndexedElement(ast::AstNode* node, const ExpressionInfo& base,
+                                const std::vector<std::pair<ast::AstNode*, ExpressionInfo>>& indices, bool& fixedArray);
     ExpressionInfo analyzeMember(ast::AstNode* node, bool pointerForm);
     ExpressionInfo analyzeCast(ast::AstNode* node);
     ExpressionInfo analyzeSizeof(ast::AstNode* node, bool typeForm);
@@ -130,10 +105,7 @@ private:
     Type* resolveType(ast::TypeSyntax* syntax);
     Type* resolveBaseType(ast::TypeSyntax* syntax);
     bool validateObjectType(Type* type, SourceRange range, bool allowArray);
-    bool validateExternCSignature(
-        ast::AstNode* functionNode,
-        Type* returnType,
-        std::span<Type* const> parameterTypes);
+    bool validateExternCSignature(ast::AstNode* functionNode, Type* returnType, std::span<Type* const> parameterTypes);
     bool isCAbiCompatibleDirectType(Type* type, bool allowVoid) const;
     bool isCAbiCompatibleStruct(Type* type) const;
     bool isCAbiCompatibleStructField(Type* type) const;
@@ -157,31 +129,14 @@ private:
     bool canExplicitlyConvert(Type* source, Type* destination) const noexcept;
     ConversionKind classifyImplicitConversion(const ExpressionInfo& source, Type* destination) const noexcept;
     ConversionKind classifyExplicitConversion(Type* source, Type* destination) const noexcept;
-    void recordImplicitConversion(
-        const ast::AstNode* owner,
-        const ast::AstNode* operand,
-        const ExpressionInfo& source,
-        Type* destination,
-        int operandIndex = -1);
-    void recordIntegralPromotion(
-        const ast::AstNode* owner,
-        const ast::AstNode* operand,
-        Type* source,
-        Type* destination,
-        int operandIndex = -1);
-    void recordExplicitConversion(
-        const ast::AstNode* owner,
-        const ast::AstNode* operand,
-        Type* source,
-        Type* destination);
-    void recordOperator(
-        const ast::AstNode* node,
-        lexer::TokenKind tokenKind,
-        Type* leftType,
-        Type* rightType,
-        Type* operationType,
-        Type* resultType,
-        bool unary);
+    void recordImplicitConversion(const ast::AstNode* owner, const ast::AstNode* operand, const ExpressionInfo& source,
+                                  Type* destination, int operandIndex = -1);
+    void recordIntegralPromotion(const ast::AstNode* owner, const ast::AstNode* operand, Type* source,
+                                 Type* destination, int operandIndex = -1);
+    void recordExplicitConversion(const ast::AstNode* owner, const ast::AstNode* operand, Type* source,
+                                  Type* destination);
+    void recordOperator(const ast::AstNode* node, lexer::TokenKind tokenKind, Type* leftType, Type* rightType,
+                        Type* operationType, Type* resultType, bool unary);
     bool constantFits(const ConstantValue& value, Type* destination) const noexcept;
     ConstantValue convertConstant(const ConstantValue& value, Type* source, Type* destination) const;
 
@@ -194,55 +149,24 @@ private:
     ExpressionInfo record(ast::AstNode* node, ExpressionInfo info);
 
     ExpressionInfo evaluateConstantUnary(ast::AstNode* node, const ExpressionInfo& operand, ExpressionInfo result);
-    ExpressionInfo evaluateConstantBinary(
-        ast::AstNode* node,
-        const ExpressionInfo& left,
-        const ExpressionInfo& right,
-        ExpressionInfo result);
-    ExpressionInfo evaluateConstantLogical(
-        ast::AstNode* node,
-        const ExpressionInfo& left,
-        const ExpressionInfo& right,
-        ExpressionInfo result);
-    ExpressionInfo evaluateConstantEquality(
-        ast::AstNode* node,
-        const ExpressionInfo& left,
-        const ExpressionInfo& right,
-        ExpressionInfo result);
-    ExpressionInfo evaluateConstantRelational(
-        ast::AstNode* node,
-        const ExpressionInfo& left,
-        const ExpressionInfo& right,
-        ExpressionInfo result);
-    ExpressionInfo evaluateConstantFloating(
-        ast::AstNode* node,
-        const ExpressionInfo& left,
-        const ExpressionInfo& right,
-        ExpressionInfo result);
-    ExpressionInfo evaluateConstantInteger(
-        ast::AstNode* node,
-        const ExpressionInfo& left,
-        const ExpressionInfo& right,
-        ExpressionInfo result);
-    ExpressionInfo evaluateConstantShift(
-        ast::AstNode* node,
-        const ExpressionInfo& right,
-        Type* common,
-        std::uint32_t width,
-        std::uint64_t bits,
-        ExpressionInfo result);
-    ExpressionInfo evaluateConstantDivision(
-        ast::AstNode* node,
-        Type* common,
-        std::uint32_t width,
-        std::uint64_t left,
-        std::uint64_t right,
-        ExpressionInfo result);
-    ExpressionInfo finishConstantInteger(
-        Type* common,
-        std::uint32_t width,
-        std::uint64_t bits,
-        ExpressionInfo result) const;
+    ExpressionInfo evaluateConstantBinary(ast::AstNode* node, const ExpressionInfo& left, const ExpressionInfo& right,
+                                          ExpressionInfo result);
+    ExpressionInfo evaluateConstantLogical(ast::AstNode* node, const ExpressionInfo& left, const ExpressionInfo& right,
+                                           ExpressionInfo result);
+    ExpressionInfo evaluateConstantEquality(ast::AstNode* node, const ExpressionInfo& left, const ExpressionInfo& right,
+                                            ExpressionInfo result);
+    ExpressionInfo evaluateConstantRelational(ast::AstNode* node, const ExpressionInfo& left,
+                                              const ExpressionInfo& right, ExpressionInfo result);
+    ExpressionInfo evaluateConstantFloating(ast::AstNode* node, const ExpressionInfo& left, const ExpressionInfo& right,
+                                            ExpressionInfo result);
+    ExpressionInfo evaluateConstantInteger(ast::AstNode* node, const ExpressionInfo& left, const ExpressionInfo& right,
+                                           ExpressionInfo result);
+    ExpressionInfo evaluateConstantShift(ast::AstNode* node, const ExpressionInfo& right, Type* common,
+                                         std::uint32_t width, std::uint64_t bits, ExpressionInfo result);
+    ExpressionInfo evaluateConstantDivision(ast::AstNode* node, Type* common, std::uint32_t width, std::uint64_t left,
+                                            std::uint64_t right, ExpressionInfo result);
+    ExpressionInfo finishConstantInteger(Type* common, std::uint32_t width, std::uint64_t bits,
+                                         ExpressionInfo result) const;
 
     bool statementPreventsFallthrough(ast::AstNode* node) const;
     bool containsBreakTargetingLoop(ast::AstNode* node) const;
@@ -266,4 +190,4 @@ private:
 
     std::unordered_map<Type*, std::vector<Type*>> structFieldTypes_;
 };
-}
+} // namespace nativesharp::sema

@@ -23,7 +23,9 @@ namespace nativesharp::dominance
 {
 using internal::TreeFrame;
 
-DominanceBuilder::DominanceBuilder(DominanceArena& arena) : arena_(arena) {}
+DominanceBuilder::DominanceBuilder(DominanceArena& arena) : arena_(arena)
+{
+}
 
 DominanceModule* DominanceBuilder::build(const cfg::CfgModule* module)
 {
@@ -44,15 +46,19 @@ DominanceModule* DominanceBuilder::build(const cfg::CfgModule* module)
     return result;
 }
 
-bool DominanceBuilder::succeeded() const noexcept { return error_.empty(); }
-const std::string& DominanceBuilder::error() const noexcept { return error_; }
-
-bool DominanceBuilder::buildFunction(
-    const cfg::CfgFunction* cfgFunction,
-    DominanceModule* module)
+bool DominanceBuilder::succeeded() const noexcept
 {
-    if (cfgFunction == nullptr || cfgFunction->entryNode() == nullptr ||
-        cfgFunction->reversePostOrder().empty())
+    return error_.empty();
+}
+
+const std::string& DominanceBuilder::error() const noexcept
+{
+    return error_;
+}
+
+bool DominanceBuilder::buildFunction(const cfg::CfgFunction* cfgFunction, DominanceModule* module)
+{
+    if (cfgFunction == nullptr || cfgFunction->entryNode() == nullptr || cfgFunction->reversePostOrder().empty())
     {
         return fail("dominance builder requires a reachable CFG entry");
     }
@@ -64,8 +70,7 @@ bool DominanceBuilder::buildFunction(
     function->setDominatorTree(tree);
 
     std::unordered_map<const cfg::CfgNode*, const cfg::CfgNode*> idoms;
-    if (!computeImmediateDominators(cfgFunction, idoms) ||
-        !materializeTree(cfgFunction, tree, idoms))
+    if (!computeImmediateDominators(cfgFunction, idoms) || !materializeTree(cfgFunction, tree, idoms))
     {
         return false;
     }
@@ -74,9 +79,8 @@ bool DominanceBuilder::buildFunction(
     return buildFrontier(function);
 }
 
-bool DominanceBuilder::computeImmediateDominators(
-    const cfg::CfgFunction* cfgFunction,
-    std::unordered_map<const cfg::CfgNode*, const cfg::CfgNode*>& idoms)
+bool DominanceBuilder::computeImmediateDominators(const cfg::CfgFunction* cfgFunction,
+                                                  std::unordered_map<const cfg::CfgNode*, const cfg::CfgNode*>& idoms)
 {
     const std::vector<cfg::CfgNode*>& rpo = cfgFunction->reversePostOrder();
     std::unordered_map<const cfg::CfgNode*, std::size_t> rpoIndices;
@@ -138,11 +142,10 @@ bool DominanceBuilder::computeImmediateDominators(
     return true;
 }
 
-const cfg::CfgNode* DominanceBuilder::intersect(
-    const cfg::CfgNode* first,
-    const cfg::CfgNode* second,
-    const std::unordered_map<const cfg::CfgNode*, const cfg::CfgNode*>& idoms,
-    const std::unordered_map<const cfg::CfgNode*, std::size_t>& rpoIndices) const
+const cfg::CfgNode*
+DominanceBuilder::intersect(const cfg::CfgNode* first, const cfg::CfgNode* second,
+                            const std::unordered_map<const cfg::CfgNode*, const cfg::CfgNode*>& idoms,
+                            const std::unordered_map<const cfg::CfgNode*, std::size_t>& rpoIndices) const
 {
     const cfg::CfgNode* left = first;
     const cfg::CfgNode* right = second;
@@ -177,10 +180,8 @@ const cfg::CfgNode* DominanceBuilder::intersect(
     return left;
 }
 
-bool DominanceBuilder::materializeTree(
-    const cfg::CfgFunction* cfgFunction,
-    DominatorTree* tree,
-    const std::unordered_map<const cfg::CfgNode*, const cfg::CfgNode*>& idoms)
+bool DominanceBuilder::materializeTree(const cfg::CfgFunction* cfgFunction, DominatorTree* tree,
+                                       const std::unordered_map<const cfg::CfgNode*, const cfg::CfgNode*>& idoms)
 {
     const std::vector<cfg::CfgNode*>& rpo = cfgFunction->reversePostOrder();
     for (std::size_t index = 0; index < rpo.size(); ++index)
@@ -332,4 +333,4 @@ bool DominanceBuilder::fail(std::string message)
     }
     return false;
 }
-}
+} // namespace nativesharp::dominance

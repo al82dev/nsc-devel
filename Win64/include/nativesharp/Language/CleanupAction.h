@@ -6,5 +6,9 @@
 
 namespace nativesharp::language
 {
-struct CleanupAction final { CleanupKind kind; std::string name; };
-}
+struct CleanupAction final
+{
+    CleanupKind kind;
+    std::string name;
+};
+} // namespace nativesharp::language

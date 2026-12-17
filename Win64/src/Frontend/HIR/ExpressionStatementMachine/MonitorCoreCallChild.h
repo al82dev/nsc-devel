@@ -8,4 +8,4 @@ struct MonitorCoreCallChild final
 {
     const ast::AstNode* syntax = nullptr;
 };
-}
+} // namespace nativesharp::frontend::internal

@@ -46,4 +46,4 @@ struct MethodLoopBreakBinding final
     std::string resultTypeKey;
     ProjectImplicitConversion conversion;
 };
-}
+} // namespace nativesharp::frontend

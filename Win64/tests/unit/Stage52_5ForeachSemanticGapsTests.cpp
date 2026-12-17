@@ -94,30 +94,33 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 // Build the external collections sources against external Core sources for semantic analysis.
-void writeProjectWithCollectionsLibrary(
-    const std::filesystem::path& directory, std::string_view name, const std::filesystem::path& sourceRoot)
+void writeProjectWithCollectionsLibrary(const std::filesystem::path& directory, std::string_view name,
+                                        const std::filesystem::path& sourceRoot)
 {
-    const std::string collectionsPath = (sourceRoot /
-        "stdlib/NativeSharp.Core.Collections.Generic/NativeSharp.Core.Collections.Generic.Sources.nsproj").string();
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-            "<ProjectReference Include=\"" + collectionsPath + "\" /></ItemGroup></Project>");
+    const std::string collectionsPath =
+        (sourceRoot / "stdlib/NativeSharp.Core.Collections.Generic/NativeSharp.Core.Collections.Generic.Sources.nsproj")
+            .string();
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                  "<ProjectReference Include=\"" +
+                  collectionsPath + "\" /></ItemGroup></Project>");
 }
 
 bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view text)
 {
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (diagnostic.message().find(text) != std::string::npos) return true;
+        if (diagnostic.message().find(text) != std::string::npos)
+        {
+            return true;
+        }
     }
     return false;
 }
@@ -136,23 +139,30 @@ bool commandAvailable(std::string_view command)
 
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
-bool runUnderWine(
-    const std::string& wine,
-    const std::filesystem::path& exePath,
-    const std::filesystem::path& logPath,
-    int& exitCode,
-    bool& crashed)
+bool runUnderWine(const std::string& wine, const std::filesystem::path& exePath, const std::filesystem::path& logPath,
+                  int& exitCode, bool& crashed)
 {
-    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >" + logPath.string() + " 2>&1";
     const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -162,21 +172,16 @@ bool runUnderWine(
     std::ostringstream logText;
     logText << logStream.rdbuf();
     const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
+    crashed = log.find("page fault") != std::string::npos || log.find("Unhandled exception") != std::string::npos;
     return true;
 }
 
-std::string emitExecutable(
-    TestContext& tests,
-    const std::filesystem::path& directory,
-    const std::filesystem::path& exePath,
-    std::string_view label)
+std::string emitExecutable(TestContext& tests, const std::filesystem::path& directory,
+                           const std::filesystem::path& exePath, std::string_view label)
 {
     const std::string projectText = (directory / (directory.filename().string() + ".nsproj")).string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
 
     Driver driver;
     std::ostringstream out;
@@ -195,7 +200,10 @@ std::string emitExecutable(
     }
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
-    if (module == nullptr) return {};
+    if (module == nullptr)
+    {
+        return {};
+    }
     return module->text();
 }
 
@@ -246,13 +254,16 @@ namespace ForeachHygiene
     const auto exePath = root / "ForeachHygiene.exe";
     const std::string llvm = emitExecutable(tests, directory, exePath, "foreach hygiene (P0.1)");
     tests.expect(!llvm.empty(), "foreach hygiene fixture reaches LLVM IR");
-    if (llvm.empty()) return;
+    if (llvm.empty())
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
     {
         tests.expect(true, "Wine not available in this environment -- real-execution check skipped, "
-            "structural checks above still ran");
+                           "structural checks above still ran");
         return;
     }
     int exitCode = 0;
@@ -277,8 +288,8 @@ namespace ForeachHygiene
 // diverge (e.g. analyze the probe correctly but forget to apply the modifier to the real node).
 // ---------------------------------------------------------------------------------------
 
-void testForeachOverOwnedReturningSource(
-    TestContext& tests, const std::filesystem::path& root, const std::filesystem::path& sourceRoot)
+void testForeachOverOwnedReturningSource(TestContext& tests, const std::filesystem::path& root,
+                                         const std::filesystem::path& sourceRoot)
 {
     const auto directory = root / "ForeachOwnedSource";
     writeProjectWithCollectionsLibrary(directory, "ForeachOwnedSource", sourceRoot);
@@ -317,14 +328,17 @@ namespace ForeachOwnedSource
     const auto exePath = root / "ForeachOwnedSource.exe";
     const std::string llvm = emitExecutable(tests, directory, exePath, "foreach over owned-returning source (P0.2)");
     tests.expect(!llvm.empty(), "foreach-over-owned-source fixture reaches LLVM IR "
-        "(this used to fail to compile at all before the P0.2 fix)");
-    if (llvm.empty()) return;
+                                "(this used to fail to compile at all before the P0.2 fix)");
+    if (llvm.empty())
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
     {
         tests.expect(true, "Wine not available in this environment -- real-execution check skipped, "
-            "structural checks above still ran");
+                           "structural checks above still ran");
         return;
     }
     int exitCode = 0;
@@ -365,12 +379,10 @@ namespace ForeachElementReadonly
 )NS");
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / "ForeachElementReadonly.nsproj", error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / "ForeachElementReadonly.nsproj", error);
     tests.expect(!ok, "assigning to a foreach element is rejected");
-    tests.expect(
-        hasDiagnosticText(compilation, "left side of assignment is not assignable"),
-        "assigning to a foreach element reports the expected diagnostic");
+    tests.expect(hasDiagnosticText(compilation, "left side of assignment is not assignable"),
+                 "assigning to a foreach element reports the expected diagnostic");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -402,10 +414,9 @@ namespace ForeachConstKeyword
 )NS");
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / "ForeachConstKeyword.nsproj", error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / "ForeachConstKeyword.nsproj", error);
     tests.expect(!ok, "'const' in a foreach element declaration is now a rejected syntax error, "
-        "not a silently-discarded no-op");
+                      "not a silently-discarded no-op");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -473,15 +484,19 @@ namespace ForeachPropertyCurrent
 )NS");
 
     const auto exePath = root / "ForeachPropertyCurrent.exe";
-    const std::string llvm = emitExecutable(tests, directory, exePath, "foreach over custom enumerator with property Current (P1.1)");
+    const std::string llvm =
+        emitExecutable(tests, directory, exePath, "foreach over custom enumerator with property Current (P1.1)");
     tests.expect(!llvm.empty(), "foreach-over-property-Current fixture reaches LLVM IR");
-    if (llvm.empty()) return;
+    if (llvm.empty())
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
     {
         tests.expect(true, "Wine not available in this environment -- real-execution check skipped, "
-            "structural checks above still ran");
+                           "structural checks above still ran");
         return;
     }
     int exitCode = 0;
@@ -531,14 +546,11 @@ namespace ForeachStructEnumerator
 )NS");
 
     const auto exePath = root / "ForeachStructEnumerator.exe";
-    const std::string llvm = emitExecutable(
-        tests, directory, exePath, "foreach over a by-value struct enumerator");
+    const std::string llvm = emitExecutable(tests, directory, exePath, "foreach over a by-value struct enumerator");
     tests.expect(!llvm.empty(), "foreach struct enumerator reaches verifier-clean LLVM IR");
 }
 
-void testForeachRejectsNonTrivialStructEnumerator(
-    TestContext& tests,
-    const std::filesystem::path& root)
+void testForeachRejectsNonTrivialStructEnumerator(TestContext& tests, const std::filesystem::path& root)
 {
     const auto directory = root / "ForeachNonTrivialStructEnumerator";
     writeProject(directory, "ForeachNonTrivialStructEnumerator");
@@ -570,21 +582,19 @@ namespace ForeachNonTrivialStructEnumerator
 
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / "ForeachNonTrivialStructEnumerator.nsproj", error);
+    const bool ok =
+        compilation.compileProjectMethodBodies(directory / "ForeachNonTrivialStructEnumerator.nsproj", error);
     // EN: Freeze C-11 (4d6237d84) made a struct enumerator with a non-trivial lifetime an ordinary
     //     value local of the lowered loop, destroyed on every exit; the rejection this case expected
     //     no longer exists.
     // ES: Congelamiento C-11 (4d6237d84) hizo del enumerador struct con lifetime no trivial un
     //     local de valor comun del ciclo bajado, destruido en cada salida; el rechazo esperado ya no
     //     existe.
-    tests.expect(ok,
-        "foreach accepts a struct enumerator with a non-trivial value lifetime (" + error + ")");
-    tests.expect(
-        !hasDiagnosticText(compilation, "automatic destruction of value locals is not yet supported"),
-        "a non-trivial struct enumerator no longer reports the retired lifetime diagnostic");
+    tests.expect(ok, "foreach accepts a struct enumerator with a non-trivial value lifetime (" + error + ")");
+    tests.expect(!hasDiagnosticText(compilation, "automatic destruction of value locals is not yet supported"),
+                 "a non-trivial struct enumerator no longer reports the retired lifetime diagnostic");
 }
-}
+} // namespace
 
 int main()
 {

@@ -4,33 +4,18 @@
 
 namespace nativesharp::compilation
 {
-Project::Project(
-    std::filesystem::path projectFile,
-    std::string moduleName,
-    ProjectOutputKind outputKind,
-    ProjectSourceSet sourceSet,
-    std::vector<std::filesystem::path> projectReferences,
-    std::vector<LibraryReference> libraryReferences,
-    std::vector<SdkManifest> sdkReferences,
-    language::PanicProfile panicProfile,
-    std::string panicHandler,
-    std::string packageName,
-    std::vector<std::string> friendModules,
-    std::vector<CppLibraryReference> cppLibraryReferences,
-    std::optional<CppConsumerVolatileMode> cppConsumerVolatileMode)
-    : projectFile_(std::move(projectFile)),
-      moduleName_(std::move(moduleName)),
-      outputKind_(outputKind),
-      sourceSet_(std::move(sourceSet)),
-      projectReferences_(std::move(projectReferences)),
-      libraryReferences_(std::move(libraryReferences)),
-      cppLibraryReferences_(std::move(cppLibraryReferences)),
-      cppConsumerVolatileMode_(cppConsumerVolatileMode),
-      sdkReferences_(std::move(sdkReferences)),
-      panicProfile_(panicProfile),
-      panicHandler_(std::move(panicHandler)),
-      packageName_(packageName.empty() ? moduleName_ : std::move(packageName)),
-      friendModules_(std::move(friendModules))
+Project::Project(std::filesystem::path projectFile, std::string moduleName, ProjectOutputKind outputKind,
+                 ProjectSourceSet sourceSet, std::vector<std::filesystem::path> projectReferences,
+                 std::vector<LibraryReference> libraryReferences, std::vector<SdkManifest> sdkReferences,
+                 language::PanicProfile panicProfile, std::string panicHandler, std::string packageName,
+                 std::vector<std::string> friendModules, std::vector<CppLibraryReference> cppLibraryReferences,
+                 std::optional<CppConsumerVolatileMode> cppConsumerVolatileMode)
+    : projectFile_(std::move(projectFile)), moduleName_(std::move(moduleName)), outputKind_(outputKind),
+      sourceSet_(std::move(sourceSet)), projectReferences_(std::move(projectReferences)),
+      libraryReferences_(std::move(libraryReferences)), cppLibraryReferences_(std::move(cppLibraryReferences)),
+      cppConsumerVolatileMode_(cppConsumerVolatileMode), sdkReferences_(std::move(sdkReferences)),
+      panicProfile_(panicProfile), panicHandler_(std::move(panicHandler)),
+      packageName_(packageName.empty() ? moduleName_ : std::move(packageName)), friendModules_(std::move(friendModules))
 {
 }
 
@@ -98,4 +83,4 @@ std::span<const std::string> Project::friendModules() const noexcept
 {
     return friendModules_;
 }
-}
+} // namespace nativesharp::compilation

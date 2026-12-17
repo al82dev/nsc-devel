@@ -9,12 +9,12 @@ struct DriverExecutionScope;
 
 class DriverPhaseTimer final
 {
-  public:
+public:
     explicit DriverPhaseTimer(std::string_view phase);
     ~DriverPhaseTimer();
 
-  private:
-    DriverExecutionScope *scope_;
+private:
+    DriverExecutionScope* scope_;
     std::string_view phase_;
     std::chrono::steady_clock::time_point started_;
 };

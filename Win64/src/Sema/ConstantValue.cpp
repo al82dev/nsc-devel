@@ -51,10 +51,33 @@ ConstantValue ConstantValue::stringValue(std::string value)
     return result;
 }
 
-ConstantKind ConstantValue::kind() const noexcept { return kind_; }
-std::int64_t ConstantValue::signedInteger() const noexcept { return signedInteger_; }
-std::uint64_t ConstantValue::unsignedInteger() const noexcept { return unsignedInteger_; }
-double ConstantValue::floating() const noexcept { return floating_; }
-bool ConstantValue::boolean() const noexcept { return boolean_; }
-const std::string& ConstantValue::string() const noexcept { return string_; }
+ConstantKind ConstantValue::kind() const noexcept
+{
+    return kind_;
 }
+
+std::int64_t ConstantValue::signedInteger() const noexcept
+{
+    return signedInteger_;
+}
+
+std::uint64_t ConstantValue::unsignedInteger() const noexcept
+{
+    return unsignedInteger_;
+}
+
+double ConstantValue::floating() const noexcept
+{
+    return floating_;
+}
+
+bool ConstantValue::boolean() const noexcept
+{
+    return boolean_;
+}
+
+const std::string& ConstantValue::string() const noexcept
+{
+    return string_;
+}
+} // namespace nativesharp::sema

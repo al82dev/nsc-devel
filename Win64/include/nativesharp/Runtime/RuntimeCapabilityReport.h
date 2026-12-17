@@ -13,4 +13,4 @@ std::vector<RuntimeCapability> runtimeCapabilities();
 std::string runtimeCapabilityReport();
 const char* runtimeCapabilityStatusName(RuntimeCapabilityStatus status) noexcept;
 bool runtimeCapabilityReady(std::string_view id, std::string& detail);
-}
+} // namespace nativesharp::runtime

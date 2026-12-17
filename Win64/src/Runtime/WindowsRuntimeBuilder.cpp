@@ -39,17 +39,15 @@ constexpr std::uint32_t kTlsOutOfIndexes = 0xffffffffU;
 // devolver nulo aqui no es un error que el llamador pueda manejar: nadie comprueba el resultado
 // --son cincuenta declaraciones de imports seguidas-- y el sintoma aparece a treinta marcos de
 // distancia. Entre un fallo ruidoso en el sitio y un puntero nulo que viaja, el ruidoso.
-LLVMTypeRef functionType(
-    LLVMTypeRef returnType,
-    std::initializer_list<LLVMTypeRef> parameters)
+LLVMTypeRef functionType(LLVMTypeRef returnType, std::initializer_list<LLVMTypeRef> parameters)
 {
     std::array<LLVMTypeRef, 16> storage{};
     if (parameters.size() > storage.size())
     {
         std::fprintf(stderr,
-            "nsc: internal error: functionType() recibio %zu parametros y el tope es %zu. "
-            "Sube el tamano de `storage`.\n",
-            parameters.size(), storage.size());
+                     "nsc: internal error: functionType() recibio %zu parametros y el tope es %zu. "
+                     "Sube el tamano de `storage`.\n",
+                     parameters.size(), storage.size());
         std::abort();
     }
 
@@ -62,13 +60,8 @@ LLVMTypeRef functionType(
     return LLVMFunctionType(returnType, storage.data(), index, 0);
 }
 
-bool buildAllocate(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType)
+bool buildAllocate(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getProcessHeap,
+                   LLVMTypeRef getProcessHeapType, LLVMValueRef heapAlloc, LLVMTypeRef heapAllocType)
 {
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -85,29 +78,15 @@ bool buildAllocate(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef heap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "heap");
-    LLVMValueRef arguments[3] = {
-        heap,
-        LLVMConstInt(i32Type, 0, 0),
-        LLVMGetParam(function, 0)};
-    LLVMValueRef memory = LLVMBuildCall2(
-        builder,
-        heapAllocType,
-        heapAlloc,
-        arguments,
-        3,
-        "memory");
+    LLVMValueRef arguments[3] = {heap, LLVMConstInt(i32Type, 0, 0), LLVMGetParam(function, 0)};
+    LLVMValueRef memory = LLVMBuildCall2(builder, heapAllocType, heapAlloc, arguments, 3, "memory");
     LLVMBuildRet(builder, memory);
     LLVMDisposeBuilder(builder);
     return true;
 }
 
-bool buildFree(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapFree,
-    LLVMTypeRef heapFreeType)
+bool buildFree(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getProcessHeap,
+               LLVMTypeRef getProcessHeapType, LLVMValueRef heapFree, LLVMTypeRef heapFreeType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -126,20 +105,12 @@ bool buildFree(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef pointer = LLVMGetParam(function, 0);
-    LLVMValueRef isNull = LLVMBuildICmp(
-        builder,
-        LLVMIntEQ,
-        pointer,
-        LLVMConstNull(pointerType),
-        "is_null");
+    LLVMValueRef isNull = LLVMBuildICmp(builder, LLVMIntEQ, pointer, LLVMConstNull(pointerType), "is_null");
     LLVMBuildCondBr(builder, isNull, done, release);
 
     LLVMPositionBuilderAtEnd(builder, release);
     LLVMValueRef heap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "heap");
-    LLVMValueRef arguments[3] = {
-        heap,
-        LLVMConstInt(i32Type, 0, 0),
-        pointer};
+    LLVMValueRef arguments[3] = {heap, LLVMConstInt(i32Type, 0, 0), pointer};
     LLVMBuildCall2(builder, heapFreeType, heapFree, arguments, 3, "released");
     LLVMBuildBr(builder, done);
 
@@ -149,11 +120,7 @@ bool buildFree(
     return true;
 }
 
-bool buildTrap(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef exitProcess,
-    LLVMTypeRef exitProcessType)
+bool buildTrap(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef exitProcess, LLVMTypeRef exitProcessType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -168,11 +135,8 @@ bool buildTrap(
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, entry);
 
-    LLVMValueRef exitCode = LLVMBuildAdd(
-        builder,
-        LLVMGetParam(function, 0),
-        LLVMConstInt(i32Type, 128, 0),
-        "exit_code");
+    LLVMValueRef exitCode =
+        LLVMBuildAdd(builder, LLVMGetParam(function, 0), LLVMConstInt(i32Type, 128, 0), "exit_code");
     LLVMValueRef arguments[1] = {exitCode};
     LLVMBuildCall2(builder, exitProcessType, exitProcess, arguments, 1, "");
     LLVMBuildUnreachable(builder);
@@ -186,7 +150,10 @@ bool buildPanicEhFilter(LLVMContextRef context, LLVMModuleRef module)
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef type = functionType(i32Type, {pointerType, pointerType});
     LLVMValueRef function = LLVMAddFunction(module, "__nativesharp_panic_eh_filter", type);
-    if (function == nullptr) return false;
+    if (function == nullptr)
+    {
+        return false;
+    }
 
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBasicBlockRef loadRecord = LLVMAppendBasicBlockInContext(context, function, "load_record");
@@ -196,22 +163,20 @@ bool buildPanicEhFilter(LLVMContextRef context, LLVMModuleRef module)
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef exceptionPointers = LLVMGetParam(function, 0);
-    LLVMValueRef pointersNull = LLVMBuildICmp(
-        builder, LLVMIntEQ, exceptionPointers, LLVMConstNull(pointerType), "panic_pointers_null");
+    LLVMValueRef pointersNull =
+        LLVMBuildICmp(builder, LLVMIntEQ, exceptionPointers, LLVMConstNull(pointerType), "panic_pointers_null");
     LLVMBuildCondBr(builder, pointersNull, reject, loadRecord);
 
     LLVMPositionBuilderAtEnd(builder, loadRecord);
-    LLVMValueRef exceptionRecord = LLVMBuildLoad2(
-        builder, pointerType, exceptionPointers, "panic_exception_record");
-    LLVMValueRef recordNull = LLVMBuildICmp(
-        builder, LLVMIntEQ, exceptionRecord, LLVMConstNull(pointerType), "panic_record_null");
+    LLVMValueRef exceptionRecord = LLVMBuildLoad2(builder, pointerType, exceptionPointers, "panic_exception_record");
+    LLVMValueRef recordNull =
+        LLVMBuildICmp(builder, LLVMIntEQ, exceptionRecord, LLVMConstNull(pointerType), "panic_record_null");
     LLVMBuildCondBr(builder, recordNull, reject, checkCode);
 
     LLVMPositionBuilderAtEnd(builder, checkCode);
     LLVMValueRef code = LLVMBuildLoad2(builder, i32Type, exceptionRecord, "panic_exception_code");
     LLVMValueRef matches = LLVMBuildICmp(
-        builder, LLVMIntEQ, code,
-        LLVMConstInt(i32Type, kNativeSharpPanicExceptionCode, 0), "is_nativesharp_panic");
+        builder, LLVMIntEQ, code, LLVMConstInt(i32Type, kNativeSharpPanicExceptionCode, 0), "is_nativesharp_panic");
     LLVMValueRef result = LLVMBuildZExt(builder, matches, i32Type, "panic_filter_result");
     LLVMBuildRet(builder, result);
 
@@ -237,8 +202,8 @@ LLVMValueRef findOrDeclare(LLVMModuleRef module, const char* name, LLVMTypeRef t
     return function != nullptr ? function : LLVMAddFunction(module, name, type);
 }
 
-LLVMValueRef entryByteOffset(LLVMContextRef context, LLVMBuilderRef builder,
-    LLVMValueRef address, LLVMValueRef offset, const char* name)
+LLVMValueRef entryByteOffset(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef address, LLVMValueRef offset,
+                             const char* name)
 {
     LLVMValueRef indices[] = {offset};
     return LLVMBuildGEP2(builder, LLVMInt8TypeInContext(context), address, indices, 1, name);
@@ -253,7 +218,10 @@ bool buildMainArgumentsCleanup(LLVMContextRef context, LLVMModuleRef module, Mai
     LLVMValueRef freeFunction = findOrDeclare(module, "__nativesharp_free", freeType);
     state.cleanupType = functionType(voidType, {ptr, ptr, i64});
     state.cleanup = LLVMAddFunction(module, "nsc_entry_release_arguments", state.cleanupType);
-    if (freeFunction == nullptr || state.cleanup == nullptr) return false;
+    if (freeFunction == nullptr || state.cleanup == nullptr)
+    {
+        return false;
+    }
     LLVMSetLinkage(state.cleanup, LLVMInternalLinkage);
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, state.cleanup, "entry");
     LLVMBasicBlockRef check = LLVMAppendBasicBlockInContext(context, state.cleanup, "check");
@@ -266,8 +234,8 @@ bool buildMainArgumentsCleanup(LLVMContextRef context, LLVMModuleRef module, Mai
     LLVMBuildBr(builder, check);
     LLVMPositionBuilderAtEnd(builder, check);
     LLVMValueRef index = LLVMBuildLoad2(builder, i64, indexSlot, "current");
-    LLVMBuildCondBr(builder, LLVMBuildICmp(builder, LLVMIntULT, index,
-        LLVMGetParam(state.cleanup, 2), "more"), body, done);
+    LLVMBuildCondBr(builder, LLVMBuildICmp(builder, LLVMIntULT, index, LLVMGetParam(state.cleanup, 2), "more"), body,
+                    done);
     LLVMPositionBuilderAtEnd(builder, body);
     LLVMValueRef offset = LLVMBuildMul(builder, index, LLVMConstInt(i64, 8, 0), "offset");
     LLVMValueRef slot = entryByteOffset(context, builder, LLVMGetParam(state.cleanup, 1), offset, "slot");
@@ -284,8 +252,8 @@ bool buildMainArgumentsCleanup(LLVMContextRef context, LLVMModuleRef module, Mai
     return true;
 }
 
-bool buildMainArguments(LLVMContextRef context, LLVMModuleRef module, LLVMBuilderRef builder,
-    LLVMValueRef start, LLVMBasicBlockRef failure, MainArgumentsState& state)
+bool buildMainArguments(LLVMContextRef context, LLVMModuleRef module, LLVMBuilderRef builder, LLVMValueRef start,
+                        LLVMBasicBlockRef failure, MainArgumentsState& state)
 {
     LLVMTypeRef ptr = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef i32 = LLVMInt32TypeInContext(context);
@@ -296,7 +264,11 @@ bool buildMainArguments(LLVMContextRef context, LLVMModuleRef module, LLVMBuilde
     LLVMValueRef getCount = findOrDeclare(module, "__nativesharp_environment_get_command_line_arg_count", countType);
     LLVMValueRef allocate = findOrDeclare(module, "__nativesharp_alloc", allocType);
     LLVMValueRef fill = findOrDeclare(module, "__nativesharp_environment_get_command_line_args", fillType);
-    if (getCount == nullptr || allocate == nullptr || fill == nullptr || !buildMainArgumentsCleanup(context, module, state)) return false;
+    if (getCount == nullptr || allocate == nullptr || fill == nullptr ||
+        !buildMainArgumentsCleanup(context, module, state))
+    {
+        return false;
+    }
     LLVMBasicBlockRef allocateBlock = LLVMAppendBasicBlockInContext(context, start, "arguments_allocate");
     LLVMBasicBlockRef fillBlock = LLVMAppendBasicBlockInContext(context, start, "arguments_fill");
     LLVMBasicBlockRef partialFailure = LLVMAppendBasicBlockInContext(context, start, "arguments_partial_failure");
@@ -304,23 +276,30 @@ bool buildMainArguments(LLVMContextRef context, LLVMModuleRef module, LLVMBuilde
     LLVMBasicBlockRef copyBody = LLVMAppendBasicBlockInContext(context, start, "arguments_copy_body");
     LLVMBasicBlockRef ready = LLVMAppendBasicBlockInContext(context, start, "arguments_ready");
     LLVMValueRef count32 = LLVMBuildCall2(builder, countType, getCount, nullptr, 0, "argument_count");
-    LLVMBuildCondBr(builder, LLVMBuildICmp(builder, LLVMIntSGT, count32, LLVMConstInt(i32, 0, 0), "has_program_name"), allocateBlock, failure);
+    LLVMBuildCondBr(builder, LLVMBuildICmp(builder, LLVMIntSGT, count32, LLVMConstInt(i32, 0, 0), "has_program_name"),
+                    allocateBlock, failure);
     LLVMPositionBuilderAtEnd(builder, allocateBlock);
     state.count = LLVMBuildZExt(builder, count32, i64, "argument_count64");
-    LLVMValueRef bytes = LLVMBuildAdd(builder, LLVMBuildMul(builder, state.count, LLVMConstInt(i64, 16, 0), "argument_bytes"), LLVMConstInt(i64, 8, 0), "allocation_size");
+    LLVMValueRef bytes =
+        LLVMBuildAdd(builder, LLVMBuildMul(builder, state.count, LLVMConstInt(i64, 16, 0), "argument_bytes"),
+                     LLVMConstInt(i64, 8, 0), "allocation_size");
     LLVMValueRef allocationArgs[] = {bytes};
     state.allocation = LLVMBuildCall2(builder, allocType, allocate, allocationArgs, 1, "arguments_allocation");
-    LLVMBuildCondBr(builder, LLVMBuildICmp(builder, LLVMIntNE, state.allocation, LLVMConstNull(ptr), "allocation_ok"), fillBlock, failure);
+    LLVMBuildCondBr(builder, LLVMBuildICmp(builder, LLVMIntNE, state.allocation, LLVMConstNull(ptr), "allocation_ok"),
+                    fillBlock, failure);
     LLVMPositionBuilderAtEnd(builder, fillBlock);
     LLVMBuildStore(builder, state.count, state.allocation);
     LLVMValueRef firstSlot = entryByteOffset(context, builder, state.allocation, LLVMConstInt(i64, 8, 0), "first_slot");
-    LLVMValueRef snapshotOffset = LLVMBuildAdd(builder, LLVMConstInt(i64, 8, 0), LLVMBuildMul(builder, state.count, LLVMConstInt(i64, 8, 0), "items_size"), "snapshot_offset");
+    LLVMValueRef snapshotOffset =
+        LLVMBuildAdd(builder, LLVMConstInt(i64, 8, 0),
+                     LLVMBuildMul(builder, state.count, LLVMConstInt(i64, 8, 0), "items_size"), "snapshot_offset");
     state.snapshot = entryByteOffset(context, builder, state.allocation, snapshotOffset, "snapshot");
     LLVMValueRef fillArgs[] = {state.allocation};
     LLVMValueRef filled32 = LLVMBuildCall2(builder, fillType, fill, fillArgs, 1, "filled_count");
     LLVMValueRef indexSlot = LLVMBuildAlloca(builder, i64, "copy_index");
     LLVMBuildStore(builder, LLVMConstInt(i64, 0, 0), indexSlot);
-    LLVMBuildCondBr(builder, LLVMBuildICmp(builder, LLVMIntEQ, filled32, count32, "all_filled"), copyCheck, partialFailure);
+    LLVMBuildCondBr(builder, LLVMBuildICmp(builder, LLVMIntEQ, filled32, count32, "all_filled"), copyCheck,
+                    partialFailure);
     LLVMPositionBuilderAtEnd(builder, partialFailure);
     LLVMValueRef partialCount = LLVMBuildZExt(builder, filled32, i64, "partial_count");
     LLVMValueRef partialArgs[] = {state.allocation, firstSlot, partialCount};
@@ -342,29 +321,22 @@ bool buildMainArguments(LLVMContextRef context, LLVMModuleRef module, LLVMBuilde
     return true;
 }
 
-bool buildStartFailurePaths(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef start,
-    LLVMBasicBlockRef panicUnwind,
-    LLVMBasicBlockRef initFailed,
-    LLVMValueRef panicEhFilter,
-    LLVMValueRef exitProcess,
-    LLVMTypeRef exitProcessType,
-    LLVMTypeRef i32Type,
-    const MainArgumentsState& mainArguments)
+bool buildStartFailurePaths(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef start,
+                            LLVMBasicBlockRef panicUnwind, LLVMBasicBlockRef initFailed, LLVMValueRef panicEhFilter,
+                            LLVMValueRef exitProcess, LLVMTypeRef exitProcessType, LLVMTypeRef i32Type,
+                            const MainArgumentsState& mainArguments)
 {
     LLVMPositionBuilderAtEnd(builder, panicUnwind);
-    LLVMValueRef catchSwitch = LLVMBuildCatchSwitch(
-        builder, nullptr, nullptr, 1, "panic.catchswitch");
-    LLVMBasicBlockRef panicPadBlock =
-        LLVMAppendBasicBlockInContext(context, start, "panic.catchpad");
+    LLVMValueRef catchSwitch = LLVMBuildCatchSwitch(builder, nullptr, nullptr, 1, "panic.catchswitch");
+    LLVMBasicBlockRef panicPadBlock = LLVMAppendBasicBlockInContext(context, start, "panic.catchpad");
     LLVMAddHandler(catchSwitch, panicPadBlock);
     LLVMPositionBuilderAtEnd(builder, panicPadBlock);
     LLVMValueRef catchArguments[] = {panicEhFilter};
-    LLVMValueRef catchPad = LLVMBuildCatchPad(
-        builder, catchSwitch, catchArguments, 1, "panic.catch");
-    if (catchSwitch == nullptr || catchPad == nullptr) return false;
+    LLVMValueRef catchPad = LLVMBuildCatchPad(builder, catchSwitch, catchArguments, 1, "panic.catch");
+    if (catchSwitch == nullptr || catchPad == nullptr)
+    {
+        return false;
+    }
     LLVMValueRef panicExitArguments[] = {LLVMConstInt(i32Type, 142, 0)};
     LLVMValueRef bundleArguments[] = {catchPad};
     LLVMOperandBundleRef bundle = LLVMCreateOperandBundle("funclet", 7, bundleArguments, 1);
@@ -372,11 +344,10 @@ bool buildStartFailurePaths(
     if (mainArguments.cleanup != nullptr)
     {
         LLVMValueRef cleanupArgs[] = {mainArguments.allocation, mainArguments.snapshot, mainArguments.count};
-        LLVMBuildCallWithOperandBundles(builder, mainArguments.cleanupType, mainArguments.cleanup,
-            cleanupArgs, 3, bundles, 1, "");
+        LLVMBuildCallWithOperandBundles(builder, mainArguments.cleanupType, mainArguments.cleanup, cleanupArgs, 3,
+                                        bundles, 1, "");
     }
-    LLVMBuildCallWithOperandBundles(
-        builder, exitProcessType, exitProcess, panicExitArguments, 1, bundles, 1, "");
+    LLVMBuildCallWithOperandBundles(builder, exitProcessType, exitProcess, panicExitArguments, 1, bundles, 1, "");
     LLVMDisposeOperandBundle(bundle);
     LLVMBuildUnreachable(builder);
 
@@ -391,12 +362,8 @@ bool buildStartFailurePaths(
 //     C runtime's `exit`, which runs the exit handlers, the C++ global destructors and the terminators once and then
 //     ends the process. Once termination has begun (a first requested exit, or `main` returning to the C runtime),
 //     a further request ends the process with ExitProcess, so no handler runs twice and `exit` is never re-entered.
-LLVMValueRef buildCrtProcessExit(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef exitProcess,
-    LLVMTypeRef exitProcessType,
-    LLVMValueRef& terminating)
+LLVMValueRef buildCrtProcessExit(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef exitProcess,
+                                 LLVMTypeRef exitProcessType, LLVMValueRef& terminating)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
@@ -439,18 +406,9 @@ LLVMValueRef buildCrtProcessExit(
 //     `main` (llamado por el arranque del runtime de C, que devuelve el resultado para que el runtime de C
 //     ejecute los manejadores de salida y los destructores globales C++). Un panic o un fallo al inicializar
 //     las excepciones terminan el proceso en ambos.
-bool buildStart(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef exitProcess,
-    LLVMTypeRef exitProcessType,
-    LLVMValueRef ehInit,
-    LLVMTypeRef ehInitType,
-    LLVMValueRef panicEhFilter,
-    std::string_view mainSymbol,
-    bool passArguments,
-    std::string_view startSymbol = "__nativesharp_start",
-    bool returnsResult = false)
+bool buildStart(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef exitProcess, LLVMTypeRef exitProcessType,
+                LLVMValueRef ehInit, LLVMTypeRef ehInitType, LLVMValueRef panicEhFilter, std::string_view mainSymbol,
+                bool passArguments, std::string_view startSymbol = "__nativesharp_start", bool returnsResult = false)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -458,13 +416,17 @@ bool buildStart(
     LLVMTypeRef mainType = passArguments ? functionType(i32Type, {pointerType}) : functionType(i32Type, {});
     LLVMValueRef mainFunction = LLVMGetNamedFunction(module, std::string(mainSymbol).c_str());
     if (mainFunction == nullptr)
+    {
         mainFunction = LLVMAddFunction(module, std::string(mainSymbol).c_str(), mainType);
+    }
     LLVMTypeRef startType = functionType(returnsResult ? i32Type : voidType, {});
     LLVMValueRef start = LLVMAddFunction(module, std::string(startSymbol).c_str(), startType);
     LLVMTypeRef personalityType = LLVMFunctionType(i32Type, nullptr, 0, 1);
     LLVMValueRef personality = LLVMGetNamedFunction(module, "__C_specific_handler");
     if (personality == nullptr)
+    {
         personality = LLVMAddFunction(module, "__C_specific_handler", personalityType);
+    }
     if (mainFunction == nullptr || start == nullptr || personality == nullptr || panicEhFilter == nullptr)
     {
         return false;
@@ -479,12 +441,7 @@ bool buildStart(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef initialized = LLVMBuildCall2(builder, ehInitType, ehInit, nullptr, 0, "eh_initialized");
-    LLVMValueRef initOk = LLVMBuildICmp(
-        builder,
-        LLVMIntNE,
-        initialized,
-        LLVMConstInt(i32Type, 0, 0),
-        "eh_init_ok");
+    LLVMValueRef initOk = LLVMBuildICmp(builder, LLVMIntNE, initialized, LLVMConstInt(i32Type, 0, 0), "eh_init_ok");
     LLVMBuildCondBr(builder, initOk, runMain, initFailed);
 
     LLVMPositionBuilderAtEnd(builder, runMain);
@@ -523,9 +480,8 @@ bool buildStart(
         return false;
     }
     LLVMValueRef mainArgs[] = {mainArguments.value};
-    LLVMValueRef result = LLVMBuildInvoke2(
-        builder, mainType, mainFunction, passArguments ? mainArgs : nullptr,
-        passArguments ? 1U : 0U, mainReturned, panicUnwind, "result");
+    LLVMValueRef result = LLVMBuildInvoke2(builder, mainType, mainFunction, passArguments ? mainArgs : nullptr,
+                                           passArguments ? 1U : 0U, mainReturned, panicUnwind, "result");
 
     LLVMPositionBuilderAtEnd(builder, mainReturned);
     if (passArguments)
@@ -570,9 +526,8 @@ bool buildStart(
         LLVMBuildUnreachable(builder);
     }
 
-    if (!buildStartFailurePaths(
-            context, builder, start, panicUnwind, initFailed, panicEhFilter,
-            exitProcess, exitProcessType, i32Type, mainArguments))
+    if (!buildStartFailurePaths(context, builder, start, panicUnwind, initFailed, panicEhFilter, exitProcess,
+                                exitProcessType, i32Type, mainArguments))
     {
         LLVMDisposeBuilder(builder);
         return false;
@@ -600,32 +555,22 @@ bool buildStart(
 //
 // EL HANDLE SE PIDE UNA SOLA VEZ. La version anterior llamaba a GetStdHandle dos veces --una para
 // el texto y otra para el salto de linea-- y eran dos llamadas al sistema por cada WriteLine.
-void buildConsoleWriteNewline(
-    LLVMBuilderRef builder,
-    LLVMBasicBlockRef newlineCheck,
-    LLVMBasicBlockRef writeNewline,
-    LLVMBasicBlockRef done,
-    LLVMValueRef mode,
-    LLVMValueRef handle,
-    LLVMValueRef writeFile,
-    LLVMTypeRef writeFileType,
-    LLVMTypeRef i32Type,
-    LLVMTypeRef pointerType)
+void buildConsoleWriteNewline(LLVMBuilderRef builder, LLVMBasicBlockRef newlineCheck, LLVMBasicBlockRef writeNewline,
+                              LLVMBasicBlockRef done, LLVMValueRef mode, LLVMValueRef handle, LLVMValueRef writeFile,
+                              LLVMTypeRef writeFileType, LLVMTypeRef i32Type, LLVMTypeRef pointerType)
 {
     LLVMPositionBuilderAtEnd(builder, newlineCheck);
-    LLVMValueRef newlineBit = LLVMBuildAnd(
-        builder, mode, LLVMConstInt(i32Type, 1, 0), "newline_bit");
-    LLVMValueRef wantNewline = LLVMBuildICmp(
-        builder, LLVMIntNE, newlineBit, LLVMConstInt(i32Type, 0, 0), "want_newline");
+    LLVMValueRef newlineBit = LLVMBuildAnd(builder, mode, LLVMConstInt(i32Type, 1, 0), "newline_bit");
+    LLVMValueRef wantNewline =
+        LLVMBuildICmp(builder, LLVMIntNE, newlineBit, LLVMConstInt(i32Type, 0, 0), "want_newline");
     LLVMBuildCondBr(builder, wantNewline, writeNewline, done);
 
     LLVMPositionBuilderAtEnd(builder, writeNewline);
     LLVMValueRef newline = LLVMBuildGlobalStringPtr(builder, "\r\n", "core_newline");
     LLVMValueRef newlineWrittenSlot = LLVMBuildAlloca(builder, i32Type, "newline_written_slot");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0, 0), newlineWrittenSlot);
-    LLVMValueRef newlineArguments[5] = {
-        handle, newline, LLVMConstInt(i32Type, 2, 0),
-        newlineWrittenSlot, LLVMConstNull(pointerType)};
+    LLVMValueRef newlineArguments[5] = {handle, newline, LLVMConstInt(i32Type, 2, 0), newlineWrittenSlot,
+                                        LLVMConstNull(pointerType)};
     LLVMBuildCall2(builder, writeFileType, writeFile, newlineArguments, 5, "");
     LLVMBuildBr(builder, done);
 
@@ -633,13 +578,8 @@ void buildConsoleWriteNewline(
     LLVMBuildRetVoid(builder);
 }
 
-bool buildConsoleWrite(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getStdHandle,
-    LLVMTypeRef getStdHandleType,
-    LLVMValueRef writeFile,
-    LLVMTypeRef writeFileType)
+bool buildConsoleWrite(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getStdHandle,
+                       LLVMTypeRef getStdHandleType, LLVMValueRef writeFile, LLVMTypeRef writeFileType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
@@ -666,21 +606,14 @@ bool buildConsoleWrite(
 
     // STD_OUTPUT_HANDLE = -11 (0xfffffff5), STD_ERROR_HANDLE = -12 (0xfffffff4).
     LLVMValueRef errorBit = LLVMBuildAnd(builder, mode, LLVMConstInt(i32Type, 2, 0), "error_bit");
-    LLVMValueRef useError = LLVMBuildICmp(
-        builder, LLVMIntNE, errorBit, LLVMConstInt(i32Type, 0, 0), "use_stderr");
-    LLVMValueRef handleCode = LLVMBuildSelect(
-        builder,
-        useError,
-        LLVMConstInt(i32Type, 0xfffffff4ULL, 0),
-        LLVMConstInt(i32Type, 0xfffffff5ULL, 0),
-        "std_handle_code");
+    LLVMValueRef useError = LLVMBuildICmp(builder, LLVMIntNE, errorBit, LLVMConstInt(i32Type, 0, 0), "use_stderr");
+    LLVMValueRef handleCode = LLVMBuildSelect(builder, useError, LLVMConstInt(i32Type, 0xfffffff4ULL, 0),
+                                              LLVMConstInt(i32Type, 0xfffffff5ULL, 0), "std_handle_code");
     LLVMValueRef handleArguments[] = {handleCode};
-    LLVMValueRef handle = LLVMBuildCall2(
-        builder, getStdHandleType, getStdHandle, handleArguments, 1, "std_handle");
+    LLVMValueRef handle = LLVMBuildCall2(builder, getStdHandleType, getStdHandle, handleArguments, 1, "std_handle");
 
     // Un `string` nulo no es un error: escribe la linea vacia, igual que antes.
-    LLVMValueRef isNull = LLVMBuildICmp(
-        builder, LLVMIntEQ, text, LLVMConstNull(pointerType), "text_is_null");
+    LLVMValueRef isNull = LLVMBuildICmp(builder, LLVMIntEQ, text, LLVMConstNull(pointerType), "text_is_null");
     LLVMBuildCondBr(builder, isNull, newlineCheck, haveString);
 
     // El string nativo es longitud i64 en el offset 0 y los bytes justo detras, en el 8. WriteFile
@@ -693,18 +626,12 @@ bool buildConsoleWrite(
     LLVMValueRef data = LLVMBuildGEP2(builder, i8Type, text, dataIndices, 1, "string_data");
     LLVMValueRef writtenSlot = LLVMBuildAlloca(builder, i32Type, "written_slot");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0, 0), writtenSlot);
-    LLVMValueRef writeArguments[5] = {
-        handle,
-        data,
-        length32,
-        writtenSlot,
-        LLVMConstNull(pointerType)};
+    LLVMValueRef writeArguments[5] = {handle, data, length32, writtenSlot, LLVMConstNull(pointerType)};
     LLVMBuildCall2(builder, writeFileType, writeFile, writeArguments, 5, "");
     LLVMBuildBr(builder, newlineCheck);
 
-    buildConsoleWriteNewline(
-        builder, newlineCheck, writeNewline, done, mode, handle,
-        writeFile, writeFileType, i32Type, pointerType);
+    buildConsoleWriteNewline(builder, newlineCheck, writeNewline, done, mode, handle, writeFile, writeFileType, i32Type,
+                             pointerType);
     LLVMDisposeBuilder(builder);
     return true;
 }
@@ -737,7 +664,10 @@ LLVMValueRef buildConsoleInputGuard(RuntimeModuleState& state)
     const auto input = LLVMGetParam(function, 0);
     const auto node = LLVMGetParam(function, 1);
     const auto entering = LLVMGetParam(function, 2);
-    const auto block = [&](const char* name) { return LLVMAppendBasicBlockInContext(context, function, name); };
+    const auto block = [&](const char* name)
+    {
+        return LLVMAppendBasicBlockInContext(context, function, name);
+    };
     const auto entry = block("entry");
     const auto scan = block("scan");
     const auto compare = block("compare");
@@ -820,7 +750,10 @@ LLVMValueRef buildConsoleReadLimit(RuntimeModuleState& state)
     const auto buffer = LLVMGetParam(function, 3);
     const auto room = LLVMGetParam(function, 4);
     const auto count = LLVMGetParam(function, 5);
-    const auto block = [&](const char* name) { return LLVMAppendBasicBlockInContext(context, function, name); };
+    const auto block = [&](const char* name)
+    {
+        return LLVMAppendBasicBlockInContext(context, function, name);
+    };
     const auto entry = block("entry");
     const auto pipe = block("pipe");
     const auto disk = block("disk");
@@ -838,8 +771,9 @@ LLVMValueRef buildConsoleReadLimit(RuntimeModuleState& state)
     const auto seen = LLVMBuildAlloca(b, i32, "seen");
     const auto cursor = LLVMBuildAlloca(b, i64, "cursor");
     const auto limit = LLVMConstInt(i64, 4096, 0);
-    const auto size = LLVMBuildTrunc(b, LLVMBuildSelect(b,
-        LLVMBuildICmp(b, LLVMIntULT, room, limit, "short_buffer"), room, limit, "chunk"), i32, "size");
+    const auto size = LLVMBuildTrunc(
+        b, LLVMBuildSelect(b, LLVMBuildICmp(b, LLVMIntULT, room, limit, "short_buffer"), room, limit, "chunk"), i32,
+        "size");
     const auto dispatch = LLVMBuildSwitch(b, kind, single, 2);
     LLVMAddCase(dispatch, LLVMConstInt(i32, 3, 0), pipe);
     LLVMAddCase(dispatch, one, disk);
@@ -858,8 +792,9 @@ LLVMValueRef buildConsoleReadLimit(RuntimeModuleState& state)
     LLVMValueRef openArgs[] = {input, LLVMConstInt(i32, 0x80000000ULL, 0), LLVMConstInt(i32, 5, 0), zero};
     const auto handle = LLVMBuildCall2(b, reopenType, reopen, openArgs, 4, "independent");
     const auto invalid = LLVMBuildIntToPtr(b, LLVMConstInt(i64, ~std::uint64_t{0}, 0), ptr, "invalid");
-    LLVMBuildStore(b, LLVMBuildSelect(b, LLVMBuildICmp(b, LLVMIntEQ, handle, invalid, "failed"),
-        null, handle, "preview_handle"), previewSlot);
+    LLVMBuildStore(
+        b, LLVMBuildSelect(b, LLVMBuildICmp(b, LLVMIntEQ, handle, invalid, "failed"), null, handle, "preview_handle"),
+        previewSlot);
     LLVMBuildBr(b, opened);
     LLVMPositionBuilderAtEnd(b, opened);
     const auto file = LLVMBuildLoad2(b, ptr, previewSlot, "file");
@@ -899,25 +834,12 @@ LLVMValueRef buildConsoleReadLimit(RuntimeModuleState& state)
     return function;
 }
 
-void buildConsoleReadLineAllocation(
-    LLVMBuilderRef builder,
-    LLVMValueRef function,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMTypeRef pointerType,
-    LLVMTypeRef i32Type,
-    LLVMTypeRef i64Type,
-    LLVMBasicBlockRef allocated,
-    LLVMBasicBlockRef loop,
-    LLVMBasicBlockRef fail,
-    LLVMValueRef& status,
-    LLVMValueRef& bufferSlot,
-    LLVMValueRef& capacitySlot,
-    LLVMValueRef& countSlot,
-    LLVMValueRef& bytesReadSlot,
-    LLVMValueRef& heap)
+void buildConsoleReadLineAllocation(LLVMBuilderRef builder, LLVMValueRef function, LLVMValueRef getProcessHeap,
+                                    LLVMTypeRef getProcessHeapType, LLVMValueRef heapAlloc, LLVMTypeRef heapAllocType,
+                                    LLVMTypeRef pointerType, LLVMTypeRef i32Type, LLVMTypeRef i64Type,
+                                    LLVMBasicBlockRef allocated, LLVMBasicBlockRef loop, LLVMBasicBlockRef fail,
+                                    LLVMValueRef& status, LLVMValueRef& bufferSlot, LLVMValueRef& capacitySlot,
+                                    LLVMValueRef& countSlot, LLVMValueRef& bytesReadSlot, LLVMValueRef& heap)
 {
     status = LLVMGetParam(function, 0);
     bufferSlot = LLVMBuildAlloca(builder, pointerType, "buffer_slot");
@@ -927,14 +849,12 @@ void buildConsoleReadLineAllocation(
     LLVMBuildStore(builder, LLVMConstNull(pointerType), bufferSlot);
     heap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "heap");
     LLVMValueRef initialCapacity = LLVMConstInt(i64Type, 256, 0);
-    LLVMValueRef allocationSize = LLVMBuildAdd(
-        builder, initialCapacity, LLVMConstInt(i64Type, 8, 0), "allocation_size");
-    LLVMValueRef allocationArguments[] = {
-        heap, LLVMConstInt(i32Type, 0, 0), allocationSize};
-    LLVMValueRef buffer = LLVMBuildCall2(
-        builder, heapAllocType, heapAlloc, allocationArguments, 3, "buffer");
-    LLVMValueRef allocationFailed = LLVMBuildICmp(
-        builder, LLVMIntEQ, buffer, LLVMConstNull(pointerType), "allocation_failed");
+    LLVMValueRef allocationSize =
+        LLVMBuildAdd(builder, initialCapacity, LLVMConstInt(i64Type, 8, 0), "allocation_size");
+    LLVMValueRef allocationArguments[] = {heap, LLVMConstInt(i32Type, 0, 0), allocationSize};
+    LLVMValueRef buffer = LLVMBuildCall2(builder, heapAllocType, heapAlloc, allocationArguments, 3, "buffer");
+    LLVMValueRef allocationFailed =
+        LLVMBuildICmp(builder, LLVMIntEQ, buffer, LLVMConstNull(pointerType), "allocation_failed");
     LLVMBuildCondBr(builder, allocationFailed, fail, allocated);
 
     LLVMPositionBuilderAtEnd(builder, allocated);
@@ -944,65 +864,45 @@ void buildConsoleReadLineAllocation(
     LLVMBuildBr(builder, loop);
 }
 
-void buildConsoleReadLineRead(
-    LLVMBuilderRef builder,
-    RuntimeModuleState& state,
-    LLVMValueRef readLimit,
-    LLVMTypeRef pointerType,
-    LLVMTypeRef i8Type,
-    LLVMTypeRef i32Type,
-    LLVMTypeRef i64Type,
-    LLVMValueRef bufferSlot,
-    LLVMValueRef capacitySlot,
-    LLVMValueRef countSlot,
-    LLVMValueRef bytesReadSlot,
-    LLVMValueRef input,
-    LLVMBasicBlockRef loop,
-    LLVMBasicBlockRef read,
-    LLVMBasicBlockRef readOk,
-    LLVMBasicBlockRef readFailed,
-    LLVMBasicBlockRef haveByte,
-    LLVMBasicBlockRef eof,
-    LLVMBasicBlockRef eofEmpty,
-    LLVMBasicBlockRef finalize,
-    LLVMBasicBlockRef fail)
+void buildConsoleReadLineRead(LLVMBuilderRef builder, RuntimeModuleState& state, LLVMValueRef readLimit,
+                              LLVMTypeRef pointerType, LLVMTypeRef i8Type, LLVMTypeRef i32Type, LLVMTypeRef i64Type,
+                              LLVMValueRef bufferSlot, LLVMValueRef capacitySlot, LLVMValueRef countSlot,
+                              LLVMValueRef bytesReadSlot, LLVMValueRef input, LLVMBasicBlockRef loop,
+                              LLVMBasicBlockRef read, LLVMBasicBlockRef readOk, LLVMBasicBlockRef readFailed,
+                              LLVMBasicBlockRef haveByte, LLVMBasicBlockRef eof, LLVMBasicBlockRef eofEmpty,
+                              LLVMBasicBlockRef finalize, LLVMBasicBlockRef fail)
 {
     LLVMPositionBuilderAtEnd(builder, read);
     LLVMValueRef activeBuffer = LLVMBuildLoad2(builder, pointerType, bufferSlot, "active_buffer");
     LLVMValueRef activeCount = LLVMBuildLoad2(builder, i64Type, countSlot, "active_count");
-    LLVMValueRef byteOffset = LLVMBuildAdd(
-        builder, activeCount, LLVMConstInt(i64Type, 8, 0), "byte_offset");
+    LLVMValueRef byteOffset = LLVMBuildAdd(builder, activeCount, LLVMConstInt(i64Type, 8, 0), "byte_offset");
     LLVMValueRef byteIndices[] = {byteOffset};
-    LLVMValueRef byteAddress = LLVMBuildGEP2(
-        builder, i8Type, activeBuffer, byteIndices, 1, "byte_address");
+    LLVMValueRef byteAddress = LLVMBuildGEP2(builder, i8Type, activeBuffer, byteIndices, 1, "byte_address");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0, 0), bytesReadSlot);
     const auto function = LLVMGetBasicBlockParent(read);
     const auto capacity = LLVMBuildLoad2(builder, i64Type, capacitySlot, "available_capacity");
     const auto room = LLVMBuildSub(builder, capacity, activeCount, "room");
-    LLVMValueRef limitArgs[] = {input, LLVMGetParam(function, 2), LLVMGetParam(function, 3),
-        byteAddress, room, activeCount};
-    const auto requested = LLVMBuildCall2(
-        builder, LLVMGlobalGetValueType(readLimit), readLimit, limitArgs, 6, "requested");
-    LLVMValueRef readArguments[] = {
-        input, byteAddress, requested, bytesReadSlot,
-        LLVMConstNull(pointerType)};
-    LLVMValueRef readResult = LLVMBuildCall2(
-        builder, state.readFileType, state.readFile, readArguments, 5, "read_result");
-    LLVMValueRef readSucceeded = LLVMBuildICmp(
-        builder, LLVMIntNE, readResult, LLVMConstInt(i32Type, 0, 0), "read_succeeded");
+    LLVMValueRef limitArgs[] = {input,      LLVMGetParam(function, 2), LLVMGetParam(function, 3), byteAddress, room,
+                                activeCount};
+    const auto requested =
+        LLVMBuildCall2(builder, LLVMGlobalGetValueType(readLimit), readLimit, limitArgs, 6, "requested");
+    LLVMValueRef readArguments[] = {input, byteAddress, requested, bytesReadSlot, LLVMConstNull(pointerType)};
+    LLVMValueRef readResult =
+        LLVMBuildCall2(builder, state.readFileType, state.readFile, readArguments, 5, "read_result");
+    LLVMValueRef readSucceeded =
+        LLVMBuildICmp(builder, LLVMIntNE, readResult, LLVMConstInt(i32Type, 0, 0), "read_succeeded");
     LLVMBuildCondBr(builder, readSucceeded, readOk, readFailed);
 
     LLVMPositionBuilderAtEnd(builder, readFailed);
-    LLVMValueRef lastError = LLVMBuildCall2(
-        builder, state.getLastErrorType, state.getLastError, nullptr, 0, "last_error");
-    LLVMValueRef brokenPipe = LLVMBuildICmp(
-        builder, LLVMIntEQ, lastError, LLVMConstInt(i32Type, 109, 0), "broken_pipe");
+    LLVMValueRef lastError =
+        LLVMBuildCall2(builder, state.getLastErrorType, state.getLastError, nullptr, 0, "last_error");
+    LLVMValueRef brokenPipe =
+        LLVMBuildICmp(builder, LLVMIntEQ, lastError, LLVMConstInt(i32Type, 109, 0), "broken_pipe");
     LLVMBuildCondBr(builder, brokenPipe, eof, fail);
 
     LLVMPositionBuilderAtEnd(builder, readOk);
     LLVMValueRef bytesRead = LLVMBuildLoad2(builder, i32Type, bytesReadSlot, "bytes_read");
-    LLVMValueRef isEof = LLVMBuildICmp(
-        builder, LLVMIntEQ, bytesRead, LLVMConstInt(i32Type, 0, 0), "is_eof");
+    LLVMValueRef isEof = LLVMBuildICmp(builder, LLVMIntEQ, bytesRead, LLVMConstInt(i32Type, 0, 0), "is_eof");
     LLVMBuildCondBr(builder, isEof, eof, haveByte);
 
     LLVMPositionBuilderAtEnd(builder, haveByte);
@@ -1019,38 +919,18 @@ void buildConsoleReadLineRead(
 
     LLVMPositionBuilderAtEnd(builder, eof);
     LLVMValueRef eofCount = LLVMBuildLoad2(builder, i64Type, countSlot, "eof_count");
-    LLVMValueRef noData = LLVMBuildICmp(
-        builder, LLVMIntEQ, eofCount, LLVMConstInt(i64Type, 0, 0), "no_data");
+    LLVMValueRef noData = LLVMBuildICmp(builder, LLVMIntEQ, eofCount, LLVMConstInt(i64Type, 0, 0), "no_data");
     LLVMBuildCondBr(builder, noData, eofEmpty, finalize);
 }
 
-void buildConsoleReadLineLoop(
-    LLVMBuilderRef builder,
-    LLVMValueRef heapReAlloc,
-    LLVMTypeRef heapReAllocType,
-    RuntimeModuleState& state,
-    LLVMValueRef readLimit,
-    LLVMTypeRef pointerType,
-    LLVMTypeRef i8Type,
-    LLVMTypeRef i32Type,
-    LLVMTypeRef i64Type,
-    LLVMValueRef bufferSlot,
-    LLVMValueRef capacitySlot,
-    LLVMValueRef countSlot,
-    LLVMValueRef bytesReadSlot,
-    LLVMValueRef heap,
-    LLVMValueRef input,
-    LLVMBasicBlockRef loop,
-    LLVMBasicBlockRef grow,
-    LLVMBasicBlockRef grown,
-    LLVMBasicBlockRef read,
-    LLVMBasicBlockRef readOk,
-    LLVMBasicBlockRef readFailed,
-    LLVMBasicBlockRef haveByte,
-    LLVMBasicBlockRef eof,
-    LLVMBasicBlockRef eofEmpty,
-    LLVMBasicBlockRef finalize,
-    LLVMBasicBlockRef fail)
+void buildConsoleReadLineLoop(LLVMBuilderRef builder, LLVMValueRef heapReAlloc, LLVMTypeRef heapReAllocType,
+                              RuntimeModuleState& state, LLVMValueRef readLimit, LLVMTypeRef pointerType,
+                              LLVMTypeRef i8Type, LLVMTypeRef i32Type, LLVMTypeRef i64Type, LLVMValueRef bufferSlot,
+                              LLVMValueRef capacitySlot, LLVMValueRef countSlot, LLVMValueRef bytesReadSlot,
+                              LLVMValueRef heap, LLVMValueRef input, LLVMBasicBlockRef loop, LLVMBasicBlockRef grow,
+                              LLVMBasicBlockRef grown, LLVMBasicBlockRef read, LLVMBasicBlockRef readOk,
+                              LLVMBasicBlockRef readFailed, LLVMBasicBlockRef haveByte, LLVMBasicBlockRef eof,
+                              LLVMBasicBlockRef eofEmpty, LLVMBasicBlockRef finalize, LLVMBasicBlockRef fail)
 {
     LLVMPositionBuilderAtEnd(builder, loop);
     LLVMValueRef count = LLVMBuildLoad2(builder, i64Type, countSlot, "count");
@@ -1060,21 +940,17 @@ void buildConsoleReadLineLoop(
 
     LLVMPositionBuilderAtEnd(builder, grow);
     const auto resize = LLVMAppendBasicBlockInContext(state.context, LLVMGetBasicBlockParent(grow), "resize");
-    const auto tooLarge = LLVMBuildICmp(builder, LLVMIntUGE, capacity,
-        LLVMConstInt(i64Type, std::uint64_t{1} << 62, 0), "too_large");
+    const auto tooLarge =
+        LLVMBuildICmp(builder, LLVMIntUGE, capacity, LLVMConstInt(i64Type, std::uint64_t{1} << 62, 0), "too_large");
     LLVMBuildCondBr(builder, tooLarge, fail, resize);
     LLVMPositionBuilderAtEnd(builder, resize);
     LLVMValueRef oldBuffer = LLVMBuildLoad2(builder, pointerType, bufferSlot, "old_buffer");
-    LLVMValueRef newCapacity = LLVMBuildMul(
-        builder, capacity, LLVMConstInt(i64Type, 2, 0), "new_capacity");
-    LLVMValueRef newSize = LLVMBuildAdd(
-        builder, newCapacity, LLVMConstInt(i64Type, 8, 0), "new_size");
-    LLVMValueRef reallocationArguments[] = {
-        heap, LLVMConstInt(i32Type, 0, 0), oldBuffer, newSize};
-    LLVMValueRef newBuffer = LLVMBuildCall2(
-        builder, heapReAllocType, heapReAlloc, reallocationArguments, 4, "new_buffer");
-    LLVMValueRef growFailed = LLVMBuildICmp(
-        builder, LLVMIntEQ, newBuffer, LLVMConstNull(pointerType), "grow_failed");
+    LLVMValueRef newCapacity = LLVMBuildMul(builder, capacity, LLVMConstInt(i64Type, 2, 0), "new_capacity");
+    LLVMValueRef newSize = LLVMBuildAdd(builder, newCapacity, LLVMConstInt(i64Type, 8, 0), "new_size");
+    LLVMValueRef reallocationArguments[] = {heap, LLVMConstInt(i32Type, 0, 0), oldBuffer, newSize};
+    LLVMValueRef newBuffer =
+        LLVMBuildCall2(builder, heapReAllocType, heapReAlloc, reallocationArguments, 4, "new_buffer");
+    LLVMValueRef growFailed = LLVMBuildICmp(builder, LLVMIntEQ, newBuffer, LLVMConstNull(pointerType), "grow_failed");
     LLVMBuildCondBr(builder, growFailed, fail, grown);
 
     LLVMPositionBuilderAtEnd(builder, grown);
@@ -1082,63 +958,42 @@ void buildConsoleReadLineLoop(
     LLVMBuildStore(builder, newCapacity, capacitySlot);
     LLVMBuildBr(builder, read);
 
-    buildConsoleReadLineRead(
-        builder, state, readLimit,
-        pointerType, i8Type, i32Type, i64Type, bufferSlot, capacitySlot, countSlot,
-        bytesReadSlot, input, loop, read, readOk, readFailed, haveByte,
-        eof, eofEmpty, finalize, fail);
+    buildConsoleReadLineRead(builder, state, readLimit, pointerType, i8Type, i32Type, i64Type, bufferSlot, capacitySlot,
+                             countSlot, bytesReadSlot, input, loop, read, readOk, readFailed, haveByte, eof, eofEmpty,
+                             finalize, fail);
 }
 
-void buildConsoleReadLineFinalization(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef function,
-    LLVMValueRef heapFree,
-    LLVMTypeRef heapFreeType,
-    LLVMTypeRef pointerType,
-    LLVMTypeRef i8Type,
-    LLVMTypeRef i32Type,
-    LLVMTypeRef i64Type,
-    LLVMValueRef status,
-    LLVMValueRef bufferSlot,
-    LLVMValueRef countSlot,
-    LLVMValueRef heap,
-    LLVMBasicBlockRef eofEmpty,
-    LLVMBasicBlockRef finalize,
-    LLVMBasicBlockRef finalizeNonEmpty,
-    LLVMBasicBlockRef finish,
-    LLVMBasicBlockRef fail)
+void buildConsoleReadLineFinalization(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef function,
+                                      LLVMValueRef heapFree, LLVMTypeRef heapFreeType, LLVMTypeRef pointerType,
+                                      LLVMTypeRef i8Type, LLVMTypeRef i32Type, LLVMTypeRef i64Type, LLVMValueRef status,
+                                      LLVMValueRef bufferSlot, LLVMValueRef countSlot, LLVMValueRef heap,
+                                      LLVMBasicBlockRef eofEmpty, LLVMBasicBlockRef finalize,
+                                      LLVMBasicBlockRef finalizeNonEmpty, LLVMBasicBlockRef finish,
+                                      LLVMBasicBlockRef fail)
 {
     LLVMPositionBuilderAtEnd(builder, eofEmpty);
     LLVMValueRef eofBuffer = LLVMBuildLoad2(builder, pointerType, bufferSlot, "eof_buffer");
-    LLVMValueRef eofFreeArguments[] = {
-        heap, LLVMConstInt(i32Type, 0, 0), eofBuffer};
+    LLVMValueRef eofFreeArguments[] = {heap, LLVMConstInt(i32Type, 0, 0), eofBuffer};
     LLVMBuildCall2(builder, heapFreeType, heapFree, eofFreeArguments, 3, "");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, static_cast<std::uint64_t>(-1), 1), status);
     LLVMBuildRet(builder, LLVMConstNull(pointerType));
 
     LLVMPositionBuilderAtEnd(builder, finalize);
     LLVMValueRef finalCount = LLVMBuildLoad2(builder, i64Type, countSlot, "final_count");
-    LLVMValueRef hasData = LLVMBuildICmp(
-        builder, LLVMIntNE, finalCount, LLVMConstInt(i64Type, 0, 0), "has_data");
+    LLVMValueRef hasData = LLVMBuildICmp(builder, LLVMIntNE, finalCount, LLVMConstInt(i64Type, 0, 0), "has_data");
     LLVMBuildCondBr(builder, hasData, finalizeNonEmpty, finish);
 
     LLVMPositionBuilderAtEnd(builder, finalizeNonEmpty);
     LLVMValueRef finalBuffer = LLVMBuildLoad2(builder, pointerType, bufferSlot, "final_buffer");
-    LLVMValueRef lastIndex = LLVMBuildSub(
-        builder, finalCount, LLVMConstInt(i64Type, 1, 0), "last_index");
-    LLVMValueRef lastOffset = LLVMBuildAdd(
-        builder, lastIndex, LLVMConstInt(i64Type, 8, 0), "last_offset");
+    LLVMValueRef lastIndex = LLVMBuildSub(builder, finalCount, LLVMConstInt(i64Type, 1, 0), "last_index");
+    LLVMValueRef lastOffset = LLVMBuildAdd(builder, lastIndex, LLVMConstInt(i64Type, 8, 0), "last_offset");
     LLVMValueRef lastIndices[] = {lastOffset};
-    LLVMValueRef lastAddress = LLVMBuildGEP2(
-        builder, i8Type, finalBuffer, lastIndices, 1, "last_address");
+    LLVMValueRef lastAddress = LLVMBuildGEP2(builder, i8Type, finalBuffer, lastIndices, 1, "last_address");
     LLVMValueRef lastByte = LLVMBuildLoad2(builder, i8Type, lastAddress, "last_byte");
-    LLVMValueRef hasCr = LLVMBuildICmp(
-        builder, LLVMIntEQ, lastByte, LLVMConstInt(i8Type, 13, 0), "has_cr");
-    LLVMValueRef strippedCount = LLVMBuildSelect(
-        builder, hasCr,
-        LLVMBuildSub(builder, finalCount, LLVMConstInt(i64Type, 1, 0), "without_cr"),
-        finalCount, "stripped_count");
+    LLVMValueRef hasCr = LLVMBuildICmp(builder, LLVMIntEQ, lastByte, LLVMConstInt(i8Type, 13, 0), "has_cr");
+    LLVMValueRef strippedCount =
+        LLVMBuildSelect(builder, hasCr, LLVMBuildSub(builder, finalCount, LLVMConstInt(i64Type, 1, 0), "without_cr"),
+                        finalCount, "stripped_count");
     LLVMBuildStore(builder, strippedCount, countSlot);
     LLVMBuildBr(builder, finish);
 
@@ -1151,14 +1006,13 @@ void buildConsoleReadLineFinalization(
 
     LLVMPositionBuilderAtEnd(builder, fail);
     LLVMValueRef failedBuffer = LLVMBuildLoad2(builder, pointerType, bufferSlot, "failed_buffer");
-    LLVMValueRef hasFailedBuffer = LLVMBuildICmp(
-        builder, LLVMIntNE, failedBuffer, LLVMConstNull(pointerType), "has_failed_buffer");
+    LLVMValueRef hasFailedBuffer =
+        LLVMBuildICmp(builder, LLVMIntNE, failedBuffer, LLVMConstNull(pointerType), "has_failed_buffer");
     LLVMBasicBlockRef freeFailed = LLVMAppendBasicBlockInContext(context, function, "free_failed");
     LLVMBasicBlockRef returnFailed = LLVMAppendBasicBlockInContext(context, function, "return_failed");
     LLVMBuildCondBr(builder, hasFailedBuffer, freeFailed, returnFailed);
     LLVMPositionBuilderAtEnd(builder, freeFailed);
-    LLVMValueRef failureFreeArguments[] = {
-        heap, LLVMConstInt(i32Type, 0, 0), failedBuffer};
+    LLVMValueRef failureFreeArguments[] = {heap, LLVMConstInt(i32Type, 0, 0), failedBuffer};
     LLVMBuildCall2(builder, heapFreeType, heapFree, failureFreeArguments, 3, "");
     LLVMBuildBr(builder, returnFailed);
     LLVMPositionBuilderAtEnd(builder, returnFailed);
@@ -1175,7 +1029,10 @@ LLVMValueRef buildConsoleLineWorker(RuntimeModuleState& state, LLVMValueRef read
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef type = functionType(pointerType, {pointerType, pointerType, i32Type, pointerType});
     LLVMValueRef function = LLVMAddFunction(state.module, "nsc_console_line_worker", type);
-    if (function == nullptr) return nullptr;
+    if (function == nullptr)
+    {
+        return nullptr;
+    }
     LLVMSetLinkage(function, LLVMInternalLinkage);
 
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
@@ -1203,20 +1060,15 @@ LLVMValueRef buildConsoleLineWorker(RuntimeModuleState& state, LLVMValueRef read
     LLVMValueRef bytesReadSlot = nullptr;
     LLVMValueRef heap = nullptr;
     const auto input = LLVMGetParam(function, 1);
-    buildConsoleReadLineAllocation(
-        builder, function, state.getProcessHeap, state.getProcessHeapType, state.heapAlloc, state.heapAllocType,
-        pointerType, i32Type, i64Type, allocated, loop, fail, status, bufferSlot, capacitySlot, countSlot,
-        bytesReadSlot, heap);
-    buildConsoleReadLineLoop(
-        builder, state.heapReAlloc, state.heapReAllocType, state, readLimit,
-        pointerType, i8Type, i32Type, i64Type,
-        bufferSlot, capacitySlot, countSlot, bytesReadSlot, heap, input,
-        loop, grow, grown, read, readOk, readFailed, haveByte,
-        eof, eofEmpty, finalize, fail);
-    buildConsoleReadLineFinalization(
-        context, builder, function, state.heapFree, state.heapFreeType,
-        pointerType, i8Type, i32Type, i64Type, status, bufferSlot, countSlot, heap,
-        eofEmpty, finalize, finalizeNonEmpty, finish, fail);
+    buildConsoleReadLineAllocation(builder, function, state.getProcessHeap, state.getProcessHeapType, state.heapAlloc,
+                                   state.heapAllocType, pointerType, i32Type, i64Type, allocated, loop, fail, status,
+                                   bufferSlot, capacitySlot, countSlot, bytesReadSlot, heap);
+    buildConsoleReadLineLoop(builder, state.heapReAlloc, state.heapReAllocType, state, readLimit, pointerType, i8Type,
+                             i32Type, i64Type, bufferSlot, capacitySlot, countSlot, bytesReadSlot, heap, input, loop,
+                             grow, grown, read, readOk, readFailed, haveByte, eof, eofEmpty, finalize, fail);
+    buildConsoleReadLineFinalization(context, builder, function, state.heapFree, state.heapFreeType, pointerType,
+                                     i8Type, i32Type, i64Type, status, bufferSlot, countSlot, heap, eofEmpty, finalize,
+                                     finalizeNonEmpty, finish, fail);
 
     LLVMDisposeBuilder(builder);
     return function;
@@ -1238,9 +1090,15 @@ bool buildConsoleReadLine(RuntimeModuleState& state)
     const auto readLimit = buildConsoleReadLimit(state);
     const auto worker = buildConsoleLineWorker(state, readLimit);
     const auto function = LLVMAddFunction(state.module, "__nativesharp_console_readline", functionType(ptr, {ptr}));
-    if (!worker || !function) return false;
+    if (!worker || !function)
+    {
+        return false;
+    }
 
-    const auto block = [&](const char* name) { return LLVMAppendBasicBlockInContext(context, function, name); };
+    const auto block = [&](const char* name)
+    {
+        return LLVMAppendBasicBlockInContext(context, function, name);
+    };
     const auto entry = block("entry");
     const auto pipe = block("pipe");
     const auto run = block("run");
@@ -1269,7 +1127,7 @@ bool buildConsoleReadLine(RuntimeModuleState& state)
     const auto bits = LLVMBuildLoad2(b, i32, flags, "flags");
     const auto message = LLVMBuildAnd(b, bits, LLVMConstInt(i32, 4, 0), "message");
     const auto bytePipe = LLVMBuildAnd(b, LLVMBuildICmp(b, LLVMIntNE, info, zero, "known"),
-        LLVMBuildICmp(b, LLVMIntEQ, message, zero, "byte_stream"), "byte_pipe");
+                                       LLVMBuildICmp(b, LLVMIntEQ, message, zero, "byte_stream"), "byte_pipe");
     const auto pipeKind = LLVMBuildSelect(b, bytePipe, kind, zero, "pipe_kind");
     LLVMBuildBr(b, run);
 
@@ -1300,11 +1158,8 @@ bool buildConsoleReadLine(RuntimeModuleState& state)
 // QueryPerformanceFrequency and GetSystemTimeAsFileTime all use in the real Win32 API (none of
 // the three returns its result directly in RAX -- each one WRITES it through a pointer the
 // caller supplies). A single local helper avoids writing the same six lines three times.
-LLVMValueRef buildOutParamI64Call(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef win32Function,
-    LLVMTypeRef win32FunctionType)
+LLVMValueRef buildOutParamI64Call(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef win32Function,
+                                  LLVMTypeRef win32FunctionType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMValueRef slot = LLVMBuildAlloca(builder, i64Type, "out_param_slot");
@@ -1323,11 +1178,8 @@ LLVMValueRef buildOutParamI64Call(
     return LLVMBuildLoad2(builder, i64Type, slot, "out_param_value");
 }
 
-bool buildClockQueryCounter(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef queryPerformanceCounter,
-    LLVMTypeRef queryPerformanceCounterType)
+bool buildClockQueryCounter(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef queryPerformanceCounter,
+                            LLVMTypeRef queryPerformanceCounterType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
@@ -1340,18 +1192,14 @@ bool buildClockQueryCounter(
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, entry);
-    LLVMValueRef result = buildOutParamI64Call(
-        context, builder, queryPerformanceCounter, queryPerformanceCounterType);
+    LLVMValueRef result = buildOutParamI64Call(context, builder, queryPerformanceCounter, queryPerformanceCounterType);
     LLVMBuildRet(builder, result);
     LLVMDisposeBuilder(builder);
     return true;
 }
 
-bool buildClockQueryFrequency(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef queryPerformanceFrequency,
-    LLVMTypeRef queryPerformanceFrequencyType)
+bool buildClockQueryFrequency(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef queryPerformanceFrequency,
+                              LLVMTypeRef queryPerformanceFrequencyType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
@@ -1364,18 +1212,15 @@ bool buildClockQueryFrequency(
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, entry);
-    LLVMValueRef result = buildOutParamI64Call(
-        context, builder, queryPerformanceFrequency, queryPerformanceFrequencyType);
+    LLVMValueRef result =
+        buildOutParamI64Call(context, builder, queryPerformanceFrequency, queryPerformanceFrequencyType);
     LLVMBuildRet(builder, result);
     LLVMDisposeBuilder(builder);
     return true;
 }
 
-bool buildClockSystemFileTime(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getSystemTimeAsFileTime,
-    LLVMTypeRef getSystemTimeAsFileTimeType)
+bool buildClockSystemFileTime(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getSystemTimeAsFileTime,
+                              LLVMTypeRef getSystemTimeAsFileTimeType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
@@ -1395,8 +1240,7 @@ bool buildClockSystemFileTime(
     // 32 bits -- the correct combined 64-bit FILETIME value, with no bit-shifting/OR-ing code
     // needed: buildOutParamI64Call's plain "alloca i64, call, load i64" already does the right
     // thing by construction.
-    LLVMValueRef result = buildOutParamI64Call(
-        context, builder, getSystemTimeAsFileTime, getSystemTimeAsFileTimeType);
+    LLVMValueRef result = buildOutParamI64Call(context, builder, getSystemTimeAsFileTime, getSystemTimeAsFileTimeType);
     LLVMBuildRet(builder, result);
     LLVMDisposeBuilder(builder);
     return true;
@@ -1405,11 +1249,8 @@ bool buildClockSystemFileTime(
 // Stage 53.2 "Environment" -- three tiny wrappers, none sharing buildOutParamI64Call's shape
 // this time: GetTickCount64 and GetActiveProcessorCount both return their result directly (no
 // out-parameter indirection, unlike the Stage 53.1 trio), and Exit never returns at all.
-bool buildEnvironmentTickCount64(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getTickCount64,
-    LLVMTypeRef getTickCount64Type)
+bool buildEnvironmentTickCount64(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getTickCount64,
+                                 LLVMTypeRef getTickCount64Type)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
@@ -1424,18 +1265,14 @@ bool buildEnvironmentTickCount64(
     LLVMPositionBuilderAtEnd(builder, entry);
     // GetTickCount64 returns its ULONGLONG result directly in RAX -- a plain call+return, no
     // alloca/out-parameter needed here.
-    LLVMValueRef result = LLVMBuildCall2(
-        builder, getTickCount64Type, getTickCount64, nullptr, 0, "tick_count64");
+    LLVMValueRef result = LLVMBuildCall2(builder, getTickCount64Type, getTickCount64, nullptr, 0, "tick_count64");
     LLVMBuildRet(builder, result);
     LLVMDisposeBuilder(builder);
     return true;
 }
 
-bool buildEnvironmentProcessorCount(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getActiveProcessorCount,
-    LLVMTypeRef getActiveProcessorCountType)
+bool buildEnvironmentProcessorCount(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getActiveProcessorCount,
+                                    LLVMTypeRef getActiveProcessorCountType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i16Type = LLVMInt16TypeInContext(context);
@@ -1456,8 +1293,8 @@ bool buildEnvironmentProcessorCount(
     // this machine have, in total").
     LLVMValueRef allProcessorGroups = LLVMConstInt(i16Type, 0xFFFF, 0);
     LLVMValueRef arguments[1] = {allProcessorGroups};
-    LLVMValueRef result = LLVMBuildCall2(
-        builder, getActiveProcessorCountType, getActiveProcessorCount, arguments, 1, "processor_count");
+    LLVMValueRef result =
+        LLVMBuildCall2(builder, getActiveProcessorCountType, getActiveProcessorCount, arguments, 1, "processor_count");
     LLVMBuildRet(builder, result);
     LLVMDisposeBuilder(builder);
     return true;
@@ -1494,8 +1331,8 @@ LLVMValueRef buildAtExitRegistry(LLVMContextRef context, LLVMModuleRef module)
     LLVMValueRef install = findOrDeclare(module, "__nativesharp_at_exit_install", registerType);
     LLVMValueRef registration = findOrDeclare(module, "__nativesharp_at_exit", registerType);
     LLVMValueRef run = findOrDeclare(module, "nsc_run_at_exit", handlerType);
-    if (head == nullptr || forward == nullptr || started == nullptr || install == nullptr ||
-        registration == nullptr || run == nullptr)
+    if (head == nullptr || forward == nullptr || started == nullptr || install == nullptr || registration == nullptr ||
+        run == nullptr)
     {
         return nullptr;
     }
@@ -1544,15 +1381,15 @@ LLVMValueRef buildAtExitRegistry(LLVMContextRef context, LLVMModuleRef module)
     //     corre con los de la imagen y no intercalado con los destructores estaticos de C++: ese es el costo
     //     del respaldo, y solo afecta a los registros que el runtime de C rechazo.
     LLVMValueRef accepted = LLVMBuildCall2(builder, forwardType, target, forwardArguments, 1, "accepted");
-    LLVMValueRef taken = LLVMBuildICmp(
-        builder, LLVMIntEQ, accepted, LLVMConstInt(i32Type, 0, 0), "forward_taken");
+    LLVMValueRef taken = LLVMBuildICmp(builder, LLVMIntEQ, accepted, LLVMConstInt(i32Type, 0, 0), "forward_taken");
     LLVMBuildCondBr(builder, taken, pushed, push);
     LLVMPositionBuilderAtEnd(builder, push);
     LLVMValueRef current = LLVMBuildLoad2(builder, pointerType, head, "head");
     LLVMSetOrdering(current, LLVMAtomicOrderingSequentiallyConsistent);
     LLVMBuildStore(builder, current, node);
-    LLVMValueRef exchange = LLVMBuildAtomicCmpXchg(builder, head, current, node,
-        LLVMAtomicOrderingSequentiallyConsistent, LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef exchange =
+        LLVMBuildAtomicCmpXchg(builder, head, current, node, LLVMAtomicOrderingSequentiallyConsistent,
+                               LLVMAtomicOrderingSequentiallyConsistent, 0);
     LLVMValueRef linked = LLVMBuildExtractValue(builder, exchange, 1, "linked");
     LLVMBuildCondBr(builder, linked, pushed, push);
     LLVMPositionBuilderAtEnd(builder, pushed);
@@ -1569,8 +1406,8 @@ LLVMValueRef buildAtExitRegistry(LLVMContextRef context, LLVMModuleRef module)
     // static destructor running now may reach a per-thread static local for the first time.
     LLVMBasicBlockRef threadHandlers = LLVMAppendBasicBlockInContext(context, run, "thread_handlers");
     LLVMPositionBuilderAtEnd(builder, runEntry);
-    LLVMValueRef previous = LLVMBuildAtomicRMW(builder, LLVMAtomicRMWBinOpXchg, started,
-        LLVMConstInt(i8Type, 1, 0), LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef previous = LLVMBuildAtomicRMW(builder, LLVMAtomicRMWBinOpXchg, started, LLVMConstInt(i8Type, 1, 0),
+                                               LLVMAtomicOrderingSequentiallyConsistent, 0);
     LLVMValueRef claimed = LLVMBuildICmp(builder, LLVMIntEQ, previous, LLVMConstInt(i8Type, 0, 0), "claimed");
     LLVMBuildCondBr(builder, claimed, threadHandlers, done);
     LLVMPositionBuilderAtEnd(builder, threadHandlers);
@@ -1608,8 +1445,8 @@ LLVMValueRef buildAtExitRegistry(LLVMContextRef context, LLVMModuleRef module)
     LLVMBuildCondBr(builder, empty, done, claim);
     LLVMPositionBuilderAtEnd(builder, claim);
     LLVMValueRef next = LLVMBuildLoad2(builder, pointerType, entry, "next");
-    LLVMValueRef popped = LLVMBuildAtomicCmpXchg(builder, head, entry, next,
-        LLVMAtomicOrderingSequentiallyConsistent, LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef popped = LLVMBuildAtomicCmpXchg(builder, head, entry, next, LLVMAtomicOrderingSequentiallyConsistent,
+                                                 LLVMAtomicOrderingSequentiallyConsistent, 0);
     LLVMValueRef won = LLVMBuildExtractValue(builder, popped, 1, "popped");
     LLVMBuildCondBr(builder, won, call, take);
     LLVMPositionBuilderAtEnd(builder, call);
@@ -1717,8 +1554,8 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     LLVMValueRef registration = findOrDeclare(module, "__nativesharp_thread_at_exit", registerType);
     LLVMValueRef entryPointer = LLVMAddGlobal(module, pointerType, "__nsc_tls_callback_entry");
     if (slot == nullptr || callback == nullptr || run == nullptr || registration == nullptr ||
-        entryPointer == nullptr || tlsAlloc == nullptr || tlsFree == nullptr ||
-        tlsGetValue == nullptr || tlsSetValue == nullptr)
+        entryPointer == nullptr || tlsAlloc == nullptr || tlsFree == nullptr || tlsGetValue == nullptr ||
+        tlsSetValue == nullptr)
     {
         return nullptr;
     }
@@ -1771,10 +1608,10 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     LLVMBasicBlockRef callbackDone = LLVMAppendBasicBlockInContext(context, callback, "done");
     LLVMPositionBuilderAtEnd(builder, callbackEntry);
     LLVMValueRef reason = LLVMGetParam(callback, 1);
-    LLVMValueRef isThreadDetach = LLVMBuildICmp(
-        builder, LLVMIntEQ, reason, LLVMConstInt(i32Type, 3, 0), "thread_detach");
-    LLVMValueRef isProcessDetach = LLVMBuildICmp(
-        builder, LLVMIntEQ, reason, LLVMConstInt(i32Type, 0, 0), "process_detach");
+    LLVMValueRef isThreadDetach =
+        LLVMBuildICmp(builder, LLVMIntEQ, reason, LLVMConstInt(i32Type, 3, 0), "thread_detach");
+    LLVMValueRef isProcessDetach =
+        LLVMBuildICmp(builder, LLVMIntEQ, reason, LLVMConstInt(i32Type, 0, 0), "process_detach");
     LLVMValueRef ending = LLVMBuildOr(builder, isThreadDetach, isProcessDetach, "ending");
     LLVMBuildCondBr(builder, ending, callbackDetach, callbackDone);
     LLVMPositionBuilderAtEnd(builder, callbackDetach);
@@ -1796,9 +1633,10 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     //     ejecutor, o un proceso que termino sin pasar por ninguna de las dos rutas de salida -- y cuando una
     //     salida ya la corrio, la reclamacion deja esta llamada sin efecto.
     LLVMPositionBuilderAtEnd(builder, callbackProcessExit);
-    if (LLVMValueRef processHandlers = LLVMGetNamedFunction(module, "nsc_run_at_exit");
-        processHandlers != nullptr)
+    if (LLVMValueRef processHandlers = LLVMGetNamedFunction(module, "nsc_run_at_exit"); processHandlers != nullptr)
+    {
         LLVMBuildCall2(builder, handlerType, processHandlers, nullptr, 0, "");
+    }
     LLVMBuildBr(builder, callbackDone);
     LLVMPositionBuilderAtEnd(builder, callbackDone);
     LLVMBuildRetVoid(builder);
@@ -1826,12 +1664,12 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     LLVMBuildCondBr(builder, unclaimed, reserve, push);
     LLVMPositionBuilderAtEnd(builder, reserve);
     LLVMValueRef reserved = LLVMBuildCall2(builder, tlsAllocType, tlsAlloc, nullptr, 0, "reserved");
-    LLVMValueRef reserveFailed = LLVMBuildICmp(
-        builder, LLVMIntEQ, reserved, outOfIndexes, "reserve_failed");
+    LLVMValueRef reserveFailed = LLVMBuildICmp(builder, LLVMIntEQ, reserved, outOfIndexes, "reserve_failed");
     LLVMBuildCondBr(builder, reserveFailed, unavailable, claim);
     LLVMPositionBuilderAtEnd(builder, claim);
-    LLVMValueRef exchange = LLVMBuildAtomicCmpXchg(builder, slot, outOfIndexes, reserved,
-        LLVMAtomicOrderingSequentiallyConsistent, LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef exchange =
+        LLVMBuildAtomicCmpXchg(builder, slot, outOfIndexes, reserved, LLVMAtomicOrderingSequentiallyConsistent,
+                               LLVMAtomicOrderingSequentiallyConsistent, 0);
     LLVMValueRef claimed = LLVMBuildExtractValue(builder, exchange, 1, "claimed");
     LLVMValueRef winner = LLVMBuildExtractValue(builder, exchange, 0, "winner_slot");
     LLVMBuildCondBr(builder, claimed, push, lost);
@@ -1845,8 +1683,7 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     LLVMBasicBlockRef slotBlocks[] = {registerEntry, claim, lost};
     LLVMAddIncoming(activeSlot, slotValues, slotBlocks, 3);
     LLVMValueRef headArguments[] = {activeSlot};
-    LLVMValueRef currentHead = LLVMBuildCall2(
-        builder, tlsGetValueType, tlsGetValue, headArguments, 1, "head");
+    LLVMValueRef currentHead = LLVMBuildCall2(builder, tlsGetValueType, tlsGetValue, headArguments, 1, "head");
     LLVMBuildStore(builder, currentHead, LLVMGetParam(registration, 0));
     LLVMValueRef pushArguments[] = {activeSlot, LLVMGetParam(registration, 0)};
     LLVMBuildCall2(builder, tlsSetValueType, tlsSetValue, pushArguments, 2, "pushed");
@@ -1872,14 +1709,17 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
         {
             const unsigned count = LLVMGetNumOperands(initializer);
             for (unsigned index = 0; index < count; ++index)
+            {
                 if (LLVMValueRef entry = LLVMGetOperand(initializer, index); entry != nullptr)
+                {
                     used.push_back(entry);
+                }
+            }
         }
         LLVMDeleteGlobal(existing);
     }
     used.push_back(entryPointer);
-    if (LLVMValueRef list = LLVMAddGlobal(
-            module, LLVMArrayType2(pointerType, used.size()), "llvm.used");
+    if (LLVMValueRef list = LLVMAddGlobal(module, LLVMArrayType2(pointerType, used.size()), "llvm.used");
         list != nullptr)
     {
         LLVMSetInitializer(list, LLVMConstArray2(pointerType, used.data(), used.size()));
@@ -1909,15 +1749,17 @@ LLVMValueRef buildReleaseObject(LLVMContextRef context, LLVMModuleRef module)
     LLVMTypeRef type = functionType(voidType, {pointerType});
     LLVMTypeRef entryType = functionType(voidType, {pointerType});
     LLVMValueRef function = findOrDeclare(module, "__nativesharp_release_object", type);
-    if (function == nullptr || !LLVMIsDeclaration(function)) return nullptr;
+    if (function == nullptr || !LLVMIsDeclaration(function))
+    {
+        return nullptr;
+    }
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBasicBlockRef release = LLVMAppendBasicBlockInContext(context, function, "release");
     LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(context, function, "done");
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, entry);
     LLVMValueRef object = LLVMGetParam(function, 0);
-    LLVMValueRef isNull = LLVMBuildICmp(
-        builder, LLVMIntEQ, object, LLVMConstNull(pointerType), "object_is_null");
+    LLVMValueRef isNull = LLVMBuildICmp(builder, LLVMIntEQ, object, LLVMConstNull(pointerType), "object_is_null");
     LLVMBuildCondBr(builder, isNull, done, release);
     LLVMPositionBuilderAtEnd(builder, release);
     LLVMValueRef descriptor = LLVMBuildLoad2(builder, pointerType, object, "descriptor");
@@ -1933,11 +1775,8 @@ LLVMValueRef buildReleaseObject(LLVMContextRef context, LLVMModuleRef module)
     return function;
 }
 
-bool buildEnvironmentExit(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef exitProcess,
-    LLVMTypeRef exitProcessType)
+bool buildEnvironmentExit(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef exitProcess,
+                          LLVMTypeRef exitProcessType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -2001,8 +1840,7 @@ bool buildEnvironmentExit(
     }
     LLVMBuildCall2(builder, runThreadType, runThread, nullptr, 0, "");
     LLVMValueRef installed = LLVMBuildLoad2(builder, pointerType, hook, "exit_hook");
-    LLVMValueRef hasHook = LLVMBuildICmp(
-        builder, LLVMIntNE, installed, LLVMConstNull(pointerType), "has_exit_hook");
+    LLVMValueRef hasHook = LLVMBuildICmp(builder, LLVMIntNE, installed, LLVMConstNull(pointerType), "has_exit_hook");
     LLVMBuildCondBr(builder, hasHook, hooked, direct);
     LLVMValueRef arguments[1] = {LLVMGetParam(function, 0)};
     LLVMPositionBuilderAtEnd(builder, hooked);
@@ -2038,11 +1876,8 @@ bool buildEnvironmentExit(
 // instead of running immediately. The loop itself follows the exact same
 // alloca-index-slot/load/compare/branch shape buildPuts (below) already uses to find a C
 // string's length -- same idiom, just copying bytes forward instead of just counting them.
-LLVMValueRef buildNullTerminatedCopy(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef function,
-    LLVMValueRef sourceString)
+LLVMValueRef buildNullTerminatedCopy(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef function,
+                                     LLVMValueRef sourceString)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
@@ -2097,12 +1932,8 @@ LLVMValueRef buildNullTerminatedCopy(
 // NativeSharp strings are UTF-8. Windows filesystem APIs use UTF-16, so path-bearing runtime
 // hooks must cross that boundary explicitly instead of sending UTF-8 bytes to an ANSI (*A) API.
 // The returned scratch buffer lives in the caller's stack frame and is always null terminated.
-LLVMValueRef buildUtf16NullTerminatedCopy(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef sourceString,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType)
+LLVMValueRef buildUtf16NullTerminatedCopy(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef sourceString,
+                                          LLVMValueRef multiByteToWideChar, LLVMTypeRef multiByteToWideCharType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -2114,44 +1945,29 @@ LLVMValueRef buildUtf16NullTerminatedCopy(
     LLVMValueRef length32 = LLVMBuildTrunc(builder, length64, i32Type, "utf8_length32");
     LLVMValueRef dataIndex[1] = {LLVMConstInt(i64Type, 8, 0)};
     LLVMValueRef data = LLVMBuildGEP2(builder, i8Type, sourceString, dataIndex, 1, "utf8_data");
-    LLVMValueRef sizeArguments[6] = {
-        LLVMConstInt(i32Type, 65001, 0), // CP_UTF8
-        LLVMConstInt(i32Type, 0x8, 0), // MB_ERR_INVALID_CHARS
-        data,
-        length32,
-        LLVMConstNull(pointerType),
-        LLVMConstInt(i32Type, 0, 0)};
-    LLVMValueRef required = LLVMBuildCall2(
-        builder, multiByteToWideCharType, multiByteToWideChar, sizeArguments, 6, "utf16_required");
+    LLVMValueRef sizeArguments[6] = {LLVMConstInt(i32Type, 65001, 0), // CP_UTF8
+                                     LLVMConstInt(i32Type, 0x8, 0),   // MB_ERR_INVALID_CHARS
+                                     data,
+                                     length32,
+                                     LLVMConstNull(pointerType),
+                                     LLVMConstInt(i32Type, 0, 0)};
+    LLVMValueRef required =
+        LLVMBuildCall2(builder, multiByteToWideCharType, multiByteToWideChar, sizeArguments, 6, "utf16_required");
     LLVMValueRef required64 = LLVMBuildZExt(builder, required, i64Type, "utf16_required64");
-    LLVMValueRef capacity = LLVMBuildAdd(
-        builder, required64, LLVMConstInt(i64Type, 1, 0), "utf16_capacity");
+    LLVMValueRef capacity = LLVMBuildAdd(builder, required64, LLVMConstInt(i64Type, 1, 0), "utf16_capacity");
     LLVMValueRef buffer = LLVMBuildArrayAlloca(builder, i16Type, capacity, "utf16_buffer");
     LLVMValueRef fillArguments[6] = {
-        LLVMConstInt(i32Type, 65001, 0),
-        LLVMConstInt(i32Type, 0x8, 0),
-        data,
-        length32,
-        buffer,
-        required};
-    LLVMBuildCall2(
-        builder, multiByteToWideCharType, multiByteToWideChar, fillArguments, 6, "utf16_written");
+        LLVMConstInt(i32Type, 65001, 0), LLVMConstInt(i32Type, 0x8, 0), data, length32, buffer, required};
+    LLVMBuildCall2(builder, multiByteToWideCharType, multiByteToWideChar, fillArguments, 6, "utf16_written");
     LLVMValueRef terminatorIndex[1] = {required64};
-    LLVMValueRef terminator = LLVMBuildGEP2(
-        builder, i16Type, buffer, terminatorIndex, 1, "utf16_terminator");
+    LLVMValueRef terminator = LLVMBuildGEP2(builder, i16Type, buffer, terminatorIndex, 1, "utf16_terminator");
     LLVMBuildStore(builder, LLVMConstInt(i16Type, 0, 0), terminator);
     return buffer;
 }
 
-bool buildEnvironmentGetVariable(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMValueRef getEnvironmentVariableA,
-    LLVMTypeRef getEnvironmentVariableAType)
+bool buildEnvironmentGetVariable(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getProcessHeap,
+                                 LLVMTypeRef getProcessHeapType, LLVMValueRef heapAlloc, LLVMTypeRef heapAllocType,
+                                 LLVMValueRef getEnvironmentVariableA, LLVMTypeRef getEnvironmentVariableAType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -2179,10 +1995,9 @@ bool buildEnvironmentGetVariable(
     // variable does not exist (or, indistinguishably, that it errored -- see the comment on
     // emptyResult below for why Stage 53.2b treats both the same way on purpose).
     LLVMValueRef sizeArguments[3] = {nameBuffer, LLVMConstNull(pointerType), LLVMConstInt(i32Type, 0, 0)};
-    LLVMValueRef requiredSize = LLVMBuildCall2(
-        builder, getEnvironmentVariableAType, getEnvironmentVariableA, sizeArguments, 3, "required_size");
-    LLVMValueRef notFound = LLVMBuildICmp(
-        builder, LLVMIntEQ, requiredSize, LLVMConstInt(i32Type, 0, 0), "not_found");
+    LLVMValueRef requiredSize = LLVMBuildCall2(builder, getEnvironmentVariableAType, getEnvironmentVariableA,
+                                               sizeArguments, 3, "required_size");
+    LLVMValueRef notFound = LLVMBuildICmp(builder, LLVMIntEQ, requiredSize, LLVMConstInt(i32Type, 0, 0), "not_found");
     LLVMBuildCondBr(builder, notFound, emptyResult, allocateResult);
 
     // Stage 53.2b deliberately does NOT distinguish "variable does not exist" from "Win32
@@ -2192,10 +2007,9 @@ bool buildEnvironmentGetVariable(
     // to null-vs-missing elsewhere in this project (see Environment.ns's header comment).
     LLVMPositionBuilderAtEnd(builder, emptyResult);
     LLVMValueRef emptyHeap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "empty_heap");
-    LLVMValueRef emptyAllocArguments[3] = {
-        emptyHeap, LLVMConstInt(i32Type, 0, 0), LLVMConstInt(i64Type, 8, 0)};
-    LLVMValueRef emptyString = LLVMBuildCall2(
-        builder, heapAllocType, heapAlloc, emptyAllocArguments, 3, "empty_string");
+    LLVMValueRef emptyAllocArguments[3] = {emptyHeap, LLVMConstInt(i32Type, 0, 0), LLVMConstInt(i64Type, 8, 0)};
+    LLVMValueRef emptyString =
+        LLVMBuildCall2(builder, heapAllocType, heapAlloc, emptyAllocArguments, 3, "empty_string");
     LLVMBuildStore(builder, LLVMConstInt(i64Type, 0, 0), emptyString);
     LLVMBuildRet(builder, emptyString);
 
@@ -2208,8 +2022,7 @@ bool buildEnvironmentGetVariable(
     LLVMValueRef totalSize = LLVMBuildAdd(builder, requiredSize64, LLVMConstInt(i64Type, 8, 0), "total_size");
     LLVMValueRef heap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "heap");
     LLVMValueRef allocArguments[3] = {heap, LLVMConstInt(i32Type, 0, 0), totalSize};
-    LLVMValueRef resultString = LLVMBuildCall2(
-        builder, heapAllocType, heapAlloc, allocArguments, 3, "result_string");
+    LLVMValueRef resultString = LLVMBuildCall2(builder, heapAllocType, heapAlloc, allocArguments, 3, "result_string");
     LLVMValueRef charCount = LLVMBuildSub(builder, requiredSize64, LLVMConstInt(i64Type, 1, 0), "char_count");
     LLVMBuildStore(builder, charCount, resultString);
     LLVMValueRef resultDataIndex[1] = {LLVMConstInt(i64Type, 8, 0)};
@@ -2221,19 +2034,15 @@ bool buildEnvironmentGetVariable(
     // the same category of "not applicable yet" as every other race-condition concern noted as
     // out of scope until Stage 54 exists.
     LLVMValueRef fillArguments[3] = {nameBuffer, resultData, requiredSize};
-    LLVMBuildCall2(
-        builder, getEnvironmentVariableAType, getEnvironmentVariableA, fillArguments, 3, "fill_result");
+    LLVMBuildCall2(builder, getEnvironmentVariableAType, getEnvironmentVariableA, fillArguments, 3, "fill_result");
     LLVMBuildRet(builder, resultString);
 
     LLVMDisposeBuilder(builder);
     return true;
 }
 
-bool buildEnvironmentSetVariable(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef setEnvironmentVariableA,
-    LLVMTypeRef setEnvironmentVariableAType)
+bool buildEnvironmentSetVariable(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef setEnvironmentVariableA,
+                                 LLVMTypeRef setEnvironmentVariableAType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -2284,13 +2093,9 @@ bool buildEnvironmentSetVariable(
 //   FILE_ATTRIBUTE_DIRECTORY (0x10) -- set when the path IS a directory. File.Exists must
 //     answer false for a path that is a directory (matching real .NET's System.IO.File.Exists);
 //     Directory.Exists checks the exact same bit the other way around.
-bool buildFileExists(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getFileAttributesW,
-    LLVMTypeRef getFileAttributesWType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType)
+bool buildFileExists(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getFileAttributesW,
+                     LLVMTypeRef getFileAttributesWType, LLVMValueRef multiByteToWideChar,
+                     LLVMTypeRef multiByteToWideCharType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i1Type = LLVMInt1TypeInContext(context);
@@ -2307,18 +2112,17 @@ bool buildFileExists(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef pathString = LLVMGetParam(function, 0);
-    LLVMValueRef pathBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef pathBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
     LLVMValueRef arguments[1] = {pathBuffer};
-    LLVMValueRef attributes = LLVMBuildCall2(
-        builder, getFileAttributesWType, getFileAttributesW, arguments, 1, "attributes");
+    LLVMValueRef attributes =
+        LLVMBuildCall2(builder, getFileAttributesWType, getFileAttributesW, arguments, 1, "attributes");
 
-    LLVMValueRef isInvalid = LLVMBuildICmp(
-        builder, LLVMIntEQ, attributes, LLVMConstInt(i32Type, 0xFFFFFFFFu, 0), "is_invalid");
-    LLVMValueRef directoryBit = LLVMBuildAnd(
-        builder, attributes, LLVMConstInt(i32Type, 0x10, 0), "directory_bit");
-    LLVMValueRef isDirectory = LLVMBuildICmp(
-        builder, LLVMIntNE, directoryBit, LLVMConstInt(i32Type, 0, 0), "is_directory");
+    LLVMValueRef isInvalid =
+        LLVMBuildICmp(builder, LLVMIntEQ, attributes, LLVMConstInt(i32Type, 0xFFFFFFFFu, 0), "is_invalid");
+    LLVMValueRef directoryBit = LLVMBuildAnd(builder, attributes, LLVMConstInt(i32Type, 0x10, 0), "directory_bit");
+    LLVMValueRef isDirectory =
+        LLVMBuildICmp(builder, LLVMIntNE, directoryBit, LLVMConstInt(i32Type, 0, 0), "is_directory");
     // exists == NOT(invalid OR is-a-directory) -- a plain file exists only when the path
     // resolved to something real AND that something is not a directory.
     LLVMValueRef notFile = LLVMBuildOr(builder, isInvalid, isDirectory, "not_file");
@@ -2328,13 +2132,9 @@ bool buildFileExists(
     return true;
 }
 
-bool buildDirectoryExists(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getFileAttributesW,
-    LLVMTypeRef getFileAttributesWType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType)
+bool buildDirectoryExists(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getFileAttributesW,
+                          LLVMTypeRef getFileAttributesWType, LLVMValueRef multiByteToWideChar,
+                          LLVMTypeRef multiByteToWideCharType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i1Type = LLVMInt1TypeInContext(context);
@@ -2351,18 +2151,17 @@ bool buildDirectoryExists(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef pathString = LLVMGetParam(function, 0);
-    LLVMValueRef pathBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef pathBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
     LLVMValueRef arguments[1] = {pathBuffer};
-    LLVMValueRef attributes = LLVMBuildCall2(
-        builder, getFileAttributesWType, getFileAttributesW, arguments, 1, "attributes");
+    LLVMValueRef attributes =
+        LLVMBuildCall2(builder, getFileAttributesWType, getFileAttributesW, arguments, 1, "attributes");
 
-    LLVMValueRef isInvalid = LLVMBuildICmp(
-        builder, LLVMIntEQ, attributes, LLVMConstInt(i32Type, 0xFFFFFFFFu, 0), "is_invalid");
-    LLVMValueRef directoryBit = LLVMBuildAnd(
-        builder, attributes, LLVMConstInt(i32Type, 0x10, 0), "directory_bit");
-    LLVMValueRef isDirectory = LLVMBuildICmp(
-        builder, LLVMIntNE, directoryBit, LLVMConstInt(i32Type, 0, 0), "is_directory");
+    LLVMValueRef isInvalid =
+        LLVMBuildICmp(builder, LLVMIntEQ, attributes, LLVMConstInt(i32Type, 0xFFFFFFFFu, 0), "is_invalid");
+    LLVMValueRef directoryBit = LLVMBuildAnd(builder, attributes, LLVMConstInt(i32Type, 0x10, 0), "directory_bit");
+    LLVMValueRef isDirectory =
+        LLVMBuildICmp(builder, LLVMIntNE, directoryBit, LLVMConstInt(i32Type, 0, 0), "is_directory");
     // exists == (NOT invalid) AND is-a-directory -- the mirror image of buildFileExists above.
     LLVMValueRef notInvalid = LLVMBuildNot(builder, isInvalid, "not_invalid");
     LLVMValueRef exists = LLVMBuildAnd(builder, notInvalid, isDirectory, "directory_exists");
@@ -2371,13 +2170,8 @@ bool buildDirectoryExists(
     return true;
 }
 
-bool buildFileDelete(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef deleteFileA,
-    LLVMTypeRef deleteFileAType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType)
+bool buildFileDelete(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef deleteFileA,
+                     LLVMTypeRef deleteFileAType, LLVMValueRef multiByteToWideChar, LLVMTypeRef multiByteToWideCharType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -2393,8 +2187,8 @@ bool buildFileDelete(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef pathString = LLVMGetParam(function, 0);
-    LLVMValueRef pathBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef pathBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
     LLVMValueRef arguments[1] = {pathBuffer};
     LLVMBuildCall2(builder, deleteFileAType, deleteFileA, arguments, 1, "");
     // DeleteFileA's BOOL return is discarded -- same rationale as SetEnvironmentVariableA above:
@@ -2406,13 +2200,9 @@ bool buildFileDelete(
     return true;
 }
 
-bool buildDirectoryCreate(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createDirectoryA,
-    LLVMTypeRef createDirectoryAType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType)
+bool buildDirectoryCreate(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createDirectoryA,
+                          LLVMTypeRef createDirectoryAType, LLVMValueRef multiByteToWideChar,
+                          LLVMTypeRef multiByteToWideCharType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -2428,8 +2218,8 @@ bool buildDirectoryCreate(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef pathString = LLVMGetParam(function, 0);
-    LLVMValueRef pathBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef pathBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
     // CreateDirectoryA(lpPathName, lpSecurityAttributes) -- NULL for the second argument means
     // "use default security attributes", the same thing every other allocation in this runtime
     // already does implicitly (HeapAlloc's process heap has no per-object security choice to
@@ -2448,13 +2238,9 @@ bool buildDirectoryCreate(
 // buildFileDelete arriba (mismo shape: un string, void, BOOL descartado), solo cambia la
 // funcion Win32 real que se llama. Ver el comentario de cabecera de buildFileDelete para la
 // justificacion completa de por que se descarta el BOOL de retorno.
-bool buildDirectoryDelete(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef removeDirectoryA,
-    LLVMTypeRef removeDirectoryAType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType)
+bool buildDirectoryDelete(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef removeDirectoryA,
+                          LLVMTypeRef removeDirectoryAType, LLVMValueRef multiByteToWideChar,
+                          LLVMTypeRef multiByteToWideCharType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -2470,8 +2256,8 @@ bool buildDirectoryDelete(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef pathString = LLVMGetParam(function, 0);
-    LLVMValueRef pathBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef pathBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
     LLVMValueRef arguments[1] = {pathBuffer};
     LLVMBuildCall2(builder, removeDirectoryAType, removeDirectoryA, arguments, 1, "");
     // BOOL return discarded -- same rationale as buildFileDelete/buildDirectoryCreate above.
@@ -2502,44 +2288,23 @@ bool buildDirectoryDelete(
 // awkward to compare directly as a pointer constant across LLVM versions/opaque-pointer modes, so
 // each function converts the returned handle to i64 with LLVMBuildPtrToInt first and compares
 // against the all-ones 64-bit constant, which is unambiguous.
-LLVMValueRef buildEmptyHeapValue(
-    LLVMBuilderRef builder,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMTypeRef i32Type,
-    LLVMTypeRef i64Type,
-    const char* heapName,
-    const char* resultName)
+LLVMValueRef buildEmptyHeapValue(LLVMBuilderRef builder, LLVMValueRef getProcessHeap, LLVMTypeRef getProcessHeapType,
+                                 LLVMValueRef heapAlloc, LLVMTypeRef heapAllocType, LLVMTypeRef i32Type,
+                                 LLVMTypeRef i64Type, const char* heapName, const char* resultName)
 {
-    LLVMValueRef emptyHeap = LLVMBuildCall2(
-        builder, getProcessHeapType, getProcessHeap, nullptr, 0, heapName);
-    LLVMValueRef emptyAllocArguments[3] = {
-        emptyHeap, LLVMConstInt(i32Type, 0, 0), LLVMConstInt(i64Type, 8, 0)};
-    LLVMValueRef emptyValue = LLVMBuildCall2(
-        builder, heapAllocType, heapAlloc, emptyAllocArguments, 3, resultName);
+    LLVMValueRef emptyHeap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, heapName);
+    LLVMValueRef emptyAllocArguments[3] = {emptyHeap, LLVMConstInt(i32Type, 0, 0), LLVMConstInt(i64Type, 8, 0)};
+    LLVMValueRef emptyValue = LLVMBuildCall2(builder, heapAllocType, heapAlloc, emptyAllocArguments, 3, resultName);
     LLVMBuildStore(builder, LLVMConstInt(i64Type, 0, 0), emptyValue);
     return emptyValue;
 }
 
-bool buildFileReadAllText(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMValueRef createFileW,
-    LLVMTypeRef createFileWType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType,
-    LLVMValueRef getFileSizeEx,
-    LLVMTypeRef getFileSizeExType,
-    LLVMValueRef readFile,
-    LLVMTypeRef readFileType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+bool buildFileReadAllText(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getProcessHeap,
+                          LLVMTypeRef getProcessHeapType, LLVMValueRef heapAlloc, LLVMTypeRef heapAllocType,
+                          LLVMValueRef createFileW, LLVMTypeRef createFileWType, LLVMValueRef multiByteToWideChar,
+                          LLVMTypeRef multiByteToWideCharType, LLVMValueRef getFileSizeEx,
+                          LLVMTypeRef getFileSizeExType, LLVMValueRef readFile, LLVMTypeRef readFileType,
+                          LLVMValueRef closeHandle, LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -2559,20 +2324,19 @@ bool buildFileReadAllText(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef pathString = LLVMGetParam(function, 0);
-    LLVMValueRef pathBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef pathBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
     // GENERIC_READ=0x80000000, FILE_SHARE_READ=0x1 (other readers may open the same file
     // concurrently -- there is no writer in this picture yet), lpSecurityAttributes=NULL,
     // OPEN_EXISTING=3 (fail if the file does not exist -- ReadAllText should never CREATE a
     // file), FILE_ATTRIBUTE_NORMAL=0x80, hTemplateFile=NULL.
-    LLVMValueRef createArguments[7] = {
-        pathBuffer,
-        LLVMConstInt(i32Type, 0x80000000u, 0),
-        LLVMConstInt(i32Type, 0x1, 0),
-        LLVMConstNull(pointerType),
-        LLVMConstInt(i32Type, 3, 0),
-        LLVMConstInt(i32Type, 0x80, 0),
-        LLVMConstNull(pointerType)};
+    LLVMValueRef createArguments[7] = {pathBuffer,
+                                       LLVMConstInt(i32Type, 0x80000000u, 0),
+                                       LLVMConstInt(i32Type, 0x1, 0),
+                                       LLVMConstNull(pointerType),
+                                       LLVMConstInt(i32Type, 3, 0),
+                                       LLVMConstInt(i32Type, 0x80, 0),
+                                       LLVMConstNull(pointerType)};
     LLVMValueRef handle = LLVMBuildCall2(builder, createFileWType, createFileW, createArguments, 7, "handle");
     LLVMValueRef handleAsInt = LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int");
     LLVMValueRef invalidHandle = LLVMConstInt(i64Type, static_cast<unsigned long long>(-1), 0);
@@ -2586,9 +2350,8 @@ bool buildFileReadAllText(
     // has exceptions since Stage 45, but wiring Win32 error codes into NativeSharp exceptions is
     // its own piece of design work, deliberately out of scope here).
     LLVMPositionBuilderAtEnd(builder, emptyResult);
-    LLVMValueRef emptyString = buildEmptyHeapValue(
-        builder, getProcessHeap, getProcessHeapType, heapAlloc, heapAllocType,
-        i32Type, i64Type, "empty_heap", "empty_string");
+    LLVMValueRef emptyString = buildEmptyHeapValue(builder, getProcessHeap, getProcessHeapType, heapAlloc,
+                                                   heapAllocType, i32Type, i64Type, "empty_heap", "empty_string");
     LLVMBuildRet(builder, emptyString);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
@@ -2605,8 +2368,7 @@ bool buildFileReadAllText(
     LLVMValueRef heap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "heap");
     LLVMValueRef totalSize = LLVMBuildAdd(builder, size, LLVMConstInt(i64Type, 8, 0), "total_size");
     LLVMValueRef allocArguments[3] = {heap, LLVMConstInt(i32Type, 0, 0), totalSize};
-    LLVMValueRef resultString = LLVMBuildCall2(
-        builder, heapAllocType, heapAlloc, allocArguments, 3, "result_string");
+    LLVMValueRef resultString = LLVMBuildCall2(builder, heapAllocType, heapAlloc, allocArguments, 3, "result_string");
     LLVMBuildStore(builder, size, resultString);
     LLVMValueRef resultDataIndex[1] = {LLVMConstInt(i64Type, 8, 0)};
     LLVMValueRef resultData = LLVMBuildGEP2(builder, i8Type, resultString, resultDataIndex, 1, "result_data");
@@ -2620,8 +2382,7 @@ bool buildFileReadAllText(
     LLVMValueRef sizeI32 = LLVMBuildTrunc(builder, size, i32Type, "size_i32");
     LLVMValueRef bytesReadSlot = LLVMBuildAlloca(builder, i32Type, "bytes_read_slot");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0, 0), bytesReadSlot);
-    LLVMValueRef readArguments[5] = {
-        handle, resultData, sizeI32, bytesReadSlot, LLVMConstNull(pointerType)};
+    LLVMValueRef readArguments[5] = {handle, resultData, sizeI32, bytesReadSlot, LLVMConstNull(pointerType)};
     LLVMBuildCall2(builder, readFileType, readFile, readArguments, 5, "");
     LLVMValueRef closeArguments[1] = {handle};
     LLVMBuildCall2(builder, closeHandleType, closeHandle, closeArguments, 1, "");
@@ -2648,17 +2409,10 @@ bool buildFileReadAllText(
 // POR ESO SI SE MIRA EL BOOL de GetFileSizeEx, a diferencia de buildFileReadAllText, que lo
 // descarta con su motivo escrito. Alli el peor caso al ignorarlo es leer cero bytes; aqui el
 // resultado ES el tamano, y devolver un cero silencioso seria devolver un dato falso.
-bool buildFileGetSize(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createFileW,
-    LLVMTypeRef createFileWType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType,
-    LLVMValueRef getFileSizeEx,
-    LLVMTypeRef getFileSizeExType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+bool buildFileGetSize(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createFileW,
+                      LLVMTypeRef createFileWType, LLVMValueRef multiByteToWideChar,
+                      LLVMTypeRef multiByteToWideCharType, LLVMValueRef getFileSizeEx, LLVMTypeRef getFileSizeExType,
+                      LLVMValueRef closeHandle, LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -2683,19 +2437,18 @@ bool buildFileGetSize(
     //     file that File.Exists and ReadAllText see (CreateFileA read it in the ANSI code page).
     // ES: La ruta es UTF-8; CreateFileW la recibe en UTF-16 para que una ruta no ASCII abra el
     //     mismo archivo que ven File.Exists y ReadAllText (CreateFileA la leia en la pagina ANSI).
-    LLVMValueRef pathBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef pathBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
     // Los mismos siete argumentos que buildFileReadAllText, y por los mismos motivos:
     // GENERIC_READ=0x80000000, FILE_SHARE_READ=0x1, sin atributos de seguridad, OPEN_EXISTING=3
     // (preguntar el tamano no puede CREAR el archivo), FILE_ATTRIBUTE_NORMAL=0x80, sin plantilla.
-    LLVMValueRef createArguments[7] = {
-        pathBuffer,
-        LLVMConstInt(i32Type, 0x80000000u, 0),
-        LLVMConstInt(i32Type, 0x1, 0),
-        LLVMConstNull(pointerType),
-        LLVMConstInt(i32Type, 3, 0),
-        LLVMConstInt(i32Type, 0x80, 0),
-        LLVMConstNull(pointerType)};
+    LLVMValueRef createArguments[7] = {pathBuffer,
+                                       LLVMConstInt(i32Type, 0x80000000u, 0),
+                                       LLVMConstInt(i32Type, 0x1, 0),
+                                       LLVMConstNull(pointerType),
+                                       LLVMConstInt(i32Type, 3, 0),
+                                       LLVMConstInt(i32Type, 0x80, 0),
+                                       LLVMConstNull(pointerType)};
     LLVMValueRef handle = LLVMBuildCall2(builder, createFileWType, createFileW, createArguments, 7, "handle");
     LLVMValueRef handleAsInt = LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int");
     LLVMValueRef invalidHandle = LLVMConstInt(i64Type, static_cast<unsigned long long>(-1), 0);
@@ -2712,15 +2465,15 @@ bool buildFileGetSize(
     LLVMValueRef sizeSlot = LLVMBuildAlloca(builder, i64Type, "size_slot");
     LLVMBuildStore(builder, LLVMConstInt(i64Type, 0, 0), sizeSlot);
     LLVMValueRef sizeArguments[2] = {handle, sizeSlot};
-    LLVMValueRef sizeOkFlag = LLVMBuildCall2(
-        builder, getFileSizeExType, getFileSizeEx, sizeArguments, 2, "size_ok_flag");
+    LLVMValueRef sizeOkFlag =
+        LLVMBuildCall2(builder, getFileSizeExType, getFileSizeEx, sizeArguments, 2, "size_ok_flag");
     // El handle se cierra en LOS DOS caminos, y por eso se cierra aqui, antes de la bifurcacion:
     // un `return` temprano que se deje el handle abierto es una fuga que no da la cara hasta que
     // el proceso lleva horas corriendo.
     LLVMValueRef closeArguments[1] = {handle};
     LLVMBuildCall2(builder, closeHandleType, closeHandle, closeArguments, 1, "");
-    LLVMValueRef sizeFailedFlag = LLVMBuildICmp(
-        builder, LLVMIntEQ, sizeOkFlag, LLVMConstInt(i32Type, 0, 0), "size_failed_flag");
+    LLVMValueRef sizeFailedFlag =
+        LLVMBuildICmp(builder, LLVMIntEQ, sizeOkFlag, LLVMConstInt(i32Type, 0, 0), "size_failed_flag");
     LLVMBuildCondBr(builder, sizeFailedFlag, sizeFailed, sizeOk);
 
     LLVMPositionBuilderAtEnd(builder, sizeFailed);
@@ -2753,23 +2506,12 @@ bool buildFileGetSize(
 // .obj de esa talla tampoco es realista, pero el argumento ya no es el mismo, asi que queda dicho
 // aparte: si algun dia hace falta, la solucion es un bucle de lectura por trozos, no un cambio de
 // tipo.
-bool buildFileReadAllBytes(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMValueRef createFileW,
-    LLVMTypeRef createFileWType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType,
-    LLVMValueRef getFileSizeEx,
-    LLVMTypeRef getFileSizeExType,
-    LLVMValueRef readFile,
-    LLVMTypeRef readFileType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+bool buildFileReadAllBytes(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getProcessHeap,
+                           LLVMTypeRef getProcessHeapType, LLVMValueRef heapAlloc, LLVMTypeRef heapAllocType,
+                           LLVMValueRef createFileW, LLVMTypeRef createFileWType, LLVMValueRef multiByteToWideChar,
+                           LLVMTypeRef multiByteToWideCharType, LLVMValueRef getFileSizeEx,
+                           LLVMTypeRef getFileSizeExType, LLVMValueRef readFile, LLVMTypeRef readFileType,
+                           LLVMValueRef closeHandle, LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -2793,16 +2535,15 @@ bool buildFileReadAllBytes(
     //     file that File.Exists and ReadAllText see (CreateFileA read it in the ANSI code page).
     // ES: La ruta es UTF-8; CreateFileW la recibe en UTF-16 para que una ruta no ASCII abra el
     //     mismo archivo que ven File.Exists y ReadAllText (CreateFileA la leia en la pagina ANSI).
-    LLVMValueRef pathBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
-    LLVMValueRef createArguments[7] = {
-        pathBuffer,
-        LLVMConstInt(i32Type, 0x80000000u, 0),
-        LLVMConstInt(i32Type, 0x1, 0),
-        LLVMConstNull(pointerType),
-        LLVMConstInt(i32Type, 3, 0),
-        LLVMConstInt(i32Type, 0x80, 0),
-        LLVMConstNull(pointerType)};
+    LLVMValueRef pathBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef createArguments[7] = {pathBuffer,
+                                       LLVMConstInt(i32Type, 0x80000000u, 0),
+                                       LLVMConstInt(i32Type, 0x1, 0),
+                                       LLVMConstNull(pointerType),
+                                       LLVMConstInt(i32Type, 3, 0),
+                                       LLVMConstInt(i32Type, 0x80, 0),
+                                       LLVMConstNull(pointerType)};
     LLVMValueRef handle = LLVMBuildCall2(builder, createFileWType, createFileW, createArguments, 7, "handle");
     LLVMValueRef handleAsInt = LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int");
     LLVMValueRef invalidHandle = LLVMConstInt(i64Type, static_cast<unsigned long long>(-1), 0);
@@ -2814,9 +2555,8 @@ bool buildFileReadAllBytes(
     // se colapsa en el valor vacio. Quien necesite distinguir "vacio" de "no existe" tiene
     // File.Exists y File.GetSize, que para eso devuelve -1.
     LLVMPositionBuilderAtEnd(builder, emptyResult);
-    LLVMValueRef emptyArray = buildEmptyHeapValue(
-        builder, getProcessHeap, getProcessHeapType, heapAlloc, heapAllocType,
-        i32Type, i64Type, "empty_heap", "empty_array");
+    LLVMValueRef emptyArray = buildEmptyHeapValue(builder, getProcessHeap, getProcessHeapType, heapAlloc, heapAllocType,
+                                                  i32Type, i64Type, "empty_heap", "empty_array");
     LLVMBuildRet(builder, emptyArray);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
@@ -2829,8 +2569,7 @@ bool buildFileReadAllBytes(
     LLVMValueRef heap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "heap");
     LLVMValueRef totalSize = LLVMBuildAdd(builder, size, LLVMConstInt(i64Type, 8, 0), "total_size");
     LLVMValueRef allocArguments[3] = {heap, LLVMConstInt(i32Type, 0, 0), totalSize};
-    LLVMValueRef resultArray = LLVMBuildCall2(
-        builder, heapAllocType, heapAlloc, allocArguments, 3, "result_array");
+    LLVMValueRef resultArray = LLVMBuildCall2(builder, heapAllocType, heapAlloc, allocArguments, 3, "result_array");
     LLVMBuildStore(builder, size, resultArray);
     LLVMValueRef resultDataIndex[1] = {LLVMConstInt(i64Type, 8, 0)};
     LLVMValueRef resultData = LLVMBuildGEP2(builder, i8Type, resultArray, resultDataIndex, 1, "result_data");
@@ -2840,8 +2579,7 @@ bool buildFileReadAllBytes(
     LLVMValueRef sizeI32 = LLVMBuildTrunc(builder, size, i32Type, "size_i32");
     LLVMValueRef bytesReadSlot = LLVMBuildAlloca(builder, i32Type, "bytes_read_slot");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0, 0), bytesReadSlot);
-    LLVMValueRef readArguments[5] = {
-        handle, resultData, sizeI32, bytesReadSlot, LLVMConstNull(pointerType)};
+    LLVMValueRef readArguments[5] = {handle, resultData, sizeI32, bytesReadSlot, LLVMConstNull(pointerType)};
     LLVMBuildCall2(builder, readFileType, readFile, readArguments, 5, "");
     LLVMValueRef closeArguments[1] = {handle};
     LLVMBuildCall2(builder, closeHandleType, closeHandle, closeArguments, 1, "");
@@ -2866,17 +2604,10 @@ bool buildFileReadAllBytes(
 // Devuelve 0 si no se pudo abrir. Aqui 0 no es ambiguo: leer cero bytes de un archivo vacio y no
 // poder abrirlo dejan el destino igual, y ninguno de los dos es un caso que el llamador trate
 // distinto. Quien necesite la diferencia tiene File.GetSize.
-void buildFileReadBytesBody(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef destination,
-    LLVMValueRef handle,
-    LLVMValueRef getFileSizeEx,
-    LLVMTypeRef getFileSizeExType,
-    LLVMValueRef readFile,
-    LLVMTypeRef readFileType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+void buildFileReadBytesBody(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef destination,
+                            LLVMValueRef handle, LLVMValueRef getFileSizeEx, LLVMTypeRef getFileSizeExType,
+                            LLVMValueRef readFile, LLVMTypeRef readFileType, LLVMValueRef closeHandle,
+                            LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -2892,13 +2623,12 @@ void buildFileReadBytesBody(
     LLVMValueRef fits = LLVMBuildICmp(builder, LLVMIntULE, fileSize, capacity, "fits");
     LLVMValueRef toRead = LLVMBuildSelect(builder, fits, fileSize, capacity, "to_read");
     LLVMValueRef destinationDataIndex[1] = {LLVMConstInt(i64Type, 8, 0)};
-    LLVMValueRef destinationData = LLVMBuildGEP2(
-        builder, i8Type, destination, destinationDataIndex, 1, "destination_data");
+    LLVMValueRef destinationData =
+        LLVMBuildGEP2(builder, i8Type, destination, destinationDataIndex, 1, "destination_data");
     LLVMValueRef toReadI32 = LLVMBuildTrunc(builder, toRead, i32Type, "to_read_i32");
     LLVMValueRef bytesReadSlot = LLVMBuildAlloca(builder, i32Type, "bytes_read_slot");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0, 0), bytesReadSlot);
-    LLVMValueRef readArguments[5] = {
-        handle, destinationData, toReadI32, bytesReadSlot, LLVMConstNull(pointerType)};
+    LLVMValueRef readArguments[5] = {handle, destinationData, toReadI32, bytesReadSlot, LLVMConstNull(pointerType)};
     LLVMBuildCall2(builder, readFileType, readFile, readArguments, 5, "");
     LLVMValueRef closeArguments[1] = {handle};
     LLVMBuildCall2(builder, closeHandleType, closeHandle, closeArguments, 1, "");
@@ -2908,19 +2638,11 @@ void buildFileReadBytesBody(
     LLVMBuildRet(builder, bytesRead);
 }
 
-bool buildFileReadBytes(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createFileW,
-    LLVMTypeRef createFileWType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType,
-    LLVMValueRef getFileSizeEx,
-    LLVMTypeRef getFileSizeExType,
-    LLVMValueRef readFile,
-    LLVMTypeRef readFileType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+bool buildFileReadBytes(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createFileW,
+                        LLVMTypeRef createFileWType, LLVMValueRef multiByteToWideChar,
+                        LLVMTypeRef multiByteToWideCharType, LLVMValueRef getFileSizeEx, LLVMTypeRef getFileSizeExType,
+                        LLVMValueRef readFile, LLVMTypeRef readFileType, LLVMValueRef closeHandle,
+                        LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -2944,16 +2666,15 @@ bool buildFileReadBytes(
     //     file that File.Exists and ReadAllText see (CreateFileA read it in the ANSI code page).
     // ES: La ruta es UTF-8; CreateFileW la recibe en UTF-16 para que una ruta no ASCII abra el
     //     mismo archivo que ven File.Exists y ReadAllText (CreateFileA la leia en la pagina ANSI).
-    LLVMValueRef pathBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
-    LLVMValueRef createArguments[7] = {
-        pathBuffer,
-        LLVMConstInt(i32Type, 0x80000000u, 0),
-        LLVMConstInt(i32Type, 0x1, 0),
-        LLVMConstNull(pointerType),
-        LLVMConstInt(i32Type, 3, 0),
-        LLVMConstInt(i32Type, 0x80, 0),
-        LLVMConstNull(pointerType)};
+    LLVMValueRef pathBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef createArguments[7] = {pathBuffer,
+                                       LLVMConstInt(i32Type, 0x80000000u, 0),
+                                       LLVMConstInt(i32Type, 0x1, 0),
+                                       LLVMConstNull(pointerType),
+                                       LLVMConstInt(i32Type, 3, 0),
+                                       LLVMConstInt(i32Type, 0x80, 0),
+                                       LLVMConstNull(pointerType)};
     LLVMValueRef handle = LLVMBuildCall2(builder, createFileWType, createFileW, createArguments, 7, "handle");
     LLVMValueRef handleAsInt = LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int");
     LLVMValueRef invalidHandle = LLVMConstInt(i64Type, static_cast<unsigned long long>(-1), 0);
@@ -2964,9 +2685,8 @@ bool buildFileReadBytes(
     LLVMBuildRet(builder, LLVMConstInt(i32Type, 0, 0));
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
-    buildFileReadBytesBody(
-        context, builder, destination, handle, getFileSizeEx, getFileSizeExType,
-        readFile, readFileType, closeHandle, closeHandleType);
+    buildFileReadBytesBody(context, builder, destination, handle, getFileSizeEx, getFileSizeExType, readFile,
+                           readFileType, closeHandle, closeHandleType);
 
     LLVMDisposeBuilder(builder);
     return true;
@@ -2985,28 +2705,18 @@ bool buildFileReadBytes(
 // EL CONTADOR ES EXPLICITO y no la longitud del arreglo -- ver MethodCoreOperationKind. Se recorta
 // a la capacidad real del arreglo por si el llamador se pasa: escribir mas alla del final seria
 // leer memoria ajena y meterla en un archivo.
-void buildFileWriteAllBytesBody(
-    LLVMBuilderRef builder,
-    LLVMValueRef data,
-    LLVMValueRef requestedCount,
-    LLVMValueRef handle,
-    LLVMValueRef writeFile,
-    LLVMTypeRef writeFileType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType,
-    LLVMTypeRef i64Type,
-    LLVMTypeRef i32Type,
-    LLVMTypeRef i8Type,
-    LLVMTypeRef pointerType)
+void buildFileWriteAllBytesBody(LLVMBuilderRef builder, LLVMValueRef data, LLVMValueRef requestedCount,
+                                LLVMValueRef handle, LLVMValueRef writeFile, LLVMTypeRef writeFileType,
+                                LLVMValueRef closeHandle, LLVMTypeRef closeHandleType, LLVMTypeRef i64Type,
+                                LLVMTypeRef i32Type, LLVMTypeRef i8Type, LLVMTypeRef pointerType)
 {
     // El contador pedido se recorta a la longitud real del arreglo. Un llamador que pide escribir
     // mas de lo que tiene esta pidiendo que se lea memoria que no es suya.
     LLVMValueRef requested64 = LLVMBuildSExt(builder, requestedCount, i64Type, "requested64");
     LLVMValueRef length = LLVMBuildLoad2(builder, i64Type, data, "length");
-    LLVMValueRef negative = LLVMBuildICmp(
-        builder, LLVMIntSLT, requested64, LLVMConstInt(i64Type, 0, 0), "negative");
-    LLVMValueRef nonNegative = LLVMBuildSelect(
-        builder, negative, LLVMConstInt(i64Type, 0, 0), requested64, "non_negative");
+    LLVMValueRef negative = LLVMBuildICmp(builder, LLVMIntSLT, requested64, LLVMConstInt(i64Type, 0, 0), "negative");
+    LLVMValueRef nonNegative =
+        LLVMBuildSelect(builder, negative, LLVMConstInt(i64Type, 0, 0), requested64, "non_negative");
     LLVMValueRef fits = LLVMBuildICmp(builder, LLVMIntULE, nonNegative, length, "fits");
     LLVMValueRef toWrite = LLVMBuildSelect(builder, fits, nonNegative, length, "to_write");
 
@@ -3015,33 +2725,23 @@ void buildFileWriteAllBytesBody(
     LLVMValueRef toWriteI32 = LLVMBuildTrunc(builder, toWrite, i32Type, "to_write_i32");
     LLVMValueRef writtenSlot = LLVMBuildAlloca(builder, i32Type, "written_slot");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0, 0), writtenSlot);
-    LLVMValueRef writeArguments[5] = {
-        handle, dataStart, toWriteI32, writtenSlot, LLVMConstNull(pointerType)};
-    LLVMValueRef writeOk = LLVMBuildCall2(
-        builder, writeFileType, writeFile, writeArguments, 5, "write_ok");
+    LLVMValueRef writeArguments[5] = {handle, dataStart, toWriteI32, writtenSlot, LLVMConstNull(pointerType)};
+    LLVMValueRef writeOk = LLVMBuildCall2(builder, writeFileType, writeFile, writeArguments, 5, "write_ok");
     LLVMValueRef closeArguments[1] = {handle};
     LLVMBuildCall2(builder, closeHandleType, closeHandle, closeArguments, 1, "");
     // Verdadero solo si WriteFile dijo que si Y escribio todo lo que se le pidio. Un disco que se
     // llena a mitad devuelve TRUE con menos bytes escritos, y eso es un fallo.
     LLVMValueRef written = LLVMBuildLoad2(builder, i32Type, writtenSlot, "written");
-    LLVMValueRef apiOk = LLVMBuildICmp(
-        builder, LLVMIntNE, writeOk, LLVMConstInt(i32Type, 0, 0), "api_ok");
+    LLVMValueRef apiOk = LLVMBuildICmp(builder, LLVMIntNE, writeOk, LLVMConstInt(i32Type, 0, 0), "api_ok");
     LLVMValueRef complete = LLVMBuildICmp(builder, LLVMIntEQ, written, toWriteI32, "complete");
     LLVMValueRef succeeded = LLVMBuildAnd(builder, apiOk, complete, "succeeded");
     LLVMBuildRet(builder, succeeded);
 }
 
-bool buildFileWriteAllBytes(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createFileW,
-    LLVMTypeRef createFileWType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType,
-    LLVMValueRef writeFile,
-    LLVMTypeRef writeFileType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+bool buildFileWriteAllBytes(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createFileW,
+                            LLVMTypeRef createFileWType, LLVMValueRef multiByteToWideChar,
+                            LLVMTypeRef multiByteToWideCharType, LLVMValueRef writeFile, LLVMTypeRef writeFileType,
+                            LLVMValueRef closeHandle, LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -3068,17 +2768,16 @@ bool buildFileWriteAllBytes(
     //     file that File.Exists and ReadAllText see (CreateFileA read it in the ANSI code page).
     // ES: La ruta es UTF-8; CreateFileW la recibe en UTF-16 para que una ruta no ASCII abra el
     //     mismo archivo que ven File.Exists y ReadAllText (CreateFileA la leia en la pagina ANSI).
-    LLVMValueRef pathBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef pathBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
     // GENERIC_WRITE=0x40000000, sin comparticion, CREATE_ALWAYS=2, FILE_ATTRIBUTE_NORMAL=0x80.
-    LLVMValueRef createArguments[7] = {
-        pathBuffer,
-        LLVMConstInt(i32Type, 0x40000000u, 0),
-        LLVMConstInt(i32Type, 0, 0),
-        LLVMConstNull(pointerType),
-        LLVMConstInt(i32Type, 2, 0),
-        LLVMConstInt(i32Type, 0x80, 0),
-        LLVMConstNull(pointerType)};
+    LLVMValueRef createArguments[7] = {pathBuffer,
+                                       LLVMConstInt(i32Type, 0x40000000u, 0),
+                                       LLVMConstInt(i32Type, 0, 0),
+                                       LLVMConstNull(pointerType),
+                                       LLVMConstInt(i32Type, 2, 0),
+                                       LLVMConstInt(i32Type, 0x80, 0),
+                                       LLVMConstNull(pointerType)};
     LLVMValueRef handle = LLVMBuildCall2(builder, createFileWType, createFileW, createArguments, 7, "handle");
     LLVMValueRef handleAsInt = LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int");
     LLVMValueRef invalidHandle = LLVMConstInt(i64Type, static_cast<unsigned long long>(-1), 0);
@@ -3089,9 +2788,8 @@ bool buildFileWriteAllBytes(
     LLVMBuildRet(builder, LLVMConstInt(i1Type, 0, 0));
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
-    buildFileWriteAllBytesBody(
-        builder, data, requestedCount, handle, writeFile, writeFileType,
-        closeHandle, closeHandleType, i64Type, i32Type, i8Type, pointerType);
+    buildFileWriteAllBytesBody(builder, data, requestedCount, handle, writeFile, writeFileType, closeHandle,
+                               closeHandleType, i64Type, i32Type, i8Type, pointerType);
 
     LLVMDisposeBuilder(builder);
     return true;
@@ -3103,15 +2801,9 @@ bool buildFileWriteAllBytes(
 // Mismo idioma de dos llamadas que buildPathGetFullPath: la primera con buffer nulo devuelve el
 // tamano necesario INCLUYENDO el terminador; la segunda lo llena. La diferencia es que
 // GetCurrentDirectoryA tiene dos parametros y no cuatro, y que el orden es (tamano, buffer).
-bool buildEnvironmentCurrentDirectory(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMValueRef getCurrentDirectoryA,
-    LLVMTypeRef getCurrentDirectoryAType)
+bool buildEnvironmentCurrentDirectory(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getProcessHeap,
+                                      LLVMTypeRef getProcessHeapType, LLVMValueRef heapAlloc, LLVMTypeRef heapAllocType,
+                                      LLVMValueRef getCurrentDirectoryA, LLVMTypeRef getCurrentDirectoryAType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -3131,18 +2823,16 @@ bool buildEnvironmentCurrentDirectory(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef sizeArguments[2] = {LLVMConstInt(i32Type, 0, 0), LLVMConstNull(pointerType)};
-    LLVMValueRef requiredSize = LLVMBuildCall2(
-        builder, getCurrentDirectoryAType, getCurrentDirectoryA, sizeArguments, 2, "required_size");
-    LLVMValueRef failed = LLVMBuildICmp(
-        builder, LLVMIntEQ, requiredSize, LLVMConstInt(i32Type, 0, 0), "failed");
+    LLVMValueRef requiredSize =
+        LLVMBuildCall2(builder, getCurrentDirectoryAType, getCurrentDirectoryA, sizeArguments, 2, "required_size");
+    LLVMValueRef failed = LLVMBuildICmp(builder, LLVMIntEQ, requiredSize, LLVMConstInt(i32Type, 0, 0), "failed");
     LLVMBuildCondBr(builder, failed, emptyResult, allocateResult);
 
     LLVMPositionBuilderAtEnd(builder, emptyResult);
     LLVMValueRef emptyHeap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "empty_heap");
-    LLVMValueRef emptyAllocArguments[3] = {
-        emptyHeap, LLVMConstInt(i32Type, 0, 0), LLVMConstInt(i64Type, 8, 0)};
-    LLVMValueRef emptyString = LLVMBuildCall2(
-        builder, heapAllocType, heapAlloc, emptyAllocArguments, 3, "empty_string");
+    LLVMValueRef emptyAllocArguments[3] = {emptyHeap, LLVMConstInt(i32Type, 0, 0), LLVMConstInt(i64Type, 8, 0)};
+    LLVMValueRef emptyString =
+        LLVMBuildCall2(builder, heapAllocType, heapAlloc, emptyAllocArguments, 3, "empty_string");
     LLVMBuildStore(builder, LLVMConstInt(i64Type, 0, 0), emptyString);
     LLVMBuildRet(builder, emptyString);
 
@@ -3151,16 +2841,15 @@ bool buildEnvironmentCurrentDirectory(
     LLVMValueRef totalSize = LLVMBuildAdd(builder, requiredSize64, LLVMConstInt(i64Type, 8, 0), "total_size");
     LLVMValueRef heap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "heap");
     LLVMValueRef allocArguments[3] = {heap, LLVMConstInt(i32Type, 0, 0), totalSize};
-    LLVMValueRef resultString = LLVMBuildCall2(
-        builder, heapAllocType, heapAlloc, allocArguments, 3, "result_string");
+    LLVMValueRef resultString = LLVMBuildCall2(builder, heapAllocType, heapAlloc, allocArguments, 3, "result_string");
     LLVMValueRef resultDataIndex[1] = {LLVMConstInt(i64Type, 8, 0)};
     LLVMValueRef resultData = LLVMBuildGEP2(builder, i8Type, resultString, resultDataIndex, 1, "result_data");
     LLVMValueRef fillArguments[2] = {requiredSize, resultData};
     // La SEGUNDA llamada devuelve los caracteres copiados SIN el terminador, que es exactamente
     // la longitud que quiere una cadena de NativeSharp. Se guarda esa, no `requiredSize - 1`: si
     // el directorio cambiara entre las dos llamadas, el dato honesto es el de la segunda.
-    LLVMValueRef copied = LLVMBuildCall2(
-        builder, getCurrentDirectoryAType, getCurrentDirectoryA, fillArguments, 2, "copied");
+    LLVMValueRef copied =
+        LLVMBuildCall2(builder, getCurrentDirectoryAType, getCurrentDirectoryA, fillArguments, 2, "copied");
     LLVMValueRef copied64 = LLVMBuildZExt(builder, copied, i64Type, "copied64");
     LLVMBuildStore(builder, copied64, resultString);
     LLVMBuildRet(builder, resultString);
@@ -3178,11 +2867,7 @@ bool buildEnvironmentCurrentDirectory(
 //
 // `bytes` tiene que ser multiplo de 8; las tres estructuras de Win32 que se usan aqui lo son en
 // x64 por su propio alineamiento.
-void buildZeroFillStack(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef base,
-    unsigned long long bytes)
+void buildZeroFillStack(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef base, unsigned long long bytes)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
@@ -3229,14 +2914,9 @@ void buildZeroFillStack(
 //
 // UNA RUTA DE SALIDA VACIA NO ES UN CASO ESPECIAL: CreateFileA falla sobre "" y se cae por el
 // mismo camino de error, devolviendo -1. No hace falta comprobarlo antes.
-LLVMValueRef buildProcessOutputHandle(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef outputPathBuffer,
-    LLVMValueRef createFileA,
-    LLVMTypeRef createFileAType,
-    LLVMBasicBlockRef noOutput,
-    LLVMBasicBlockRef haveOutput)
+LLVMValueRef buildProcessOutputHandle(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef outputPathBuffer,
+                                      LLVMValueRef createFileA, LLVMTypeRef createFileAType, LLVMBasicBlockRef noOutput,
+                                      LLVMBasicBlockRef haveOutput)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -3245,8 +2925,8 @@ LLVMValueRef buildProcessOutputHandle(
     // SECURITY_ATTRIBUTES { DWORD nLength; LPVOID lpSecurityDescriptor; BOOL bInheritHandle; }
     // 24 bytes en x64. bInheritHandle=TRUE es lo que hace que el handle del fichero sobreviva al
     // CreateProcess: sin eso el hijo recibe un handle invalido y no escribe nada.
-    LLVMValueRef securityAttributes = LLVMBuildArrayAlloca(
-        builder, i8Type, LLVMConstInt(i64Type, 24, 0), "security_attributes");
+    LLVMValueRef securityAttributes =
+        LLVMBuildArrayAlloca(builder, i8Type, LLVMConstInt(i64Type, 24, 0), "security_attributes");
     buildZeroFillStack(context, builder, securityAttributes, 24);
     LLVMValueRef saLengthIndex[1] = {LLVMConstInt(i64Type, 0, 0)};
     LLVMValueRef saLength = LLVMBuildGEP2(builder, i8Type, securityAttributes, saLengthIndex, 1, "sa_length");
@@ -3258,27 +2938,19 @@ LLVMValueRef buildProcessOutputHandle(
     // GENERIC_WRITE=0x40000000, FILE_SHARE_READ=0x1 (para poder leer el fichero mientras el hijo
     // escribe), CREATE_ALWAYS=2, FILE_ATTRIBUTE_NORMAL=0x80.
     LLVMValueRef createFileArguments[7] = {
-        outputPathBuffer,
-        LLVMConstInt(i32Type, 0x40000000u, 0),
-        LLVMConstInt(i32Type, 0x1, 0),
-        securityAttributes,
-        LLVMConstInt(i32Type, 2, 0),
-        LLVMConstInt(i32Type, 0x80, 0),
+        outputPathBuffer,          LLVMConstInt(i32Type, 0x40000000u, 0), LLVMConstInt(i32Type, 0x1, 0),
+        securityAttributes,        LLVMConstInt(i32Type, 2, 0),           LLVMConstInt(i32Type, 0x80, 0),
         LLVMConstNull(pointerType)};
-    LLVMValueRef outputHandle = LLVMBuildCall2(
-        builder, createFileAType, createFileA, createFileArguments, 7, "output_handle");
+    LLVMValueRef outputHandle =
+        LLVMBuildCall2(builder, createFileAType, createFileA, createFileArguments, 7, "output_handle");
     LLVMValueRef outputAsInt = LLVMBuildPtrToInt(builder, outputHandle, i64Type, "output_as_int");
     LLVMValueRef invalidHandle = LLVMConstInt(i64Type, static_cast<unsigned long long>(-1), 0);
-    LLVMValueRef outputInvalid = LLVMBuildICmp(
-        builder, LLVMIntEQ, outputAsInt, invalidHandle, "output_invalid");
+    LLVMValueRef outputInvalid = LLVMBuildICmp(builder, LLVMIntEQ, outputAsInt, invalidHandle, "output_invalid");
     LLVMBuildCondBr(builder, outputInvalid, noOutput, haveOutput);
     return outputHandle;
 }
 
-LLVMValueRef buildProcessStartupInformation(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef outputHandle)
+LLVMValueRef buildProcessStartupInformation(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef outputHandle)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -3291,21 +2963,18 @@ LLVMValueRef buildProcessStartupInformation(
     //   hStdOutput   88     hStdError    96
     //
     // STARTF_USESTDHANDLES = 0x100. Sin ese bit, los tres handles se ignoran.
-    LLVMValueRef startupInfo = LLVMBuildArrayAlloca(
-        builder, i8Type, LLVMConstInt(i64Type, 104, 0), "startup_info");
+    LLVMValueRef startupInfo = LLVMBuildArrayAlloca(builder, i8Type, LLVMConstInt(i64Type, 104, 0), "startup_info");
     buildZeroFillStack(context, builder, startupInfo, 104);
     LLVMValueRef cbIndex[1] = {LLVMConstInt(i64Type, 0, 0)};
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 104, 0),
-        LLVMBuildGEP2(builder, i8Type, startupInfo, cbIndex, 1, "si_cb"));
+                   LLVMBuildGEP2(builder, i8Type, startupInfo, cbIndex, 1, "si_cb"));
     LLVMValueRef flagsIndex[1] = {LLVMConstInt(i64Type, 60, 0)};
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0x100, 0),
-        LLVMBuildGEP2(builder, i8Type, startupInfo, flagsIndex, 1, "si_flags"));
+                   LLVMBuildGEP2(builder, i8Type, startupInfo, flagsIndex, 1, "si_flags"));
     LLVMValueRef stdOutIndex[1] = {LLVMConstInt(i64Type, 88, 0)};
-    LLVMBuildStore(builder, outputHandle,
-        LLVMBuildGEP2(builder, i8Type, startupInfo, stdOutIndex, 1, "si_stdout"));
+    LLVMBuildStore(builder, outputHandle, LLVMBuildGEP2(builder, i8Type, startupInfo, stdOutIndex, 1, "si_stdout"));
     LLVMValueRef stdErrIndex[1] = {LLVMConstInt(i64Type, 96, 0)};
-    LLVMBuildStore(builder, outputHandle,
-        LLVMBuildGEP2(builder, i8Type, startupInfo, stdErrIndex, 1, "si_stderr"));
+    LLVMBuildStore(builder, outputHandle, LLVMBuildGEP2(builder, i8Type, startupInfo, stdErrIndex, 1, "si_stderr"));
     return startupInfo;
 }
 
@@ -3314,69 +2983,55 @@ LLVMValueRef buildProcessInformation(LLVMContextRef context, LLVMBuilderRef buil
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
     // PROCESS_INFORMATION { HANDLE hProcess; HANDLE hThread; DWORD pid; DWORD tid; } -- 24 bytes.
-    LLVMValueRef processInformation = LLVMBuildArrayAlloca(
-        builder, i8Type, LLVMConstInt(i64Type, 24, 0), "process_information");
+    LLVMValueRef processInformation =
+        LLVMBuildArrayAlloca(builder, i8Type, LLVMConstInt(i64Type, 24, 0), "process_information");
     buildZeroFillStack(context, builder, processInformation, 24);
     return processInformation;
 }
 
-void buildProcessSpawn(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef executableBuffer,
-    LLVMValueRef commandLineBuffer,
-    LLVMValueRef outputHandle,
-    LLVMValueRef startupInfo,
-    LLVMValueRef processInformation,
-    LLVMValueRef createProcessA,
-    LLVMTypeRef createProcessAType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType,
-    LLVMBasicBlockRef spawnFailed,
-    LLVMBasicBlockRef spawned)
+void buildProcessSpawn(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef executableBuffer,
+                       LLVMValueRef commandLineBuffer, LLVMValueRef outputHandle, LLVMValueRef startupInfo,
+                       LLVMValueRef processInformation, LLVMValueRef createProcessA, LLVMTypeRef createProcessAType,
+                       LLVMValueRef closeHandle, LLVMTypeRef closeHandleType, LLVMBasicBlockRef spawnFailed,
+                       LLVMBasicBlockRef spawned)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     // bInheritHandles=TRUE es obligatorio para que el handle de salida llegue al hijo; sin el, los
     // campos hStdOutput/hStdError apuntan a un handle que el hijo no tiene.
     LLVMValueRef createProcessArguments[10] = {
-        executableBuffer, commandLineBuffer, LLVMConstNull(pointerType), LLVMConstNull(pointerType),
-        LLVMConstInt(i32Type, 1, 0), LLVMConstInt(i32Type, 0, 0), LLVMConstNull(pointerType),
-        LLVMConstNull(pointerType), startupInfo, processInformation};
-    LLVMValueRef spawnOk = LLVMBuildCall2(
-        builder, createProcessAType, createProcessA, createProcessArguments, 10, "spawn_ok");
+        executableBuffer,           commandLineBuffer,           LLVMConstNull(pointerType),
+        LLVMConstNull(pointerType), LLVMConstInt(i32Type, 1, 0), LLVMConstInt(i32Type, 0, 0),
+        LLVMConstNull(pointerType), LLVMConstNull(pointerType),  startupInfo,
+        processInformation};
+    LLVMValueRef spawnOk =
+        LLVMBuildCall2(builder, createProcessAType, createProcessA, createProcessArguments, 10, "spawn_ok");
     // El handle del fichero se cierra AQUI, en el padre, pase lo que pase: el hijo ya tiene su
     // copia. Dejarlo abierto mantendria el fichero bloqueado despues de que el hijo terminara, y
     // quien quiere leer el resultado justo despues se encontraria con un fichero en uso.
     LLVMValueRef closeOutputArguments[1] = {outputHandle};
     LLVMBuildCall2(builder, closeHandleType, closeHandle, closeOutputArguments, 1, "");
-    LLVMValueRef spawnFailedFlag = LLVMBuildICmp(
-        builder, LLVMIntEQ, spawnOk, LLVMConstInt(i32Type, 0, 0), "spawn_failed_flag");
+    LLVMValueRef spawnFailedFlag =
+        LLVMBuildICmp(builder, LLVMIntEQ, spawnOk, LLVMConstInt(i32Type, 0, 0), "spawn_failed_flag");
     LLVMBuildCondBr(builder, spawnFailedFlag, spawnFailed, spawned);
 }
 
-void buildProcessWaitAndReturn(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef processInformation,
-    LLVMValueRef waitForSingleObject,
-    LLVMTypeRef waitForSingleObjectType,
-    LLVMValueRef getExitCodeProcess,
-    LLVMTypeRef getExitCodeProcessType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+void buildProcessWaitAndReturn(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef processInformation,
+                               LLVMValueRef waitForSingleObject, LLVMTypeRef waitForSingleObjectType,
+                               LLVMValueRef getExitCodeProcess, LLVMTypeRef getExitCodeProcessType,
+                               LLVMValueRef closeHandle, LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMValueRef processHandleIndex[1] = {LLVMConstInt(i64Type, 0, 0)};
-    LLVMValueRef processHandleSlot = LLVMBuildGEP2(
-        builder, i8Type, processInformation, processHandleIndex, 1, "process_handle_slot");
+    LLVMValueRef processHandleSlot =
+        LLVMBuildGEP2(builder, i8Type, processInformation, processHandleIndex, 1, "process_handle_slot");
     LLVMValueRef processHandle = LLVMBuildLoad2(builder, pointerType, processHandleSlot, "process_handle");
     LLVMValueRef threadHandleIndex[1] = {LLVMConstInt(i64Type, 8, 0)};
-    LLVMValueRef threadHandleSlot = LLVMBuildGEP2(
-        builder, i8Type, processInformation, threadHandleIndex, 1, "thread_handle_slot");
+    LLVMValueRef threadHandleSlot =
+        LLVMBuildGEP2(builder, i8Type, processInformation, threadHandleIndex, 1, "thread_handle_slot");
     LLVMValueRef threadHandle = LLVMBuildLoad2(builder, pointerType, threadHandleSlot, "thread_handle");
 
     // INFINITE = 0xFFFFFFFF. Ver la cabecera: un enlazador colgado es un fallo del enlazador, y un
@@ -3399,19 +3054,11 @@ void buildProcessWaitAndReturn(
     LLVMBuildRet(builder, exitCode);
 }
 
-bool buildProcessRun(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createFileA,
-    LLVMTypeRef createFileAType,
-    LLVMValueRef createProcessA,
-    LLVMTypeRef createProcessAType,
-    LLVMValueRef waitForSingleObject,
-    LLVMTypeRef waitForSingleObjectType,
-    LLVMValueRef getExitCodeProcess,
-    LLVMTypeRef getExitCodeProcessType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+bool buildProcessRun(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createFileA,
+                     LLVMTypeRef createFileAType, LLVMValueRef createProcessA, LLVMTypeRef createProcessAType,
+                     LLVMValueRef waitForSingleObject, LLVMTypeRef waitForSingleObjectType,
+                     LLVMValueRef getExitCodeProcess, LLVMTypeRef getExitCodeProcessType, LLVMValueRef closeHandle,
+                     LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -3441,8 +3088,8 @@ bool buildProcessRun(
     // como una violacion de acceso dentro de kernel32.
     LLVMValueRef commandLineBuffer = buildNullTerminatedCopy(context, builder, function, commandLineString);
     LLVMValueRef outputPathBuffer = buildNullTerminatedCopy(context, builder, function, outputPathString);
-    LLVMValueRef outputHandle = buildProcessOutputHandle(
-        context, builder, outputPathBuffer, createFileA, createFileAType, noOutput, haveOutput);
+    LLVMValueRef outputHandle = buildProcessOutputHandle(context, builder, outputPathBuffer, createFileA,
+                                                         createFileAType, noOutput, haveOutput);
 
     // No se pudo abrir el fichero de salida -- incluida la ruta vacia, que cae aqui sola.
     LLVMPositionBuilderAtEnd(builder, noOutput);
@@ -3451,34 +3098,25 @@ bool buildProcessRun(
     LLVMPositionBuilderAtEnd(builder, haveOutput);
     LLVMValueRef startupInfo = buildProcessStartupInformation(context, builder, outputHandle);
     LLVMValueRef processInformation = buildProcessInformation(context, builder);
-    buildProcessSpawn(
-        context, builder, executableBuffer, commandLineBuffer, outputHandle, startupInfo,
-        processInformation, createProcessA, createProcessAType, closeHandle, closeHandleType,
-        spawnFailed, spawned);
+    buildProcessSpawn(context, builder, executableBuffer, commandLineBuffer, outputHandle, startupInfo,
+                      processInformation, createProcessA, createProcessAType, closeHandle, closeHandleType, spawnFailed,
+                      spawned);
 
     LLVMPositionBuilderAtEnd(builder, spawnFailed);
     LLVMBuildRet(builder, LLVMConstInt(i32Type, static_cast<unsigned long long>(-1), 0));
 
     LLVMPositionBuilderAtEnd(builder, spawned);
-    buildProcessWaitAndReturn(
-        context, builder, processInformation, waitForSingleObject, waitForSingleObjectType,
-        getExitCodeProcess, getExitCodeProcessType, closeHandle, closeHandleType);
+    buildProcessWaitAndReturn(context, builder, processInformation, waitForSingleObject, waitForSingleObjectType,
+                              getExitCodeProcess, getExitCodeProcessType, closeHandle, closeHandleType);
 
     LLVMDisposeBuilder(builder);
     return true;
 }
 
-bool buildFileWriteAllText(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createFileW,
-    LLVMTypeRef createFileWType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType,
-    LLVMValueRef writeFile,
-    LLVMTypeRef writeFileType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+bool buildFileWriteAllText(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createFileW,
+                           LLVMTypeRef createFileWType, LLVMValueRef multiByteToWideChar,
+                           LLVMTypeRef multiByteToWideCharType, LLVMValueRef writeFile, LLVMTypeRef writeFileType,
+                           LLVMValueRef closeHandle, LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -3504,22 +3142,21 @@ bool buildFileWriteAllText(
     //     file that File.Exists and ReadAllText see (CreateFileA read it in the ANSI code page).
     // ES: La ruta es UTF-8; CreateFileW la recibe en UTF-16 para que una ruta no ASCII abra el
     //     mismo archivo que ven File.Exists y ReadAllText (CreateFileA la leia en la pagina ANSI).
-    LLVMValueRef pathBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef pathBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
     // GENERIC_WRITE=0x40000000, dwShareMode=0 (exclusive access -- no other process should be
     // reading or writing this file WHILE this call replaces its content), lpSecurityAttributes=
     // NULL, CREATE_ALWAYS=2 (create a new file, or truncate an existing one to zero length first
     // -- exactly what "WriteAllText" means: the file ends up containing ONLY the new content,
     // nothing left over from a previous longer file), FILE_ATTRIBUTE_NORMAL=0x80,
     // hTemplateFile=NULL.
-    LLVMValueRef createArguments[7] = {
-        pathBuffer,
-        LLVMConstInt(i32Type, 0x40000000u, 0),
-        LLVMConstInt(i32Type, 0, 0),
-        LLVMConstNull(pointerType),
-        LLVMConstInt(i32Type, 2, 0),
-        LLVMConstInt(i32Type, 0x80, 0),
-        LLVMConstNull(pointerType)};
+    LLVMValueRef createArguments[7] = {pathBuffer,
+                                       LLVMConstInt(i32Type, 0x40000000u, 0),
+                                       LLVMConstInt(i32Type, 0, 0),
+                                       LLVMConstNull(pointerType),
+                                       LLVMConstInt(i32Type, 2, 0),
+                                       LLVMConstInt(i32Type, 0x80, 0),
+                                       LLVMConstNull(pointerType)};
     LLVMValueRef handle = LLVMBuildCall2(builder, createFileWType, createFileW, createArguments, 7, "handle");
     LLVMValueRef handleAsInt = LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int");
     LLVMValueRef invalidHandle = LLVMConstInt(i64Type, static_cast<unsigned long long>(-1), 0);
@@ -3537,14 +3174,13 @@ bool buildFileWriteAllText(
     // is exactly what WriteFile wants already.
     LLVMValueRef contentLength = LLVMBuildLoad2(builder, i64Type, contentString, "content_length");
     LLVMValueRef contentDataIndex[1] = {LLVMConstInt(i64Type, 8, 0)};
-    LLVMValueRef contentData = LLVMBuildGEP2(
-        builder, i8Type, contentString, contentDataIndex, 1, "content_data");
+    LLVMValueRef contentData = LLVMBuildGEP2(builder, i8Type, contentString, contentDataIndex, 1, "content_data");
     // Same ~4 GiB truncation caveat as buildFileReadAllText's sizeI32 -- see that comment.
     LLVMValueRef contentLengthI32 = LLVMBuildTrunc(builder, contentLength, i32Type, "content_length_i32");
     LLVMValueRef bytesWrittenSlot = LLVMBuildAlloca(builder, i32Type, "bytes_written_slot");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0, 0), bytesWrittenSlot);
-    LLVMValueRef writeArguments[5] = {
-        handle, contentData, contentLengthI32, bytesWrittenSlot, LLVMConstNull(pointerType)};
+    LLVMValueRef writeArguments[5] = {handle, contentData, contentLengthI32, bytesWrittenSlot,
+                                      LLVMConstNull(pointerType)};
     LLVMBuildCall2(builder, writeFileType, writeFile, writeArguments, 5, "");
     LLVMValueRef closeArguments[1] = {handle};
     LLVMBuildCall2(builder, closeHandleType, closeHandle, closeArguments, 1, "");
@@ -3556,18 +3192,10 @@ bool buildFileWriteAllText(
     return true;
 }
 
-void buildFileAppendAllTextBody(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef contentString,
-    LLVMValueRef handle,
-    LLVMValueRef setFilePointer,
-    LLVMTypeRef setFilePointerType,
-    LLVMValueRef writeFile,
-    LLVMTypeRef writeFileType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType,
-    LLVMBasicBlockRef done)
+void buildFileAppendAllTextBody(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef contentString,
+                                LLVMValueRef handle, LLVMValueRef setFilePointer, LLVMTypeRef setFilePointerType,
+                                LLVMValueRef writeFile, LLVMTypeRef writeFileType, LLVMValueRef closeHandle,
+                                LLVMTypeRef closeHandleType, LLVMBasicBlockRef done)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -3580,37 +3208,28 @@ void buildFileAppendAllTextBody(
     // land exactly at end-of-file. lpDistanceToMoveHigh=NULL because this compiler's files are
     // never expected to exceed 2^31 bytes from a single SetFilePointer call (the same practical
     // scope limit already noted for ReadFile/WriteFile's 32-bit byte counts).
-    LLVMValueRef seekArguments[4] = {
-        handle, LLVMConstInt(i32Type, 0, 0), LLVMConstNull(pointerType), LLVMConstInt(i32Type, 2, 0)};
+    LLVMValueRef seekArguments[4] = {handle, LLVMConstInt(i32Type, 0, 0), LLVMConstNull(pointerType),
+                                     LLVMConstInt(i32Type, 2, 0)};
     LLVMBuildCall2(builder, setFilePointerType, setFilePointer, seekArguments, 4, "");
     LLVMValueRef contentLength = LLVMBuildLoad2(builder, i64Type, contentString, "content_length");
     LLVMValueRef contentDataIndex[1] = {LLVMConstInt(i64Type, 8, 0)};
-    LLVMValueRef contentData = LLVMBuildGEP2(
-        builder, i8Type, contentString, contentDataIndex, 1, "content_data");
+    LLVMValueRef contentData = LLVMBuildGEP2(builder, i8Type, contentString, contentDataIndex, 1, "content_data");
     LLVMValueRef contentLengthI32 = LLVMBuildTrunc(builder, contentLength, i32Type, "content_length_i32");
     LLVMValueRef bytesWrittenSlot = LLVMBuildAlloca(builder, i32Type, "bytes_written_slot");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0, 0), bytesWrittenSlot);
-    LLVMValueRef writeArguments[5] = {
-        handle, contentData, contentLengthI32, bytesWrittenSlot, LLVMConstNull(pointerType)};
+    LLVMValueRef writeArguments[5] = {handle, contentData, contentLengthI32, bytesWrittenSlot,
+                                      LLVMConstNull(pointerType)};
     LLVMBuildCall2(builder, writeFileType, writeFile, writeArguments, 5, "");
     LLVMValueRef closeArguments[1] = {handle};
     LLVMBuildCall2(builder, closeHandleType, closeHandle, closeArguments, 1, "");
     LLVMBuildBr(builder, done);
 }
 
-bool buildFileAppendAllText(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createFileW,
-    LLVMTypeRef createFileWType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType,
-    LLVMValueRef setFilePointer,
-    LLVMTypeRef setFilePointerType,
-    LLVMValueRef writeFile,
-    LLVMTypeRef writeFileType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+bool buildFileAppendAllText(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createFileW,
+                            LLVMTypeRef createFileWType, LLVMValueRef multiByteToWideChar,
+                            LLVMTypeRef multiByteToWideCharType, LLVMValueRef setFilePointer,
+                            LLVMTypeRef setFilePointerType, LLVMValueRef writeFile, LLVMTypeRef writeFileType,
+                            LLVMValueRef closeHandle, LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -3635,21 +3254,20 @@ bool buildFileAppendAllText(
     //     file that File.Exists and ReadAllText see (CreateFileA read it in the ANSI code page).
     // ES: La ruta es UTF-8; CreateFileW la recibe en UTF-16 para que una ruta no ASCII abra el
     //     mismo archivo que ven File.Exists y ReadAllText (CreateFileA la leia en la pagina ANSI).
-    LLVMValueRef pathBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef pathBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
     // Same as buildFileWriteAllText's CreateFileA call, except OPEN_ALWAYS=4 instead of
     // CREATE_ALWAYS=2 -- open the file if it exists (keeping its current content, which is the
     // entire point of "append"), or create it fresh if it does not exist yet (AppendAllText on a
     // missing file behaves like WriteAllText, exactly like System.IO.File.AppendAllText in real
     // .NET).
-    LLVMValueRef createArguments[7] = {
-        pathBuffer,
-        LLVMConstInt(i32Type, 0x40000000u, 0),
-        LLVMConstInt(i32Type, 0, 0),
-        LLVMConstNull(pointerType),
-        LLVMConstInt(i32Type, 4, 0),
-        LLVMConstInt(i32Type, 0x80, 0),
-        LLVMConstNull(pointerType)};
+    LLVMValueRef createArguments[7] = {pathBuffer,
+                                       LLVMConstInt(i32Type, 0x40000000u, 0),
+                                       LLVMConstInt(i32Type, 0, 0),
+                                       LLVMConstNull(pointerType),
+                                       LLVMConstInt(i32Type, 4, 0),
+                                       LLVMConstInt(i32Type, 0x80, 0),
+                                       LLVMConstNull(pointerType)};
     LLVMValueRef handle = LLVMBuildCall2(builder, createFileWType, createFileW, createArguments, 7, "handle");
     LLVMValueRef handleAsInt = LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int");
     LLVMValueRef invalidHandle = LLVMConstInt(i64Type, static_cast<unsigned long long>(-1), 0);
@@ -3657,9 +3275,8 @@ bool buildFileAppendAllText(
     LLVMBuildCondBr(builder, isInvalid, done, haveHandle);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
-    buildFileAppendAllTextBody(
-        context, builder, contentString, handle, setFilePointer, setFilePointerType,
-        writeFile, writeFileType, closeHandle, closeHandleType, done);
+    buildFileAppendAllTextBody(context, builder, contentString, handle, setFilePointer, setFilePointerType, writeFile,
+                               writeFileType, closeHandle, closeHandleType, done);
 
     LLVMPositionBuilderAtEnd(builder, done);
     LLVMBuildRetVoid(builder);
@@ -3695,85 +3312,61 @@ bool buildFileAppendAllText(
 // Wine con un probe aislado ANTES de empaquetar esta ronda (ver
 // `54_stage53_4_filesystem_paths_cierre_implementacion_paso_a_paso.md` para el detalle completo
 // de cómo se detectó la suposición incorrecta original).
-void buildFullPathResult(
-    LLVMBuilderRef builder,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMValueRef getFullPathNameW,
-    LLVMTypeRef getFullPathNameWType,
-    LLVMValueRef wideCharToMultiByte,
-    LLVMTypeRef wideCharToMultiByteType,
-    LLVMTypeRef i64Type,
-    LLVMTypeRef i32Type,
-    LLVMTypeRef i16Type,
-    LLVMTypeRef i8Type,
-    LLVMTypeRef pointerType,
-    LLVMValueRef pathBuffer,
-    LLVMValueRef requiredSize)
+void buildFullPathResult(LLVMBuilderRef builder, LLVMValueRef getProcessHeap, LLVMTypeRef getProcessHeapType,
+                         LLVMValueRef heapAlloc, LLVMTypeRef heapAllocType, LLVMValueRef getFullPathNameW,
+                         LLVMTypeRef getFullPathNameWType, LLVMValueRef wideCharToMultiByte,
+                         LLVMTypeRef wideCharToMultiByteType, LLVMTypeRef i64Type, LLVMTypeRef i32Type,
+                         LLVMTypeRef i16Type, LLVMTypeRef i8Type, LLVMTypeRef pointerType, LLVMValueRef pathBuffer,
+                         LLVMValueRef requiredSize)
 {
     // GetFullPathNameW reports UTF-16 code units, including the terminator when the first call's
     // buffer is too small. Resolve into a wide scratch buffer first; NativeSharp strings remain
     // UTF-8 and are allocated only after the path has been canonicalized.
     LLVMValueRef requiredSize64 = LLVMBuildZExt(builder, requiredSize, i64Type, "required_size64");
-    LLVMValueRef wideResult = LLVMBuildArrayAlloca(
-        builder, i16Type, requiredSize64, "wide_result");
+    LLVMValueRef wideResult = LLVMBuildArrayAlloca(builder, i16Type, requiredSize64, "wide_result");
     // Second call: this time with a real buffer sized exactly to what the first call reported.
     // Its own return value (the length actually copied, excluding the null terminator) is
     // ignored -- same as buildEnvironmentGetVariable's fillArguments call -- because charCount
     // above already derives the same number from requiredSize.
-    LLVMValueRef fillArguments[4] = {
-        pathBuffer, requiredSize, wideResult, LLVMConstNull(pointerType)};
-    LLVMBuildCall2(
-        builder, getFullPathNameWType, getFullPathNameW, fillArguments, 4, "fill_result");
+    LLVMValueRef fillArguments[4] = {pathBuffer, requiredSize, wideResult, LLVMConstNull(pointerType)};
+    LLVMBuildCall2(builder, getFullPathNameWType, getFullPathNameW, fillArguments, 4, "fill_result");
 
-    LLVMValueRef utf8SizeArguments[8] = {
-        LLVMConstInt(i32Type, 65001, 0), LLVMConstInt(i32Type, 0x80, 0), wideResult,
-        LLVMConstInt(i32Type, 0xFFFFFFFFu, 0), LLVMConstNull(pointerType),
-        LLVMConstInt(i32Type, 0, 0), LLVMConstNull(pointerType), LLVMConstNull(pointerType)};
-    LLVMValueRef utf8Required = LLVMBuildCall2(
-        builder, wideCharToMultiByteType, wideCharToMultiByte,
-        utf8SizeArguments, 8, "utf8_required");
-    LLVMValueRef utf8Required64 = LLVMBuildZExt(
-        builder, utf8Required, i64Type, "utf8_required64");
-    LLVMValueRef totalSize = LLVMBuildAdd(
-        builder, utf8Required64, LLVMConstInt(i64Type, 8, 0), "total_size");
-    LLVMValueRef heap = LLVMBuildCall2(
-        builder, getProcessHeapType, getProcessHeap, nullptr, 0, "heap");
-    LLVMValueRef allocArguments[3] = {
-        heap, LLVMConstInt(i32Type, 0, 0), totalSize};
-    LLVMValueRef resultString = LLVMBuildCall2(
-        builder, heapAllocType, heapAlloc, allocArguments, 3, "result_string");
-    LLVMValueRef charCount = LLVMBuildSub(
-        builder, utf8Required64, LLVMConstInt(i64Type, 1, 0), "char_count");
+    LLVMValueRef utf8SizeArguments[8] = {LLVMConstInt(i32Type, 65001, 0),
+                                         LLVMConstInt(i32Type, 0x80, 0),
+                                         wideResult,
+                                         LLVMConstInt(i32Type, 0xFFFFFFFFu, 0),
+                                         LLVMConstNull(pointerType),
+                                         LLVMConstInt(i32Type, 0, 0),
+                                         LLVMConstNull(pointerType),
+                                         LLVMConstNull(pointerType)};
+    LLVMValueRef utf8Required =
+        LLVMBuildCall2(builder, wideCharToMultiByteType, wideCharToMultiByte, utf8SizeArguments, 8, "utf8_required");
+    LLVMValueRef utf8Required64 = LLVMBuildZExt(builder, utf8Required, i64Type, "utf8_required64");
+    LLVMValueRef totalSize = LLVMBuildAdd(builder, utf8Required64, LLVMConstInt(i64Type, 8, 0), "total_size");
+    LLVMValueRef heap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "heap");
+    LLVMValueRef allocArguments[3] = {heap, LLVMConstInt(i32Type, 0, 0), totalSize};
+    LLVMValueRef resultString = LLVMBuildCall2(builder, heapAllocType, heapAlloc, allocArguments, 3, "result_string");
+    LLVMValueRef charCount = LLVMBuildSub(builder, utf8Required64, LLVMConstInt(i64Type, 1, 0), "char_count");
     LLVMBuildStore(builder, charCount, resultString);
     LLVMValueRef resultDataIndex[1] = {LLVMConstInt(i64Type, 8, 0)};
-    LLVMValueRef resultData = LLVMBuildGEP2(
-        builder, i8Type, resultString, resultDataIndex, 1, "result_data");
-    LLVMValueRef utf8FillArguments[8] = {
-        LLVMConstInt(i32Type, 65001, 0), LLVMConstInt(i32Type, 0x80, 0), wideResult,
-        LLVMConstInt(i32Type, 0xFFFFFFFFu, 0), resultData, utf8Required,
-        LLVMConstNull(pointerType), LLVMConstNull(pointerType)};
-    LLVMBuildCall2(
-        builder, wideCharToMultiByteType, wideCharToMultiByte,
-        utf8FillArguments, 8, "utf8_written");
+    LLVMValueRef resultData = LLVMBuildGEP2(builder, i8Type, resultString, resultDataIndex, 1, "result_data");
+    LLVMValueRef utf8FillArguments[8] = {LLVMConstInt(i32Type, 65001, 0),
+                                         LLVMConstInt(i32Type, 0x80, 0),
+                                         wideResult,
+                                         LLVMConstInt(i32Type, 0xFFFFFFFFu, 0),
+                                         resultData,
+                                         utf8Required,
+                                         LLVMConstNull(pointerType),
+                                         LLVMConstNull(pointerType)};
+    LLVMBuildCall2(builder, wideCharToMultiByteType, wideCharToMultiByte, utf8FillArguments, 8, "utf8_written");
     LLVMBuildRet(builder, resultString);
 }
 
-bool buildPathGetFullPath(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMValueRef getFullPathNameW,
-    LLVMTypeRef getFullPathNameWType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType,
-    LLVMValueRef wideCharToMultiByte,
-    LLVMTypeRef wideCharToMultiByteType)
+bool buildPathGetFullPath(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getProcessHeap,
+                          LLVMTypeRef getProcessHeapType, LLVMValueRef heapAlloc, LLVMTypeRef heapAllocType,
+                          LLVMValueRef getFullPathNameW, LLVMTypeRef getFullPathNameWType,
+                          LLVMValueRef multiByteToWideChar, LLVMTypeRef multiByteToWideCharType,
+                          LLVMValueRef wideCharToMultiByte, LLVMTypeRef wideCharToMultiByteType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -3794,18 +3387,17 @@ bool buildPathGetFullPath(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef pathString = LLVMGetParam(function, 0);
-    LLVMValueRef pathBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef pathBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
 
     // First call: lpBuffer=NULL, nBufferLength=0, lpFilePart=NULL -- same "ask the required size
     // first" idiom as buildEnvironmentGetVariable's first call, just with GetFullPathNameW's
     // extra (always-NULL, in this compiler) fourth parameter.
-    LLVMValueRef sizeArguments[4] = {
-        pathBuffer, LLVMConstInt(i32Type, 0, 0), LLVMConstNull(pointerType), LLVMConstNull(pointerType)};
-    LLVMValueRef requiredSize = LLVMBuildCall2(
-        builder, getFullPathNameWType, getFullPathNameW, sizeArguments, 4, "required_size");
-    LLVMValueRef failed = LLVMBuildICmp(
-        builder, LLVMIntEQ, requiredSize, LLVMConstInt(i32Type, 0, 0), "failed");
+    LLVMValueRef sizeArguments[4] = {pathBuffer, LLVMConstInt(i32Type, 0, 0), LLVMConstNull(pointerType),
+                                     LLVMConstNull(pointerType)};
+    LLVMValueRef requiredSize =
+        LLVMBuildCall2(builder, getFullPathNameWType, getFullPathNameW, sizeArguments, 4, "required_size");
+    LLVMValueRef failed = LLVMBuildICmp(builder, LLVMIntEQ, requiredSize, LLVMConstInt(i32Type, 0, 0), "failed");
     LLVMBuildCondBr(builder, failed, emptyResult, allocateResult);
 
     // Same deliberate simplification as buildEnvironmentGetVariable's emptyResult block: any
@@ -3813,17 +3405,14 @@ bool buildPathGetFullPath(
     // lexical resolution -- but things like invalid characters) collapses to an empty NativeSharp
     // string, not an exception.
     LLVMPositionBuilderAtEnd(builder, emptyResult);
-    LLVMValueRef emptyString = buildEmptyHeapValue(
-        builder, getProcessHeap, getProcessHeapType, heapAlloc, heapAllocType,
-        i32Type, i64Type, "empty_heap", "empty_string");
+    LLVMValueRef emptyString = buildEmptyHeapValue(builder, getProcessHeap, getProcessHeapType, heapAlloc,
+                                                   heapAllocType, i32Type, i64Type, "empty_heap", "empty_string");
     LLVMBuildRet(builder, emptyString);
 
     LLVMPositionBuilderAtEnd(builder, allocateResult);
-    buildFullPathResult(
-        builder, getProcessHeap, getProcessHeapType, heapAlloc, heapAllocType,
-        getFullPathNameW, getFullPathNameWType, wideCharToMultiByte,
-        wideCharToMultiByteType, i64Type, i32Type, i16Type, i8Type,
-        pointerType, pathBuffer, requiredSize);
+    buildFullPathResult(builder, getProcessHeap, getProcessHeapType, heapAlloc, heapAllocType, getFullPathNameW,
+                        getFullPathNameWType, wideCharToMultiByte, wideCharToMultiByteType, i64Type, i32Type, i16Type,
+                        i8Type, pointerType, pathBuffer, requiredSize);
 
     LLVMDisposeBuilder(builder);
     return true;
@@ -3849,21 +3438,15 @@ bool buildPathGetFullPath(
 // allocator, NOT this runtime's own HeapAlloc/HeapFree pair), and return the count. A null return
 // from CommandLineToArgvW (its documented failure signal) collapses to 0 -- same deliberate
 // "any failure becomes the empty/zero case" simplification as every prior Stage 53 wrapper.
-bool buildEnvironmentGetCommandLineArgCount(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getCommandLineW,
-    LLVMTypeRef getCommandLineWType,
-    LLVMValueRef commandLineToArgvW,
-    LLVMTypeRef commandLineToArgvWType,
-    LLVMValueRef localFree,
-    LLVMTypeRef localFreeType)
+bool buildEnvironmentGetCommandLineArgCount(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getCommandLineW,
+                                            LLVMTypeRef getCommandLineWType, LLVMValueRef commandLineToArgvW,
+                                            LLVMTypeRef commandLineToArgvWType, LLVMValueRef localFree,
+                                            LLVMTypeRef localFreeType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef type = functionType(i32Type, {});
-    LLVMValueRef function = findOrDeclare(
-        module, "__nativesharp_environment_get_command_line_arg_count", type);
+    LLVMValueRef function = findOrDeclare(module, "__nativesharp_environment_get_command_line_arg_count", type);
     if (function == nullptr)
     {
         return false;
@@ -3875,14 +3458,12 @@ bool buildEnvironmentGetCommandLineArgCount(
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, entry);
 
-    LLVMValueRef commandLine = LLVMBuildCall2(
-        builder, getCommandLineWType, getCommandLineW, nullptr, 0, "command_line");
+    LLVMValueRef commandLine =
+        LLVMBuildCall2(builder, getCommandLineWType, getCommandLineW, nullptr, 0, "command_line");
     LLVMValueRef argCountSlot = LLVMBuildAlloca(builder, i32Type, "arg_count_slot");
     LLVMValueRef argvArguments[2] = {commandLine, argCountSlot};
-    LLVMValueRef argv = LLVMBuildCall2(
-        builder, commandLineToArgvWType, commandLineToArgvW, argvArguments, 2, "argv");
-    LLVMValueRef argvIsNull = LLVMBuildICmp(
-        builder, LLVMIntEQ, argv, LLVMConstNull(pointerType), "argv_is_null");
+    LLVMValueRef argv = LLVMBuildCall2(builder, commandLineToArgvWType, commandLineToArgvW, argvArguments, 2, "argv");
+    LLVMValueRef argvIsNull = LLVMBuildICmp(builder, LLVMIntEQ, argv, LLVMConstNull(pointerType), "argv_is_null");
     LLVMBuildCondBr(builder, argvIsNull, failResult, okResult);
 
     LLVMPositionBuilderAtEnd(builder, failResult);
@@ -3919,50 +3500,30 @@ bool buildEnvironmentGetCommandLineArgCount(
 //
 // No PHI nodes anywhere below -- alloca-based index/result slots and branch-to-merge blocks, the
 // same style buildNullTerminatedCopy's copy loop and every other loop in this runtime already use.
-void buildCommandLineArgsEntry(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef getCommandLineW,
-    LLVMTypeRef getCommandLineWType,
-    LLVMValueRef commandLineToArgvW,
-    LLVMTypeRef commandLineToArgvWType,
-    LLVMBasicBlockRef failResult,
-    LLVMBasicBlockRef okEntry,
-    LLVMValueRef& argv,
-    LLVMValueRef& argCountSlot)
+void buildCommandLineArgsEntry(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef getCommandLineW,
+                               LLVMTypeRef getCommandLineWType, LLVMValueRef commandLineToArgvW,
+                               LLVMTypeRef commandLineToArgvWType, LLVMBasicBlockRef failResult,
+                               LLVMBasicBlockRef okEntry, LLVMValueRef& argv, LLVMValueRef& argCountSlot)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
-    LLVMValueRef commandLine = LLVMBuildCall2(
-        builder, getCommandLineWType, getCommandLineW, nullptr, 0, "command_line");
+    LLVMValueRef commandLine =
+        LLVMBuildCall2(builder, getCommandLineWType, getCommandLineW, nullptr, 0, "command_line");
     argCountSlot = LLVMBuildAlloca(builder, i32Type, "arg_count_slot");
     LLVMValueRef argvArguments[2] = {commandLine, argCountSlot};
-    argv = LLVMBuildCall2(
-        builder, commandLineToArgvWType, commandLineToArgvW, argvArguments, 2, "argv");
-    LLVMValueRef argvIsNull = LLVMBuildICmp(
-        builder, LLVMIntEQ, argv, LLVMConstNull(pointerType), "argv_is_null");
+    argv = LLVMBuildCall2(builder, commandLineToArgvWType, commandLineToArgvW, argvArguments, 2, "argv");
+    LLVMValueRef argvIsNull = LLVMBuildICmp(builder, LLVMIntEQ, argv, LLVMConstNull(pointerType), "argv_is_null");
     LLVMBuildCondBr(builder, argvIsNull, failResult, okEntry);
 
     LLVMPositionBuilderAtEnd(builder, failResult);
     LLVMBuildRet(builder, LLVMConstInt(i32Type, 0, 0));
 }
 
-void buildCommandLineArgsCount(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef destination,
-    LLVMValueRef argCountSlot,
-    LLVMBasicBlockRef okEntry,
-    LLVMBasicBlockRef useArgCount,
-    LLVMBasicBlockRef useDestLength,
-    LLVMBasicBlockRef loopCheck,
-    LLVMBasicBlockRef loopBody,
-    LLVMBasicBlockRef loopDone,
-    LLVMValueRef& writeCountSlot,
-    LLVMValueRef& indexSlot,
-    LLVMValueRef& elementResultSlot,
-    LLVMValueRef& writeCount,
-    LLVMValueRef& index)
+void buildCommandLineArgsCount(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef destination,
+                               LLVMValueRef argCountSlot, LLVMBasicBlockRef okEntry, LLVMBasicBlockRef useArgCount,
+                               LLVMBasicBlockRef useDestLength, LLVMBasicBlockRef loopCheck, LLVMBasicBlockRef loopBody,
+                               LLVMBasicBlockRef loopDone, LLVMValueRef& writeCountSlot, LLVMValueRef& indexSlot,
+                               LLVMValueRef& elementResultSlot, LLVMValueRef& writeCount, LLVMValueRef& index)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -3978,8 +3539,7 @@ void buildCommandLineArgsCount(
     LLVMValueRef argCount32 = LLVMBuildLoad2(builder, i32Type, argCountSlot, "arg_count");
     LLVMValueRef argCount64 = LLVMBuildZExt(builder, argCount32, i64Type, "arg_count64");
     LLVMValueRef destLength = LLVMBuildLoad2(builder, i64Type, destination, "dest_length");
-    LLVMValueRef argCountFits = LLVMBuildICmp(
-        builder, LLVMIntULT, argCount64, destLength, "arg_count_fits");
+    LLVMValueRef argCountFits = LLVMBuildICmp(builder, LLVMIntULT, argCount64, destLength, "arg_count_fits");
     writeCountSlot = LLVMBuildAlloca(builder, i64Type, "write_count_slot");
     indexSlot = LLVMBuildAlloca(builder, i64Type, "index_slot");
     elementResultSlot = LLVMBuildAlloca(builder, pointerType, "element_result_slot");
@@ -3998,19 +3558,12 @@ void buildCommandLineArgsCount(
     LLVMBuildCondBr(builder, indexDone, loopDone, loopBody);
 }
 
-void buildCommandLineArgsWideElement(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef argv,
-    LLVMValueRef index,
-    LLVMValueRef wideCharToMultiByte,
-    LLVMTypeRef wideCharToMultiByteType,
-    LLVMBasicBlockRef loopBody,
-    LLVMBasicBlockRef conversionSizeFailed,
-    LLVMBasicBlockRef elementAlloc,
-    LLVMValueRef& argvElementByteOffset,
-    LLVMValueRef& wideArg,
-    LLVMValueRef& requiredSize)
+void buildCommandLineArgsWideElement(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef argv,
+                                     LLVMValueRef index, LLVMValueRef wideCharToMultiByte,
+                                     LLVMTypeRef wideCharToMultiByteType, LLVMBasicBlockRef loopBody,
+                                     LLVMBasicBlockRef conversionSizeFailed, LLVMBasicBlockRef elementAlloc,
+                                     LLVMValueRef& argvElementByteOffset, LLVMValueRef& wideArg,
+                                     LLVMValueRef& requiredSize)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -4019,51 +3572,38 @@ void buildCommandLineArgsWideElement(
     // argv (from CommandLineToArgvW) is a plain C array of LPWSTR -- no NativeSharp { i64 length;
     // ... } header, elements start at byte offset 0, element i at offset i*8 (8-byte pointers).
     LLVMPositionBuilderAtEnd(builder, loopBody);
-    argvElementByteOffset = LLVMBuildMul(
-        builder, index, LLVMConstInt(i64Type, 8, 0), "argv_element_byte_offset");
+    argvElementByteOffset = LLVMBuildMul(builder, index, LLVMConstInt(i64Type, 8, 0), "argv_element_byte_offset");
     LLVMValueRef argvElementByteOffsetIndex[1] = {argvElementByteOffset};
-    LLVMValueRef argvElementAddress = LLVMBuildGEP2(
-        builder, i8Type, argv, argvElementByteOffsetIndex, 1, "argv_element_address");
+    LLVMValueRef argvElementAddress =
+        LLVMBuildGEP2(builder, i8Type, argv, argvElementByteOffsetIndex, 1, "argv_element_address");
     wideArg = LLVMBuildLoad2(builder, pointerType, argvElementAddress, "wide_arg");
     // First WideCharToMultiByte call: lpMultiByteStr=NULL, cbMultiByte=0 -- same "ask the
     // required size" idiom as GetEnvironmentVariableA/GetFullPathNameW's first call above.
     // cchWideChar=-1 (0xFFFFFFFF) means "the string is null-terminated, figure out its length
     // yourself" -- the required size this returns INCLUDES room for the null terminator.
-    LLVMValueRef sizeArguments[8] = {
-        LLVMConstInt(i32Type, 65001, 0), // CP_UTF8
-        LLVMConstInt(i32Type, 0x80, 0), // WC_ERR_INVALID_CHARS
-        wideArg,
-        LLVMConstInt(i32Type, 0xFFFFFFFFu, 0), // cchWideChar = -1
-        LLVMConstNull(pointerType), // lpMultiByteStr
-        LLVMConstInt(i32Type, 0, 0), // cbMultiByte
-        LLVMConstNull(pointerType), // lpDefaultChar
-        LLVMConstNull(pointerType)}; // lpUsedDefaultChar
-    requiredSize = LLVMBuildCall2(
-        builder, wideCharToMultiByteType, wideCharToMultiByte, sizeArguments, 8, "required_size");
-    LLVMValueRef elementFailed = LLVMBuildICmp(
-        builder, LLVMIntEQ, requiredSize, LLVMConstInt(i32Type, 0, 0), "element_failed");
+    LLVMValueRef sizeArguments[8] = {LLVMConstInt(i32Type, 65001, 0), // CP_UTF8
+                                     LLVMConstInt(i32Type, 0x80, 0),  // WC_ERR_INVALID_CHARS
+                                     wideArg,
+                                     LLVMConstInt(i32Type, 0xFFFFFFFFu, 0), // cchWideChar = -1
+                                     LLVMConstNull(pointerType),            // lpMultiByteStr
+                                     LLVMConstInt(i32Type, 0, 0),           // cbMultiByte
+                                     LLVMConstNull(pointerType),            // lpDefaultChar
+                                     LLVMConstNull(pointerType)};           // lpUsedDefaultChar
+    requiredSize =
+        LLVMBuildCall2(builder, wideCharToMultiByteType, wideCharToMultiByte, sizeArguments, 8, "required_size");
+    LLVMValueRef elementFailed =
+        LLVMBuildICmp(builder, LLVMIntEQ, requiredSize, LLVMConstInt(i32Type, 0, 0), "element_failed");
     LLVMBuildCondBr(builder, elementFailed, conversionSizeFailed, elementAlloc);
 }
 
-void buildCommandLineArgsElementResult(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMValueRef heapFree,
-    LLVMTypeRef heapFreeType,
-    LLVMValueRef wideCharToMultiByte,
-    LLVMTypeRef wideCharToMultiByteType,
-    LLVMValueRef wideArg,
-    LLVMValueRef requiredSize,
-    LLVMValueRef elementResultSlot,
-    LLVMBasicBlockRef elementAlloc,
-    LLVMBasicBlockRef elementAllocReady,
-    LLVMBasicBlockRef conversionFailed,
-    LLVMBasicBlockRef allocationFailed,
-    LLVMBasicBlockRef elementMerge)
+void buildCommandLineArgsElementResult(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef getProcessHeap,
+                                       LLVMTypeRef getProcessHeapType, LLVMValueRef heapAlloc,
+                                       LLVMTypeRef heapAllocType, LLVMValueRef heapFree, LLVMTypeRef heapFreeType,
+                                       LLVMValueRef wideCharToMultiByte, LLVMTypeRef wideCharToMultiByteType,
+                                       LLVMValueRef wideArg, LLVMValueRef requiredSize, LLVMValueRef elementResultSlot,
+                                       LLVMBasicBlockRef elementAlloc, LLVMBasicBlockRef elementAllocReady,
+                                       LLVMBasicBlockRef conversionFailed, LLVMBasicBlockRef allocationFailed,
+                                       LLVMBasicBlockRef elementMerge)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -4074,9 +3614,9 @@ void buildCommandLineArgsElementResult(
     LLVMValueRef totalSize = LLVMBuildAdd(builder, requiredSize64, LLVMConstInt(i64Type, 8, 0), "total_size");
     LLVMValueRef heap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "heap");
     LLVMValueRef allocArguments[3] = {heap, LLVMConstInt(i32Type, 0, 0), totalSize};
-    LLVMValueRef elementString = LLVMBuildCall2(
-        builder, heapAllocType, heapAlloc, allocArguments, 3, "element_string");
-    LLVMBuildCondBr(builder,
+    LLVMValueRef elementString = LLVMBuildCall2(builder, heapAllocType, heapAlloc, allocArguments, 3, "element_string");
+    LLVMBuildCondBr(
+        builder,
         LLVMBuildICmp(builder, LLVMIntEQ, elementString, LLVMConstNull(pointerType), "element_allocation_failed"),
         allocationFailed, elementAllocReady);
     LLVMPositionBuilderAtEnd(builder, elementAllocReady);
@@ -4087,13 +3627,20 @@ void buildCommandLineArgsElementResult(
     // Second call: a real buffer this time, sized exactly to what the first call reported. Its
     // own return value (bytes written) is ignored -- same as every prior two-call wrapper here --
     // because charCount above already derives the same number from requiredSize.
-    LLVMValueRef fillArguments[8] = {
-        LLVMConstInt(i32Type, 65001, 0), LLVMConstInt(i32Type, 0x80, 0), wideArg,
-        LLVMConstInt(i32Type, 0xFFFFFFFFu, 0), elementData, requiredSize,
-        LLVMConstNull(pointerType), LLVMConstNull(pointerType)};
-    LLVMValueRef filled = LLVMBuildCall2(builder, wideCharToMultiByteType, wideCharToMultiByte, fillArguments, 8, "filled");
-    LLVMBasicBlockRef conversionOk = LLVMAppendBasicBlockInContext(context, LLVMGetBasicBlockParent(elementAllocReady), "conversion_ok");
-    LLVMBuildCondBr(builder, LLVMBuildICmp(builder, LLVMIntEQ, filled, requiredSize, "conversion_complete"), conversionOk, conversionFailed);
+    LLVMValueRef fillArguments[8] = {LLVMConstInt(i32Type, 65001, 0),
+                                     LLVMConstInt(i32Type, 0x80, 0),
+                                     wideArg,
+                                     LLVMConstInt(i32Type, 0xFFFFFFFFu, 0),
+                                     elementData,
+                                     requiredSize,
+                                     LLVMConstNull(pointerType),
+                                     LLVMConstNull(pointerType)};
+    LLVMValueRef filled =
+        LLVMBuildCall2(builder, wideCharToMultiByteType, wideCharToMultiByte, fillArguments, 8, "filled");
+    LLVMBasicBlockRef conversionOk =
+        LLVMAppendBasicBlockInContext(context, LLVMGetBasicBlockParent(elementAllocReady), "conversion_ok");
+    LLVMBuildCondBr(builder, LLVMBuildICmp(builder, LLVMIntEQ, filled, requiredSize, "conversion_complete"),
+                    conversionOk, conversionFailed);
     LLVMPositionBuilderAtEnd(builder, conversionFailed);
     LLVMValueRef freeArguments[3] = {heap, LLVMConstInt(i32Type, 0, 0), elementString};
     LLVMBuildCall2(builder, heapFreeType, heapFree, freeArguments, 3, "");
@@ -4103,22 +3650,12 @@ void buildCommandLineArgsElementResult(
     LLVMBuildBr(builder, elementMerge);
 }
 
-void buildCommandLineArgsStoreAndFinish(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef destination,
-    LLVMValueRef argv,
-    LLVMValueRef argvElementByteOffset,
-    LLVMValueRef elementResultSlot,
-    LLVMValueRef index,
-    LLVMValueRef indexSlot,
-    LLVMValueRef writeCount,
-    LLVMValueRef localFree,
-    LLVMTypeRef localFreeType,
-    LLVMBasicBlockRef elementMerge,
-    LLVMBasicBlockRef loopIncrement,
-    LLVMBasicBlockRef loopCheck,
-    LLVMBasicBlockRef loopDone)
+void buildCommandLineArgsStoreAndFinish(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef destination,
+                                        LLVMValueRef argv, LLVMValueRef argvElementByteOffset,
+                                        LLVMValueRef elementResultSlot, LLVMValueRef index, LLVMValueRef indexSlot,
+                                        LLVMValueRef writeCount, LLVMValueRef localFree, LLVMTypeRef localFreeType,
+                                        LLVMBasicBlockRef elementMerge, LLVMBasicBlockRef loopIncrement,
+                                        LLVMBasicBlockRef loopCheck, LLVMBasicBlockRef loopDone)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -4131,11 +3668,11 @@ void buildCommandLineArgsStoreAndFinish(
     // 8-byte pointer-sized elements (see lowerArrayElementAddress/lowerArrayAllocate in
     // ProjectOopLlvmLowerer.cpp) -- element i lives at byte offset 8 + i*8, same GEP-with-i8Type
     // idiom the MoveArrayElement MIR case already uses to store a pointer-typed value there.
-    LLVMValueRef destElementByteOffset = LLVMBuildAdd(
-        builder, argvElementByteOffset, LLVMConstInt(i64Type, 8, 0), "dest_element_byte_offset");
+    LLVMValueRef destElementByteOffset =
+        LLVMBuildAdd(builder, argvElementByteOffset, LLVMConstInt(i64Type, 8, 0), "dest_element_byte_offset");
     LLVMValueRef destElementByteOffsetIndex[1] = {destElementByteOffset};
-    LLVMValueRef destElementAddress = LLVMBuildGEP2(
-        builder, i8Type, destination, destElementByteOffsetIndex, 1, "dest_element_address");
+    LLVMValueRef destElementAddress =
+        LLVMBuildGEP2(builder, i8Type, destination, destElementByteOffsetIndex, 1, "dest_element_address");
     LLVMBuildStore(builder, elementResult, destElementAddress);
     LLVMBuildBr(builder, loopIncrement);
     LLVMPositionBuilderAtEnd(builder, loopIncrement);
@@ -4149,29 +3686,18 @@ void buildCommandLineArgsStoreAndFinish(
     LLVMBuildRet(builder, writeCount32);
 }
 
-bool buildEnvironmentGetCommandLineArgs(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMValueRef heapFree,
-    LLVMTypeRef heapFreeType,
-    LLVMValueRef getCommandLineW,
-    LLVMTypeRef getCommandLineWType,
-    LLVMValueRef commandLineToArgvW,
-    LLVMTypeRef commandLineToArgvWType,
-    LLVMValueRef wideCharToMultiByte,
-    LLVMTypeRef wideCharToMultiByteType,
-    LLVMValueRef localFree,
-    LLVMTypeRef localFreeType)
+bool buildEnvironmentGetCommandLineArgs(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getProcessHeap,
+                                        LLVMTypeRef getProcessHeapType, LLVMValueRef heapAlloc,
+                                        LLVMTypeRef heapAllocType, LLVMValueRef heapFree, LLVMTypeRef heapFreeType,
+                                        LLVMValueRef getCommandLineW, LLVMTypeRef getCommandLineWType,
+                                        LLVMValueRef commandLineToArgvW, LLVMTypeRef commandLineToArgvWType,
+                                        LLVMValueRef wideCharToMultiByte, LLVMTypeRef wideCharToMultiByteType,
+                                        LLVMValueRef localFree, LLVMTypeRef localFreeType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef type = functionType(i32Type, {pointerType});
-    LLVMValueRef function = findOrDeclare(
-        module, "__nativesharp_environment_get_command_line_args", type);
+    LLVMValueRef function = findOrDeclare(module, "__nativesharp_environment_get_command_line_args", type);
     if (function == nullptr)
     {
         return false;
@@ -4196,36 +3722,33 @@ bool buildEnvironmentGetCommandLineArgs(
     LLVMValueRef destination = LLVMGetParam(function, 0);
     LLVMValueRef argv = nullptr;
     LLVMValueRef argCountSlot = nullptr;
-    buildCommandLineArgsEntry(
-        context, builder, getCommandLineW, getCommandLineWType, commandLineToArgvW,
-        commandLineToArgvWType, failResult, okEntry, argv, argCountSlot);
+    buildCommandLineArgsEntry(context, builder, getCommandLineW, getCommandLineWType, commandLineToArgvW,
+                              commandLineToArgvWType, failResult, okEntry, argv, argCountSlot);
     LLVMValueRef writeCountSlot = nullptr;
     LLVMValueRef indexSlot = nullptr;
     LLVMValueRef elementResultSlot = nullptr;
     LLVMValueRef writeCount = nullptr;
     LLVMValueRef index = nullptr;
-    buildCommandLineArgsCount(
-        context, builder, destination, argCountSlot, okEntry, useArgCount, useDestLength,
-        loopCheck, loopBody, loopDone, writeCountSlot, indexSlot, elementResultSlot,
-        writeCount, index);
+    buildCommandLineArgsCount(context, builder, destination, argCountSlot, okEntry, useArgCount, useDestLength,
+                              loopCheck, loopBody, loopDone, writeCountSlot, indexSlot, elementResultSlot, writeCount,
+                              index);
     LLVMValueRef argvElementByteOffset = nullptr;
     LLVMValueRef wideArg = nullptr;
     LLVMValueRef requiredSize = nullptr;
-    buildCommandLineArgsWideElement(
-        context, builder, argv, index, wideCharToMultiByte, wideCharToMultiByteType,
-        loopBody, allocationFailed, elementAlloc, argvElementByteOffset, wideArg, requiredSize);
-    buildCommandLineArgsElementResult(
-        context, builder, getProcessHeap, getProcessHeapType, heapAlloc, heapAllocType, heapFree, heapFreeType,
-        wideCharToMultiByte, wideCharToMultiByteType, wideArg, requiredSize, elementResultSlot,
-        elementAlloc, elementAllocReady, conversionFailed, allocationFailed, elementMerge);
+    buildCommandLineArgsWideElement(context, builder, argv, index, wideCharToMultiByte, wideCharToMultiByteType,
+                                    loopBody, allocationFailed, elementAlloc, argvElementByteOffset, wideArg,
+                                    requiredSize);
+    buildCommandLineArgsElementResult(context, builder, getProcessHeap, getProcessHeapType, heapAlloc, heapAllocType,
+                                      heapFree, heapFreeType, wideCharToMultiByte, wideCharToMultiByteType, wideArg,
+                                      requiredSize, elementResultSlot, elementAlloc, elementAllocReady,
+                                      conversionFailed, allocationFailed, elementMerge);
     LLVMPositionBuilderAtEnd(builder, allocationFailed);
     LLVMValueRef freeArgv[] = {argv};
     LLVMBuildCall2(builder, localFreeType, localFree, freeArgv, 1, "");
     LLVMBuildRet(builder, LLVMBuildTrunc(builder, index, i32Type, "completed_count"));
-    buildCommandLineArgsStoreAndFinish(
-        context, builder, destination, argv, argvElementByteOffset, elementResultSlot,
-        index, indexSlot, writeCount, localFree, localFreeType, elementMerge, loopIncrement,
-        loopCheck, loopDone);
+    buildCommandLineArgsStoreAndFinish(context, builder, destination, argv, argvElementByteOffset, elementResultSlot,
+                                       index, indexSlot, writeCount, localFree, localFreeType, elementMerge,
+                                       loopIncrement, loopCheck, loopDone);
 
     LLVMDisposeBuilder(builder);
     return true;
@@ -4269,12 +3792,8 @@ bool buildEnvironmentGetCommandLineArgs(
 // practica) -- misma disciplina de simplificacion deliberada de cada ronda anterior. Deja el
 // builder posicionado justo despues de que el patron termina de construirse, mismo contrato que
 // buildNullTerminatedCopy.
-LLVMValueRef buildDirectorySearchPattern(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef sourceString,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType)
+LLVMValueRef buildDirectorySearchPattern(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef sourceString,
+                                         LLVMValueRef multiByteToWideChar, LLVMTypeRef multiByteToWideCharType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -4285,22 +3804,18 @@ LLVMValueRef buildDirectorySearchPattern(
     LLVMValueRef length64 = LLVMBuildLoad2(builder, i64Type, sourceString, "pattern_source_length");
     LLVMValueRef length32 = LLVMBuildTrunc(builder, length64, i32Type, "pattern_source_length32");
     LLVMValueRef sourceDataIndex[1] = {LLVMConstInt(i64Type, 8, 0)};
-    LLVMValueRef sourceData = LLVMBuildGEP2(
-        builder, i8Type, sourceString, sourceDataIndex, 1, "pattern_source_data");
+    LLVMValueRef sourceData = LLVMBuildGEP2(builder, i8Type, sourceString, sourceDataIndex, 1, "pattern_source_data");
     LLVMValueRef sizeArguments[6] = {
         LLVMConstInt(i32Type, 65001, 0), LLVMConstInt(i32Type, 0x8, 0), sourceData, length32,
-        LLVMConstNull(pointerType), LLVMConstInt(i32Type, 0, 0)};
-    LLVMValueRef required = LLVMBuildCall2(
-        builder, multiByteToWideCharType, multiByteToWideChar, sizeArguments, 6, "pattern_required");
+        LLVMConstNull(pointerType),      LLVMConstInt(i32Type, 0, 0)};
+    LLVMValueRef required =
+        LLVMBuildCall2(builder, multiByteToWideCharType, multiByteToWideChar, sizeArguments, 6, "pattern_required");
     LLVMValueRef required64 = LLVMBuildZExt(builder, required, i64Type, "pattern_required64");
-    LLVMValueRef capacity = LLVMBuildAdd(
-        builder, required64, LLVMConstInt(i64Type, 3, 0), "pattern_capacity");
+    LLVMValueRef capacity = LLVMBuildAdd(builder, required64, LLVMConstInt(i64Type, 3, 0), "pattern_capacity");
     LLVMValueRef buffer = LLVMBuildArrayAlloca(builder, i16Type, capacity, "pattern_buffer");
     LLVMValueRef fillArguments[6] = {
-        LLVMConstInt(i32Type, 65001, 0), LLVMConstInt(i32Type, 0x8, 0), sourceData, length32,
-        buffer, required};
-    LLVMBuildCall2(
-        builder, multiByteToWideCharType, multiByteToWideChar, fillArguments, 6, "pattern_written");
+        LLVMConstInt(i32Type, 65001, 0), LLVMConstInt(i32Type, 0x8, 0), sourceData, length32, buffer, required};
+    LLVMBuildCall2(builder, multiByteToWideCharType, multiByteToWideChar, fillArguments, 6, "pattern_written");
     LLVMValueRef backslashIndex[1] = {required64};
     LLVMValueRef backslashPtr = LLVMBuildGEP2(builder, i16Type, buffer, backslashIndex, 1, "pattern_backslash_ptr");
     LLVMBuildStore(builder, LLVMConstInt(i16Type, '\\', 0), backslashPtr);
@@ -4308,11 +3823,10 @@ LLVMValueRef buildDirectorySearchPattern(
     LLVMValueRef starIndex[1] = {starOffset};
     LLVMValueRef starPtr = LLVMBuildGEP2(builder, i16Type, buffer, starIndex, 1, "pattern_star_ptr");
     LLVMBuildStore(builder, LLVMConstInt(i16Type, '*', 0), starPtr);
-    LLVMValueRef terminatorOffset = LLVMBuildAdd(
-        builder, required64, LLVMConstInt(i64Type, 2, 0), "pattern_terminator_offset");
+    LLVMValueRef terminatorOffset =
+        LLVMBuildAdd(builder, required64, LLVMConstInt(i64Type, 2, 0), "pattern_terminator_offset");
     LLVMValueRef terminatorIndex[1] = {terminatorOffset};
-    LLVMValueRef terminatorPtr = LLVMBuildGEP2(
-        builder, i16Type, buffer, terminatorIndex, 1, "pattern_terminator_ptr");
+    LLVMValueRef terminatorPtr = LLVMBuildGEP2(builder, i16Type, buffer, terminatorIndex, 1, "pattern_terminator_ptr");
     LLVMBuildStore(builder, LLVMConstInt(i16Type, 0, 0), terminatorPtr);
     return buffer;
 }
@@ -4320,17 +3834,11 @@ LLVMValueRef buildDirectorySearchPattern(
 // Convierte WIN32_FIND_DATAW.cFileName de UTF-16 a la representacion UTF-8 de
 // NativeSharp.Core.String. WideCharToMultiByte incluye el terminador en `required`; el objeto
 // guarda `required - 1` como longitud y reserva esos bytes mas el encabezado de ocho bytes.
-LLVMValueRef buildWideCStringToNativeSharpString(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef function,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMValueRef wideCharToMultiByte,
-    LLVMTypeRef wideCharToMultiByteType,
-    LLVMValueRef cString)
+LLVMValueRef buildWideCStringToNativeSharpString(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef function,
+                                                 LLVMValueRef getProcessHeap, LLVMTypeRef getProcessHeapType,
+                                                 LLVMValueRef heapAlloc, LLVMTypeRef heapAllocType,
+                                                 LLVMValueRef wideCharToMultiByte, LLVMTypeRef wideCharToMultiByteType,
+                                                 LLVMValueRef cString)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -4338,31 +3846,35 @@ LLVMValueRef buildWideCStringToNativeSharpString(
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     (void)function;
 
-    LLVMValueRef sizeArguments[8] = {
-        LLVMConstInt(i32Type, 65001, 0), LLVMConstInt(i32Type, 0x80, 0), cString,
-        LLVMConstInt(i32Type, 0xFFFFFFFFu, 0), LLVMConstNull(pointerType),
-        LLVMConstInt(i32Type, 0, 0), LLVMConstNull(pointerType), LLVMConstNull(pointerType)};
-    LLVMValueRef required = LLVMBuildCall2(
-        builder, wideCharToMultiByteType, wideCharToMultiByte, sizeArguments, 8, "cstr_required");
+    LLVMValueRef sizeArguments[8] = {LLVMConstInt(i32Type, 65001, 0),
+                                     LLVMConstInt(i32Type, 0x80, 0),
+                                     cString,
+                                     LLVMConstInt(i32Type, 0xFFFFFFFFu, 0),
+                                     LLVMConstNull(pointerType),
+                                     LLVMConstInt(i32Type, 0, 0),
+                                     LLVMConstNull(pointerType),
+                                     LLVMConstNull(pointerType)};
+    LLVMValueRef required =
+        LLVMBuildCall2(builder, wideCharToMultiByteType, wideCharToMultiByte, sizeArguments, 8, "cstr_required");
     LLVMValueRef required64 = LLVMBuildZExt(builder, required, i64Type, "cstr_required64");
-    LLVMValueRef length = LLVMBuildSub(
-        builder, required64, LLVMConstInt(i64Type, 1, 0), "cstr_length");
+    LLVMValueRef length = LLVMBuildSub(builder, required64, LLVMConstInt(i64Type, 1, 0), "cstr_length");
     LLVMValueRef heap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "cstr_heap");
-    LLVMValueRef totalSize = LLVMBuildAdd(
-        builder, required64, LLVMConstInt(i64Type, 8, 0), "cstr_total_size");
+    LLVMValueRef totalSize = LLVMBuildAdd(builder, required64, LLVMConstInt(i64Type, 8, 0), "cstr_total_size");
     LLVMValueRef allocArguments[3] = {heap, LLVMConstInt(i32Type, 0, 0), totalSize};
-    LLVMValueRef resultString = LLVMBuildCall2(
-        builder, heapAllocType, heapAlloc, allocArguments, 3, "cstr_result_string");
+    LLVMValueRef resultString =
+        LLVMBuildCall2(builder, heapAllocType, heapAlloc, allocArguments, 3, "cstr_result_string");
     LLVMBuildStore(builder, length, resultString);
     LLVMValueRef resultDataIndex[1] = {LLVMConstInt(i64Type, 8, 0)};
-    LLVMValueRef resultData = LLVMBuildGEP2(
-        builder, i8Type, resultString, resultDataIndex, 1, "cstr_result_data");
-    LLVMValueRef fillArguments[8] = {
-        LLVMConstInt(i32Type, 65001, 0), LLVMConstInt(i32Type, 0x80, 0), cString,
-        LLVMConstInt(i32Type, 0xFFFFFFFFu, 0), resultData, required,
-        LLVMConstNull(pointerType), LLVMConstNull(pointerType)};
-    LLVMBuildCall2(
-        builder, wideCharToMultiByteType, wideCharToMultiByte, fillArguments, 8, "cstr_written");
+    LLVMValueRef resultData = LLVMBuildGEP2(builder, i8Type, resultString, resultDataIndex, 1, "cstr_result_data");
+    LLVMValueRef fillArguments[8] = {LLVMConstInt(i32Type, 65001, 0),
+                                     LLVMConstInt(i32Type, 0x80, 0),
+                                     cString,
+                                     LLVMConstInt(i32Type, 0xFFFFFFFFu, 0),
+                                     resultData,
+                                     required,
+                                     LLVMConstNull(pointerType),
+                                     LLVMConstNull(pointerType)};
+    LLVMBuildCall2(builder, wideCharToMultiByteType, wideCharToMultiByte, fillArguments, 8, "cstr_written");
     return resultString;
 }
 
@@ -4372,17 +3884,13 @@ LLVMValueRef buildWideCStringToNativeSharpString(
 // wantDirectories ? isDirectory : !isDirectory. `wantDirectories` es un booleano de C++ (decide
 // en tiempo de generacion de codigo que rama emitir), NO un valor de runtime -- ver el comentario
 // de cabecera de este grupo de funciones.
-LLVMValueRef buildDirectoryEntryMatchesKind(
-    LLVMBuilderRef builder,
-    LLVMTypeRef i32Type,
-    LLVMValueRef findData,
-    bool wantDirectories)
+LLVMValueRef buildDirectoryEntryMatchesKind(LLVMBuilderRef builder, LLVMTypeRef i32Type, LLVMValueRef findData,
+                                            bool wantDirectories)
 {
     LLVMValueRef attributes = LLVMBuildLoad2(builder, i32Type, findData, "attributes");
-    LLVMValueRef directoryBit = LLVMBuildAnd(
-        builder, attributes, LLVMConstInt(i32Type, 0x10, 0), "directory_bit");
-    LLVMValueRef isDirectory = LLVMBuildICmp(
-        builder, LLVMIntNE, directoryBit, LLVMConstInt(i32Type, 0, 0), "is_directory");
+    LLVMValueRef directoryBit = LLVMBuildAnd(builder, attributes, LLVMConstInt(i32Type, 0x10, 0), "directory_bit");
+    LLVMValueRef isDirectory =
+        LLVMBuildICmp(builder, LLVMIntNE, directoryBit, LLVMConstInt(i32Type, 0, 0), "is_directory");
     if (wantDirectories)
     {
         return isDirectory;
@@ -4395,12 +3903,8 @@ LLVMValueRef buildDirectoryEntryMatchesKind(
 // llaman "." o ".."). cFileName vive en el offset 44 de WIN32_FIND_DATAW (ver el comentario de
 // cabecera de este grupo de funciones); comparar los primeros tres wchar_t distingue ambas
 // entradas de cualquier nombre real mas largo.
-LLVMValueRef buildDirectoryEntryIsPseudo(
-    LLVMBuilderRef builder,
-    LLVMTypeRef i64Type,
-    LLVMTypeRef i8Type,
-    LLVMTypeRef i16Type,
-    LLVMValueRef findData)
+LLVMValueRef buildDirectoryEntryIsPseudo(LLVMBuilderRef builder, LLVMTypeRef i64Type, LLVMTypeRef i8Type,
+                                         LLVMTypeRef i16Type, LLVMValueRef findData)
 {
     LLVMValueRef nameIndex0[1] = {LLVMConstInt(i64Type, 44, 0)};
     LLVMValueRef namePtr0 = LLVMBuildGEP2(builder, i8Type, findData, nameIndex0, 1, "name_char0_ptr");
@@ -4412,16 +3916,12 @@ LLVMValueRef buildDirectoryEntryIsPseudo(
     LLVMValueRef char1 = LLVMBuildLoad2(builder, i16Type, namePtr1, "name_char1");
     LLVMValueRef char2 = LLVMBuildLoad2(builder, i16Type, namePtr2, "name_char2");
 
-    LLVMValueRef char0IsDot = LLVMBuildICmp(
-        builder, LLVMIntEQ, char0, LLVMConstInt(i16Type, '.', 0), "char0_is_dot");
-    LLVMValueRef char1IsNull = LLVMBuildICmp(
-        builder, LLVMIntEQ, char1, LLVMConstInt(i16Type, 0, 0), "char1_is_null");
+    LLVMValueRef char0IsDot = LLVMBuildICmp(builder, LLVMIntEQ, char0, LLVMConstInt(i16Type, '.', 0), "char0_is_dot");
+    LLVMValueRef char1IsNull = LLVMBuildICmp(builder, LLVMIntEQ, char1, LLVMConstInt(i16Type, 0, 0), "char1_is_null");
     LLVMValueRef isDot = LLVMBuildAnd(builder, char0IsDot, char1IsNull, "is_dot");
 
-    LLVMValueRef char1IsDot = LLVMBuildICmp(
-        builder, LLVMIntEQ, char1, LLVMConstInt(i16Type, '.', 0), "char1_is_dot");
-    LLVMValueRef char2IsNull = LLVMBuildICmp(
-        builder, LLVMIntEQ, char2, LLVMConstInt(i16Type, 0, 0), "char2_is_null");
+    LLVMValueRef char1IsDot = LLVMBuildICmp(builder, LLVMIntEQ, char1, LLVMConstInt(i16Type, '.', 0), "char1_is_dot");
+    LLVMValueRef char2IsNull = LLVMBuildICmp(builder, LLVMIntEQ, char2, LLVMConstInt(i16Type, 0, 0), "char2_is_null");
     LLVMValueRef dotDotPrefix = LLVMBuildAnd(builder, char0IsDot, char1IsDot, "dotdot_prefix");
     LLVMValueRef isDotDot = LLVMBuildAnd(builder, dotDotPrefix, char2IsNull, "is_dotdot");
 
@@ -4434,36 +3934,24 @@ LLVMValueRef buildDirectoryEntryIsPseudo(
 // excluyendo ademas "." y ".." -- ver buildDirectoryEntryIsPseudo). Directorio inexistente/
 // inaccesible (FindFirstFileW devuelve INVALID_HANDLE_VALUE) colapsa a 0, misma simplificacion
 // deliberada de siempre.
-void buildDirectoryEntryCountLoopTail(
-    LLVMBuilderRef builder,
-    LLVMTypeRef i32Type,
-    LLVMTypeRef pointerType,
-    LLVMValueRef countSlot,
-    LLVMValueRef handleSlot,
-    LLVMValueRef findData,
-    LLVMValueRef findNextFileW,
-    LLVMTypeRef findNextFileWType,
-    LLVMValueRef findClose,
-    LLVMTypeRef findCloseType,
-    LLVMBasicBlockRef countEntry,
-    LLVMBasicBlockRef advance,
-    LLVMBasicBlockRef considerEntry,
-    LLVMBasicBlockRef loopDone)
+void buildDirectoryEntryCountLoopTail(LLVMBuilderRef builder, LLVMTypeRef i32Type, LLVMTypeRef pointerType,
+                                      LLVMValueRef countSlot, LLVMValueRef handleSlot, LLVMValueRef findData,
+                                      LLVMValueRef findNextFileW, LLVMTypeRef findNextFileWType, LLVMValueRef findClose,
+                                      LLVMTypeRef findCloseType, LLVMBasicBlockRef countEntry,
+                                      LLVMBasicBlockRef advance, LLVMBasicBlockRef considerEntry,
+                                      LLVMBasicBlockRef loopDone)
 {
     LLVMPositionBuilderAtEnd(builder, countEntry);
     LLVMValueRef currentCount = LLVMBuildLoad2(builder, i32Type, countSlot, "current_count");
-    LLVMValueRef nextCount = LLVMBuildAdd(
-        builder, currentCount, LLVMConstInt(i32Type, 1, 0), "next_count");
+    LLVMValueRef nextCount = LLVMBuildAdd(builder, currentCount, LLVMConstInt(i32Type, 1, 0), "next_count");
     LLVMBuildStore(builder, nextCount, countSlot);
     LLVMBuildBr(builder, advance);
 
     LLVMPositionBuilderAtEnd(builder, advance);
     LLVMValueRef currentHandle = LLVMBuildLoad2(builder, pointerType, handleSlot, "current_handle");
     LLVMValueRef nextArguments[2] = {currentHandle, findData};
-    LLVMValueRef hasNext = LLVMBuildCall2(
-        builder, findNextFileWType, findNextFileW, nextArguments, 2, "has_next");
-    LLVMValueRef hasNextBool = LLVMBuildICmp(
-        builder, LLVMIntNE, hasNext, LLVMConstInt(i32Type, 0, 0), "has_next_bool");
+    LLVMValueRef hasNext = LLVMBuildCall2(builder, findNextFileWType, findNextFileW, nextArguments, 2, "has_next");
+    LLVMValueRef hasNextBool = LLVMBuildICmp(builder, LLVMIntNE, hasNext, LLVMConstInt(i32Type, 0, 0), "has_next_bool");
     LLVMBuildCondBr(builder, hasNextBool, considerEntry, loopDone);
 
     LLVMPositionBuilderAtEnd(builder, loopDone);
@@ -4474,19 +3962,11 @@ void buildDirectoryEntryCountLoopTail(
     LLVMBuildRet(builder, finalCount);
 }
 
-bool buildDirectoryGetEntryCount(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    const char* functionName,
-    bool wantDirectories,
-    LLVMValueRef findFirstFileW,
-    LLVMTypeRef findFirstFileWType,
-    LLVMValueRef findNextFileW,
-    LLVMTypeRef findNextFileWType,
-    LLVMValueRef findClose,
-    LLVMTypeRef findCloseType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType)
+bool buildDirectoryGetEntryCount(LLVMContextRef context, LLVMModuleRef module, const char* functionName,
+                                 bool wantDirectories, LLVMValueRef findFirstFileW, LLVMTypeRef findFirstFileWType,
+                                 LLVMValueRef findNextFileW, LLVMTypeRef findNextFileWType, LLVMValueRef findClose,
+                                 LLVMTypeRef findCloseType, LLVMValueRef multiByteToWideChar,
+                                 LLVMTypeRef multiByteToWideCharType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -4503,9 +3983,8 @@ bool buildDirectoryGetEntryCount(
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBasicBlockRef failResult = LLVMAppendBasicBlockInContext(context, function, "fail_result");
     LLVMBasicBlockRef considerEntry = LLVMAppendBasicBlockInContext(context, function, "consider_entry");
-    LLVMBasicBlockRef checkPseudo = wantDirectories
-        ? LLVMAppendBasicBlockInContext(context, function, "check_pseudo")
-        : nullptr;
+    LLVMBasicBlockRef checkPseudo =
+        wantDirectories ? LLVMAppendBasicBlockInContext(context, function, "check_pseudo") : nullptr;
     LLVMBasicBlockRef countEntry = LLVMAppendBasicBlockInContext(context, function, "count_entry");
     LLVMBasicBlockRef advance = LLVMAppendBasicBlockInContext(context, function, "advance");
     LLVMBasicBlockRef loopDone = LLVMAppendBasicBlockInContext(context, function, "loop_done");
@@ -4513,16 +3992,14 @@ bool buildDirectoryGetEntryCount(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef pathString = LLVMGetParam(function, 0);
-    LLVMValueRef searchPattern = buildDirectorySearchPattern(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
-    LLVMValueRef findData = LLVMBuildArrayAlloca(
-        builder, i8Type, LLVMConstInt(i64Type, 592, 0), "find_data");
+    LLVMValueRef searchPattern =
+        buildDirectorySearchPattern(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef findData = LLVMBuildArrayAlloca(builder, i8Type, LLVMConstInt(i64Type, 592, 0), "find_data");
     LLVMValueRef countSlot = LLVMBuildAlloca(builder, i32Type, "count_slot");
     LLVMValueRef handleSlot = LLVMBuildAlloca(builder, pointerType, "handle_slot");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0, 0), countSlot);
     LLVMValueRef firstArguments[2] = {searchPattern, findData};
-    LLVMValueRef handle = LLVMBuildCall2(
-        builder, findFirstFileWType, findFirstFileW, firstArguments, 2, "handle");
+    LLVMValueRef handle = LLVMBuildCall2(builder, findFirstFileWType, findFirstFileW, firstArguments, 2, "handle");
     LLVMBuildStore(builder, handle, handleSlot);
     LLVMValueRef handleAsInt = LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int");
     LLVMValueRef invalidHandle = LLVMConstInt(i64Type, static_cast<unsigned long long>(-1), 0);
@@ -4538,8 +4015,7 @@ bool buildDirectoryGetEntryCount(
     {
         LLVMBuildCondBr(builder, matchesKind, checkPseudo, advance);
         LLVMPositionBuilderAtEnd(builder, checkPseudo);
-        LLVMValueRef isPseudo = buildDirectoryEntryIsPseudo(
-            builder, i64Type, i8Type, i16Type, findData);
+        LLVMValueRef isPseudo = buildDirectoryEntryIsPseudo(builder, i64Type, i8Type, i16Type, findData);
         LLVMBuildCondBr(builder, isPseudo, advance, countEntry);
     }
     else
@@ -4547,10 +4023,9 @@ bool buildDirectoryGetEntryCount(
         LLVMBuildCondBr(builder, matchesKind, countEntry, advance);
     }
 
-    buildDirectoryEntryCountLoopTail(
-        builder, i32Type, pointerType, countSlot, handleSlot, findData,
-        findNextFileW, findNextFileWType, findClose, findCloseType,
-        countEntry, advance, considerEntry, loopDone);
+    buildDirectoryEntryCountLoopTail(builder, i32Type, pointerType, countSlot, handleSlot, findData, findNextFileW,
+                                     findNextFileWType, findClose, findCloseType, countEntry, advance, considerEntry,
+                                     loopDone);
 
     LLVMDisposeBuilder(builder);
     return true;
@@ -4566,32 +4041,17 @@ bool buildDirectoryGetEntryCount(
 // lleno (writeIndex == destination.Length) el loop corta temprano hacia loopDone en vez de seguir
 // enumerando -- ya no hay donde escribir mas, y las entradas que sobran se descartan en silencio
 // (ver el comentario de cabecera de Directory.ns), sin excepcion.
-void buildDirectoryEntryWrite(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef function,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMValueRef wideCharToMultiByte,
-    LLVMTypeRef wideCharToMultiByteType,
-    LLVMTypeRef i64Type,
-    LLVMTypeRef i8Type,
-    LLVMValueRef findData,
-    LLVMValueRef destination,
-    LLVMValueRef destLength,
-    LLVMValueRef writeIndexSlot,
-    LLVMBasicBlockRef spaceCheck,
-    LLVMBasicBlockRef writeEntry,
-    LLVMBasicBlockRef advance,
-    LLVMBasicBlockRef loopDone)
+void buildDirectoryEntryWrite(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef function,
+                              LLVMValueRef getProcessHeap, LLVMTypeRef getProcessHeapType, LLVMValueRef heapAlloc,
+                              LLVMTypeRef heapAllocType, LLVMValueRef wideCharToMultiByte,
+                              LLVMTypeRef wideCharToMultiByteType, LLVMTypeRef i64Type, LLVMTypeRef i8Type,
+                              LLVMValueRef findData, LLVMValueRef destination, LLVMValueRef destLength,
+                              LLVMValueRef writeIndexSlot, LLVMBasicBlockRef spaceCheck, LLVMBasicBlockRef writeEntry,
+                              LLVMBasicBlockRef advance, LLVMBasicBlockRef loopDone)
 {
     LLVMPositionBuilderAtEnd(builder, spaceCheck);
-    LLVMValueRef writeIndexForSpaceCheck = LLVMBuildLoad2(
-        builder, i64Type, writeIndexSlot, "write_index_space_check");
-    LLVMValueRef hasSpace = LLVMBuildICmp(
-        builder, LLVMIntULT, writeIndexForSpaceCheck, destLength, "has_space");
+    LLVMValueRef writeIndexForSpaceCheck = LLVMBuildLoad2(builder, i64Type, writeIndexSlot, "write_index_space_check");
+    LLVMValueRef hasSpace = LLVMBuildICmp(builder, LLVMIntULT, writeIndexForSpaceCheck, destLength, "has_space");
     // Sin espacio: cortar directamente a loopDone en vez de a advance -- seguir enumerando no
     // serviria de nada, ya no hay donde escribir mas (ver el comentario de cabecera de esta
     // funcion).
@@ -4600,80 +4060,52 @@ void buildDirectoryEntryWrite(
     LLVMPositionBuilderAtEnd(builder, writeEntry);
     LLVMValueRef nameIndex[1] = {LLVMConstInt(i64Type, 44, 0)};
     LLVMValueRef namePtr = LLVMBuildGEP2(builder, i8Type, findData, nameIndex, 1, "name_ptr");
-    LLVMValueRef elementString = buildWideCStringToNativeSharpString(
-        context, builder, function, getProcessHeap, getProcessHeapType, heapAlloc, heapAllocType,
-        wideCharToMultiByte, wideCharToMultiByteType, namePtr);
+    LLVMValueRef elementString =
+        buildWideCStringToNativeSharpString(context, builder, function, getProcessHeap, getProcessHeapType, heapAlloc,
+                                            heapAllocType, wideCharToMultiByte, wideCharToMultiByteType, namePtr);
     LLVMValueRef writeIndex = LLVMBuildLoad2(builder, i64Type, writeIndexSlot, "write_index");
     LLVMValueRef destElementByteOffset = LLVMBuildAdd(
-        builder,
-        LLVMBuildMul(builder, writeIndex, LLVMConstInt(i64Type, 8, 0),
-            "dest_element_scaled_offset"),
+        builder, LLVMBuildMul(builder, writeIndex, LLVMConstInt(i64Type, 8, 0), "dest_element_scaled_offset"),
         LLVMConstInt(i64Type, 8, 0), "dest_element_byte_offset");
     LLVMValueRef destElementByteOffsetIndex[1] = {destElementByteOffset};
-    LLVMValueRef destElementAddress = LLVMBuildGEP2(
-        builder, i8Type, destination, destElementByteOffsetIndex, 1, "dest_element_address");
+    LLVMValueRef destElementAddress =
+        LLVMBuildGEP2(builder, i8Type, destination, destElementByteOffsetIndex, 1, "dest_element_address");
     LLVMBuildStore(builder, elementString, destElementAddress);
-    LLVMValueRef nextWriteIndex = LLVMBuildAdd(
-        builder, writeIndex, LLVMConstInt(i64Type, 1, 0), "next_write_index");
+    LLVMValueRef nextWriteIndex = LLVMBuildAdd(builder, writeIndex, LLVMConstInt(i64Type, 1, 0), "next_write_index");
     LLVMBuildStore(builder, nextWriteIndex, writeIndexSlot);
     LLVMBuildBr(builder, advance);
 }
 
-void buildDirectoryEntriesLoopTail(
-    LLVMBuilderRef builder,
-    LLVMTypeRef i64Type,
-    LLVMTypeRef i32Type,
-    LLVMTypeRef pointerType,
-    LLVMValueRef handleSlot,
-    LLVMValueRef findData,
-    LLVMValueRef writeIndexSlot,
-    LLVMValueRef findNextFileW,
-    LLVMTypeRef findNextFileWType,
-    LLVMValueRef findClose,
-    LLVMTypeRef findCloseType,
-    LLVMBasicBlockRef advance,
-    LLVMBasicBlockRef considerEntry,
-    LLVMBasicBlockRef loopDone)
+void buildDirectoryEntriesLoopTail(LLVMBuilderRef builder, LLVMTypeRef i64Type, LLVMTypeRef i32Type,
+                                   LLVMTypeRef pointerType, LLVMValueRef handleSlot, LLVMValueRef findData,
+                                   LLVMValueRef writeIndexSlot, LLVMValueRef findNextFileW,
+                                   LLVMTypeRef findNextFileWType, LLVMValueRef findClose, LLVMTypeRef findCloseType,
+                                   LLVMBasicBlockRef advance, LLVMBasicBlockRef considerEntry,
+                                   LLVMBasicBlockRef loopDone)
 {
     LLVMPositionBuilderAtEnd(builder, advance);
     LLVMValueRef currentHandle = LLVMBuildLoad2(builder, pointerType, handleSlot, "current_handle");
     LLVMValueRef nextArguments[2] = {currentHandle, findData};
-    LLVMValueRef hasNext = LLVMBuildCall2(
-        builder, findNextFileWType, findNextFileW, nextArguments, 2, "has_next");
-    LLVMValueRef hasNextBool = LLVMBuildICmp(
-        builder, LLVMIntNE, hasNext, LLVMConstInt(i32Type, 0, 0), "has_next_bool");
+    LLVMValueRef hasNext = LLVMBuildCall2(builder, findNextFileWType, findNextFileW, nextArguments, 2, "has_next");
+    LLVMValueRef hasNextBool = LLVMBuildICmp(builder, LLVMIntNE, hasNext, LLVMConstInt(i32Type, 0, 0), "has_next_bool");
     LLVMBuildCondBr(builder, hasNextBool, considerEntry, loopDone);
 
     LLVMPositionBuilderAtEnd(builder, loopDone);
     LLVMValueRef finalHandle = LLVMBuildLoad2(builder, pointerType, handleSlot, "final_handle");
     LLVMValueRef closeArguments[1] = {finalHandle};
     LLVMBuildCall2(builder, findCloseType, findClose, closeArguments, 1, "");
-    LLVMValueRef finalWriteIndex = LLVMBuildLoad2(
-        builder, i64Type, writeIndexSlot, "final_write_index");
-    LLVMValueRef finalWriteIndex32 = LLVMBuildTrunc(
-        builder, finalWriteIndex, i32Type, "final_write_index32");
+    LLVMValueRef finalWriteIndex = LLVMBuildLoad2(builder, i64Type, writeIndexSlot, "final_write_index");
+    LLVMValueRef finalWriteIndex32 = LLVMBuildTrunc(builder, finalWriteIndex, i32Type, "final_write_index32");
     LLVMBuildRet(builder, finalWriteIndex32);
 }
 
-bool buildDirectoryGetEntries(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    const char* functionName,
-    bool wantDirectories,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMValueRef findFirstFileW,
-    LLVMTypeRef findFirstFileWType,
-    LLVMValueRef findNextFileW,
-    LLVMTypeRef findNextFileWType,
-    LLVMValueRef findClose,
-    LLVMTypeRef findCloseType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType,
-    LLVMValueRef wideCharToMultiByte,
-    LLVMTypeRef wideCharToMultiByteType)
+bool buildDirectoryGetEntries(LLVMContextRef context, LLVMModuleRef module, const char* functionName,
+                              bool wantDirectories, LLVMValueRef getProcessHeap, LLVMTypeRef getProcessHeapType,
+                              LLVMValueRef heapAlloc, LLVMTypeRef heapAllocType, LLVMValueRef findFirstFileW,
+                              LLVMTypeRef findFirstFileWType, LLVMValueRef findNextFileW, LLVMTypeRef findNextFileWType,
+                              LLVMValueRef findClose, LLVMTypeRef findCloseType, LLVMValueRef multiByteToWideChar,
+                              LLVMTypeRef multiByteToWideCharType, LLVMValueRef wideCharToMultiByte,
+                              LLVMTypeRef wideCharToMultiByteType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -4681,14 +4113,16 @@ bool buildDirectoryGetEntries(
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMValueRef function = LLVMAddFunction(module, functionName, functionType(i32Type, {pointerType, pointerType}));
-    if (function == nullptr) return false;
+    if (function == nullptr)
+    {
+        return false;
+    }
 
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBasicBlockRef failResult = LLVMAppendBasicBlockInContext(context, function, "fail_result");
     LLVMBasicBlockRef considerEntry = LLVMAppendBasicBlockInContext(context, function, "consider_entry");
-    LLVMBasicBlockRef checkPseudo = wantDirectories
-        ? LLVMAppendBasicBlockInContext(context, function, "check_pseudo")
-        : nullptr;
+    LLVMBasicBlockRef checkPseudo =
+        wantDirectories ? LLVMAppendBasicBlockInContext(context, function, "check_pseudo") : nullptr;
     LLVMBasicBlockRef spaceCheck = LLVMAppendBasicBlockInContext(context, function, "space_check");
     LLVMBasicBlockRef writeEntry = LLVMAppendBasicBlockInContext(context, function, "write_entry");
     LLVMBasicBlockRef advance = LLVMAppendBasicBlockInContext(context, function, "advance");
@@ -4698,17 +4132,15 @@ bool buildDirectoryGetEntries(
 
     LLVMValueRef pathString = LLVMGetParam(function, 0);
     LLVMValueRef destination = LLVMGetParam(function, 1);
-    LLVMValueRef searchPattern = buildDirectorySearchPattern(
-        context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
-    LLVMValueRef findData = LLVMBuildArrayAlloca(
-        builder, i8Type, LLVMConstInt(i64Type, 592, 0), "find_data");
+    LLVMValueRef searchPattern =
+        buildDirectorySearchPattern(context, builder, pathString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef findData = LLVMBuildArrayAlloca(builder, i8Type, LLVMConstInt(i64Type, 592, 0), "find_data");
     LLVMValueRef destLength = LLVMBuildLoad2(builder, i64Type, destination, "dest_length");
     LLVMValueRef writeIndexSlot = LLVMBuildAlloca(builder, i64Type, "write_index_slot");
     LLVMValueRef handleSlot = LLVMBuildAlloca(builder, pointerType, "handle_slot");
     LLVMBuildStore(builder, LLVMConstInt(i64Type, 0, 0), writeIndexSlot);
     LLVMValueRef firstArguments[2] = {searchPattern, findData};
-    LLVMValueRef handle = LLVMBuildCall2(
-        builder, findFirstFileWType, findFirstFileW, firstArguments, 2, "handle");
+    LLVMValueRef handle = LLVMBuildCall2(builder, findFirstFileWType, findFirstFileW, firstArguments, 2, "handle");
     LLVMBuildStore(builder, handle, handleSlot);
     LLVMValueRef handleAsInt = LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int");
     LLVMValueRef invalidHandle = LLVMConstInt(i64Type, static_cast<unsigned long long>(-1), 0);
@@ -4724,8 +4156,7 @@ bool buildDirectoryGetEntries(
     {
         LLVMBuildCondBr(builder, matchesKind, checkPseudo, advance);
         LLVMPositionBuilderAtEnd(builder, checkPseudo);
-        LLVMValueRef isPseudo = buildDirectoryEntryIsPseudo(
-            builder, i64Type, i8Type, i16Type, findData);
+        LLVMValueRef isPseudo = buildDirectoryEntryIsPseudo(builder, i64Type, i8Type, i16Type, findData);
         LLVMBuildCondBr(builder, isPseudo, advance, spaceCheck);
     }
     else
@@ -4733,15 +4164,12 @@ bool buildDirectoryGetEntries(
         LLVMBuildCondBr(builder, matchesKind, spaceCheck, advance);
     }
 
-    buildDirectoryEntryWrite(
-        context, builder, function, getProcessHeap, getProcessHeapType,
-        heapAlloc, heapAllocType, wideCharToMultiByte, wideCharToMultiByteType,
-        i64Type, i8Type, findData, destination, destLength, writeIndexSlot,
-        spaceCheck, writeEntry, advance, loopDone);
-    buildDirectoryEntriesLoopTail(
-        builder, i64Type, i32Type, pointerType, handleSlot, findData, writeIndexSlot,
-        findNextFileW, findNextFileWType, findClose, findCloseType,
-        advance, considerEntry, loopDone);
+    buildDirectoryEntryWrite(context, builder, function, getProcessHeap, getProcessHeapType, heapAlloc, heapAllocType,
+                             wideCharToMultiByte, wideCharToMultiByteType, i64Type, i8Type, findData, destination,
+                             destLength, writeIndexSlot, spaceCheck, writeEntry, advance, loopDone);
+    buildDirectoryEntriesLoopTail(builder, i64Type, i32Type, pointerType, handleSlot, findData, writeIndexSlot,
+                                  findNextFileW, findNextFileWType, findClose, findCloseType, advance, considerEntry,
+                                  loopDone);
 
     LLVMDisposeBuilder(builder);
     return true;
@@ -4806,11 +4234,9 @@ LLVMValueRef buildThreadTrampolineFunction(LLVMContextRef context, LLVMModuleRef
     LLVMValueRef cell = LLVMGetParam(function, 0);
     LLVMValueRef code = LLVMBuildLoad2(builder, pointerType, cell, "code");
     LLVMValueRef receiverAddressIndex[1] = {LLVMConstInt(i64Type, 8, 0)};
-    LLVMValueRef receiverAddress = LLVMBuildGEP2(
-        builder, i8Type, cell, receiverAddressIndex, 1, "receiver_addr");
+    LLVMValueRef receiverAddress = LLVMBuildGEP2(builder, i8Type, cell, receiverAddressIndex, 1, "receiver_addr");
     LLVMValueRef receiver = LLVMBuildLoad2(builder, pointerType, receiverAddress, "receiver");
-    LLVMValueRef hasReceiver = LLVMBuildICmp(
-        builder, LLVMIntNE, receiver, LLVMConstNull(pointerType), "has_receiver");
+    LLVMValueRef hasReceiver = LLVMBuildICmp(builder, LLVMIntNE, receiver, LLVMConstNull(pointerType), "has_receiver");
     LLVMBuildCondBr(builder, hasReceiver, instanceBlock, staticBlock);
 
     // Static shape: `code` is a plain `static void SomeMethod()` (or a captureless lambda) --
@@ -4861,12 +4287,8 @@ LLVMValueRef buildThreadTrampolineFunction(LLVMContextRef context, LLVMModuleRef
 // NativeSharp-visible `nint` value 0 with no extra comparison needed at all -- the SAME "any
 // Win32 failure collapses to a safe/inert value" discipline every prior Stage 53 round has used,
 // just free this time because 0 already IS the natural PtrToInt of a NULL HANDLE.
-bool buildThreadCreate(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createThread,
-    LLVMTypeRef createThreadType,
-    LLVMValueRef trampolineFunction)
+bool buildThreadCreate(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createThread,
+                       LLVMTypeRef createThreadType, LLVMValueRef trampolineFunction)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
@@ -4889,13 +4311,9 @@ bool buildThreadCreate(
     // untouched), dwCreationFlags=0 (start running immediately -- no "create suspended" API in
     // this round), lpThreadId=NULL (Thread does not expose the raw OS thread ID, only the
     // HANDLE)).
-    LLVMValueRef arguments[6] = {
-        LLVMConstNull(pointerType),
-        LLVMConstInt(i64Type, 0, 0),
-        trampolineFunction,
-        delegateCell,
-        LLVMConstInt(i32Type, 0, 0),
-        LLVMConstNull(pointerType)};
+    LLVMValueRef arguments[6] = {LLVMConstNull(pointerType),  LLVMConstInt(i64Type, 0, 0),
+                                 trampolineFunction,          delegateCell,
+                                 LLVMConstInt(i32Type, 0, 0), LLVMConstNull(pointerType)};
     LLVMValueRef handle = LLVMBuildCall2(builder, createThreadType, createThread, arguments, 6, "handle");
     LLVMValueRef handleAsInt = LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int");
     LLVMBuildRet(builder, handleAsInt);
@@ -4915,13 +4333,8 @@ bool buildThreadCreate(
 // closing the handle first (while the thread might still be running) would let an unrelated
 // future CreateThread/CreateFileA/etc. call reuse the same numeric HANDLE value for a completely
 // different kernel object while this thread is still executing, a use-after-close hazard.
-bool buildThreadJoin(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef waitForSingleObject,
-    LLVMTypeRef waitForSingleObjectType,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+bool buildThreadJoin(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef waitForSingleObject,
+                     LLVMTypeRef waitForSingleObjectType, LLVMValueRef closeHandle, LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
@@ -4941,8 +4354,8 @@ bool buildThreadJoin(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef handleAsInt = LLVMGetParam(function, 0);
-    LLVMValueRef isNullHandle = LLVMBuildICmp(
-        builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
+    LLVMValueRef isNullHandle =
+        LLVMBuildICmp(builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
     LLVMBuildCondBr(builder, isNullHandle, doneBlock, haveHandle);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
@@ -4971,11 +4384,8 @@ bool buildThreadJoin(
 // keeps the thread's code executing. Closing it merely means NativeSharp gives up the ability to
 // ever Join() or otherwise observe that thread again; the thread itself runs to completion (or
 // forever) on its own.
-bool buildThreadDetach(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+bool buildThreadDetach(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef closeHandle,
+                       LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
@@ -4994,8 +4404,8 @@ bool buildThreadDetach(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef handleAsInt = LLVMGetParam(function, 0);
-    LLVMValueRef isNullHandle = LLVMBuildICmp(
-        builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
+    LLVMValueRef isNullHandle =
+        LLVMBuildICmp(builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
     LLVMBuildCondBr(builder, isNullHandle, doneBlock, haveHandle);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
@@ -5021,11 +4431,8 @@ bool buildThreadDetach(
 // already turns into exactly the NativeSharp-visible `nint` value 0 with no extra comparison
 // needed -- MutexLock/MutexUnlock/MutexClose below all treat a HANDLE of 0 as a silent no-op,
 // exactly like ThreadJoin/ThreadDetach already do for a failed ThreadCreate.
-bool buildMutexCreate(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createMutexA,
-    LLVMTypeRef createMutexAType)
+bool buildMutexCreate(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createMutexA,
+                      LLVMTypeRef createMutexAType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
@@ -5041,10 +4448,7 @@ bool buildMutexCreate(
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, entry);
 
-    LLVMValueRef arguments[3] = {
-        LLVMConstNull(pointerType),
-        LLVMConstInt(i32Type, 0, 0),
-        LLVMConstNull(pointerType)};
+    LLVMValueRef arguments[3] = {LLVMConstNull(pointerType), LLVMConstInt(i32Type, 0, 0), LLVMConstNull(pointerType)};
     LLVMValueRef handle = LLVMBuildCall2(builder, createMutexAType, createMutexA, arguments, 3, "handle");
     LLVMValueRef handleAsInt = LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int");
     LLVMBuildRet(builder, handleAsInt);
@@ -5055,28 +4459,25 @@ bool buildMutexCreate(
 
 // Item 370. Named mutexes use the same kernel object as MutexCreate, but pass a stable ANSI
 // object name so independently started processes can rendezvous on it.
-bool buildMutexCreateNamed(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createMutexA,
-    LLVMTypeRef createMutexAType)
+bool buildMutexCreateNamed(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createMutexA,
+                           LLVMTypeRef createMutexAType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef type = functionType(i64Type, {pointerType});
     LLVMValueRef function = LLVMAddFunction(module, "__nativesharp_mutex_create_named", type);
-    if (function == nullptr) return false;
+    if (function == nullptr)
+    {
+        return false;
+    }
 
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, entry);
-    LLVMValueRef nameBuffer = buildNullTerminatedCopy(
-        context, builder, function, LLVMGetParam(function, 0));
-    LLVMValueRef arguments[3] = {
-        LLVMConstNull(pointerType), LLVMConstInt(i32Type, 0, 0), nameBuffer};
-    LLVMValueRef handle = LLVMBuildCall2(
-        builder, createMutexAType, createMutexA, arguments, 3, "handle");
+    LLVMValueRef nameBuffer = buildNullTerminatedCopy(context, builder, function, LLVMGetParam(function, 0));
+    LLVMValueRef arguments[3] = {LLVMConstNull(pointerType), LLVMConstInt(i32Type, 0, 0), nameBuffer};
+    LLVMValueRef handle = LLVMBuildCall2(builder, createMutexAType, createMutexA, arguments, 3, "handle");
     LLVMBuildRet(builder, LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int"));
     LLVMDisposeBuilder(builder);
     return true;
@@ -5094,11 +4495,8 @@ bool buildMutexCreateNamed(
 // matching Unlock() to fully release it. This is a genuine Win32 behavior this compiler relies on,
 // not a simplification: Stage 54.3's packaged example exercises this directly (see Main.ns Section
 // 2).
-bool buildMutexLock(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef waitForSingleObject,
-    LLVMTypeRef waitForSingleObjectType)
+bool buildMutexLock(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef waitForSingleObject,
+                    LLVMTypeRef waitForSingleObjectType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
@@ -5118,8 +4516,8 @@ bool buildMutexLock(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef handleAsInt = LLVMGetParam(function, 0);
-    LLVMValueRef isNullHandle = LLVMBuildICmp(
-        builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
+    LLVMValueRef isNullHandle =
+        LLVMBuildICmp(builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
     LLVMBuildCondBr(builder, isNullHandle, doneBlock, haveHandle);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
@@ -5147,11 +4545,8 @@ bool buildMutexLock(
 // for this, it is an ordinary recoverable failure. Discarding the return value here means
 // Mutex.Unlock() on an unowned mutex is a safe, silent no-op at the NativeSharp level too -- see
 // Main.ns Section 3 for the packaged verification of this exact case.
-bool buildMutexUnlock(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef releaseMutex,
-    LLVMTypeRef releaseMutexType)
+bool buildMutexUnlock(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef releaseMutex,
+                      LLVMTypeRef releaseMutexType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
@@ -5170,8 +4565,8 @@ bool buildMutexUnlock(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef handleAsInt = LLVMGetParam(function, 0);
-    LLVMValueRef isNullHandle = LLVMBuildICmp(
-        builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
+    LLVMValueRef isNullHandle =
+        LLVMBuildICmp(builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
     LLVMBuildCondBr(builder, isNullHandle, doneBlock, haveHandle);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
@@ -5196,11 +4591,8 @@ bool buildMutexUnlock(
 // threads for the whole life of the program, not a short-lived `raii`-scoped local the way each
 // Thread in Stage 54.1's examples is, so this destructor path mostly matters for the
 // `raii`-scoped-local usage Main.ns Section 4 exercises, not for the shared-counter sections.
-bool buildMutexClose(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+bool buildMutexClose(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef closeHandle,
+                     LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
@@ -5219,8 +4611,8 @@ bool buildMutexClose(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef handleAsInt = LLVMGetParam(function, 0);
-    LLVMValueRef isNullHandle = LLVMBuildICmp(
-        builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
+    LLVMValueRef isNullHandle =
+        LLVMBuildICmp(builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
     LLVMBuildCondBr(builder, isNullHandle, doneBlock, haveHandle);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
@@ -5246,11 +4638,8 @@ bool buildMutexClose(
 // "I am recursively re-entering my OWN type's initializer (e.g. a self-referencing static field
 // initializer like `static int B = Foo.A + 1;`), I must proceed without waiting on myself" -- see
 // that function's own header comment for the full guard design this thread-id hook enables.
-bool buildGetCurrentThreadId(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getCurrentThreadId,
-    LLVMTypeRef getCurrentThreadIdType)
+bool buildGetCurrentThreadId(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getCurrentThreadId,
+                             LLVMTypeRef getCurrentThreadIdType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef type = functionType(i32Type, {});
@@ -5281,11 +4670,8 @@ bool buildGetCurrentThreadId(
 // here at all, since Monitor's two backing fields (`lock_`, `cv_`) need no creation syscall (see
 // MethodCoreOperationKind::MonitorEnter's comment in ProjectMethodBodyModel.h for why: both are
 // safely zero-initialized by construction, no Initialize* call needed).
-bool buildMonitorEnter(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef acquireSRWLockExclusive,
-    LLVMTypeRef acquireSRWLockExclusiveType)
+bool buildMonitorEnter(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef acquireSRWLockExclusive,
+                       LLVMTypeRef acquireSRWLockExclusiveType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -5315,11 +4701,8 @@ bool buildMonitorEnter(
 // prior Enter() on the SAME thread is undefined behavior at the Win32 level (SRWLOCK has no
 // "unowned release" recoverable-failure return the way a kernel Mutex's ReleaseMutex does) -- this
 // is a real usage contract, not a NativeSharp simplification, documented in Monitor.ns.
-bool buildMonitorExit(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef releaseSRWLockExclusive,
-    LLVMTypeRef releaseSRWLockExclusiveType)
+bool buildMonitorExit(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef releaseSRWLockExclusive,
+                      LLVMTypeRef releaseSRWLockExclusiveType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -5346,11 +4729,8 @@ bool buildMonitorExit(
 // buildMonitorPulse: `__nativesharp_monitor_pulse`, void(ptr) over WakeConditionVariable -- wakes
 // ONE thread blocked in Wait() on this condition variable (if any are blocked at all; waking a
 // condition variable nobody is waiting on is a well-defined, harmless no-op per Win32).
-bool buildMonitorPulse(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef wakeConditionVariable,
-    LLVMTypeRef wakeConditionVariableType)
+bool buildMonitorPulse(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef wakeConditionVariable,
+                       LLVMTypeRef wakeConditionVariableType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -5377,11 +4757,8 @@ bool buildMonitorPulse(
 // buildMonitorPulseAll: `__nativesharp_monitor_pulse_all`, void(ptr) over
 // WakeAllConditionVariable -- wakes EVERY thread currently blocked in Wait() on this condition
 // variable. Same no-blocked-waiters-is-a-no-op guarantee as buildMonitorPulse above.
-bool buildMonitorPulseAll(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef wakeAllConditionVariable,
-    LLVMTypeRef wakeAllConditionVariableType)
+bool buildMonitorPulseAll(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef wakeAllConditionVariable,
+                          LLVMTypeRef wakeAllConditionVariableType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -5415,11 +4792,8 @@ bool buildMonitorPulseAll(
 // buildWaitForHandleTimeout below, which needs its OWN null-handle guard (Monitor's receiver is
 // already guaranteed non-null upstream, see buildMonitorEnter's header comment; Semaphore/Event's
 // HANDLE can legitimately be 0 if their own Create call failed).
-bool buildMonitorWait(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef sleepConditionVariableSRW,
-    LLVMTypeRef sleepConditionVariableSRWType)
+bool buildMonitorWait(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef sleepConditionVariableSRW,
+                      LLVMTypeRef sleepConditionVariableSRWType)
 {
     LLVMTypeRef i1Type = LLVMInt1TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -5440,10 +4814,9 @@ bool buildMonitorWait(
     LLVMValueRef milliseconds = LLVMGetParam(function, 2);
     LLVMValueRef flags = LLVMConstInt(i32Type, 0, 0);
     LLVMValueRef arguments[4] = {cvPointer, lockPointer, milliseconds, flags};
-    LLVMValueRef woken = LLVMBuildCall2(
-        builder, sleepConditionVariableSRWType, sleepConditionVariableSRW, arguments, 4, "woken");
-    LLVMValueRef wokenBool = LLVMBuildICmp(
-        builder, LLVMIntNE, woken, LLVMConstInt(i32Type, 0, 0), "woken_bool");
+    LLVMValueRef woken =
+        LLVMBuildCall2(builder, sleepConditionVariableSRWType, sleepConditionVariableSRW, arguments, 4, "woken");
+    LLVMValueRef wokenBool = LLVMBuildICmp(builder, LLVMIntNE, woken, LLVMConstInt(i32Type, 0, 0), "woken_bool");
     LLVMBuildRet(builder, wokenBool);
 
     LLVMDisposeBuilder(builder);
@@ -5463,11 +4836,8 @@ bool buildMonitorWait(
 // failed) -- but unlike buildMutexLock (which just no-ops, since Lock() returns void), this
 // wrapper must still produce a well-defined `false` in that case: a HANDLE that never existed was
 // obviously never "acquired".
-bool buildWaitForHandleTimeout(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef waitForSingleObject,
-    LLVMTypeRef waitForSingleObjectType)
+bool buildWaitForHandleTimeout(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef waitForSingleObject,
+                               LLVMTypeRef waitForSingleObjectType)
 {
     LLVMTypeRef i1Type = LLVMInt1TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -5490,17 +4860,16 @@ bool buildWaitForHandleTimeout(
     LLVMValueRef milliseconds = LLVMGetParam(function, 1);
     LLVMValueRef resultSlot = LLVMBuildAlloca(builder, i1Type, "acquired");
     LLVMBuildStore(builder, LLVMConstInt(i1Type, 0, 0), resultSlot);
-    LLVMValueRef isNullHandle = LLVMBuildICmp(
-        builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
+    LLVMValueRef isNullHandle =
+        LLVMBuildICmp(builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
     LLVMBuildCondBr(builder, isNullHandle, doneBlock, haveHandle);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
     LLVMValueRef handle = LLVMBuildIntToPtr(builder, handleAsInt, pointerType, "handle");
     LLVMValueRef waitArguments[2] = {handle, milliseconds};
-    LLVMValueRef waitResult = LLVMBuildCall2(
-        builder, waitForSingleObjectType, waitForSingleObject, waitArguments, 2, "wait_result");
-    LLVMValueRef acquired = LLVMBuildICmp(
-        builder, LLVMIntEQ, waitResult, LLVMConstInt(i32Type, 0, 0), "acquired");
+    LLVMValueRef waitResult =
+        LLVMBuildCall2(builder, waitForSingleObjectType, waitForSingleObject, waitArguments, 2, "wait_result");
+    LLVMValueRef acquired = LLVMBuildICmp(builder, LLVMIntEQ, waitResult, LLVMConstInt(i32Type, 0, 0), "acquired");
     LLVMBuildStore(builder, acquired, resultSlot);
     LLVMBuildBr(builder, doneBlock);
 
@@ -5519,11 +4888,8 @@ bool buildWaitForHandleTimeout(
 // LONG are both 32-bit signed -- both parameters pass straight through with no conversion. Same
 // "any Win32 failure collapses to a safe/inert HANDLE of 0" discipline as buildMutexCreate/
 // buildThreadCreate -- Semaphore.ns documents what a 0 handle means for its Wait/Release/Close.
-bool buildSemaphoreCreate(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createSemaphoreA,
-    LLVMTypeRef createSemaphoreAType)
+bool buildSemaphoreCreate(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createSemaphoreA,
+                          LLVMTypeRef createSemaphoreAType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -5541,11 +4907,7 @@ bool buildSemaphoreCreate(
 
     LLVMValueRef initialCount = LLVMGetParam(function, 0);
     LLVMValueRef maximumCount = LLVMGetParam(function, 1);
-    LLVMValueRef arguments[4] = {
-        LLVMConstNull(pointerType),
-        initialCount,
-        maximumCount,
-        LLVMConstNull(pointerType)};
+    LLVMValueRef arguments[4] = {LLVMConstNull(pointerType), initialCount, maximumCount, LLVMConstNull(pointerType)};
     LLVMValueRef handle = LLVMBuildCall2(builder, createSemaphoreAType, createSemaphoreA, arguments, 4, "handle");
     LLVMValueRef handleAsInt = LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int");
     LLVMBuildRet(builder, handleAsInt);
@@ -5555,28 +4917,26 @@ bool buildSemaphoreCreate(
 }
 
 // Item 370. A named semaphore is visible to every process in the same Windows object namespace.
-bool buildSemaphoreCreateNamed(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createSemaphoreA,
-    LLVMTypeRef createSemaphoreAType)
+bool buildSemaphoreCreateNamed(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createSemaphoreA,
+                               LLVMTypeRef createSemaphoreAType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef type = functionType(i64Type, {i32Type, i32Type, pointerType});
     LLVMValueRef function = LLVMAddFunction(module, "__nativesharp_semaphore_create_named", type);
-    if (function == nullptr) return false;
+    if (function == nullptr)
+    {
+        return false;
+    }
 
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, entry);
-    LLVMValueRef nameBuffer = buildNullTerminatedCopy(
-        context, builder, function, LLVMGetParam(function, 2));
-    LLVMValueRef arguments[4] = {
-        LLVMConstNull(pointerType), LLVMGetParam(function, 0), LLVMGetParam(function, 1), nameBuffer};
-    LLVMValueRef handle = LLVMBuildCall2(
-        builder, createSemaphoreAType, createSemaphoreA, arguments, 4, "handle");
+    LLVMValueRef nameBuffer = buildNullTerminatedCopy(context, builder, function, LLVMGetParam(function, 2));
+    LLVMValueRef arguments[4] = {LLVMConstNull(pointerType), LLVMGetParam(function, 0), LLVMGetParam(function, 1),
+                                 nameBuffer};
+    LLVMValueRef handle = LLVMBuildCall2(builder, createSemaphoreAType, createSemaphoreA, arguments, 4, "handle");
     LLVMBuildRet(builder, LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int"));
     LLVMDisposeBuilder(builder);
     return true;
@@ -5590,11 +4950,8 @@ bool buildSemaphoreCreateNamed(
 // buildMutexUnlock: releasing past the semaphore's maximum count fails safely (ReleaseSemaphore
 // returns FALSE, the count is left unchanged) rather than corrupting state or crashing. Same
 // null-handle guard as buildMutexUnlock/buildMutexClose.
-bool buildSemaphoreRelease(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef releaseSemaphore,
-    LLVMTypeRef releaseSemaphoreType)
+bool buildSemaphoreRelease(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef releaseSemaphore,
+                           LLVMTypeRef releaseSemaphoreType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
@@ -5614,14 +4971,13 @@ bool buildSemaphoreRelease(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef handleAsInt = LLVMGetParam(function, 0);
-    LLVMValueRef isNullHandle = LLVMBuildICmp(
-        builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
+    LLVMValueRef isNullHandle =
+        LLVMBuildICmp(builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
     LLVMBuildCondBr(builder, isNullHandle, doneBlock, haveHandle);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
     LLVMValueRef handle = LLVMBuildIntToPtr(builder, handleAsInt, pointerType, "handle");
-    LLVMValueRef releaseArguments[3] = {
-        handle, LLVMConstInt(i32Type, 1, 0), LLVMConstNull(pointerType)};
+    LLVMValueRef releaseArguments[3] = {handle, LLVMConstInt(i32Type, 1, 0), LLVMConstNull(pointerType)};
     LLVMBuildCall2(builder, releaseSemaphoreType, releaseSemaphore, releaseArguments, 3, "");
     LLVMBuildBr(builder, doneBlock);
 
@@ -5635,11 +4991,8 @@ bool buildSemaphoreRelease(
 // buildSemaphoreClose: `__nativesharp_semaphore_close`, void(i64) -- CloseHandle(handle), reusing
 // the SAME `closeHandle`/`closeHandleType` declaration Stage 53.3b/54.3 already established (no
 // new import). Same null-handle guard as buildMutexClose.
-bool buildSemaphoreClose(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+bool buildSemaphoreClose(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef closeHandle,
+                         LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
@@ -5658,8 +5011,8 @@ bool buildSemaphoreClose(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef handleAsInt = LLVMGetParam(function, 0);
-    LLVMValueRef isNullHandle = LLVMBuildICmp(
-        builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
+    LLVMValueRef isNullHandle =
+        LLVMBuildICmp(builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
     LLVMBuildCondBr(builder, isNullHandle, doneBlock, haveHandle);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
@@ -5685,11 +5038,8 @@ bool buildSemaphoreClose(
 // waiter wakes per Set() -- see Event.ns for the full contract and Stage54_5SyncPrimitivesTests.cpp
 // for a packaged test distinguishing the two). Same "any Win32 failure collapses to a safe/inert
 // HANDLE of 0" discipline as every other Create* wrapper in this file.
-bool buildEventCreate(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createEventA,
-    LLVMTypeRef createEventAType)
+bool buildEventCreate(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createEventA,
+                      LLVMTypeRef createEventAType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -5710,11 +5060,8 @@ bool buildEventCreate(
     LLVMValueRef initialStateI1 = LLVMGetParam(function, 1);
     LLVMValueRef manualResetI32 = LLVMBuildZExt(builder, manualResetI1, i32Type, "manual_reset_i32");
     LLVMValueRef initialStateI32 = LLVMBuildZExt(builder, initialStateI1, i32Type, "initial_state_i32");
-    LLVMValueRef arguments[4] = {
-        LLVMConstNull(pointerType),
-        manualResetI32,
-        initialStateI32,
-        LLVMConstNull(pointerType)};
+    LLVMValueRef arguments[4] = {LLVMConstNull(pointerType), manualResetI32, initialStateI32,
+                                 LLVMConstNull(pointerType)};
     LLVMValueRef handle = LLVMBuildCall2(builder, createEventAType, createEventA, arguments, 4, "handle");
     LLVMValueRef handleAsInt = LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int");
     LLVMBuildRet(builder, handleAsInt);
@@ -5724,11 +5071,8 @@ bool buildEventCreate(
 }
 
 // Item 370. Named events preserve Win32's first-creator semantics for reset mode and state.
-bool buildEventCreateNamed(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef createEventA,
-    LLVMTypeRef createEventAType)
+bool buildEventCreateNamed(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef createEventA,
+                           LLVMTypeRef createEventAType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -5736,21 +5080,19 @@ bool buildEventCreateNamed(
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef type = functionType(i64Type, {i1Type, i1Type, pointerType});
     LLVMValueRef function = LLVMAddFunction(module, "__nativesharp_event_create_named", type);
-    if (function == nullptr) return false;
+    if (function == nullptr)
+    {
+        return false;
+    }
 
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, entry);
-    LLVMValueRef nameBuffer = buildNullTerminatedCopy(
-        context, builder, function, LLVMGetParam(function, 2));
-    LLVMValueRef manualReset = LLVMBuildZExt(
-        builder, LLVMGetParam(function, 0), i32Type, "manual_reset_i32");
-    LLVMValueRef initialState = LLVMBuildZExt(
-        builder, LLVMGetParam(function, 1), i32Type, "initial_state_i32");
-    LLVMValueRef arguments[4] = {
-        LLVMConstNull(pointerType), manualReset, initialState, nameBuffer};
-    LLVMValueRef handle = LLVMBuildCall2(
-        builder, createEventAType, createEventA, arguments, 4, "handle");
+    LLVMValueRef nameBuffer = buildNullTerminatedCopy(context, builder, function, LLVMGetParam(function, 2));
+    LLVMValueRef manualReset = LLVMBuildZExt(builder, LLVMGetParam(function, 0), i32Type, "manual_reset_i32");
+    LLVMValueRef initialState = LLVMBuildZExt(builder, LLVMGetParam(function, 1), i32Type, "initial_state_i32");
+    LLVMValueRef arguments[4] = {LLVMConstNull(pointerType), manualReset, initialState, nameBuffer};
+    LLVMValueRef handle = LLVMBuildCall2(builder, createEventAType, createEventA, arguments, 4, "handle");
     LLVMBuildRet(builder, LLVMBuildPtrToInt(builder, handle, i64Type, "handle_as_int"));
     LLVMDisposeBuilder(builder);
     return true;
@@ -5759,11 +5101,7 @@ bool buildEventCreateNamed(
 // buildEventSet: `__nativesharp_event_set`, void(i64) over SetEvent(handle) -- signals the event.
 // BOOL result discarded (same "unchecked failure" discipline as ReleaseMutex/ReleaseSemaphore
 // above). Same null-handle guard as buildMutexUnlock.
-bool buildEventSet(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef setEvent,
-    LLVMTypeRef setEventType)
+bool buildEventSet(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef setEvent, LLVMTypeRef setEventType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
@@ -5782,8 +5120,8 @@ bool buildEventSet(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef handleAsInt = LLVMGetParam(function, 0);
-    LLVMValueRef isNullHandle = LLVMBuildICmp(
-        builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
+    LLVMValueRef isNullHandle =
+        LLVMBuildICmp(builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
     LLVMBuildCondBr(builder, isNullHandle, doneBlock, haveHandle);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
@@ -5803,11 +5141,7 @@ bool buildEventSet(
 // manual-reset event to non-signaled explicitly. Meaningless (but harmless -- Win32 defines it as
 // a safe no-op) on an auto-reset event, since Win32 already resets those automatically on release;
 // Event.ns documents this. Same null-handle guard and discarded-BOOL discipline as buildEventSet.
-bool buildEventReset(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef resetEvent,
-    LLVMTypeRef resetEventType)
+bool buildEventReset(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef resetEvent, LLVMTypeRef resetEventType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
@@ -5826,8 +5160,8 @@ bool buildEventReset(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef handleAsInt = LLVMGetParam(function, 0);
-    LLVMValueRef isNullHandle = LLVMBuildICmp(
-        builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
+    LLVMValueRef isNullHandle =
+        LLVMBuildICmp(builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
     LLVMBuildCondBr(builder, isNullHandle, doneBlock, haveHandle);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
@@ -5846,11 +5180,8 @@ bool buildEventReset(
 // buildEventClose: `__nativesharp_event_close`, void(i64) -- CloseHandle(handle), reusing the same
 // shared `closeHandle`/`closeHandleType` declaration every other Close wrapper in this file uses.
 // Same null-handle guard.
-bool buildEventClose(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef closeHandle,
-    LLVMTypeRef closeHandleType)
+bool buildEventClose(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef closeHandle,
+                     LLVMTypeRef closeHandleType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
@@ -5869,8 +5200,8 @@ bool buildEventClose(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef handleAsInt = LLVMGetParam(function, 0);
-    LLVMValueRef isNullHandle = LLVMBuildICmp(
-        builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
+    LLVMValueRef isNullHandle =
+        LLVMBuildICmp(builder, LLVMIntEQ, handleAsInt, LLVMConstInt(i64Type, 0, 0), "is_null_handle");
     LLVMBuildCondBr(builder, isNullHandle, doneBlock, haveHandle);
 
     LLVMPositionBuilderAtEnd(builder, haveHandle);
@@ -5892,11 +5223,8 @@ bool buildEventClose(
 // addresses. GetCurrentProcess() always returns the same pseudo-handle ((HANDLE)-1) by Win32
 // contract, so calling it fresh inside every wrapper that needs it (rather than caching it in a
 // global) costs nothing and keeps every wrapper trivially self-contained.
-bool buildProcessGetCurrentProcessId(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getCurrentProcessId,
-    LLVMTypeRef getCurrentProcessIdType)
+bool buildProcessGetCurrentProcessId(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getCurrentProcessId,
+                                     LLVMTypeRef getCurrentProcessIdType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
@@ -5915,13 +5243,9 @@ bool buildProcessGetCurrentProcessId(
     return true;
 }
 
-bool buildProcessGetWorkingSetSize(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getCurrentProcess,
-    LLVMTypeRef getCurrentProcessType,
-    LLVMValueRef getProcessMemoryInfo,
-    LLVMTypeRef getProcessMemoryInfoType)
+bool buildProcessGetWorkingSetSize(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getCurrentProcess,
+                                   LLVMTypeRef getCurrentProcessType, LLVMValueRef getProcessMemoryInfo,
+                                   LLVMTypeRef getProcessMemoryInfoType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -5938,8 +5262,8 @@ bool buildProcessGetWorkingSetSize(
     // PROCESS_MEMORY_COUNTERS is 72 bytes on x64: DWORD cb; DWORD PageFaultCount; then eight
     // SIZE_T fields, WorkingSetSize being the second one (byte offset 16). cb must be set to the
     // struct's own size before the call -- K32GetProcessMemoryInfo uses it to bound-check.
-    LLVMValueRef counters = LLVMBuildArrayAlloca(
-        builder, i8Type, LLVMConstInt(i64Type, 72, 0), "process_memory_counters");
+    LLVMValueRef counters =
+        LLVMBuildArrayAlloca(builder, i8Type, LLVMConstInt(i64Type, 72, 0), "process_memory_counters");
     LLVMValueRef cbIndex[1] = {LLVMConstInt(i64Type, 0, 0)};
     LLVMValueRef cbPointer = LLVMBuildGEP2(builder, i8Type, counters, cbIndex, 1, "cb_ptr");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 72, 0), cbPointer);
@@ -5958,13 +5282,9 @@ bool buildProcessGetWorkingSetSize(
 // each 8 bytes -- Win32 does not allow any of the four to be omitted, so both wrappers below
 // allocate all four (even though each one only reads one slot back) rather than sharing state
 // across two independent runtime functions.
-bool buildProcessGetKernelTime(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getCurrentProcess,
-    LLVMTypeRef getCurrentProcessType,
-    LLVMValueRef getProcessTimes,
-    LLVMTypeRef getProcessTimesType)
+bool buildProcessGetKernelTime(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getCurrentProcess,
+                               LLVMTypeRef getCurrentProcessType, LLVMValueRef getProcessTimes,
+                               LLVMTypeRef getProcessTimesType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
@@ -5989,13 +5309,9 @@ bool buildProcessGetKernelTime(
     return true;
 }
 
-bool buildProcessGetUserTime(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getCurrentProcess,
-    LLVMTypeRef getCurrentProcessType,
-    LLVMValueRef getProcessTimes,
-    LLVMTypeRef getProcessTimesType)
+bool buildProcessGetUserTime(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getCurrentProcess,
+                             LLVMTypeRef getCurrentProcessType, LLVMValueRef getProcessTimes,
+                             LLVMTypeRef getProcessTimesType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
@@ -6020,13 +5336,9 @@ bool buildProcessGetUserTime(
     return true;
 }
 
-bool buildProcessGetPriorityClass(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getCurrentProcess,
-    LLVMTypeRef getCurrentProcessType,
-    LLVMValueRef getPriorityClass,
-    LLVMTypeRef getPriorityClassType)
+bool buildProcessGetPriorityClass(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getCurrentProcess,
+                                  LLVMTypeRef getCurrentProcessType, LLVMValueRef getPriorityClass,
+                                  LLVMTypeRef getPriorityClassType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
@@ -6040,21 +5352,17 @@ bool buildProcessGetPriorityClass(
     LLVMPositionBuilderAtEnd(builder, entry);
     LLVMValueRef handle = LLVMBuildCall2(builder, getCurrentProcessType, getCurrentProcess, nullptr, 0, "handle");
     LLVMValueRef handleArguments[1] = {handle};
-    LLVMValueRef priorityClass = LLVMBuildCall2(
-        builder, getPriorityClassType, getPriorityClass, handleArguments, 1, "priority_class");
+    LLVMValueRef priorityClass =
+        LLVMBuildCall2(builder, getPriorityClassType, getPriorityClass, handleArguments, 1, "priority_class");
     LLVMValueRef priorityClass64 = LLVMBuildZExt(builder, priorityClass, i64Type, "priority_class64");
     LLVMBuildRet(builder, priorityClass64);
     LLVMDisposeBuilder(builder);
     return true;
 }
 
-bool buildProcessSetPriorityClass(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getCurrentProcess,
-    LLVMTypeRef getCurrentProcessType,
-    LLVMValueRef setPriorityClass,
-    LLVMTypeRef setPriorityClassType)
+bool buildProcessSetPriorityClass(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getCurrentProcess,
+                                  LLVMTypeRef getCurrentProcessType, LLVMValueRef setPriorityClass,
+                                  LLVMTypeRef setPriorityClassType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
@@ -6083,11 +5391,8 @@ bool buildProcessSetPriorityClass(
 // return value; each getter below calls it fresh -- SYSTEM_INFO never changes at runtime on a
 // given machine, so there is no correctness cost to re-querying it every time, and it keeps every
 // wrapper independent (same trade-off buildProcessGetKernelTime/UserTime make above).
-bool buildSystemInfoGetPageSize(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getSystemInfo,
-    LLVMTypeRef getSystemInfoType)
+bool buildSystemInfoGetPageSize(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getSystemInfo,
+                                LLVMTypeRef getSystemInfoType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -6114,18 +5419,14 @@ bool buildSystemInfoGetPageSize(
     return true;
 }
 
-bool buildSystemInfoGetProcessorArchitecture(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getSystemInfo,
-    LLVMTypeRef getSystemInfoType)
+bool buildSystemInfoGetProcessorArchitecture(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getSystemInfo,
+                                             LLVMTypeRef getSystemInfoType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i16Type = LLVMInt16TypeInContext(context);
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
-    LLVMValueRef function = LLVMAddFunction(
-        module, "__nativesharp_system_info_get_processor_architecture", type);
+    LLVMValueRef function = LLVMAddFunction(module, "__nativesharp_system_info_get_processor_architecture", type);
     if (function == nullptr)
     {
         return false;
@@ -6145,18 +5446,14 @@ bool buildSystemInfoGetProcessorArchitecture(
     return true;
 }
 
-bool buildSystemInfoGetAllocationGranularity(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getSystemInfo,
-    LLVMTypeRef getSystemInfoType)
+bool buildSystemInfoGetAllocationGranularity(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getSystemInfo,
+                                             LLVMTypeRef getSystemInfoType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
-    LLVMValueRef function = LLVMAddFunction(
-        module, "__nativesharp_system_info_get_allocation_granularity", type);
+    LLVMValueRef function = LLVMAddFunction(module, "__nativesharp_system_info_get_allocation_granularity", type);
     if (function == nullptr)
     {
         return false;
@@ -6169,8 +5466,8 @@ bool buildSystemInfoGetAllocationGranularity(
     LLVMBuildCall2(builder, getSystemInfoType, getSystemInfo, arguments, 1, "");
     // dwAllocationGranularity is a DWORD at byte offset 40 of SYSTEM_INFO.
     LLVMValueRef granularityIndex[1] = {LLVMConstInt(i64Type, 40, 0)};
-    LLVMValueRef granularityPointer = LLVMBuildGEP2(
-        builder, i8Type, info, granularityIndex, 1, "allocation_granularity_ptr");
+    LLVMValueRef granularityPointer =
+        LLVMBuildGEP2(builder, i8Type, info, granularityIndex, 1, "allocation_granularity_ptr");
     LLVMValueRef granularity = LLVMBuildLoad2(builder, i32Type, granularityPointer, "allocation_granularity");
     LLVMValueRef granularity64 = LLVMBuildZExt(builder, granularity, i64Type, "allocation_granularity64");
     LLVMBuildRet(builder, granularity64);
@@ -6181,18 +5478,14 @@ bool buildSystemInfoGetAllocationGranularity(
 // GlobalMemoryStatusEx requires dwLength to be set to sizeof(MEMORYSTATUSEX) (64 on x64) BEFORE
 // the call -- the one Win32 struct-out-param call in this entire runtime that needs a field
 // written before it is filled, not just read after.
-bool buildSystemInfoGetTotalPhysicalMemoryBytes(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef globalMemoryStatusEx,
-    LLVMTypeRef globalMemoryStatusExType)
+bool buildSystemInfoGetTotalPhysicalMemoryBytes(LLVMContextRef context, LLVMModuleRef module,
+                                                LLVMValueRef globalMemoryStatusEx, LLVMTypeRef globalMemoryStatusExType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
-    LLVMValueRef function = LLVMAddFunction(
-        module, "__nativesharp_system_info_get_total_physical_memory_bytes", type);
+    LLVMValueRef function = LLVMAddFunction(module, "__nativesharp_system_info_get_total_physical_memory_bytes", type);
     if (function == nullptr)
     {
         return false;
@@ -6214,18 +5507,16 @@ bool buildSystemInfoGetTotalPhysicalMemoryBytes(
     return true;
 }
 
-bool buildSystemInfoGetAvailablePhysicalMemoryBytes(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef globalMemoryStatusEx,
-    LLVMTypeRef globalMemoryStatusExType)
+bool buildSystemInfoGetAvailablePhysicalMemoryBytes(LLVMContextRef context, LLVMModuleRef module,
+                                                    LLVMValueRef globalMemoryStatusEx,
+                                                    LLVMTypeRef globalMemoryStatusExType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
-    LLVMValueRef function = LLVMAddFunction(
-        module, "__nativesharp_system_info_get_available_physical_memory_bytes", type);
+    LLVMValueRef function =
+        LLVMAddFunction(module, "__nativesharp_system_info_get_available_physical_memory_bytes", type);
     if (function == nullptr)
     {
         return false;
@@ -6247,18 +5538,14 @@ bool buildSystemInfoGetAvailablePhysicalMemoryBytes(
     return true;
 }
 
-bool buildSystemInfoGetMemoryLoadPercent(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef globalMemoryStatusEx,
-    LLVMTypeRef globalMemoryStatusExType)
+bool buildSystemInfoGetMemoryLoadPercent(LLVMContextRef context, LLVMModuleRef module,
+                                         LLVMValueRef globalMemoryStatusEx, LLVMTypeRef globalMemoryStatusExType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
-    LLVMValueRef function = LLVMAddFunction(
-        module, "__nativesharp_system_info_get_memory_load_percent", type);
+    LLVMValueRef function = LLVMAddFunction(module, "__nativesharp_system_info_get_memory_load_percent", type);
     if (function == nullptr)
     {
         return false;
@@ -6282,11 +5569,8 @@ bool buildSystemInfoGetMemoryLoadPercent(
 }
 
 // Stage 55.3 "Diagnostics".
-bool buildDebugIsDebuggerPresent(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef isDebuggerPresent,
-    LLVMTypeRef isDebuggerPresentType)
+bool buildDebugIsDebuggerPresent(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef isDebuggerPresent,
+                                 LLVMTypeRef isDebuggerPresentType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef type = functionType(i64Type, {});
@@ -6305,11 +5589,8 @@ bool buildDebugIsDebuggerPresent(
     return true;
 }
 
-bool buildDebugCaptureStackFrameCount(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef rtlCaptureStackBackTrace,
-    LLVMTypeRef rtlCaptureStackBackTraceType)
+bool buildDebugCaptureStackFrameCount(LLVMContextRef context, LLVMModuleRef module,
+                                      LLVMValueRef rtlCaptureStackBackTrace, LLVMTypeRef rtlCaptureStackBackTraceType)
 {
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -6329,21 +5610,18 @@ bool buildDebugCaptureStackFrameCount(
     // bytes on x64) is discarded the moment this call returns; RtlCaptureStackBackTrace still
     // performs a REAL stack walk, this just does not surface where it walked to.
     LLVMValueRef backTrace = LLVMBuildArrayAlloca(builder, pointerType, LLVMConstInt(i64Type, 62, 0), "back_trace");
-    LLVMValueRef arguments[4] = {
-        LLVMConstInt(i32Type, 0, 0), LLVMConstInt(i32Type, 62, 0), backTrace, LLVMConstNull(pointerType)};
-    LLVMValueRef frameCount = LLVMBuildCall2(
-        builder, rtlCaptureStackBackTraceType, rtlCaptureStackBackTrace, arguments, 4, "frame_count");
+    LLVMValueRef arguments[4] = {LLVMConstInt(i32Type, 0, 0), LLVMConstInt(i32Type, 62, 0), backTrace,
+                                 LLVMConstNull(pointerType)};
+    LLVMValueRef frameCount =
+        LLVMBuildCall2(builder, rtlCaptureStackBackTraceType, rtlCaptureStackBackTrace, arguments, 4, "frame_count");
     LLVMValueRef frameCount64 = LLVMBuildZExt(builder, frameCount, i64Type, "frame_count64");
     LLVMBuildRet(builder, frameCount64);
     LLVMDisposeBuilder(builder);
     return true;
 }
 
-bool buildDebugOutputString(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef outputDebugStringA,
-    LLVMTypeRef outputDebugStringAType)
+bool buildDebugOutputString(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef outputDebugStringA,
+                            LLVMTypeRef outputDebugStringAType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -6376,11 +5654,7 @@ bool buildDebugOutputString(
 // NativeSharp argument passes straight through with no conversion and the wrapper is a plain
 // call-then-return-void, same shape as buildMonitorPulse's single-pointer-in/void-out body just
 // with an i32 instead of a pointer.
-bool buildThreadSleep(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef sleep,
-    LLVMTypeRef sleepType)
+bool buildThreadSleep(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef sleep, LLVMTypeRef sleepType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -6412,13 +5686,8 @@ bool buildThreadSleep(
 // as a genuine builtin:bool (no dummy wrapping) -- a caller can tell success from failure, unlike
 // buildFileDelete/buildDirectoryCreate's discarded-BOOL discipline for the older, void-returning
 // File/Directory operations.
-bool buildFileCopy(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef copyFileA,
-    LLVMTypeRef copyFileAType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType)
+bool buildFileCopy(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef copyFileA, LLVMTypeRef copyFileAType,
+                   LLVMValueRef multiByteToWideChar, LLVMTypeRef multiByteToWideCharType)
 {
     LLVMTypeRef i1Type = LLVMInt1TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -6435,17 +5704,16 @@ bool buildFileCopy(
     LLVMValueRef sourceString = LLVMGetParam(function, 0);
     LLVMValueRef destString = LLVMGetParam(function, 1);
     LLVMValueRef overwriteI1 = LLVMGetParam(function, 2);
-    LLVMValueRef sourceBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, sourceString, multiByteToWideChar, multiByteToWideCharType);
-    LLVMValueRef destBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, destString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef sourceBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, sourceString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef destBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, destString, multiByteToWideChar, multiByteToWideCharType);
     // overwrite -> bFailIfExists is a polarity flip: bFailIfExists = NOT(overwrite).
     LLVMValueRef failIfExistsI1 = LLVMBuildNot(builder, overwriteI1, "fail_if_exists");
     LLVMValueRef failIfExistsI32 = LLVMBuildZExt(builder, failIfExistsI1, i32Type, "fail_if_exists_i32");
     LLVMValueRef arguments[3] = {sourceBuffer, destBuffer, failIfExistsI32};
     LLVMValueRef copyResult = LLVMBuildCall2(builder, copyFileAType, copyFileA, arguments, 3, "copy_result");
-    LLVMValueRef succeeded = LLVMBuildICmp(
-        builder, LLVMIntNE, copyResult, LLVMConstInt(i32Type, 0, 0), "succeeded");
+    LLVMValueRef succeeded = LLVMBuildICmp(builder, LLVMIntNE, copyResult, LLVMConstInt(i32Type, 0, 0), "succeeded");
     LLVMBuildRet(builder, succeeded);
     LLVMDisposeBuilder(builder);
     return true;
@@ -6460,13 +5728,8 @@ bool buildFileCopy(
 // (54.5) established for Semaphore.Wait/Event.Wait. Two independent null-terminated copies, same
 // shape as buildFileCopy above (minus the third boolean argument). Real BOOL result surfaced as a
 // genuine builtin:bool, same "succeeded" icmp idiom as buildFileCopy.
-bool buildMoveFile(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef moveFileA,
-    LLVMTypeRef moveFileAType,
-    LLVMValueRef multiByteToWideChar,
-    LLVMTypeRef multiByteToWideCharType)
+bool buildMoveFile(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef moveFileA, LLVMTypeRef moveFileAType,
+                   LLVMValueRef multiByteToWideChar, LLVMTypeRef multiByteToWideCharType)
 {
     LLVMTypeRef i1Type = LLVMInt1TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -6482,14 +5745,13 @@ bool buildMoveFile(
     LLVMPositionBuilderAtEnd(builder, entry);
     LLVMValueRef sourceString = LLVMGetParam(function, 0);
     LLVMValueRef destString = LLVMGetParam(function, 1);
-    LLVMValueRef sourceBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, sourceString, multiByteToWideChar, multiByteToWideCharType);
-    LLVMValueRef destBuffer = buildUtf16NullTerminatedCopy(
-        context, builder, destString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef sourceBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, sourceString, multiByteToWideChar, multiByteToWideCharType);
+    LLVMValueRef destBuffer =
+        buildUtf16NullTerminatedCopy(context, builder, destString, multiByteToWideChar, multiByteToWideCharType);
     LLVMValueRef arguments[2] = {sourceBuffer, destBuffer};
     LLVMValueRef moveResult = LLVMBuildCall2(builder, moveFileAType, moveFileA, arguments, 2, "move_result");
-    LLVMValueRef succeeded = LLVMBuildICmp(
-        builder, LLVMIntNE, moveResult, LLVMConstInt(i32Type, 0, 0), "succeeded");
+    LLVMValueRef succeeded = LLVMBuildICmp(builder, LLVMIntNE, moveResult, LLVMConstInt(i32Type, 0, 0), "succeeded");
     LLVMBuildRet(builder, succeeded);
     LLVMDisposeBuilder(builder);
     return true;
@@ -6537,25 +5799,21 @@ bool buildMoveFile(
 // ordering (Acquire/Release/Monotonic), because C#'s System.Threading.Interlocked family is
 // itself documented as providing full sequential consistency, and this compiler has no mechanism
 // yet for a NativeSharp author to request anything weaker.
-bool buildAtomicLoad(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    const char* functionName,
-    unsigned bitWidth)
+bool buildAtomicLoad(LLVMContextRef context, LLVMModuleRef module, const char* functionName, unsigned bitWidth)
 {
-    LLVMTypeRef valueType = bitWidth == 64
-        ? LLVMInt64TypeInContext(context)
-        : LLVMInt32TypeInContext(context);
+    LLVMTypeRef valueType = bitWidth == 64 ? LLVMInt64TypeInContext(context) : LLVMInt32TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef type = functionType(valueType, {pointerType});
     LLVMValueRef function = LLVMAddFunction(module, functionName, type);
-    if (function == nullptr) return false;
+    if (function == nullptr)
+    {
+        return false;
+    }
 
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, entry);
-    LLVMValueRef value = LLVMBuildLoad2(
-        builder, valueType, LLVMGetParam(function, 0), "atomic.load.value");
+    LLVMValueRef value = LLVMBuildLoad2(builder, valueType, LLVMGetParam(function, 0), "atomic.load.value");
     LLVMSetOrdering(value, LLVMAtomicOrderingSequentiallyConsistent);
     LLVMSetAlignment(value, bitWidth / 8U);
     LLVMBuildRet(builder, value);
@@ -6571,137 +5829,129 @@ LLVMValueRef int32Constant(LLVMTypeRef i32, std::uint64_t value)
     return LLVMConstInt(i32, value, 0);
 }
 
-bool buildHalfTruncate(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMTypeRef i16,
-    LLVMTypeRef i32,
-    LLVMTypeRef f16,
-    LLVMTypeRef f32)
+bool buildHalfTruncate(LLVMContextRef context, LLVMModuleRef module, LLVMTypeRef i16, LLVMTypeRef i32, LLVMTypeRef f16,
+                       LLVMTypeRef f32)
 {
     LLVMTypeRef truncType = functionType(f16, {f32});
     LLVMValueRef truncFunction = LLVMAddFunction(module, "__truncsfhf2", truncType);
-    if (truncFunction == nullptr) return false;
+    if (truncFunction == nullptr)
+    {
+        return false;
+    }
     LLVMBasicBlockRef truncEntry = LLVMAppendBasicBlockInContext(context, truncFunction, "entry");
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, truncEntry);
     LLVMValueRef bits = LLVMBuildBitCast(builder, LLVMGetParam(truncFunction, 0), i32, "bits");
-    LLVMValueRef sign = LLVMBuildAnd(builder,
-        LLVMBuildLShr(builder, bits, int32Constant(i32, 16), "sign.shift"),
-        int32Constant(i32, 0x8000), "sign");
-    LLVMValueRef exponent = LLVMBuildAnd(builder,
-        LLVMBuildLShr(builder, bits, int32Constant(i32, 23), "exp.shift"),
-        int32Constant(i32, 0xff), "exp");
+    LLVMValueRef sign = LLVMBuildAnd(builder, LLVMBuildLShr(builder, bits, int32Constant(i32, 16), "sign.shift"),
+                                     int32Constant(i32, 0x8000), "sign");
+    LLVMValueRef exponent = LLVMBuildAnd(builder, LLVMBuildLShr(builder, bits, int32Constant(i32, 23), "exp.shift"),
+                                         int32Constant(i32, 0xff), "exp");
     LLVMValueRef mantissa = LLVMBuildAnd(builder, bits, int32Constant(i32, 0x7fffff), "mantissa");
     LLVMValueRef halfExponent = LLVMBuildSub(builder, exponent, int32Constant(i32, 112), "half.exp");
-    LLVMValueRef retained = LLVMBuildAnd(builder,
-        LLVMBuildLShr(builder, mantissa, int32Constant(i32, 13), "retained.shift"),
-        int32Constant(i32, 1), "retained.bit");
-    LLVMValueRef roundedMantissa = LLVMBuildLShr(builder,
-        LLVMBuildAdd(builder, mantissa,
-            LLVMBuildAdd(builder, int32Constant(i32, 0xfff), retained, "round.bias"),
-            "rounded.source"),
+    LLVMValueRef retained =
+        LLVMBuildAnd(builder, LLVMBuildLShr(builder, mantissa, int32Constant(i32, 13), "retained.shift"),
+                     int32Constant(i32, 1), "retained.bit");
+    LLVMValueRef roundedMantissa = LLVMBuildLShr(
+        builder,
+        LLVMBuildAdd(builder, mantissa, LLVMBuildAdd(builder, int32Constant(i32, 0xfff), retained, "round.bias"),
+                     "rounded.source"),
         int32Constant(i32, 13), "rounded.mantissa");
-    LLVMValueRef normal = LLVMBuildOr(builder, sign,
-        LLVMBuildAdd(builder,
-            LLVMBuildShl(builder, halfExponent, int32Constant(i32, 10), "normal.exp"),
-            roundedMantissa, "normal.payload"), "normal");
-    LLVMValueRef shift = LLVMBuildSub(
-        builder, int32Constant(i32, 126), exponent, "subnormal.shift");
-    LLVMValueRef hiddenMantissa = LLVMBuildOr(
-        builder, mantissa, int32Constant(i32, 0x800000), "hidden.mantissa");
-    LLVMValueRef subnormalRound = LLVMBuildShl(builder, int32Constant(i32, 1),
-        LLVMBuildSub(builder, shift, int32Constant(i32, 1), "subnormal.round.shift"),
-        "subnormal.round");
-    LLVMValueRef subnormalPayload = LLVMBuildLShr(builder,
-        LLVMBuildAdd(builder, hiddenMantissa, subnormalRound, "subnormal.rounded"), shift, "subnormal.payload");
+    LLVMValueRef normal =
+        LLVMBuildOr(builder, sign,
+                    LLVMBuildAdd(builder, LLVMBuildShl(builder, halfExponent, int32Constant(i32, 10), "normal.exp"),
+                                 roundedMantissa, "normal.payload"),
+                    "normal");
+    LLVMValueRef shift = LLVMBuildSub(builder, int32Constant(i32, 126), exponent, "subnormal.shift");
+    LLVMValueRef hiddenMantissa = LLVMBuildOr(builder, mantissa, int32Constant(i32, 0x800000), "hidden.mantissa");
+    LLVMValueRef subnormalRound =
+        LLVMBuildShl(builder, int32Constant(i32, 1),
+                     LLVMBuildSub(builder, shift, int32Constant(i32, 1), "subnormal.round.shift"), "subnormal.round");
+    LLVMValueRef subnormalPayload =
+        LLVMBuildLShr(builder, LLVMBuildAdd(builder, hiddenMantissa, subnormalRound, "subnormal.rounded"), shift,
+                      "subnormal.payload");
     LLVMValueRef subnormal = LLVMBuildOr(builder, sign, subnormalPayload, "subnormal");
-    LLVMValueRef finiteLow = LLVMBuildSelect(builder,
-        LLVMBuildICmp(builder, LLVMIntULT, exponent, int32Constant(i32, 103), "underflows"),
-        sign, subnormal, "finite.low");
-    LLVMValueRef finite = LLVMBuildSelect(builder,
-        LLVMBuildICmp(builder, LLVMIntULT, exponent, int32Constant(i32, 113), "is.subnormal"),
-        finiteLow, normal, "finite");
-    LLVMValueRef infinity = LLVMBuildOr(
-        builder, sign, int32Constant(i32, 0x7c00), "infinity");
-    LLVMValueRef overflowed = LLVMBuildSelect(builder,
-        LLVMBuildICmp(builder, LLVMIntUGE, exponent, int32Constant(i32, 143), "overflows"),
-        infinity, finite, "overflowed");
-    LLVMValueRef nanPayload = LLVMBuildOr(builder,
-        LLVMBuildLShr(builder, mantissa, int32Constant(i32, 13), "nan.payload.shift"),
-        int32Constant(i32, 0x200), "nan.payload");
+    LLVMValueRef finiteLow =
+        LLVMBuildSelect(builder, LLVMBuildICmp(builder, LLVMIntULT, exponent, int32Constant(i32, 103), "underflows"),
+                        sign, subnormal, "finite.low");
+    LLVMValueRef finite =
+        LLVMBuildSelect(builder, LLVMBuildICmp(builder, LLVMIntULT, exponent, int32Constant(i32, 113), "is.subnormal"),
+                        finiteLow, normal, "finite");
+    LLVMValueRef infinity = LLVMBuildOr(builder, sign, int32Constant(i32, 0x7c00), "infinity");
+    LLVMValueRef overflowed =
+        LLVMBuildSelect(builder, LLVMBuildICmp(builder, LLVMIntUGE, exponent, int32Constant(i32, 143), "overflows"),
+                        infinity, finite, "overflowed");
+    LLVMValueRef nanPayload =
+        LLVMBuildOr(builder, LLVMBuildLShr(builder, mantissa, int32Constant(i32, 13), "nan.payload.shift"),
+                    int32Constant(i32, 0x200), "nan.payload");
     LLVMValueRef special = LLVMBuildOr(builder, infinity, nanPayload, "special");
-    LLVMValueRef result32 = LLVMBuildSelect(builder,
-        LLVMBuildICmp(builder, LLVMIntEQ, exponent, int32Constant(i32, 255), "is.special"),
-        special, overflowed, "half.bits.i32");
+    LLVMValueRef result32 =
+        LLVMBuildSelect(builder, LLVMBuildICmp(builder, LLVMIntEQ, exponent, int32Constant(i32, 255), "is.special"),
+                        special, overflowed, "half.bits.i32");
     LLVMValueRef result16 = LLVMBuildTrunc(builder, result32, i16, "half.bits");
     LLVMBuildRet(builder, LLVMBuildBitCast(builder, result16, f16, "half.value"));
     LLVMDisposeBuilder(builder);
     return true;
 }
 
-bool buildHalfExtend(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMTypeRef i1,
-    LLVMTypeRef i16,
-    LLVMTypeRef i32,
-    LLVMTypeRef f16,
-    LLVMTypeRef f32)
+bool buildHalfExtend(LLVMContextRef context, LLVMModuleRef module, LLVMTypeRef i1, LLVMTypeRef i16, LLVMTypeRef i32,
+                     LLVMTypeRef f16, LLVMTypeRef f32)
 {
     LLVMTypeRef extendType = functionType(f32, {f16});
     LLVMValueRef extendFunction = LLVMAddFunction(module, "__extendhfsf2", extendType);
-    if (extendFunction == nullptr) return false;
+    if (extendFunction == nullptr)
+    {
+        return false;
+    }
     LLVMBasicBlockRef extendEntry = LLVMAppendBasicBlockInContext(context, extendFunction, "entry");
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, extendEntry);
     LLVMValueRef halfBits16 = LLVMBuildBitCast(builder, LLVMGetParam(extendFunction, 0), i16, "half.bits");
     LLVMValueRef halfBits = LLVMBuildZExt(builder, halfBits16, i32, "half.bits.i32");
-    LLVMValueRef wideSign = LLVMBuildShl(builder,
-        LLVMBuildAnd(builder, halfBits, int32Constant(i32, 0x8000), "half.sign"),
-        int32Constant(i32, 16), "float.sign");
-    LLVMValueRef halfExp = LLVMBuildAnd(builder,
-        LLVMBuildLShr(builder, halfBits, int32Constant(i32, 10), "half.exp.shift"),
-        int32Constant(i32, 0x1f), "half.exp");
-    LLVMValueRef halfMantissa = LLVMBuildAnd(
-        builder, halfBits, int32Constant(i32, 0x3ff), "half.mantissa");
-    LLVMValueRef normalBits = LLVMBuildOr(builder, wideSign,
+    LLVMValueRef wideSign =
+        LLVMBuildShl(builder, LLVMBuildAnd(builder, halfBits, int32Constant(i32, 0x8000), "half.sign"),
+                     int32Constant(i32, 16), "float.sign");
+    LLVMValueRef halfExp =
+        LLVMBuildAnd(builder, LLVMBuildLShr(builder, halfBits, int32Constant(i32, 10), "half.exp.shift"),
+                     int32Constant(i32, 0x1f), "half.exp");
+    LLVMValueRef halfMantissa = LLVMBuildAnd(builder, halfBits, int32Constant(i32, 0x3ff), "half.mantissa");
+    LLVMValueRef normalBits = LLVMBuildOr(
+        builder, wideSign,
         LLVMBuildOr(builder,
-            LLVMBuildShl(builder,
-                LLVMBuildAdd(builder, halfExp, int32Constant(i32, 112), "float.exp"),
-                int32Constant(i32, 23), "float.exp.bits"),
-            LLVMBuildShl(builder, halfMantissa, int32Constant(i32, 13), "float.mantissa"),
-            "float.payload"), "normal.bits");
-    LLVMValueRef specialBits = LLVMBuildOr(builder, wideSign,
+                    LLVMBuildShl(builder, LLVMBuildAdd(builder, halfExp, int32Constant(i32, 112), "float.exp"),
+                                 int32Constant(i32, 23), "float.exp.bits"),
+                    LLVMBuildShl(builder, halfMantissa, int32Constant(i32, 13), "float.mantissa"), "float.payload"),
+        "normal.bits");
+    LLVMValueRef specialBits = LLVMBuildOr(
+        builder, wideSign,
         LLVMBuildOr(builder, int32Constant(i32, 0x7f800000),
-            LLVMBuildShl(builder, halfMantissa, int32Constant(i32, 13), "special.mantissa"),
-            "special.payload"), "special.bits");
+                    LLVMBuildShl(builder, halfMantissa, int32Constant(i32, 13), "special.mantissa"), "special.payload"),
+        "special.bits");
     LLVMTypeRef ctlzType = functionType(i32, {i32, i1});
     LLVMValueRef ctlz = LLVMAddFunction(module, "llvm.ctlz.i32", ctlzType);
     LLVMValueRef ctlzArgs[] = {halfMantissa, LLVMConstInt(i1, 0, 0)};
     LLVMValueRef leading = LLVMBuildCall2(builder, ctlzType, ctlz, ctlzArgs, 2, "leading.zeros");
-    LLVMValueRef normalizeShift = LLVMBuildSub(
-        builder, leading, int32Constant(i32, 21), "normalize.shift");
-    LLVMValueRef normalizedMantissa = LLVMBuildAnd(builder,
-        LLVMBuildShl(builder, halfMantissa, normalizeShift, "normalized.source"),
-        int32Constant(i32, 0x3ff), "normalized.mantissa");
-    LLVMValueRef subnormalBits = LLVMBuildOr(builder, wideSign,
+    LLVMValueRef normalizeShift = LLVMBuildSub(builder, leading, int32Constant(i32, 21), "normalize.shift");
+    LLVMValueRef normalizedMantissa =
+        LLVMBuildAnd(builder, LLVMBuildShl(builder, halfMantissa, normalizeShift, "normalized.source"),
+                     int32Constant(i32, 0x3ff), "normalized.mantissa");
+    LLVMValueRef subnormalBits = LLVMBuildOr(
+        builder, wideSign,
         LLVMBuildOr(builder,
-            LLVMBuildShl(builder,
-                LLVMBuildSub(builder, int32Constant(i32, 113), normalizeShift, "subnormal.exp"),
-                int32Constant(i32, 23), "subnormal.exp.bits"),
-            LLVMBuildShl(builder, normalizedMantissa, int32Constant(i32, 13), "subnormal.mantissa"),
-            "subnormal.float.payload"),
+                    LLVMBuildShl(builder,
+                                 LLVMBuildSub(builder, int32Constant(i32, 113), normalizeShift, "subnormal.exp"),
+                                 int32Constant(i32, 23), "subnormal.exp.bits"),
+                    LLVMBuildShl(builder, normalizedMantissa, int32Constant(i32, 13), "subnormal.mantissa"),
+                    "subnormal.float.payload"),
         "subnormal.float.bits");
-    LLVMValueRef zeroOrSubnormal = LLVMBuildSelect(builder,
-        LLVMBuildICmp(builder, LLVMIntEQ, halfMantissa, int32Constant(i32, 0), "is.zero"),
-        wideSign, subnormalBits, "zero.or.subnormal");
-    LLVMValueRef finiteBits = LLVMBuildSelect(builder,
-        LLVMBuildICmp(builder, LLVMIntEQ, halfExp, int32Constant(i32, 0), "exp.zero"),
-        zeroOrSubnormal, normalBits, "finite.bits");
-    LLVMValueRef floatBits = LLVMBuildSelect(builder,
-        LLVMBuildICmp(builder, LLVMIntEQ, halfExp, int32Constant(i32, 31), "exp.special"),
-        specialBits, finiteBits, "float.bits");
+    LLVMValueRef zeroOrSubnormal =
+        LLVMBuildSelect(builder, LLVMBuildICmp(builder, LLVMIntEQ, halfMantissa, int32Constant(i32, 0), "is.zero"),
+                        wideSign, subnormalBits, "zero.or.subnormal");
+    LLVMValueRef finiteBits =
+        LLVMBuildSelect(builder, LLVMBuildICmp(builder, LLVMIntEQ, halfExp, int32Constant(i32, 0), "exp.zero"),
+                        zeroOrSubnormal, normalBits, "finite.bits");
+    LLVMValueRef floatBits =
+        LLVMBuildSelect(builder, LLVMBuildICmp(builder, LLVMIntEQ, halfExp, int32Constant(i32, 31), "exp.special"),
+                        specialBits, finiteBits, "float.bits");
     LLVMBuildRet(builder, LLVMBuildBitCast(builder, floatBits, f32, "float.value"));
     LLVMDisposeBuilder(builder);
     return true;
@@ -6715,28 +5965,24 @@ bool buildHalfCompilerRtSupport(LLVMContextRef context, LLVMModuleRef module)
     LLVMTypeRef f16 = LLVMHalfTypeInContext(context);
     LLVMTypeRef f32 = LLVMFloatTypeInContext(context);
     return buildHalfTruncate(context, module, i16, i32, f16, f32) &&
-        buildHalfExtend(context, module, i1, i16, i32, f16, f32);
+           buildHalfExtend(context, module, i1, i16, i32, f16, f32);
 }
 
-bool buildAtomicStore(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    const char* functionName,
-    unsigned bitWidth)
+bool buildAtomicStore(LLVMContextRef context, LLVMModuleRef module, const char* functionName, unsigned bitWidth)
 {
-    LLVMTypeRef valueType = bitWidth == 64
-        ? LLVMInt64TypeInContext(context)
-        : LLVMInt32TypeInContext(context);
+    LLVMTypeRef valueType = bitWidth == 64 ? LLVMInt64TypeInContext(context) : LLVMInt32TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef type = functionType(LLVMVoidTypeInContext(context), {pointerType, valueType});
     LLVMValueRef function = LLVMAddFunction(module, functionName, type);
-    if (function == nullptr) return false;
+    if (function == nullptr)
+    {
+        return false;
+    }
 
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, entry);
-    LLVMValueRef store = LLVMBuildStore(
-        builder, LLVMGetParam(function, 1), LLVMGetParam(function, 0));
+    LLVMValueRef store = LLVMBuildStore(builder, LLVMGetParam(function, 1), LLVMGetParam(function, 0));
     LLVMSetOrdering(store, LLVMAtomicOrderingSequentiallyConsistent);
     LLVMSetAlignment(store, bitWidth / 8U);
     LLVMBuildRetVoid(builder);
@@ -6744,16 +5990,10 @@ bool buildAtomicStore(
     return true;
 }
 
-bool buildInterlockedIncrementOrDecrement(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    const char* functionName,
-    unsigned bitWidth,
-    bool isIncrement)
+bool buildInterlockedIncrementOrDecrement(LLVMContextRef context, LLVMModuleRef module, const char* functionName,
+                                          unsigned bitWidth, bool isIncrement)
 {
-    LLVMTypeRef valueType = bitWidth == 64
-        ? LLVMInt64TypeInContext(context)
-        : LLVMInt32TypeInContext(context);
+    LLVMTypeRef valueType = bitWidth == 64 ? LLVMInt64TypeInContext(context) : LLVMInt32TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef type = functionType(valueType, {pointerType});
     LLVMValueRef function = LLVMAddFunction(module, functionName, type);
@@ -6770,12 +6010,10 @@ bool buildInterlockedIncrementOrDecrement(
     // +1 for Increment, all-ones (two's-complement -1) for Decrement. LLVMAtomicRMWBinOpAdd with
     // a negative operand IS a subtract -- there is no separate "Sub" case needed here, which is
     // why LlvmCApi.h's LLVMAtomicRMWBinOp subset only lists Xchg and Add (see its own comment).
-    LLVMValueRef delta = isIncrement
-        ? LLVMConstInt(valueType, 1, 0)
-        : LLVMConstInt(valueType, static_cast<unsigned long long>(-1), 1);
-    LLVMValueRef oldValue = LLVMBuildAtomicRMW(
-        builder, LLVMAtomicRMWBinOpAdd, location, delta,
-        LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef delta =
+        isIncrement ? LLVMConstInt(valueType, 1, 0) : LLVMConstInt(valueType, static_cast<unsigned long long>(-1), 1);
+    LLVMValueRef oldValue = LLVMBuildAtomicRMW(builder, LLVMAtomicRMWBinOpAdd, location, delta,
+                                               LLVMAtomicOrderingSequentiallyConsistent, 0);
     // A raw atomicrmw instruction only ever hands back the OLD value (that is what the hardware
     // instruction itself produces) -- but Win32's InterlockedIncrement/Decrement, and C#'s
     // Interlocked.Increment/Decrement, are documented to return the NEW value (the value AFTER
@@ -6787,15 +6025,9 @@ bool buildInterlockedIncrementOrDecrement(
     return true;
 }
 
-bool buildInterlockedAdd(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    const char* functionName,
-    unsigned bitWidth)
+bool buildInterlockedAdd(LLVMContextRef context, LLVMModuleRef module, const char* functionName, unsigned bitWidth)
 {
-    LLVMTypeRef valueType = bitWidth == 64
-        ? LLVMInt64TypeInContext(context)
-        : LLVMInt32TypeInContext(context);
+    LLVMTypeRef valueType = bitWidth == 64 ? LLVMInt64TypeInContext(context) : LLVMInt32TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef type = functionType(valueType, {pointerType, valueType});
     LLVMValueRef function = LLVMAddFunction(module, functionName, type);
@@ -6810,9 +6042,8 @@ bool buildInterlockedAdd(
 
     LLVMValueRef location = LLVMGetParam(function, 0);
     LLVMValueRef value = LLVMGetParam(function, 1);
-    LLVMValueRef oldValue = LLVMBuildAtomicRMW(
-        builder, LLVMAtomicRMWBinOpAdd, location, value,
-        LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef oldValue = LLVMBuildAtomicRMW(builder, LLVMAtomicRMWBinOpAdd, location, value,
+                                               LLVMAtomicOrderingSequentiallyConsistent, 0);
     // Same story as Increment/Decrement above: atomicrmw hands back the OLD value, but C#'s
     // Interlocked.Add contract requires the NEW value -- computed here as old + value. This is
     // the exact same adjustment the originally-planned Win32 InterlockedExchangeAdd wrapper would
@@ -6825,15 +6056,9 @@ bool buildInterlockedAdd(
     return true;
 }
 
-bool buildInterlockedExchange(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    const char* functionName,
-    unsigned bitWidth)
+bool buildInterlockedExchange(LLVMContextRef context, LLVMModuleRef module, const char* functionName, unsigned bitWidth)
 {
-    LLVMTypeRef valueType = bitWidth == 64
-        ? LLVMInt64TypeInContext(context)
-        : LLVMInt32TypeInContext(context);
+    LLVMTypeRef valueType = bitWidth == 64 ? LLVMInt64TypeInContext(context) : LLVMInt32TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef type = functionType(valueType, {pointerType, valueType});
     LLVMValueRef function = LLVMAddFunction(module, functionName, type);
@@ -6848,9 +6073,8 @@ bool buildInterlockedExchange(
 
     LLVMValueRef location = LLVMGetParam(function, 0);
     LLVMValueRef value = LLVMGetParam(function, 1);
-    LLVMValueRef oldValue = LLVMBuildAtomicRMW(
-        builder, LLVMAtomicRMWBinOpXchg, location, value,
-        LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef oldValue = LLVMBuildAtomicRMW(builder, LLVMAtomicRMWBinOpXchg, location, value,
+                                               LLVMAtomicOrderingSequentiallyConsistent, 0);
     // Unlike Increment/Decrement/Add, Exchange's C# contract wants the OLD value directly -- the
     // atomicrmw instruction's own natural result -- so no adjustment is needed here at all.
     LLVMBuildRet(builder, oldValue);
@@ -6859,15 +6083,10 @@ bool buildInterlockedExchange(
     return true;
 }
 
-bool buildInterlockedCompareExchange(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    const char* functionName,
-    unsigned bitWidth)
+bool buildInterlockedCompareExchange(LLVMContextRef context, LLVMModuleRef module, const char* functionName,
+                                     unsigned bitWidth)
 {
-    LLVMTypeRef valueType = bitWidth == 64
-        ? LLVMInt64TypeInContext(context)
-        : LLVMInt32TypeInContext(context);
+    LLVMTypeRef valueType = bitWidth == 64 ? LLVMInt64TypeInContext(context) : LLVMInt32TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef type = functionType(valueType, {pointerType, valueType, valueType});
     LLVMValueRef function = LLVMAddFunction(module, functionName, type);
@@ -6887,9 +6106,9 @@ bool buildInterlockedCompareExchange(
     LLVMValueRef location = LLVMGetParam(function, 0);
     LLVMValueRef value = LLVMGetParam(function, 1);
     LLVMValueRef comparand = LLVMGetParam(function, 2);
-    LLVMValueRef resultPair = LLVMBuildAtomicCmpXchg(
-        builder, location, comparand, value,
-        LLVMAtomicOrderingSequentiallyConsistent, LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef resultPair =
+        LLVMBuildAtomicCmpXchg(builder, location, comparand, value, LLVMAtomicOrderingSequentiallyConsistent,
+                               LLVMAtomicOrderingSequentiallyConsistent, 0);
     // LLVMBuildAtomicCmpXchg's result is a `{ valueType, i1 }` aggregate -- the value that was
     // actually AT the location right before the swap attempt, plus whether the swap succeeded.
     // C#'s Interlocked.CompareExchange never exposes that success flag to the caller (callers
@@ -6902,112 +6121,74 @@ bool buildInterlockedCompareExchange(
     return true;
 }
 
-void buildPutsMeasure(
-    LLVMBuilderRef builder,
-    LLVMValueRef function,
-    LLVMTypeRef i8Type,
-    LLVMTypeRef i64Type,
-    LLVMTypeRef pointerType,
-    LLVMValueRef indexSlot,
-    LLVMBasicBlockRef measure,
-    LLVMBasicBlockRef advance,
-    LLVMBasicBlockRef measured,
-    LLVMBasicBlockRef failure)
+void buildPutsMeasure(LLVMBuilderRef builder, LLVMValueRef function, LLVMTypeRef i8Type, LLVMTypeRef i64Type,
+                      LLVMTypeRef pointerType, LLVMValueRef indexSlot, LLVMBasicBlockRef measure,
+                      LLVMBasicBlockRef advance, LLVMBasicBlockRef measured, LLVMBasicBlockRef failure)
 {
     LLVMValueRef text = LLVMGetParam(function, 0);
-    LLVMValueRef textIsNull = LLVMBuildICmp(
-        builder, LLVMIntEQ, text, LLVMConstNull(pointerType), "text_is_null");
+    LLVMValueRef textIsNull = LLVMBuildICmp(builder, LLVMIntEQ, text, LLVMConstNull(pointerType), "text_is_null");
     LLVMBuildCondBr(builder, textIsNull, failure, measure);
 
     LLVMPositionBuilderAtEnd(builder, measure);
     LLVMValueRef index = LLVMBuildLoad2(builder, i64Type, indexSlot, "index");
     LLVMValueRef indices[1] = {index};
-    LLVMValueRef characterPointer = LLVMBuildGEP2(
-        builder, i8Type, text, indices, 1, "character_ptr");
+    LLVMValueRef characterPointer = LLVMBuildGEP2(builder, i8Type, text, indices, 1, "character_ptr");
     LLVMValueRef character = LLVMBuildLoad2(builder, i8Type, characterPointer, "character");
-    LLVMValueRef terminator = LLVMBuildICmp(
-        builder, LLVMIntEQ, character, LLVMConstInt(i8Type, 0, 0), "terminator");
+    LLVMValueRef terminator = LLVMBuildICmp(builder, LLVMIntEQ, character, LLVMConstInt(i8Type, 0, 0), "terminator");
     LLVMBuildCondBr(builder, terminator, measured, advance);
 
     LLVMPositionBuilderAtEnd(builder, advance);
-    LLVMValueRef nextIndex = LLVMBuildAdd(
-        builder, index, LLVMConstInt(i64Type, 1, 0), "next_index");
+    LLVMValueRef nextIndex = LLVMBuildAdd(builder, index, LLVMConstInt(i64Type, 1, 0), "next_index");
     LLVMBuildStore(builder, nextIndex, indexSlot);
     LLVMBuildBr(builder, measure);
 }
 
-void buildPutsTextWrite(
-    LLVMBuilderRef builder,
-    LLVMValueRef function,
-    LLVMValueRef getStdHandle,
-    LLVMTypeRef getStdHandleType,
-    LLVMValueRef writeFile,
-    LLVMTypeRef writeFileType,
-    LLVMTypeRef i32Type,
-    LLVMTypeRef i64Type,
-    LLVMTypeRef pointerType,
-    LLVMValueRef indexSlot,
-    LLVMValueRef writtenSlot,
-    LLVMBasicBlockRef measured,
-    LLVMBasicBlockRef writeText,
-    LLVMBasicBlockRef writeNewline,
-    LLVMBasicBlockRef failure,
-    LLVMValueRef& handle)
+void buildPutsTextWrite(LLVMBuilderRef builder, LLVMValueRef function, LLVMValueRef getStdHandle,
+                        LLVMTypeRef getStdHandleType, LLVMValueRef writeFile, LLVMTypeRef writeFileType,
+                        LLVMTypeRef i32Type, LLVMTypeRef i64Type, LLVMTypeRef pointerType, LLVMValueRef indexSlot,
+                        LLVMValueRef writtenSlot, LLVMBasicBlockRef measured, LLVMBasicBlockRef writeText,
+                        LLVMBasicBlockRef writeNewline, LLVMBasicBlockRef failure, LLVMValueRef& handle)
 {
     LLVMPositionBuilderAtEnd(builder, measured);
     LLVMValueRef length64 = LLVMBuildLoad2(builder, i64Type, indexSlot, "length64");
-    LLVMValueRef tooLarge = LLVMBuildICmp(
-        builder, LLVMIntUGT, length64, LLVMConstInt(i64Type, 0xffffffffULL, 0), "too_large");
+    LLVMValueRef tooLarge =
+        LLVMBuildICmp(builder, LLVMIntUGT, length64, LLVMConstInt(i64Type, 0xffffffffULL, 0), "too_large");
     LLVMBuildCondBr(builder, tooLarge, failure, writeText);
 
     LLVMPositionBuilderAtEnd(builder, writeText);
     LLVMValueRef stdOutputCode = LLVMConstInt(i32Type, 0xfffffff5ULL, 0);
     LLVMValueRef handleArguments[1] = {stdOutputCode};
-    handle = LLVMBuildCall2(
-        builder, getStdHandleType, getStdHandle, handleArguments, 1, "stdout_handle");
+    handle = LLVMBuildCall2(builder, getStdHandleType, getStdHandle, handleArguments, 1, "stdout_handle");
     LLVMValueRef length32 = LLVMBuildTrunc(builder, length64, i32Type, "length32");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0, 0), writtenSlot);
-    LLVMValueRef writeArguments[5] = {
-        handle, LLVMGetParam(function, 0), length32, writtenSlot, LLVMConstNull(pointerType)};
-    LLVMValueRef writeResult = LLVMBuildCall2(
-        builder, writeFileType, writeFile, writeArguments, 5, "write_result");
+    LLVMValueRef writeArguments[5] = {handle, LLVMGetParam(function, 0), length32, writtenSlot,
+                                      LLVMConstNull(pointerType)};
+    LLVMValueRef writeResult = LLVMBuildCall2(builder, writeFileType, writeFile, writeArguments, 5, "write_result");
     LLVMValueRef written = LLVMBuildLoad2(builder, i32Type, writtenSlot, "written");
-    LLVMValueRef writeSucceeded = LLVMBuildICmp(
-        builder, LLVMIntNE, writeResult, LLVMConstInt(i32Type, 0, 0), "write_succeeded");
-    LLVMValueRef fullWrite = LLVMBuildICmp(
-        builder, LLVMIntEQ, written, length32, "full_write");
+    LLVMValueRef writeSucceeded =
+        LLVMBuildICmp(builder, LLVMIntNE, writeResult, LLVMConstInt(i32Type, 0, 0), "write_succeeded");
+    LLVMValueRef fullWrite = LLVMBuildICmp(builder, LLVMIntEQ, written, length32, "full_write");
     LLVMValueRef textOk = LLVMBuildAnd(builder, writeSucceeded, fullWrite, "text_ok");
     LLVMBuildCondBr(builder, textOk, writeNewline, failure);
 }
 
-void buildPutsNewline(
-    LLVMBuilderRef builder,
-    LLVMValueRef handle,
-    LLVMValueRef writeFile,
-    LLVMTypeRef writeFileType,
-    LLVMTypeRef i32Type,
-    LLVMTypeRef pointerType,
-    LLVMValueRef writtenSlot,
-    LLVMBasicBlockRef writeNewline,
-    LLVMBasicBlockRef success,
-    LLVMBasicBlockRef failure)
+void buildPutsNewline(LLVMBuilderRef builder, LLVMValueRef handle, LLVMValueRef writeFile, LLVMTypeRef writeFileType,
+                      LLVMTypeRef i32Type, LLVMTypeRef pointerType, LLVMValueRef writtenSlot,
+                      LLVMBasicBlockRef writeNewline, LLVMBasicBlockRef success, LLVMBasicBlockRef failure)
 {
     LLVMPositionBuilderAtEnd(builder, writeNewline);
     LLVMValueRef newline = LLVMBuildGlobalStringPtr(builder, "\r\n", "newline");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0, 0), writtenSlot);
-    LLVMValueRef newlineArguments[5] = {
-        handle, newline, LLVMConstInt(i32Type, 2, 0),
-        writtenSlot, LLVMConstNull(pointerType)};
-    LLVMValueRef newlineResult = LLVMBuildCall2(
-        builder, writeFileType, writeFile, newlineArguments, 5, "newline_result");
-    LLVMValueRef newlineWritten = LLVMBuildLoad2(
-        builder, i32Type, writtenSlot, "newline_written");
-    LLVMValueRef newlineSucceeded = LLVMBuildICmp(
-        builder, LLVMIntNE, newlineResult, LLVMConstInt(i32Type, 0, 0), "newline_succeeded");
-    LLVMValueRef fullNewline = LLVMBuildICmp(
-        builder, LLVMIntEQ, newlineWritten, LLVMConstInt(i32Type, 2, 0), "full_newline");
-    LLVMValueRef newlineOk = LLVMBuildAnd(
-        builder, newlineSucceeded, fullNewline, "newline_ok");
+    LLVMValueRef newlineArguments[5] = {handle, newline, LLVMConstInt(i32Type, 2, 0), writtenSlot,
+                                        LLVMConstNull(pointerType)};
+    LLVMValueRef newlineResult =
+        LLVMBuildCall2(builder, writeFileType, writeFile, newlineArguments, 5, "newline_result");
+    LLVMValueRef newlineWritten = LLVMBuildLoad2(builder, i32Type, writtenSlot, "newline_written");
+    LLVMValueRef newlineSucceeded =
+        LLVMBuildICmp(builder, LLVMIntNE, newlineResult, LLVMConstInt(i32Type, 0, 0), "newline_succeeded");
+    LLVMValueRef fullNewline =
+        LLVMBuildICmp(builder, LLVMIntEQ, newlineWritten, LLVMConstInt(i32Type, 2, 0), "full_newline");
+    LLVMValueRef newlineOk = LLVMBuildAnd(builder, newlineSucceeded, fullNewline, "newline_ok");
     LLVMBuildCondBr(builder, newlineOk, success, failure);
 
     LLVMPositionBuilderAtEnd(builder, success);
@@ -7017,13 +6198,8 @@ void buildPutsNewline(
     LLVMBuildRet(builder, LLVMConstInt(i32Type, 0xffffffffULL, 0));
 }
 
-bool buildPuts(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getStdHandle,
-    LLVMTypeRef getStdHandleType,
-    LLVMValueRef writeFile,
-    LLVMTypeRef writeFileType)
+bool buildPuts(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getStdHandle, LLVMTypeRef getStdHandleType,
+               LLVMValueRef writeFile, LLVMTypeRef writeFileType)
 {
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -7050,29 +6226,19 @@ bool buildPuts(
     LLVMValueRef indexSlot = LLVMBuildAlloca(builder, i64Type, "index_slot");
     LLVMValueRef writtenSlot = LLVMBuildAlloca(builder, i32Type, "written_slot");
     LLVMBuildStore(builder, LLVMConstInt(i64Type, 0, 0), indexSlot);
-    buildPutsMeasure(
-        builder, function, i8Type, i64Type, pointerType,
-        indexSlot, measure, advance, measured, failure);
+    buildPutsMeasure(builder, function, i8Type, i64Type, pointerType, indexSlot, measure, advance, measured, failure);
     LLVMValueRef handle = nullptr;
-    buildPutsTextWrite(
-        builder, function, getStdHandle, getStdHandleType, writeFile, writeFileType,
-        i32Type, i64Type, pointerType, indexSlot, writtenSlot,
-        measured, writeText, writeNewline, failure, handle);
-    buildPutsNewline(
-        builder, handle, writeFile, writeFileType, i32Type, pointerType,
-        writtenSlot, writeNewline, success, failure);
+    buildPutsTextWrite(builder, function, getStdHandle, getStdHandleType, writeFile, writeFileType, i32Type, i64Type,
+                       pointerType, indexSlot, writtenSlot, measured, writeText, writeNewline, failure, handle);
+    buildPutsNewline(builder, handle, writeFile, writeFileType, i32Type, pointerType, writtenSlot, writeNewline,
+                     success, failure);
 
     LLVMDisposeBuilder(builder);
     return true;
 }
 
-bool buildEhInit(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef tlsIndex,
-    LLVMValueRef tlsAlloc,
-    LLVMTypeRef tlsAllocType,
-    LLVMValueRef& functionOut)
+bool buildEhInit(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef tlsIndex, LLVMValueRef tlsAlloc,
+                 LLVMTypeRef tlsAllocType, LLVMValueRef& functionOut)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef type = functionType(i32Type, {});
@@ -7092,22 +6258,14 @@ bool buildEhInit(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef index = LLVMBuildLoad2(builder, i32Type, tlsIndex, "tls_index");
-    LLVMValueRef uninitialized = LLVMBuildICmp(
-        builder,
-        LLVMIntEQ,
-        index,
-        LLVMConstInt(i32Type, kTlsOutOfIndexes, 0),
-        "tls_uninitialized");
+    LLVMValueRef uninitialized =
+        LLVMBuildICmp(builder, LLVMIntEQ, index, LLVMConstInt(i32Type, kTlsOutOfIndexes, 0), "tls_uninitialized");
     LLVMBuildCondBr(builder, uninitialized, allocate, success);
 
     LLVMPositionBuilderAtEnd(builder, allocate);
     LLVMValueRef newIndex = LLVMBuildCall2(builder, tlsAllocType, tlsAlloc, nullptr, 0, "new_tls_index");
-    LLVMValueRef allocationFailed = LLVMBuildICmp(
-        builder,
-        LLVMIntEQ,
-        newIndex,
-        LLVMConstInt(i32Type, kTlsOutOfIndexes, 0),
-        "tls_allocation_failed");
+    LLVMValueRef allocationFailed = LLVMBuildICmp(builder, LLVMIntEQ, newIndex,
+                                                  LLVMConstInt(i32Type, kTlsOutOfIndexes, 0), "tls_allocation_failed");
     LLVMBuildCondBr(builder, allocationFailed, failure, allocated);
 
     LLVMPositionBuilderAtEnd(builder, allocated);
@@ -7124,12 +6282,8 @@ bool buildEhInit(
     return true;
 }
 
-bool buildExceptionCurrent(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef tlsIndex,
-    LLVMValueRef tlsGetValue,
-    LLVMTypeRef tlsGetValueType)
+bool buildExceptionCurrent(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef tlsIndex,
+                           LLVMValueRef tlsGetValue, LLVMTypeRef tlsGetValueType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -7147,23 +6301,13 @@ bool buildExceptionCurrent(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef index = LLVMBuildLoad2(builder, i32Type, tlsIndex, "tls_index");
-    LLVMValueRef uninitialized = LLVMBuildICmp(
-        builder,
-        LLVMIntEQ,
-        index,
-        LLVMConstInt(i32Type, kTlsOutOfIndexes, 0),
-        "tls_uninitialized");
+    LLVMValueRef uninitialized =
+        LLVMBuildICmp(builder, LLVMIntEQ, index, LLVMConstInt(i32Type, kTlsOutOfIndexes, 0), "tls_uninitialized");
     LLVMBuildCondBr(builder, uninitialized, noValue, loadValue);
 
     LLVMPositionBuilderAtEnd(builder, loadValue);
     LLVMValueRef arguments[1] = {index};
-    LLVMValueRef current = LLVMBuildCall2(
-        builder,
-        tlsGetValueType,
-        tlsGetValue,
-        arguments,
-        1,
-        "current_exception");
+    LLVMValueRef current = LLVMBuildCall2(builder, tlsGetValueType, tlsGetValue, arguments, 1, "current_exception");
     LLVMBuildRet(builder, current);
 
     LLVMPositionBuilderAtEnd(builder, noValue);
@@ -7173,12 +6317,8 @@ bool buildExceptionCurrent(
     return true;
 }
 
-bool buildExceptionClear(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef tlsIndex,
-    LLVMValueRef tlsSetValue,
-    LLVMTypeRef tlsSetValueType)
+bool buildExceptionClear(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef tlsIndex, LLVMValueRef tlsSetValue,
+                         LLVMTypeRef tlsSetValueType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
@@ -7197,12 +6337,8 @@ bool buildExceptionClear(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef index = LLVMBuildLoad2(builder, i32Type, tlsIndex, "tls_index");
-    LLVMValueRef uninitialized = LLVMBuildICmp(
-        builder,
-        LLVMIntEQ,
-        index,
-        LLVMConstInt(i32Type, kTlsOutOfIndexes, 0),
-        "tls_uninitialized");
+    LLVMValueRef uninitialized =
+        LLVMBuildICmp(builder, LLVMIntEQ, index, LLVMConstInt(i32Type, kTlsOutOfIndexes, 0), "tls_uninitialized");
     LLVMBuildCondBr(builder, uninitialized, done, clear);
 
     LLVMPositionBuilderAtEnd(builder, clear);
@@ -7217,47 +6353,32 @@ bool buildExceptionClear(
     return true;
 }
 
-void buildThrowBody(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef function,
-    LLVMValueRef tlsIndex,
-    LLVMValueRef ehInit,
-    LLVMTypeRef ehInitType,
-    LLVMValueRef tlsSetValue,
-    LLVMTypeRef tlsSetValueType,
-    LLVMValueRef raiseException,
-    LLVMTypeRef raiseExceptionType,
-    LLVMValueRef exitProcess,
-    LLVMTypeRef exitProcessType,
-    LLVMBasicBlockRef publish,
-    LLVMBasicBlockRef raise,
-    LLVMBasicBlockRef failed)
+void buildThrowBody(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef function, LLVMValueRef tlsIndex,
+                    LLVMValueRef ehInit, LLVMTypeRef ehInitType, LLVMValueRef tlsSetValue, LLVMTypeRef tlsSetValueType,
+                    LLVMValueRef raiseException, LLVMTypeRef raiseExceptionType, LLVMValueRef exitProcess,
+                    LLVMTypeRef exitProcessType, LLVMBasicBlockRef publish, LLVMBasicBlockRef raise,
+                    LLVMBasicBlockRef failed)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
     LLVMValueRef initialized = LLVMBuildCall2(builder, ehInitType, ehInit, nullptr, 0, "eh_initialized");
-    LLVMValueRef initOk = LLVMBuildICmp(
-        builder, LLVMIntNE, initialized, LLVMConstInt(i32Type, 0, 0), "eh_init_ok");
+    LLVMValueRef initOk = LLVMBuildICmp(builder, LLVMIntNE, initialized, LLVMConstInt(i32Type, 0, 0), "eh_init_ok");
     LLVMBuildCondBr(builder, initOk, publish, failed);
     LLVMPositionBuilderAtEnd(builder, publish);
     LLVMValueRef index = LLVMBuildLoad2(builder, i32Type, tlsIndex, "tls_index");
     LLVMValueRef exception = LLVMGetParam(function, 0);
     LLVMValueRef tlsArguments[2] = {index, exception};
-    LLVMValueRef published = LLVMBuildCall2(
-        builder, tlsSetValueType, tlsSetValue, tlsArguments, 2, "exception_published");
-    LLVMValueRef publishOk = LLVMBuildICmp(
-        builder, LLVMIntNE, published, LLVMConstInt(i32Type, 0, 0), "exception_publish_ok");
+    LLVMValueRef published =
+        LLVMBuildCall2(builder, tlsSetValueType, tlsSetValue, tlsArguments, 2, "exception_published");
+    LLVMValueRef publishOk =
+        LLVMBuildICmp(builder, LLVMIntNE, published, LLVMConstInt(i32Type, 0, 0), "exception_publish_ok");
     LLVMBuildCondBr(builder, publishOk, raise, failed);
     LLVMPositionBuilderAtEnd(builder, raise);
     LLVMValueRef parameterSlot = LLVMBuildAlloca(builder, i64Type, "exception_parameter");
     LLVMValueRef exceptionAddress = LLVMBuildPtrToInt(builder, exception, i64Type, "exception_address");
     LLVMBuildStore(builder, exceptionAddress, parameterSlot);
-    LLVMValueRef raiseArguments[4] = {
-        LLVMConstInt(i32Type, kNativeSharpExceptionCode, 0),
-        LLVMConstInt(i32Type, 1, 0),
-        LLVMConstInt(i32Type, 1, 0),
-        parameterSlot};
+    LLVMValueRef raiseArguments[4] = {LLVMConstInt(i32Type, kNativeSharpExceptionCode, 0), LLVMConstInt(i32Type, 1, 0),
+                                      LLVMConstInt(i32Type, 1, 0), parameterSlot};
     LLVMBuildCall2(builder, raiseExceptionType, raiseException, raiseArguments, 4, "");
     LLVMBuildUnreachable(builder);
     LLVMPositionBuilderAtEnd(builder, failed);
@@ -7266,18 +6387,10 @@ void buildThrowBody(
     LLVMBuildUnreachable(builder);
 }
 
-bool buildThrow(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef tlsIndex,
-    LLVMValueRef ehInit,
-    LLVMTypeRef ehInitType,
-    LLVMValueRef tlsSetValue,
-    LLVMTypeRef tlsSetValueType,
-    LLVMValueRef raiseException,
-    LLVMTypeRef raiseExceptionType,
-    LLVMValueRef exitProcess,
-    LLVMTypeRef exitProcessType)
+bool buildThrow(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef tlsIndex, LLVMValueRef ehInit,
+                LLVMTypeRef ehInitType, LLVMValueRef tlsSetValue, LLVMTypeRef tlsSetValueType,
+                LLVMValueRef raiseException, LLVMTypeRef raiseExceptionType, LLVMValueRef exitProcess,
+                LLVMTypeRef exitProcessType)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -7294,32 +6407,18 @@ bool buildThrow(
     LLVMBasicBlockRef failed = LLVMAppendBasicBlockInContext(context, function, "tls_failed");
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, entry);
-    buildThrowBody(
-        context, builder, function, tlsIndex, ehInit, ehInitType, tlsSetValue,
-        tlsSetValueType, raiseException, raiseExceptionType, exitProcess, exitProcessType,
-        publish, raise, failed);
+    buildThrowBody(context, builder, function, tlsIndex, ehInit, ehInitType, tlsSetValue, tlsSetValueType,
+                   raiseException, raiseExceptionType, exitProcess, exitProcessType, publish, raise, failed);
 
     LLVMDisposeBuilder(builder);
     return true;
 }
 
-void buildEhFilterPayload(
-    LLVMContextRef context,
-    LLVMBuilderRef builder,
-    LLVMValueRef function,
-    LLVMValueRef exceptionRecord,
-    LLVMValueRef tlsIndex,
-    LLVMValueRef ehInit,
-    LLVMTypeRef ehInitType,
-    LLVMValueRef tlsSetValue,
-    LLVMTypeRef tlsSetValueType,
-    LLVMTypeRef i32Type,
-    LLVMTypeRef i64Type,
-    LLVMTypeRef i8Type,
-    LLVMTypeRef pointerType,
-    LLVMBasicBlockRef checkPayload,
-    LLVMBasicBlockRef publish,
-    LLVMBasicBlockRef reject)
+void buildEhFilterPayload(LLVMContextRef context, LLVMBuilderRef builder, LLVMValueRef function,
+                          LLVMValueRef exceptionRecord, LLVMValueRef tlsIndex, LLVMValueRef ehInit,
+                          LLVMTypeRef ehInitType, LLVMValueRef tlsSetValue, LLVMTypeRef tlsSetValueType,
+                          LLVMTypeRef i32Type, LLVMTypeRef i64Type, LLVMTypeRef i8Type, LLVMTypeRef pointerType,
+                          LLVMBasicBlockRef checkPayload, LLVMBasicBlockRef publish, LLVMBasicBlockRef reject)
 {
     // EXCEPTION_RECORD on Win64 stores NumberParameters at byte 24 and the first ULONG_PTR at
     // byte 32. __nativesharp_throw already places the object address there. Importing it here is
@@ -7328,39 +6427,31 @@ void buildEhFilterPayload(
     // consumer's catch even though Windows transported the pointer in the SEH record.
     LLVMPositionBuilderAtEnd(builder, checkPayload);
     LLVMValueRef parameterCountIndex = LLVMConstInt(i64Type, 24, 0);
-    LLVMValueRef parameterCountAddress = LLVMBuildGEP2(
-        builder, i8Type, exceptionRecord, &parameterCountIndex, 1,
-        "exception_parameter_count_addr");
-    LLVMValueRef parameterCount = LLVMBuildLoad2(
-        builder, i32Type, parameterCountAddress, "exception_parameter_count");
-    LLVMValueRef hasPayload = LLVMBuildICmp(
-        builder, LLVMIntUGE, parameterCount, LLVMConstInt(i32Type, 1, 0),
-        "exception_has_object_payload");
+    LLVMValueRef parameterCountAddress =
+        LLVMBuildGEP2(builder, i8Type, exceptionRecord, &parameterCountIndex, 1, "exception_parameter_count_addr");
+    LLVMValueRef parameterCount = LLVMBuildLoad2(builder, i32Type, parameterCountAddress, "exception_parameter_count");
+    LLVMValueRef hasPayload =
+        LLVMBuildICmp(builder, LLVMIntUGE, parameterCount, LLVMConstInt(i32Type, 1, 0), "exception_has_object_payload");
     LLVMBuildCondBr(builder, hasPayload, publish, reject);
 
     LLVMPositionBuilderAtEnd(builder, publish);
-    LLVMValueRef initialized = LLVMBuildCall2(
-        builder, ehInitType, ehInit, nullptr, 0, "filter_eh_init");
-    LLVMValueRef initOk = LLVMBuildICmp(
-        builder, LLVMIntNE, initialized, LLVMConstInt(i32Type, 0, 0), "filter_eh_init_ok");
-    LLVMBasicBlockRef storePayload =
-        LLVMAppendBasicBlockInContext(context, function, "store_payload");
+    LLVMValueRef initialized = LLVMBuildCall2(builder, ehInitType, ehInit, nullptr, 0, "filter_eh_init");
+    LLVMValueRef initOk =
+        LLVMBuildICmp(builder, LLVMIntNE, initialized, LLVMConstInt(i32Type, 0, 0), "filter_eh_init_ok");
+    LLVMBasicBlockRef storePayload = LLVMAppendBasicBlockInContext(context, function, "store_payload");
     LLVMBuildCondBr(builder, initOk, storePayload, reject);
 
     LLVMPositionBuilderAtEnd(builder, storePayload);
     LLVMValueRef payloadIndex = LLVMConstInt(i64Type, 32, 0);
-    LLVMValueRef payloadAddress = LLVMBuildGEP2(
-        builder, i8Type, exceptionRecord, &payloadIndex, 1, "exception_payload_addr");
-    LLVMValueRef payloadBits = LLVMBuildLoad2(
-        builder, i64Type, payloadAddress, "exception_payload_bits");
-    LLVMValueRef payloadObject = LLVMBuildIntToPtr(
-        builder, payloadBits, pointerType, "exception_payload_object");
+    LLVMValueRef payloadAddress =
+        LLVMBuildGEP2(builder, i8Type, exceptionRecord, &payloadIndex, 1, "exception_payload_addr");
+    LLVMValueRef payloadBits = LLVMBuildLoad2(builder, i64Type, payloadAddress, "exception_payload_bits");
+    LLVMValueRef payloadObject = LLVMBuildIntToPtr(builder, payloadBits, pointerType, "exception_payload_object");
     LLVMValueRef index = LLVMBuildLoad2(builder, i32Type, tlsIndex, "filter_tls_index");
     LLVMValueRef tlsArguments[2] = {index, payloadObject};
-    LLVMValueRef stored = LLVMBuildCall2(
-        builder, tlsSetValueType, tlsSetValue, tlsArguments, 2, "filter_exception_published");
-    LLVMValueRef storeOk = LLVMBuildICmp(
-        builder, LLVMIntNE, stored, LLVMConstInt(i32Type, 0, 0), "filter_publish_ok");
+    LLVMValueRef stored =
+        LLVMBuildCall2(builder, tlsSetValueType, tlsSetValue, tlsArguments, 2, "filter_exception_published");
+    LLVMValueRef storeOk = LLVMBuildICmp(builder, LLVMIntNE, stored, LLVMConstInt(i32Type, 0, 0), "filter_publish_ok");
     LLVMValueRef result = LLVMBuildZExt(builder, storeOk, i32Type, "filter_result");
     LLVMBuildRet(builder, result);
 
@@ -7368,14 +6459,8 @@ void buildEhFilterPayload(
     LLVMBuildRet(builder, LLVMConstInt(i32Type, 0, 0));
 }
 
-bool buildEhFilter(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef tlsIndex,
-    LLVMValueRef ehInit,
-    LLVMTypeRef ehInitType,
-    LLVMValueRef tlsSetValue,
-    LLVMTypeRef tlsSetValueType)
+bool buildEhFilter(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef tlsIndex, LLVMValueRef ehInit,
+                   LLVMTypeRef ehInitType, LLVMValueRef tlsSetValue, LLVMTypeRef tlsSetValueType)
 {
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
@@ -7398,47 +6483,29 @@ bool buildEhFilter(
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef exceptionPointers = LLVMGetParam(function, 0);
-    LLVMValueRef pointersNull = LLVMBuildICmp(
-        builder,
-        LLVMIntEQ,
-        exceptionPointers,
-        LLVMConstNull(pointerType),
-        "exception_pointers_null");
+    LLVMValueRef pointersNull =
+        LLVMBuildICmp(builder, LLVMIntEQ, exceptionPointers, LLVMConstNull(pointerType), "exception_pointers_null");
     LLVMBuildCondBr(builder, pointersNull, reject, loadRecord);
 
     LLVMPositionBuilderAtEnd(builder, loadRecord);
-    LLVMValueRef exceptionRecord = LLVMBuildLoad2(
-        builder,
-        pointerType,
-        exceptionPointers,
-        "exception_record");
-    LLVMValueRef recordNull = LLVMBuildICmp(
-        builder,
-        LLVMIntEQ,
-        exceptionRecord,
-        LLVMConstNull(pointerType),
-        "exception_record_null");
+    LLVMValueRef exceptionRecord = LLVMBuildLoad2(builder, pointerType, exceptionPointers, "exception_record");
+    LLVMValueRef recordNull =
+        LLVMBuildICmp(builder, LLVMIntEQ, exceptionRecord, LLVMConstNull(pointerType), "exception_record_null");
     LLVMBuildCondBr(builder, recordNull, reject, checkCode);
 
     LLVMPositionBuilderAtEnd(builder, checkCode);
     LLVMValueRef code = LLVMBuildLoad2(builder, i32Type, exceptionRecord, "exception_code");
     LLVMValueRef nativeSharp = LLVMBuildICmp(
-        builder,
-        LLVMIntEQ,
-        code,
-        LLVMConstInt(i32Type, kNativeSharpExceptionCode, 0),
-        "is_nativesharp_exception");
+        builder, LLVMIntEQ, code, LLVMConstInt(i32Type, kNativeSharpExceptionCode, 0), "is_nativesharp_exception");
     LLVMBuildCondBr(builder, nativeSharp, checkPayload, reject);
 
-    buildEhFilterPayload(
-        context, builder, function, exceptionRecord, tlsIndex, ehInit, ehInitType,
-        tlsSetValue, tlsSetValueType, i32Type, i64Type, i8Type, pointerType,
-        checkPayload, publish, reject);
+    buildEhFilterPayload(context, builder, function, exceptionRecord, tlsIndex, ehInit, ehInitType, tlsSetValue,
+                         tlsSetValueType, i32Type, i64Type, i8Type, pointerType, checkPayload, publish, reject);
 
     LLVMDisposeBuilder(builder);
     return true;
 }
-}
+} // namespace
 
 void WindowsRuntimeBuilder::setCrtStartup(bool crtStartup) noexcept
 {
@@ -7450,9 +6517,8 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::build(std::stri
     return buildInternal("Main", true, error);
 }
 
-std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::build(
-    std::string_view mainSymbol,
-    std::string& error) const
+std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::build(std::string_view mainSymbol,
+                                                                       std::string& error) const
 {
     return buildInternal(mainSymbol, true, error);
 }
@@ -7462,9 +6528,8 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildSupport(st
     return buildInternal({}, false, error);
 }
 
-std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildEntry(
-    std::string_view mainSymbol,
-    std::string& error) const
+std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildEntry(std::string_view mainSymbol,
+                                                                            std::string& error) const
 {
     error.clear();
     if (mainSymbol.empty())
@@ -7495,15 +6560,12 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildEntry(
     LLVMTypeRef ehInitType = functionType(i32Type, {});
     LLVMValueRef ehInit = LLVMAddFunction(module, "__nativesharp_eh_init", ehInitType);
     LLVMTypeRef panicEhFilterType = functionType(i32Type, {pointerType, pointerType});
-    LLVMValueRef panicEhFilter = LLVMAddFunction(
-        module, "__nativesharp_panic_eh_filter", panicEhFilterType);
+    LLVMValueRef panicEhFilter = LLVMAddFunction(module, "__nativesharp_panic_eh_filter", panicEhFilterType);
     if (exitProcess == nullptr || ehInit == nullptr || panicEhFilter == nullptr ||
-        !buildStart(
-            context, module, exitProcess, exitProcessType, ehInit, ehInitType,
-            panicEhFilter, mainSymbol, mainArguments_) ||
-        (crtStartup_ && !buildStart(
-            context, module, exitProcess, exitProcessType, ehInit, ehInitType,
-            panicEhFilter, mainSymbol, mainArguments_, "main", true)))
+        !buildStart(context, module, exitProcess, exitProcessType, ehInit, ehInitType, panicEhFilter, mainSymbol,
+                    mainArguments_) ||
+        (crtStartup_ && !buildStart(context, module, exitProcess, exitProcessType, ehInit, ehInitType, panicEhFilter,
+                                    mainSymbol, mainArguments_, "main", true)))
     {
         LLVMDisposeModule(module);
         LLVMContextDispose(context);
@@ -7515,7 +6577,8 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildEntry(
     {
         LLVMTypeRef getStdHandleType = functionType(pointerType, {i32Type});
         LLVMValueRef getStdHandle = LLVMAddFunction(module, "GetStdHandle", getStdHandleType);
-        LLVMTypeRef writeFileType = functionType(i32Type, {pointerType, pointerType, i32Type, pointerType, pointerType});
+        LLVMTypeRef writeFileType =
+            functionType(i32Type, {pointerType, pointerType, i32Type, pointerType, pointerType});
         LLVMValueRef writeFile = LLVMAddFunction(module, "WriteFile", writeFileType);
         if (getStdHandle == nullptr || writeFile == nullptr ||
             !buildPuts(context, module, getStdHandle, getStdHandleType, writeFile, writeFileType))
@@ -7526,8 +6589,7 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildEntry(
             return nullptr;
         }
     }
-    std::unique_ptr<llvm_backend::LlvmModule> result(
-        new llvm_backend::LlvmModule(context, module));
+    std::unique_ptr<llvm_backend::LlvmModule> result(new llvm_backend::LlvmModule(context, module));
     std::string verificationError;
     if (!result->verify(verificationError))
     {
@@ -7542,8 +6604,7 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildEntry(
     return result;
 }
 
-std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildSanitizerEntryAdapter(
-    std::string& error) const
+std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildSanitizerEntryAdapter(std::string& error) const
 {
     error.clear();
     LLVMContextRef context = LLVMContextCreate();
@@ -7583,13 +6644,18 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildSanitizerE
 
 namespace
 {
-enum class SanitizerHeapOperation { Allocate, Reallocate, Free };
+enum class SanitizerHeapOperation
+{
+    Allocate,
+    Reallocate,
+    Free
+};
 
 // A quarantined ASan allocation is no longer owned, but must still reach ASan's free/realloc
 // interceptor so it can diagnose a repeated release. Unknown pointers remain rejected.
-LLVMValueRef sanitizerKnownAllocation(
-    LLVMContextRef context, LLVMModuleRef module, LLVMBuilderRef builder,
-    LLVMValueRef function, LLVMValueRef memory, LLVMValueRef isOwned, LLVMValueRef isNull)
+LLVMValueRef sanitizerKnownAllocation(LLVMContextRef context, LLVMModuleRef module, LLVMBuilderRef builder,
+                                      LLVMValueRef function, LLVMValueRef memory, LLVMValueRef isOwned,
+                                      LLVMValueRef isNull)
 {
     LLVMTypeRef ptr = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef i32 = LLVMInt32TypeInContext(context);
@@ -7603,8 +6669,9 @@ LLVMValueRef sanitizerKnownAllocation(
     LLVMValueRef trace = LLVMBuildAlloca(builder, ptr, "asan.free.trace");
     LLVMValueRef thread = LLVMBuildAlloca(builder, i32, "asan.free.thread");
     LLVMValueRef arguments[] = {memory, trace, LLVMConstInt(i64, 1, 0), thread};
-    LLVMValueRef count = LLVMBuildCall2(builder, functionType(i64, {ptr, ptr, i64, ptr}),
-        LLVMGetNamedFunction(module, "__asan_get_free_stack"), arguments, 4, "asan.free.frames");
+    LLVMValueRef count =
+        LLVMBuildCall2(builder, functionType(i64, {ptr, ptr, i64, ptr}),
+                       LLVMGetNamedFunction(module, "__asan_get_free_stack"), arguments, 4, "asan.free.frames");
     LLVMValueRef wasFreed = LLVMBuildICmp(builder, LLVMIntNE, count, LLVMConstInt(i64, 0, 0), "asan.was.freed");
     LLVMBuildBr(builder, merge);
     LLVMPositionBuilderAtEnd(builder, merge);
@@ -7617,33 +6684,38 @@ LLVMValueRef sanitizerKnownAllocation(
 
 // A runtime may use only the process heap and zero flags; realloc additionally needs a live
 // pointer and a nonzero size so it retains the Windows failure semantics.
-LLVMValueRef sanitizerHeapArgumentsValid(
-    LLVMContextRef context, LLVMModuleRef module, LLVMBuilderRef builder,
-    LLVMValueRef function, SanitizerHeapOperation operation)
+LLVMValueRef sanitizerHeapArgumentsValid(LLVMContextRef context, LLVMModuleRef module, LLVMBuilderRef builder,
+                                         LLVMValueRef function, SanitizerHeapOperation operation)
 {
     LLVMTypeRef ptr = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef i32 = LLVMInt32TypeInContext(context);
     LLVMTypeRef i64 = LLVMInt64TypeInContext(context);
-    LLVMValueRef processHeap = LLVMBuildCall2(
-        builder, functionType(ptr, {}), LLVMGetNamedFunction(module, "GetProcessHeap"), nullptr, 0, "heap");
+    LLVMValueRef processHeap = LLVMBuildCall2(builder, functionType(ptr, {}),
+                                              LLVMGetNamedFunction(module, "GetProcessHeap"), nullptr, 0, "heap");
     LLVMValueRef sameHeap = LLVMBuildICmp(builder, LLVMIntEQ, LLVMGetParam(function, 0), processHeap, "same.heap");
-    LLVMValueRef zeroFlags = LLVMBuildICmp(
-        builder, LLVMIntEQ, LLVMGetParam(function, 1), LLVMConstInt(i32, 0, 0), "zero.flags");
+    LLVMValueRef zeroFlags =
+        LLVMBuildICmp(builder, LLVMIntEQ, LLVMGetParam(function, 1), LLVMConstInt(i32, 0, 0), "zero.flags");
     LLVMValueRef valid = LLVMBuildAnd(builder, sameHeap, zeroFlags, "valid.heap");
-    if (operation == SanitizerHeapOperation::Allocate) return valid;
+    if (operation == SanitizerHeapOperation::Allocate)
+    {
+        return valid;
+    }
     LLVMValueRef memory = LLVMGetParam(function, 2);
     LLVMValueRef arguments[] = {memory};
-    LLVMValueRef owned = LLVMBuildCall2(builder, functionType(i32, {ptr}),
-        LLVMGetNamedFunction(module, "__sanitizer_get_ownership"), arguments, 1, "ownership");
+    LLVMValueRef owned =
+        LLVMBuildCall2(builder, functionType(i32, {ptr}), LLVMGetNamedFunction(module, "__sanitizer_get_ownership"),
+                       arguments, 1, "ownership");
     LLVMValueRef isOwned = LLVMBuildICmp(builder, LLVMIntNE, owned, LLVMConstInt(i32, 0, 0), "owned");
     LLVMValueRef isNull = LLVMBuildICmp(builder, LLVMIntEQ, memory, LLVMConstNull(ptr), "is.null");
     LLVMValueRef known = sanitizerKnownAllocation(context, module, builder, function, memory, isOwned, isNull);
     valid = LLVMBuildAnd(builder, valid, known, "valid.owner");
-    if (operation != SanitizerHeapOperation::Reallocate) return valid;
-    LLVMValueRef nonNull = LLVMBuildICmp(
-        builder, LLVMIntNE, LLVMGetParam(function, 2), LLVMConstNull(ptr), "nonnull");
-    LLVMValueRef nonZero = LLVMBuildICmp(
-        builder, LLVMIntNE, LLVMGetParam(function, 3), LLVMConstInt(i64, 0, 0), "nonzero");
+    if (operation != SanitizerHeapOperation::Reallocate)
+    {
+        return valid;
+    }
+    LLVMValueRef nonNull = LLVMBuildICmp(builder, LLVMIntNE, LLVMGetParam(function, 2), LLVMConstNull(ptr), "nonnull");
+    LLVMValueRef nonZero =
+        LLVMBuildICmp(builder, LLVMIntNE, LLVMGetParam(function, 3), LLVMConstInt(i64, 0, 0), "nonzero");
     return LLVMBuildAnd(builder, valid, LLVMBuildAnd(builder, nonNull, nonZero, "valid.realloc"), "valid");
 }
 
@@ -7660,14 +6732,13 @@ void emitUnsupportedSanitizerHeap(LLVMContextRef context, LLVMModuleRef module, 
     LLVMBuildCall2(builder, functionType(i32, {ptr}), LLVMGetNamedFunction(module, "fflush"), flushArgs, 1, "");
     LLVMValueRef exitArgs[] = {LLVMConstInt(i32, 87, 0)};
     LLVMBuildCall2(builder, functionType(LLVMVoidTypeInContext(context), {i32}),
-        LLVMGetNamedFunction(module, "ExitProcess"), exitArgs, 1, "");
+                   LLVMGetNamedFunction(module, "ExitProcess"), exitArgs, 1, "");
     LLVMBuildUnreachable(builder);
 }
 
 // Emit one process-heap adapter. Unsupported heap handles and flags terminate with a diagnostic
 // instead of passing memory between the Windows heap and the sanitizer allocator.
-void buildSanitizerHeapOperation(
-    LLVMContextRef context, LLVMModuleRef module, SanitizerHeapOperation operation)
+void buildSanitizerHeapOperation(LLVMContextRef context, LLVMModuleRef module, SanitizerHeapOperation operation)
 {
     LLVMTypeRef ptr = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef i32 = LLVMInt32TypeInContext(context);
@@ -7675,10 +6746,10 @@ void buildSanitizerHeapOperation(
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     const bool allocate = operation == SanitizerHeapOperation::Allocate;
     const bool reallocate = operation == SanitizerHeapOperation::Reallocate;
-    LLVMTypeRef wrapperType = allocate ? functionType(ptr, {ptr, i32, i64}) :
-        reallocate ? functionType(ptr, {ptr, i32, ptr, i64}) : functionType(i32, {ptr, i32, ptr});
-    const char* name = allocate ? "nsc_asan_heap_alloc" :
-        reallocate ? "nsc_asan_heap_realloc" : "nsc_asan_heap_free";
+    LLVMTypeRef wrapperType = allocate     ? functionType(ptr, {ptr, i32, i64})
+                              : reallocate ? functionType(ptr, {ptr, i32, ptr, i64})
+                                           : functionType(i32, {ptr, i32, ptr});
+    const char* name = allocate ? "nsc_asan_heap_alloc" : reallocate ? "nsc_asan_heap_realloc" : "nsc_asan_heap_free";
     LLVMValueRef function = LLVMAddFunction(module, name, wrapperType);
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBasicBlockRef supported = LLVMAppendBasicBlockInContext(context, function, "supported");
@@ -7693,14 +6764,14 @@ void buildSanitizerHeapOperation(
     if (allocate)
     {
         LLVMValueRef arguments[] = {LLVMGetParam(function, 2)};
-        LLVMBuildRet(builder, LLVMBuildCall2(
-            builder, functionType(ptr, {i64}), LLVMGetNamedFunction(module, "malloc"), arguments, 1, "memory"));
+        LLVMBuildRet(builder, LLVMBuildCall2(builder, functionType(ptr, {i64}), LLVMGetNamedFunction(module, "malloc"),
+                                             arguments, 1, "memory"));
     }
     else if (reallocate)
     {
         LLVMValueRef arguments[] = {LLVMGetParam(function, 2), LLVMGetParam(function, 3)};
         LLVMBuildRet(builder, LLVMBuildCall2(builder, functionType(ptr, {ptr, i64}),
-            LLVMGetNamedFunction(module, "realloc"), arguments, 2, "memory"));
+                                             LLVMGetNamedFunction(module, "realloc"), arguments, 2, "memory"));
     }
     else
     {
@@ -7725,14 +6796,17 @@ void buildSanitizerDefaultOptions(LLVMContextRef context, LLVMModuleRef module)
     LLVMBuildRet(builder, options);
     LLVMDisposeBuilder(builder);
 }
-}
+} // namespace
 
-std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildSanitizerHeapAdapter(
-    std::string& error) const
+std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildSanitizerHeapAdapter(std::string& error) const
 {
     error.clear();
     LLVMContextRef context = LLVMContextCreate();
-    if (context == nullptr) { error = "LLVMContextCreate failed for sanitizer heap adapter"; return nullptr; }
+    if (context == nullptr)
+    {
+        error = "LLVMContextCreate failed for sanitizer heap adapter";
+        return nullptr;
+    }
     LLVMModuleRef module = LLVMModuleCreateWithNameInContext("nativesharp.sanitizer.heap", context);
     if (module == nullptr)
     {
@@ -7768,8 +6842,7 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildSanitizerH
     return result;
 }
 
-std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildDynamicLibraryAnchor(
-    std::string& error) const
+std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildDynamicLibraryAnchor(std::string& error) const
 {
     error.clear();
     LLVMContextRef context = LLVMContextCreate();
@@ -7778,8 +6851,7 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildDynamicLib
         error = "LLVMContextCreate failed for the NativeSharp Windows DLL anchor";
         return nullptr;
     }
-    LLVMModuleRef module = LLVMModuleCreateWithNameInContext(
-        "nativesharp.windows.dll.anchor", context);
+    LLVMModuleRef module = LLVMModuleCreateWithNameInContext("nativesharp.windows.dll.anchor", context);
     if (module == nullptr)
     {
         LLVMContextDispose(context);
@@ -7793,8 +6865,7 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildDynamicLib
     LLVMSetInitializer(anchor, LLVMConstInt(i8Type, 0, 0));
     LLVMSetGlobalConstant(anchor, 1);
 
-    std::unique_ptr<llvm_backend::LlvmModule> result(
-        new llvm_backend::LlvmModule(context, module));
+    std::unique_ptr<llvm_backend::LlvmModule> result(new llvm_backend::LlvmModule(context, module));
     std::string verificationError;
     if (!result->verify(verificationError))
     {
@@ -7834,22 +6905,19 @@ void declareRuntimeFoundations(RuntimeModuleState& state)
     state.exitProcess = LLVMAddFunction(state.module, "ExitProcess", state.exitProcessType);
     state.getProcessHeapType = functionType(state.pointerType, {});
     state.getProcessHeap = LLVMAddFunction(state.module, "GetProcessHeap", state.getProcessHeapType);
-    state.heapAllocType = functionType(
-        state.pointerType, {state.pointerType, state.i32Type, state.i64Type});
+    state.heapAllocType = functionType(state.pointerType, {state.pointerType, state.i32Type, state.i64Type});
     state.heapAlloc = LLVMAddFunction(state.module, "HeapAlloc", state.heapAllocType);
-    state.heapReAllocType = functionType(
-        state.pointerType, {state.pointerType, state.i32Type, state.pointerType, state.i64Type});
+    state.heapReAllocType =
+        functionType(state.pointerType, {state.pointerType, state.i32Type, state.pointerType, state.i64Type});
     state.heapReAlloc = LLVMAddFunction(state.module, "HeapReAlloc", state.heapReAllocType);
-    state.heapFreeType = functionType(
-        state.i32Type, {state.pointerType, state.i32Type, state.pointerType});
+    state.heapFreeType = functionType(state.i32Type, {state.pointerType, state.i32Type, state.pointerType});
     state.heapFree = LLVMAddFunction(state.module, "HeapFree", state.heapFreeType);
     state.getStdHandleType = functionType(state.pointerType, {state.i32Type});
     state.getStdHandle = LLVMAddFunction(state.module, "GetStdHandle", state.getStdHandleType);
     state.getLastErrorType = functionType(state.i32Type, {});
     state.getLastError = LLVMAddFunction(state.module, "GetLastError", state.getLastErrorType);
     state.writeFileType = functionType(
-        state.i32Type,
-        {state.pointerType, state.pointerType, state.i32Type, state.pointerType, state.pointerType});
+        state.i32Type, {state.pointerType, state.pointerType, state.i32Type, state.pointerType, state.pointerType});
     state.writeFile = LLVMAddFunction(state.module, "WriteFile", state.writeFileType);
 }
 
@@ -7861,14 +6929,14 @@ void declareRuntimeTimeAndEnvironment(RuntimeModuleState& state)
     // reads it -- see the comment there for why that is deliberate); GetSystemTimeAsFileTime
     // returns nothing.
     state.queryPerformanceCounterType = functionType(state.i32Type, {state.pointerType});
-    state.queryPerformanceCounter = LLVMAddFunction(
-        state.module, "QueryPerformanceCounter", state.queryPerformanceCounterType);
+    state.queryPerformanceCounter =
+        LLVMAddFunction(state.module, "QueryPerformanceCounter", state.queryPerformanceCounterType);
     state.queryPerformanceFrequencyType = functionType(state.i32Type, {state.pointerType});
-    state.queryPerformanceFrequency = LLVMAddFunction(
-        state.module, "QueryPerformanceFrequency", state.queryPerformanceFrequencyType);
+    state.queryPerformanceFrequency =
+        LLVMAddFunction(state.module, "QueryPerformanceFrequency", state.queryPerformanceFrequencyType);
     state.getSystemTimeAsFileTimeType = functionType(state.voidType, {state.pointerType});
-    state.getSystemTimeAsFileTime = LLVMAddFunction(
-        state.module, "GetSystemTimeAsFileTime", state.getSystemTimeAsFileTimeType);
+    state.getSystemTimeAsFileTime =
+        LLVMAddFunction(state.module, "GetSystemTimeAsFileTime", state.getSystemTimeAsFileTimeType);
     // Stage 53.2 "Environment". GetTickCount64 and GetActiveProcessorCount both return their
     // result directly (no out-parameter pointer, unlike the Stage 53.1 trio above) -- Exit
     // reuses the already-declared ExitProcess/exitProcessType from above, nothing new to
@@ -7877,18 +6945,17 @@ void declareRuntimeTimeAndEnvironment(RuntimeModuleState& state)
     state.getTickCount64Type = functionType(state.i64Type, {});
     state.getTickCount64 = LLVMAddFunction(state.module, "GetTickCount64", state.getTickCount64Type);
     state.getActiveProcessorCountType = functionType(state.i32Type, {state.i16Type});
-    state.getActiveProcessorCount = LLVMAddFunction(
-        state.module, "GetActiveProcessorCount", state.getActiveProcessorCountType);
+    state.getActiveProcessorCount =
+        LLVMAddFunction(state.module, "GetActiveProcessorCount", state.getActiveProcessorCountType);
     // Stage 53.2b "Environment (variables)". Both are the ANSI (*A) Win32 variants -- see the
     // comment on buildNullTerminatedCopy above for why ANSI, not the *W (UTF-16) ones.
-    state.getEnvironmentVariableAType = functionType(
-        state.i32Type, {state.pointerType, state.pointerType, state.i32Type});
-    state.getEnvironmentVariableA = LLVMAddFunction(
-        state.module, "GetEnvironmentVariableA", state.getEnvironmentVariableAType);
-    state.setEnvironmentVariableAType = functionType(
-        state.i32Type, {state.pointerType, state.pointerType});
-    state.setEnvironmentVariableA = LLVMAddFunction(
-        state.module, "SetEnvironmentVariableA", state.setEnvironmentVariableAType);
+    state.getEnvironmentVariableAType =
+        functionType(state.i32Type, {state.pointerType, state.pointerType, state.i32Type});
+    state.getEnvironmentVariableA =
+        LLVMAddFunction(state.module, "GetEnvironmentVariableA", state.getEnvironmentVariableAType);
+    state.setEnvironmentVariableAType = functionType(state.i32Type, {state.pointerType, state.pointerType});
+    state.setEnvironmentVariableA =
+        LLVMAddFunction(state.module, "SetEnvironmentVariableA", state.setEnvironmentVariableAType);
 }
 
 void declareRuntimeFilesystem(RuntimeModuleState& state)
@@ -7897,43 +6964,38 @@ void declareRuntimeFilesystem(RuntimeModuleState& state)
     // GetFileAttributesW after an explicit UTF-8 -> UTF-16 conversion so compiler source paths
     // are not constrained by the active Windows code page.
     state.getFileAttributesAType = functionType(state.i32Type, {state.pointerType});
-    state.getFileAttributesA = LLVMAddFunction(
-        state.module, "GetFileAttributesA", state.getFileAttributesAType);
+    state.getFileAttributesA = LLVMAddFunction(state.module, "GetFileAttributesA", state.getFileAttributesAType);
     state.getFileAttributesWType = functionType(state.i32Type, {state.pointerType});
-    state.getFileAttributesW = LLVMAddFunction(
-        state.module, "GetFileAttributesW", state.getFileAttributesWType);
+    state.getFileAttributesW = LLVMAddFunction(state.module, "GetFileAttributesW", state.getFileAttributesWType);
     state.deleteFileAType = functionType(state.i32Type, {state.pointerType});
     // NSC-NEW-020: the fields keep their historical names; they now bind the W entry points.
     // NSC-NEW-020: los campos conservan su nombre histórico; ahora enlazan los puntos de entrada W.
     state.deleteFileA = LLVMAddFunction(state.module, "DeleteFileW", state.deleteFileAType);
-    state.createDirectoryAType = functionType(
-        state.i32Type, {state.pointerType, state.pointerType});
-    state.createDirectoryA = LLVMAddFunction(
-        state.module, "CreateDirectoryW", state.createDirectoryAType);
+    state.createDirectoryAType = functionType(state.i32Type, {state.pointerType, state.pointerType});
+    state.createDirectoryA = LLVMAddFunction(state.module, "CreateDirectoryW", state.createDirectoryAType);
     // Stage 53.3b "Filesystem/Paths (contenido de archivo)". CreateFileA/CreateFileW return HANDLEs
     // pointer in the C API, even though it is opaque); GetFileSizeEx/ReadFile/CloseHandle/
     // SetFilePointer round out the sequence buildFileReadAllText/buildFileWriteAllText/
     // buildFileAppendAllText need. WriteFile itself needs no new declaration -- it is already
     // declared above (`writeFile`/`writeFileType`) for Console.WriteLine, and its real Win32
     // signature is exactly what these three new wrappers need too.
-    state.createFileAType = functionType(state.pointerType, {
-        state.pointerType, state.i32Type, state.i32Type, state.pointerType,
-        state.i32Type, state.i32Type, state.pointerType});
+    state.createFileAType =
+        functionType(state.pointerType, {state.pointerType, state.i32Type, state.i32Type, state.pointerType,
+                                         state.i32Type, state.i32Type, state.pointerType});
     state.createFileA = LLVMAddFunction(state.module, "CreateFileA", state.createFileAType);
-    state.createFileWType = functionType(state.pointerType, {
-        state.pointerType, state.i32Type, state.i32Type, state.pointerType,
-        state.i32Type, state.i32Type, state.pointerType});
+    state.createFileWType =
+        functionType(state.pointerType, {state.pointerType, state.i32Type, state.i32Type, state.pointerType,
+                                         state.i32Type, state.i32Type, state.pointerType});
     state.createFileW = LLVMAddFunction(state.module, "CreateFileW", state.createFileWType);
-    state.getFileSizeExType = functionType(
-        state.i32Type, {state.pointerType, state.pointerType});
+    state.getFileSizeExType = functionType(state.i32Type, {state.pointerType, state.pointerType});
     state.getFileSizeEx = LLVMAddFunction(state.module, "GetFileSizeEx", state.getFileSizeExType);
-    state.readFileType = functionType(state.i32Type, {
-        state.pointerType, state.pointerType, state.i32Type, state.pointerType, state.pointerType});
+    state.readFileType = functionType(
+        state.i32Type, {state.pointerType, state.pointerType, state.i32Type, state.pointerType, state.pointerType});
     state.readFile = LLVMAddFunction(state.module, "ReadFile", state.readFileType);
     state.closeHandleType = functionType(state.i32Type, {state.pointerType});
     state.closeHandle = LLVMAddFunction(state.module, "CloseHandle", state.closeHandleType);
-    state.setFilePointerType = functionType(
-        state.i32Type, {state.pointerType, state.i32Type, state.pointerType, state.i32Type});
+    state.setFilePointerType =
+        functionType(state.i32Type, {state.pointerType, state.i32Type, state.pointerType, state.i32Type});
     state.setFilePointer = LLVMAddFunction(state.module, "SetFilePointer", state.setFilePointerType);
 }
 
@@ -7944,12 +7006,10 @@ void declareRuntimeFilesystemClosure(RuntimeModuleState& state)
     // parametros (ver el comentario de cabecera de buildPathGetFullPath para el detalle
     // completo). Ambas ANSI (*A), misma razon de siempre.
     state.removeDirectoryAType = functionType(state.i32Type, {state.pointerType});
-    state.removeDirectoryA = LLVMAddFunction(
-        state.module, "RemoveDirectoryW", state.removeDirectoryAType);
-    state.getFullPathNameWType = functionType(
-        state.i32Type, {state.pointerType, state.i32Type, state.pointerType, state.pointerType});
-    state.getFullPathNameW = LLVMAddFunction(
-        state.module, "GetFullPathNameW", state.getFullPathNameWType);
+    state.removeDirectoryA = LLVMAddFunction(state.module, "RemoveDirectoryW", state.removeDirectoryAType);
+    state.getFullPathNameWType =
+        functionType(state.i32Type, {state.pointerType, state.i32Type, state.pointerType, state.pointerType});
+    state.getFullPathNameW = LLVMAddFunction(state.module, "GetFullPathNameW", state.getFullPathNameWType);
     // Bloque 4, fase A. GetCurrentDirectoryA es el UNICO import de Win32 que esta fase anade: las
     // otras tres operaciones (ReadAllBytes/ReadBytes/WriteAllBytes) reutilizan CreateFileA,
     // GetFileSizeEx, ReadFile, WriteFile y CloseHandle, que ya estaban aqui para las variantes de
@@ -7957,24 +7017,20 @@ void declareRuntimeFilesystemClosure(RuntimeModuleState& state)
     // parametro menos:
     //
     //   DWORD GetCurrentDirectoryA(DWORD nBufferLength, LPSTR lpBuffer);
-    state.getCurrentDirectoryAType = functionType(
-        state.i32Type, {state.i32Type, state.pointerType});
-    state.getCurrentDirectoryA = LLVMAddFunction(
-        state.module, "GetCurrentDirectoryA", state.getCurrentDirectoryAType);
+    state.getCurrentDirectoryAType = functionType(state.i32Type, {state.i32Type, state.pointerType});
+    state.getCurrentDirectoryA = LLVMAddFunction(state.module, "GetCurrentDirectoryA", state.getCurrentDirectoryAType);
     // Bloque 4, fase C -- Process.Run. CreateProcessA tiene DIEZ parametros; GetExitCodeProcess,
     // dos. WaitForSingleObject y CloseHandle ya estaban (los hilos de Stage 54.1 los importan).
     //
     //   BOOL CreateProcessA(LPCSTR app, LPSTR cmd, LPSECURITY_ATTRIBUTES, LPSECURITY_ATTRIBUTES,
     //                       BOOL inherit, DWORD flags, LPVOID env, LPCSTR cwd,
     //                       LPSTARTUPINFOA, LPPROCESS_INFORMATION);
-    state.createProcessAType = functionType(state.i32Type, {
-        state.pointerType, state.pointerType, state.pointerType, state.pointerType, state.i32Type,
-        state.i32Type, state.pointerType, state.pointerType, state.pointerType, state.pointerType});
+    state.createProcessAType = functionType(
+        state.i32Type, {state.pointerType, state.pointerType, state.pointerType, state.pointerType, state.i32Type,
+                        state.i32Type, state.pointerType, state.pointerType, state.pointerType, state.pointerType});
     state.createProcessA = LLVMAddFunction(state.module, "CreateProcessA", state.createProcessAType);
-    state.getExitCodeProcessType = functionType(
-        state.i32Type, {state.pointerType, state.pointerType});
-    state.getExitCodeProcess = LLVMAddFunction(
-        state.module, "GetExitCodeProcess", state.getExitCodeProcessType);
+    state.getExitCodeProcessType = functionType(state.i32Type, {state.pointerType, state.pointerType});
+    state.getExitCodeProcess = LLVMAddFunction(state.module, "GetExitCodeProcess", state.getExitCodeProcessType);
 }
 
 void declareRuntimeCommandLineAndEnumeration(RuntimeModuleState& state)
@@ -7988,20 +7044,15 @@ void declareRuntimeCommandLineAndEnumeration(RuntimeModuleState& state)
     // exactly like every other extern function declaration in this module.
     state.getCommandLineWType = functionType(state.pointerType, {});
     state.getCommandLineW = LLVMAddFunction(state.module, "GetCommandLineW", state.getCommandLineWType);
-    state.commandLineToArgvWType = functionType(
-        state.pointerType, {state.pointerType, state.pointerType});
-    state.commandLineToArgvW = LLVMAddFunction(
-        state.module, "CommandLineToArgvW", state.commandLineToArgvWType);
-    state.wideCharToMultiByteType = functionType(state.i32Type, {
-        state.i32Type, state.i32Type, state.pointerType, state.i32Type,
-        state.pointerType, state.i32Type, state.pointerType, state.pointerType});
-    state.wideCharToMultiByte = LLVMAddFunction(
-        state.module, "WideCharToMultiByte", state.wideCharToMultiByteType);
-    state.multiByteToWideCharType = functionType(state.i32Type, {
-        state.i32Type, state.i32Type, state.pointerType, state.i32Type,
-        state.pointerType, state.i32Type});
-    state.multiByteToWideChar = LLVMAddFunction(
-        state.module, "MultiByteToWideChar", state.multiByteToWideCharType);
+    state.commandLineToArgvWType = functionType(state.pointerType, {state.pointerType, state.pointerType});
+    state.commandLineToArgvW = LLVMAddFunction(state.module, "CommandLineToArgvW", state.commandLineToArgvWType);
+    state.wideCharToMultiByteType =
+        functionType(state.i32Type, {state.i32Type, state.i32Type, state.pointerType, state.i32Type, state.pointerType,
+                                     state.i32Type, state.pointerType, state.pointerType});
+    state.wideCharToMultiByte = LLVMAddFunction(state.module, "WideCharToMultiByte", state.wideCharToMultiByteType);
+    state.multiByteToWideCharType = functionType(state.i32Type, {state.i32Type, state.i32Type, state.pointerType,
+                                                                 state.i32Type, state.pointerType, state.i32Type});
+    state.multiByteToWideChar = LLVMAddFunction(state.module, "MultiByteToWideChar", state.multiByteToWideCharType);
     state.localFreeType = functionType(state.pointerType, {state.pointerType});
     state.localFree = LLVMAddFunction(state.module, "LocalFree", state.localFreeType);
     // Stage 53.6/T46 directory enumeration. FindFirstFileW/FindNextFileW preserve the compiler's
@@ -8014,11 +7065,9 @@ void declareRuntimeCommandLineAndEnumeration(RuntimeModuleState& state)
     // discarded BOOL elsewhere in this file usually means "ignored"). FindClose releases the
     // search handle -- a different release function from CloseHandle above, because a search
     // handle is not a file handle.
-    state.findFirstFileWType = functionType(
-        state.pointerType, {state.pointerType, state.pointerType});
+    state.findFirstFileWType = functionType(state.pointerType, {state.pointerType, state.pointerType});
     state.findFirstFileW = LLVMAddFunction(state.module, "FindFirstFileW", state.findFirstFileWType);
-    state.findNextFileWType = functionType(
-        state.i32Type, {state.pointerType, state.pointerType});
+    state.findNextFileWType = functionType(state.i32Type, {state.pointerType, state.pointerType});
     state.findNextFileW = LLVMAddFunction(state.module, "FindNextFileW", state.findNextFileWType);
     state.findCloseType = functionType(state.i32Type, {state.pointerType});
     state.findClose = LLVMAddFunction(state.module, "FindClose", state.findCloseType);
@@ -8034,14 +7083,11 @@ void declareRuntimeThreading(RuntimeModuleState& state)
     // WaitForSingleObject(HANDLE, DWORD dwMilliseconds) -- the first genuinely new
     // synchronization primitive this runtime declares (everything up through Stage 53 was
     // single-threaded by construction, so nothing needed to wait on anything).
-    state.createThreadType = functionType(state.pointerType, {
-        state.pointerType, state.i64Type, state.pointerType,
-        state.pointerType, state.i32Type, state.pointerType});
+    state.createThreadType = functionType(state.pointerType, {state.pointerType, state.i64Type, state.pointerType,
+                                                              state.pointerType, state.i32Type, state.pointerType});
     state.createThread = LLVMAddFunction(state.module, "CreateThread", state.createThreadType);
-    state.waitForSingleObjectType = functionType(
-        state.i32Type, {state.pointerType, state.i32Type});
-    state.waitForSingleObject = LLVMAddFunction(
-        state.module, "WaitForSingleObject", state.waitForSingleObjectType);
+    state.waitForSingleObjectType = functionType(state.i32Type, {state.pointerType, state.i32Type});
+    state.waitForSingleObject = LLVMAddFunction(state.module, "WaitForSingleObject", state.waitForSingleObjectType);
     // Stage 54.3 "Mutex". CreateMutexA: HANDLE CreateMutexA(LPSECURITY_ATTRIBUTES
     // lpMutexAttributes, BOOL bInitialOwner, LPCSTR lpName) -- ANSI (*A), same reason as every
     // other Win32 string-taking call this runtime makes (see buildNullTerminatedCopy's comment),
@@ -8053,8 +7099,7 @@ void declareRuntimeThreading(RuntimeModuleState& state)
     // waitForSingleObjectType above already cover it). WaitForSingleObject/CloseHandle themselves
     // need no new declaration here -- see buildMutexLock/buildMutexClose's own header comments for
     // why both are reused as-is from Stage 54.1/53.3b.
-    state.createMutexAType = functionType(
-        state.pointerType, {state.pointerType, state.i32Type, state.pointerType});
+    state.createMutexAType = functionType(state.pointerType, {state.pointerType, state.i32Type, state.pointerType});
     state.createMutexA = LLVMAddFunction(state.module, "CreateMutexA", state.createMutexAType);
     state.releaseMutexType = functionType(state.i32Type, {state.pointerType});
     state.releaseMutex = LLVMAddFunction(state.module, "ReleaseMutex", state.releaseMutexType);
@@ -8063,8 +7108,7 @@ void declareRuntimeThreading(RuntimeModuleState& state)
     // internally (the type-initializer guard's same-thread-recursion check), independent of
     // Mutex itself.
     state.getCurrentThreadIdType = functionType(state.i32Type, {});
-    state.getCurrentThreadId = LLVMAddFunction(
-        state.module, "GetCurrentThreadId", state.getCurrentThreadIdType);
+    state.getCurrentThreadId = LLVMAddFunction(state.module, "GetCurrentThreadId", state.getCurrentThreadIdType);
 }
 
 void declareRuntimeConditionVariables(RuntimeModuleState& state)
@@ -8081,21 +7125,21 @@ void declareRuntimeConditionVariables(RuntimeModuleState& state)
     // before this round) -- see kernel32Symbols in the linker files/host-integration tests for the
     // synchronized five-location listing this round adds them to.
     state.acquireSRWLockExclusiveType = functionType(state.voidType, {state.pointerType});
-    state.acquireSRWLockExclusive = LLVMAddFunction(
-        state.module, "AcquireSRWLockExclusive", state.acquireSRWLockExclusiveType);
+    state.acquireSRWLockExclusive =
+        LLVMAddFunction(state.module, "AcquireSRWLockExclusive", state.acquireSRWLockExclusiveType);
     state.releaseSRWLockExclusiveType = functionType(state.voidType, {state.pointerType});
-    state.releaseSRWLockExclusive = LLVMAddFunction(
-        state.module, "ReleaseSRWLockExclusive", state.releaseSRWLockExclusiveType);
+    state.releaseSRWLockExclusive =
+        LLVMAddFunction(state.module, "ReleaseSRWLockExclusive", state.releaseSRWLockExclusiveType);
     state.wakeConditionVariableType = functionType(state.voidType, {state.pointerType});
-    state.wakeConditionVariable = LLVMAddFunction(
-        state.module, "WakeConditionVariable", state.wakeConditionVariableType);
+    state.wakeConditionVariable =
+        LLVMAddFunction(state.module, "WakeConditionVariable", state.wakeConditionVariableType);
     state.wakeAllConditionVariableType = functionType(state.voidType, {state.pointerType});
-    state.wakeAllConditionVariable = LLVMAddFunction(
-        state.module, "WakeAllConditionVariable", state.wakeAllConditionVariableType);
-    state.sleepConditionVariableSRWType = functionType(
-        state.i32Type, {state.pointerType, state.pointerType, state.i32Type, state.i32Type});
-    state.sleepConditionVariableSRW = LLVMAddFunction(
-        state.module, "SleepConditionVariableSRW", state.sleepConditionVariableSRWType);
+    state.wakeAllConditionVariable =
+        LLVMAddFunction(state.module, "WakeAllConditionVariable", state.wakeAllConditionVariableType);
+    state.sleepConditionVariableSRWType =
+        functionType(state.i32Type, {state.pointerType, state.pointerType, state.i32Type, state.i32Type});
+    state.sleepConditionVariableSRW =
+        LLVMAddFunction(state.module, "SleepConditionVariableSRW", state.sleepConditionVariableSRWType);
 }
 
 void declareRuntimeSynchronization(RuntimeModuleState& state)
@@ -8111,16 +7155,13 @@ void declareRuntimeSynchronization(RuntimeModuleState& state)
     // CloseHandle themselves need no new declaration here -- buildWaitForHandleTimeout/
     // buildSemaphoreClose/buildEventClose above all reuse the Stage 54.1/53.3b declarations
     // directly, same discipline as buildMutexLock/buildMutexClose.
-    state.createSemaphoreAType = functionType(state.pointerType, {
-        state.pointerType, state.i32Type, state.i32Type, state.pointerType});
-    state.createSemaphoreA = LLVMAddFunction(
-        state.module, "CreateSemaphoreA", state.createSemaphoreAType);
-    state.releaseSemaphoreType = functionType(
-        state.i32Type, {state.pointerType, state.i32Type, state.pointerType});
-    state.releaseSemaphore = LLVMAddFunction(
-        state.module, "ReleaseSemaphore", state.releaseSemaphoreType);
-    state.createEventAType = functionType(state.pointerType, {
-        state.pointerType, state.i32Type, state.i32Type, state.pointerType});
+    state.createSemaphoreAType =
+        functionType(state.pointerType, {state.pointerType, state.i32Type, state.i32Type, state.pointerType});
+    state.createSemaphoreA = LLVMAddFunction(state.module, "CreateSemaphoreA", state.createSemaphoreAType);
+    state.releaseSemaphoreType = functionType(state.i32Type, {state.pointerType, state.i32Type, state.pointerType});
+    state.releaseSemaphore = LLVMAddFunction(state.module, "ReleaseSemaphore", state.releaseSemaphoreType);
+    state.createEventAType =
+        functionType(state.pointerType, {state.pointerType, state.i32Type, state.i32Type, state.pointerType});
     state.createEventA = LLVMAddFunction(state.module, "CreateEventA", state.createEventAType);
     state.setEventType = functionType(state.i32Type, {state.pointerType});
     state.setEvent = LLVMAddFunction(state.module, "SetEvent", state.setEventType);
@@ -8141,27 +7182,19 @@ void declareRuntimeProcessAndSystem(RuntimeModuleState& state)
     // LPFILETIME user). GetPriorityClass/SetPriorityClass: DWORD GetPriorityClass(HANDLE) / BOOL
     // SetPriorityClass(HANDLE, DWORD).
     state.getCurrentProcessIdType = functionType(state.i32Type, {});
-    state.getCurrentProcessId = LLVMAddFunction(
-        state.module, "GetCurrentProcessId", state.getCurrentProcessIdType);
+    state.getCurrentProcessId = LLVMAddFunction(state.module, "GetCurrentProcessId", state.getCurrentProcessIdType);
     state.getCurrentProcessType = functionType(state.pointerType, {});
-    state.getCurrentProcess = LLVMAddFunction(
-        state.module, "GetCurrentProcess", state.getCurrentProcessType);
-    state.getProcessMemoryInfoType = functionType(
-        state.i32Type, {state.pointerType, state.pointerType, state.i32Type});
-    state.getProcessMemoryInfo = LLVMAddFunction(
-        state.module, "K32GetProcessMemoryInfo", state.getProcessMemoryInfoType);
-    state.getProcessTimesType = functionType(state.i32Type, {
-        state.pointerType, state.pointerType, state.pointerType,
-        state.pointerType, state.pointerType});
-    state.getProcessTimes = LLVMAddFunction(
-        state.module, "GetProcessTimes", state.getProcessTimesType);
+    state.getCurrentProcess = LLVMAddFunction(state.module, "GetCurrentProcess", state.getCurrentProcessType);
+    state.getProcessMemoryInfoType = functionType(state.i32Type, {state.pointerType, state.pointerType, state.i32Type});
+    state.getProcessMemoryInfo =
+        LLVMAddFunction(state.module, "K32GetProcessMemoryInfo", state.getProcessMemoryInfoType);
+    state.getProcessTimesType = functionType(
+        state.i32Type, {state.pointerType, state.pointerType, state.pointerType, state.pointerType, state.pointerType});
+    state.getProcessTimes = LLVMAddFunction(state.module, "GetProcessTimes", state.getProcessTimesType);
     state.getPriorityClassType = functionType(state.i32Type, {state.pointerType});
-    state.getPriorityClass = LLVMAddFunction(
-        state.module, "GetPriorityClass", state.getPriorityClassType);
-    state.setPriorityClassType = functionType(
-        state.i32Type, {state.pointerType, state.i32Type});
-    state.setPriorityClass = LLVMAddFunction(
-        state.module, "SetPriorityClass", state.setPriorityClassType);
+    state.getPriorityClass = LLVMAddFunction(state.module, "GetPriorityClass", state.getPriorityClassType);
+    state.setPriorityClassType = functionType(state.i32Type, {state.pointerType, state.i32Type});
+    state.setPriorityClass = LLVMAddFunction(state.module, "SetPriorityClass", state.setPriorityClassType);
     // Stage 55.2 "Hardware / System Info". GetSystemInfo: VOID GetSystemInfo(LPSYSTEM_INFO) --
     // no return value, unlike almost every other Win32 call this runtime makes.
     // GlobalMemoryStatusEx: BOOL GlobalMemoryStatusEx(LPMEMORYSTATUSEX) -- the one struct-out-
@@ -8170,8 +7203,7 @@ void declareRuntimeProcessAndSystem(RuntimeModuleState& state)
     state.getSystemInfoType = functionType(state.voidType, {state.pointerType});
     state.getSystemInfo = LLVMAddFunction(state.module, "GetSystemInfo", state.getSystemInfoType);
     state.globalMemoryStatusExType = functionType(state.i32Type, {state.pointerType});
-    state.globalMemoryStatusEx = LLVMAddFunction(
-        state.module, "GlobalMemoryStatusEx", state.globalMemoryStatusExType);
+    state.globalMemoryStatusEx = LLVMAddFunction(state.module, "GlobalMemoryStatusEx", state.globalMemoryStatusExType);
 }
 
 void declareRuntimeDiagnosticsAndUtilities(RuntimeModuleState& state)
@@ -8185,15 +7217,13 @@ void declareRuntimeDiagnosticsAndUtilities(RuntimeModuleState& state)
     // is declared i16 here for ABI correctness, then zero-extended to builtin:long by the wrapper
     // (see buildDebugCaptureStackFrameCount).
     state.outputDebugStringAType = functionType(state.voidType, {state.pointerType});
-    state.outputDebugStringA = LLVMAddFunction(
-        state.module, "OutputDebugStringA", state.outputDebugStringAType);
+    state.outputDebugStringA = LLVMAddFunction(state.module, "OutputDebugStringA", state.outputDebugStringAType);
     state.isDebuggerPresentType = functionType(state.i32Type, {});
-    state.isDebuggerPresent = LLVMAddFunction(
-        state.module, "IsDebuggerPresent", state.isDebuggerPresentType);
-    state.rtlCaptureStackBackTraceType = functionType(
-        state.i16Type, {state.i32Type, state.i32Type, state.pointerType, state.pointerType});
-    state.rtlCaptureStackBackTrace = LLVMAddFunction(
-        state.module, "RtlCaptureStackBackTrace", state.rtlCaptureStackBackTraceType);
+    state.isDebuggerPresent = LLVMAddFunction(state.module, "IsDebuggerPresent", state.isDebuggerPresentType);
+    state.rtlCaptureStackBackTraceType =
+        functionType(state.i16Type, {state.i32Type, state.i32Type, state.pointerType, state.pointerType});
+    state.rtlCaptureStackBackTrace =
+        LLVMAddFunction(state.module, "RtlCaptureStackBackTrace", state.rtlCaptureStackBackTraceType);
     // Pre-Stage-56 "utilidades basicas" round. Sleep: VOID Sleep(DWORD dwMilliseconds) -- no
     // return value, same shape as GetSystemInfo above. CopyFileA: BOOL CopyFileA(LPCSTR
     // lpExistingFileName, LPCSTR lpNewFileName, BOOL bFailIfExists) -- ANSI, same reason as every
@@ -8202,11 +7232,9 @@ void declareRuntimeDiagnosticsAndUtilities(RuntimeModuleState& state)
     // File.MoveRaw and Directory.MoveRaw (see buildMoveFile's own header comment above).
     state.sleepType = functionType(state.voidType, {state.i32Type});
     state.sleep = LLVMAddFunction(state.module, "Sleep", state.sleepType);
-    state.copyFileAType = functionType(
-        state.i32Type, {state.pointerType, state.pointerType, state.i32Type});
+    state.copyFileAType = functionType(state.i32Type, {state.pointerType, state.pointerType, state.i32Type});
     state.copyFileA = LLVMAddFunction(state.module, "CopyFileW", state.copyFileAType);
-    state.moveFileAType = functionType(
-        state.i32Type, {state.pointerType, state.pointerType});
+    state.moveFileAType = functionType(state.i32Type, {state.pointerType, state.pointerType});
     state.moveFileA = LLVMAddFunction(state.module, "MoveFileW", state.moveFileAType);
 }
 
@@ -8223,24 +7251,22 @@ void declareRuntimeExceptionState(RuntimeModuleState& state, bool overridableFlt
     state.tlsAlloc = LLVMAddFunction(state.module, "TlsAlloc", state.tlsAllocType);
     state.tlsGetValueType = functionType(state.pointerType, {state.i32Type});
     state.tlsGetValue = LLVMAddFunction(state.module, "TlsGetValue", state.tlsGetValueType);
-    state.tlsSetValueType = functionType(
-        state.i32Type, {state.i32Type, state.pointerType});
+    state.tlsSetValueType = functionType(state.i32Type, {state.i32Type, state.pointerType});
     state.tlsSetValue = LLVMAddFunction(state.module, "TlsSetValue", state.tlsSetValueType);
-    state.raiseExceptionType = functionType(
-        state.voidType, {state.i32Type, state.i32Type, state.i32Type, state.pointerType});
-    state.raiseException = LLVMAddFunction(
-        state.module, "RaiseException", state.raiseExceptionType);
+    state.raiseExceptionType =
+        functionType(state.voidType, {state.i32Type, state.i32Type, state.i32Type, state.pointerType});
+    state.raiseException = LLVMAddFunction(state.module, "RaiseException", state.raiseExceptionType);
     LLVMValueRef fltused = LLVMAddGlobal(state.module, state.i32Type, "_fltused");
     LLVMSetInitializer(fltused, LLVMConstInt(state.i32Type, 0, 0));
-    if (overridableFltused) LLVMSetLinkage(fltused, LLVMWeakODRLinkage);
-    state.exceptionTlsIndex = LLVMAddGlobal(
-        state.module, state.i32Type, "__nativesharp_exception_tls_index");
-    LLVMSetInitializer(
-        state.exceptionTlsIndex, LLVMConstInt(state.i32Type, kTlsOutOfIndexes, 0));
+    if (overridableFltused)
+    {
+        LLVMSetLinkage(fltused, LLVMWeakODRLinkage);
+    }
+    state.exceptionTlsIndex = LLVMAddGlobal(state.module, state.i32Type, "__nativesharp_exception_tls_index");
+    LLVMSetInitializer(state.exceptionTlsIndex, LLVMConstInt(state.i32Type, kTlsOutOfIndexes, 0));
     state.ehInitType = functionType(state.i32Type, {});
-    state.builtEhInit = buildEhInit(
-        state.context, state.module, state.exceptionTlsIndex,
-        state.tlsAlloc, state.tlsAllocType, state.ehInit);
+    state.builtEhInit = buildEhInit(state.context, state.module, state.exceptionTlsIndex, state.tlsAlloc,
+                                    state.tlsAllocType, state.ehInit);
     // Stage 54.1 "Threads". The trampoline must exist BEFORE buildThreadCreate runs, since
     // buildThreadCreate bakes the trampoline's LLVMValueRef directly into CreateThread's
     // lpStartAddress argument -- see buildThreadTrampolineFunction's own header comment for why
@@ -8250,322 +7276,218 @@ void declareRuntimeExceptionState(RuntimeModuleState& state, bool overridableFlt
 
 bool runtimeFoundationImportsReady(const RuntimeModuleState& state)
 {
-    return state.exitProcess != nullptr &&
-        state.getProcessHeap != nullptr &&
-        state.heapAlloc != nullptr &&
-        state.heapFree != nullptr &&
-        state.getStdHandle != nullptr &&
-        state.writeFile != nullptr &&
-        state.queryPerformanceCounter != nullptr &&
-        state.queryPerformanceFrequency != nullptr &&
-        state.getSystemTimeAsFileTime != nullptr &&
-        state.getTickCount64 != nullptr &&
-        state.getActiveProcessorCount != nullptr &&
-        state.getEnvironmentVariableA != nullptr &&
-        state.setEnvironmentVariableA != nullptr &&
-        state.getFileAttributesA != nullptr &&
-        state.getFileAttributesW != nullptr &&
-        state.deleteFileA != nullptr &&
-        state.createDirectoryA != nullptr &&
-        state.createFileA != nullptr &&
-        state.createFileW != nullptr &&
-        state.getFileSizeEx != nullptr &&
-        state.readFile != nullptr &&
-        state.closeHandle != nullptr &&
-        state.setFilePointer != nullptr &&
-        state.removeDirectoryA != nullptr &&
-        state.getFullPathNameW != nullptr &&
-        state.getCommandLineW != nullptr &&
-        state.commandLineToArgvW != nullptr &&
-        state.wideCharToMultiByte != nullptr &&
-        state.multiByteToWideChar != nullptr &&
-        state.localFree != nullptr &&
-        state.findFirstFileW != nullptr &&
-        state.findNextFileW != nullptr &&
-        state.findClose != nullptr;
+    return state.exitProcess != nullptr && state.getProcessHeap != nullptr && state.heapAlloc != nullptr &&
+           state.heapFree != nullptr && state.getStdHandle != nullptr && state.writeFile != nullptr &&
+           state.queryPerformanceCounter != nullptr && state.queryPerformanceFrequency != nullptr &&
+           state.getSystemTimeAsFileTime != nullptr && state.getTickCount64 != nullptr &&
+           state.getActiveProcessorCount != nullptr && state.getEnvironmentVariableA != nullptr &&
+           state.setEnvironmentVariableA != nullptr && state.getFileAttributesA != nullptr &&
+           state.getFileAttributesW != nullptr && state.deleteFileA != nullptr && state.createDirectoryA != nullptr &&
+           state.createFileA != nullptr && state.createFileW != nullptr && state.getFileSizeEx != nullptr &&
+           state.readFile != nullptr && state.closeHandle != nullptr && state.setFilePointer != nullptr &&
+           state.removeDirectoryA != nullptr && state.getFullPathNameW != nullptr && state.getCommandLineW != nullptr &&
+           state.commandLineToArgvW != nullptr && state.wideCharToMultiByte != nullptr &&
+           state.multiByteToWideChar != nullptr && state.localFree != nullptr && state.findFirstFileW != nullptr &&
+           state.findNextFileW != nullptr && state.findClose != nullptr;
 }
 
 bool runtimeSynchronizationImportsReady(const RuntimeModuleState& state)
 {
-    return state.createThread != nullptr &&
-        state.waitForSingleObject != nullptr &&
-        state.createMutexA != nullptr &&
-        state.releaseMutex != nullptr &&
-        state.getCurrentThreadId != nullptr &&
-        state.acquireSRWLockExclusive != nullptr &&
-        state.releaseSRWLockExclusive != nullptr &&
-        state.wakeConditionVariable != nullptr &&
-        state.wakeAllConditionVariable != nullptr &&
-        state.sleepConditionVariableSRW != nullptr &&
-        state.createSemaphoreA != nullptr &&
-        state.releaseSemaphore != nullptr &&
-        state.createEventA != nullptr &&
-        state.setEvent != nullptr &&
-        state.resetEvent != nullptr;
+    return state.createThread != nullptr && state.waitForSingleObject != nullptr && state.createMutexA != nullptr &&
+           state.releaseMutex != nullptr && state.getCurrentThreadId != nullptr &&
+           state.acquireSRWLockExclusive != nullptr && state.releaseSRWLockExclusive != nullptr &&
+           state.wakeConditionVariable != nullptr && state.wakeAllConditionVariable != nullptr &&
+           state.sleepConditionVariableSRW != nullptr && state.createSemaphoreA != nullptr &&
+           state.releaseSemaphore != nullptr && state.createEventA != nullptr && state.setEvent != nullptr &&
+           state.resetEvent != nullptr;
 }
 
 bool runtimeSystemImportsReady(const RuntimeModuleState& state)
 {
-    return state.getCurrentProcessId != nullptr &&
-        state.getCurrentProcess != nullptr &&
-        state.getProcessMemoryInfo != nullptr &&
-        state.getProcessTimes != nullptr &&
-        state.getPriorityClass != nullptr &&
-        state.setPriorityClass != nullptr &&
-        state.getSystemInfo != nullptr &&
-        state.globalMemoryStatusEx != nullptr &&
-        state.outputDebugStringA != nullptr &&
-        state.isDebuggerPresent != nullptr &&
-        state.rtlCaptureStackBackTrace != nullptr &&
-        state.sleep != nullptr &&
-        state.copyFileA != nullptr &&
-        state.moveFileA != nullptr &&
-        state.threadTrampoline != nullptr &&
-        state.tlsAlloc != nullptr &&
-        state.tlsGetValue != nullptr &&
-        state.tlsSetValue != nullptr &&
-        state.raiseException != nullptr &&
-        state.exceptionTlsIndex != nullptr &&
-        state.builtEhInit &&
-        state.ehInit != nullptr;
+    return state.getCurrentProcessId != nullptr && state.getCurrentProcess != nullptr &&
+           state.getProcessMemoryInfo != nullptr && state.getProcessTimes != nullptr &&
+           state.getPriorityClass != nullptr && state.setPriorityClass != nullptr && state.getSystemInfo != nullptr &&
+           state.globalMemoryStatusEx != nullptr && state.outputDebugStringA != nullptr &&
+           state.isDebuggerPresent != nullptr && state.rtlCaptureStackBackTrace != nullptr && state.sleep != nullptr &&
+           state.copyFileA != nullptr && state.moveFileA != nullptr && state.threadTrampoline != nullptr &&
+           state.tlsAlloc != nullptr && state.tlsGetValue != nullptr && state.tlsSetValue != nullptr &&
+           state.raiseException != nullptr && state.exceptionTlsIndex != nullptr && state.builtEhInit &&
+           state.ehInit != nullptr;
 }
 
-bool buildRuntimeFoundationFamily(
-    RuntimeModuleState& state,
-    std::string_view mainSymbol,
-    bool includeStart,
-    bool crtStartup,
-    bool mainArguments)
+bool buildRuntimeFoundationFamily(RuntimeModuleState& state, std::string_view mainSymbol, bool includeStart,
+                                  bool crtStartup, bool mainArguments)
 {
-    return buildExceptionCurrent(
-            state.context, state.module, state.exceptionTlsIndex,
-            state.tlsGetValue, state.tlsGetValueType) &&
-        buildExceptionClear(
-            state.context, state.module, state.exceptionTlsIndex,
-            state.tlsSetValue, state.tlsSetValueType) &&
-        buildThrow(
-            state.context, state.module, state.exceptionTlsIndex, state.ehInit, state.ehInitType,
-            state.tlsSetValue, state.tlsSetValueType, state.raiseException,
-            state.raiseExceptionType, state.exitProcess, state.exitProcessType) &&
-        buildEhFilter(
-            state.context, state.module, state.exceptionTlsIndex, state.ehInit,
-            state.ehInitType, state.tlsSetValue, state.tlsSetValueType) &&
-        buildPanicEhFilter(state.context, state.module) &&
-        buildAllocate(
-            state.context, state.module, state.getProcessHeap,
-            state.getProcessHeapType, state.heapAlloc, state.heapAllocType) &&
-        buildFree(
-            state.context, state.module, state.getProcessHeap,
-            state.getProcessHeapType, state.heapFree, state.heapFreeType) &&
-        buildTrap(state.context, state.module, state.exitProcess, state.exitProcessType) &&
-        buildHalfCompilerRtSupport(state.context, state.module) &&
-        (!includeStart || buildStart(
-            state.context, state.module, state.exitProcess, state.exitProcessType,
-            state.ehInit, state.ehInitType,
-            LLVMGetNamedFunction(state.module, "__nativesharp_panic_eh_filter"), mainSymbol, mainArguments)) &&
-        (!includeStart || !crtStartup || buildStart(
-            state.context, state.module, state.exitProcess, state.exitProcessType,
-            state.ehInit, state.ehInitType,
-            LLVMGetNamedFunction(state.module, "__nativesharp_panic_eh_filter"), mainSymbol, mainArguments, "main",
-            true));
+    return buildExceptionCurrent(state.context, state.module, state.exceptionTlsIndex, state.tlsGetValue,
+                                 state.tlsGetValueType) &&
+           buildExceptionClear(state.context, state.module, state.exceptionTlsIndex, state.tlsSetValue,
+                               state.tlsSetValueType) &&
+           buildThrow(state.context, state.module, state.exceptionTlsIndex, state.ehInit, state.ehInitType,
+                      state.tlsSetValue, state.tlsSetValueType, state.raiseException, state.raiseExceptionType,
+                      state.exitProcess, state.exitProcessType) &&
+           buildEhFilter(state.context, state.module, state.exceptionTlsIndex, state.ehInit, state.ehInitType,
+                         state.tlsSetValue, state.tlsSetValueType) &&
+           buildPanicEhFilter(state.context, state.module) &&
+           buildAllocate(state.context, state.module, state.getProcessHeap, state.getProcessHeapType, state.heapAlloc,
+                         state.heapAllocType) &&
+           buildFree(state.context, state.module, state.getProcessHeap, state.getProcessHeapType, state.heapFree,
+                     state.heapFreeType) &&
+           buildTrap(state.context, state.module, state.exitProcess, state.exitProcessType) &&
+           buildHalfCompilerRtSupport(state.context, state.module) &&
+           (!includeStart ||
+            buildStart(state.context, state.module, state.exitProcess, state.exitProcessType, state.ehInit,
+                       state.ehInitType, LLVMGetNamedFunction(state.module, "__nativesharp_panic_eh_filter"),
+                       mainSymbol, mainArguments)) &&
+           (!includeStart || !crtStartup ||
+            buildStart(state.context, state.module, state.exitProcess, state.exitProcessType, state.ehInit,
+                       state.ehInitType, LLVMGetNamedFunction(state.module, "__nativesharp_panic_eh_filter"),
+                       mainSymbol, mainArguments, "main", true));
 }
 
 bool buildRuntimeConsoleAndEnvironmentFamily(RuntimeModuleState& state, bool includePuts)
 {
-    return buildConsoleWrite(
-            state.context, state.module, state.getStdHandle,
-            state.getStdHandleType, state.writeFile, state.writeFileType) &&
-        buildConsoleReadLine(state) &&
-        (!includePuts || buildPuts(
-            state.context, state.module, state.getStdHandle,
-            state.getStdHandleType, state.writeFile, state.writeFileType)) &&
-        buildClockQueryCounter(
-            state.context, state.module,
-            state.queryPerformanceCounter, state.queryPerformanceCounterType) &&
-        buildClockQueryFrequency(
-            state.context, state.module,
-            state.queryPerformanceFrequency, state.queryPerformanceFrequencyType) &&
-        buildClockSystemFileTime(
-            state.context, state.module,
-            state.getSystemTimeAsFileTime, state.getSystemTimeAsFileTimeType) &&
-        buildEnvironmentTickCount64(
-            state.context, state.module, state.getTickCount64, state.getTickCount64Type) &&
-        buildEnvironmentProcessorCount(
-            state.context, state.module,
-            state.getActiveProcessorCount, state.getActiveProcessorCountType) &&
-        buildEnvironmentExit(
-            state.context, state.module, state.exitProcess, state.exitProcessType) &&
-        buildReleaseObject(state.context, state.module) != nullptr &&
-        buildEnvironmentGetVariable(
-            state.context, state.module, state.getProcessHeap, state.getProcessHeapType,
-            state.heapAlloc, state.heapAllocType,
-            state.getEnvironmentVariableA, state.getEnvironmentVariableAType) &&
-        buildEnvironmentSetVariable(
-            state.context, state.module,
-            state.setEnvironmentVariableA, state.setEnvironmentVariableAType);
+    return buildConsoleWrite(state.context, state.module, state.getStdHandle, state.getStdHandleType, state.writeFile,
+                             state.writeFileType) &&
+           buildConsoleReadLine(state) &&
+           (!includePuts || buildPuts(state.context, state.module, state.getStdHandle, state.getStdHandleType,
+                                      state.writeFile, state.writeFileType)) &&
+           buildClockQueryCounter(state.context, state.module, state.queryPerformanceCounter,
+                                  state.queryPerformanceCounterType) &&
+           buildClockQueryFrequency(state.context, state.module, state.queryPerformanceFrequency,
+                                    state.queryPerformanceFrequencyType) &&
+           buildClockSystemFileTime(state.context, state.module, state.getSystemTimeAsFileTime,
+                                    state.getSystemTimeAsFileTimeType) &&
+           buildEnvironmentTickCount64(state.context, state.module, state.getTickCount64, state.getTickCount64Type) &&
+           buildEnvironmentProcessorCount(state.context, state.module, state.getActiveProcessorCount,
+                                          state.getActiveProcessorCountType) &&
+           buildEnvironmentExit(state.context, state.module, state.exitProcess, state.exitProcessType) &&
+           buildReleaseObject(state.context, state.module) != nullptr &&
+           buildEnvironmentGetVariable(state.context, state.module, state.getProcessHeap, state.getProcessHeapType,
+                                       state.heapAlloc, state.heapAllocType, state.getEnvironmentVariableA,
+                                       state.getEnvironmentVariableAType) &&
+           buildEnvironmentSetVariable(state.context, state.module, state.setEnvironmentVariableA,
+                                       state.setEnvironmentVariableAType);
 }
 
 bool buildRuntimeFilesystemFamily(RuntimeModuleState& state)
 {
-    return buildFileExists(
-            state.context, state.module, state.getFileAttributesW,
-            state.getFileAttributesWType,
-            state.multiByteToWideChar, state.multiByteToWideCharType) &&
-        buildDirectoryExists(
-            state.context, state.module, state.getFileAttributesW,
-            state.getFileAttributesWType,
-            state.multiByteToWideChar, state.multiByteToWideCharType) &&
-        buildFileDelete(
-            state.context, state.module, state.deleteFileA, state.deleteFileAType,
-            state.multiByteToWideChar, state.multiByteToWideCharType) &&
-        buildDirectoryCreate(
-            state.context, state.module, state.createDirectoryA, state.createDirectoryAType,
-            state.multiByteToWideChar, state.multiByteToWideCharType) &&
-        buildFileReadAllText(
-            state.context, state.module, state.getProcessHeap, state.getProcessHeapType,
-            state.heapAlloc, state.heapAllocType,
-            state.createFileW, state.createFileWType,
-            state.multiByteToWideChar, state.multiByteToWideCharType,
-            state.getFileSizeEx, state.getFileSizeExType,
-            state.readFile, state.readFileType, state.closeHandle, state.closeHandleType) &&
-        buildFileGetSize(
-            state.context, state.module, state.createFileW, state.createFileWType,
-            state.multiByteToWideChar, state.multiByteToWideCharType,
-            state.getFileSizeEx, state.getFileSizeExType,
-            state.closeHandle, state.closeHandleType) &&
-        buildFileReadAllBytes(
-            state.context, state.module, state.getProcessHeap, state.getProcessHeapType,
-            state.heapAlloc, state.heapAllocType,
-            state.createFileW, state.createFileWType,
-            state.multiByteToWideChar, state.multiByteToWideCharType,
-            state.getFileSizeEx, state.getFileSizeExType,
-            state.readFile, state.readFileType, state.closeHandle, state.closeHandleType) &&
-        buildFileReadBytes(
-            state.context, state.module, state.createFileW, state.createFileWType,
-            state.multiByteToWideChar, state.multiByteToWideCharType,
-            state.getFileSizeEx, state.getFileSizeExType,
-            state.readFile, state.readFileType, state.closeHandle, state.closeHandleType) &&
-        buildFileWriteAllBytes(
-            state.context, state.module, state.createFileW, state.createFileWType,
-            state.multiByteToWideChar, state.multiByteToWideCharType,
-            state.writeFile, state.writeFileType, state.closeHandle, state.closeHandleType);
+    return buildFileExists(state.context, state.module, state.getFileAttributesW, state.getFileAttributesWType,
+                           state.multiByteToWideChar, state.multiByteToWideCharType) &&
+           buildDirectoryExists(state.context, state.module, state.getFileAttributesW, state.getFileAttributesWType,
+                                state.multiByteToWideChar, state.multiByteToWideCharType) &&
+           buildFileDelete(state.context, state.module, state.deleteFileA, state.deleteFileAType,
+                           state.multiByteToWideChar, state.multiByteToWideCharType) &&
+           buildDirectoryCreate(state.context, state.module, state.createDirectoryA, state.createDirectoryAType,
+                                state.multiByteToWideChar, state.multiByteToWideCharType) &&
+           buildFileReadAllText(state.context, state.module, state.getProcessHeap, state.getProcessHeapType,
+                                state.heapAlloc, state.heapAllocType, state.createFileW, state.createFileWType,
+                                state.multiByteToWideChar, state.multiByteToWideCharType, state.getFileSizeEx,
+                                state.getFileSizeExType, state.readFile, state.readFileType, state.closeHandle,
+                                state.closeHandleType) &&
+           buildFileGetSize(state.context, state.module, state.createFileW, state.createFileWType,
+                            state.multiByteToWideChar, state.multiByteToWideCharType, state.getFileSizeEx,
+                            state.getFileSizeExType, state.closeHandle, state.closeHandleType) &&
+           buildFileReadAllBytes(state.context, state.module, state.getProcessHeap, state.getProcessHeapType,
+                                 state.heapAlloc, state.heapAllocType, state.createFileW, state.createFileWType,
+                                 state.multiByteToWideChar, state.multiByteToWideCharType, state.getFileSizeEx,
+                                 state.getFileSizeExType, state.readFile, state.readFileType, state.closeHandle,
+                                 state.closeHandleType) &&
+           buildFileReadBytes(state.context, state.module, state.createFileW, state.createFileWType,
+                              state.multiByteToWideChar, state.multiByteToWideCharType, state.getFileSizeEx,
+                              state.getFileSizeExType, state.readFile, state.readFileType, state.closeHandle,
+                              state.closeHandleType) &&
+           buildFileWriteAllBytes(state.context, state.module, state.createFileW, state.createFileWType,
+                                  state.multiByteToWideChar, state.multiByteToWideCharType, state.writeFile,
+                                  state.writeFileType, state.closeHandle, state.closeHandleType);
 }
 
 bool buildRuntimePathsAndCommandLineFamily(RuntimeModuleState& state)
 {
-    return buildEnvironmentCurrentDirectory(
-            state.context, state.module, state.getProcessHeap, state.getProcessHeapType,
-            state.heapAlloc, state.heapAllocType,
-            state.getCurrentDirectoryA, state.getCurrentDirectoryAType) &&
-        buildProcessRun(
-            state.context, state.module, state.createFileA, state.createFileAType,
-            state.createProcessA, state.createProcessAType,
-            state.waitForSingleObject, state.waitForSingleObjectType,
-            state.getExitCodeProcess, state.getExitCodeProcessType,
-            state.closeHandle, state.closeHandleType) &&
-        buildFileWriteAllText(
-            state.context, state.module, state.createFileW, state.createFileWType,
-            state.multiByteToWideChar, state.multiByteToWideCharType,
-            state.writeFile, state.writeFileType, state.closeHandle, state.closeHandleType) &&
-        buildFileAppendAllText(
-            state.context, state.module, state.createFileW, state.createFileWType,
-            state.multiByteToWideChar, state.multiByteToWideCharType,
-            state.setFilePointer, state.setFilePointerType,
-            state.writeFile, state.writeFileType, state.closeHandle, state.closeHandleType) &&
-        buildDirectoryDelete(
-            state.context, state.module, state.removeDirectoryA, state.removeDirectoryAType,
-            state.multiByteToWideChar, state.multiByteToWideCharType) &&
-        buildPathGetFullPath(
-            state.context, state.module, state.getProcessHeap, state.getProcessHeapType,
-            state.heapAlloc, state.heapAllocType,
-            state.getFullPathNameW, state.getFullPathNameWType,
-            state.multiByteToWideChar, state.multiByteToWideCharType,
-            state.wideCharToMultiByte, state.wideCharToMultiByteType) &&
-        buildEnvironmentGetCommandLineArgCount(
-            state.context, state.module, state.getCommandLineW, state.getCommandLineWType,
-            state.commandLineToArgvW, state.commandLineToArgvWType,
-            state.localFree, state.localFreeType) &&
-        buildEnvironmentGetCommandLineArgs(
-            state.context, state.module, state.getProcessHeap, state.getProcessHeapType,
-            state.heapAlloc, state.heapAllocType, state.heapFree, state.heapFreeType,
-            state.getCommandLineW, state.getCommandLineWType,
-            state.commandLineToArgvW, state.commandLineToArgvWType,
-            state.wideCharToMultiByte, state.wideCharToMultiByteType,
-            state.localFree, state.localFreeType);
+    return buildEnvironmentCurrentDirectory(state.context, state.module, state.getProcessHeap, state.getProcessHeapType,
+                                            state.heapAlloc, state.heapAllocType, state.getCurrentDirectoryA,
+                                            state.getCurrentDirectoryAType) &&
+           buildProcessRun(state.context, state.module, state.createFileA, state.createFileAType, state.createProcessA,
+                           state.createProcessAType, state.waitForSingleObject, state.waitForSingleObjectType,
+                           state.getExitCodeProcess, state.getExitCodeProcessType, state.closeHandle,
+                           state.closeHandleType) &&
+           buildFileWriteAllText(state.context, state.module, state.createFileW, state.createFileWType,
+                                 state.multiByteToWideChar, state.multiByteToWideCharType, state.writeFile,
+                                 state.writeFileType, state.closeHandle, state.closeHandleType) &&
+           buildFileAppendAllText(state.context, state.module, state.createFileW, state.createFileWType,
+                                  state.multiByteToWideChar, state.multiByteToWideCharType, state.setFilePointer,
+                                  state.setFilePointerType, state.writeFile, state.writeFileType, state.closeHandle,
+                                  state.closeHandleType) &&
+           buildDirectoryDelete(state.context, state.module, state.removeDirectoryA, state.removeDirectoryAType,
+                                state.multiByteToWideChar, state.multiByteToWideCharType) &&
+           buildPathGetFullPath(state.context, state.module, state.getProcessHeap, state.getProcessHeapType,
+                                state.heapAlloc, state.heapAllocType, state.getFullPathNameW,
+                                state.getFullPathNameWType, state.multiByteToWideChar, state.multiByteToWideCharType,
+                                state.wideCharToMultiByte, state.wideCharToMultiByteType) &&
+           buildEnvironmentGetCommandLineArgCount(state.context, state.module, state.getCommandLineW,
+                                                  state.getCommandLineWType, state.commandLineToArgvW,
+                                                  state.commandLineToArgvWType, state.localFree, state.localFreeType) &&
+           buildEnvironmentGetCommandLineArgs(
+               state.context, state.module, state.getProcessHeap, state.getProcessHeapType, state.heapAlloc,
+               state.heapAllocType, state.heapFree, state.heapFreeType, state.getCommandLineW,
+               state.getCommandLineWType, state.commandLineToArgvW, state.commandLineToArgvWType,
+               state.wideCharToMultiByte, state.wideCharToMultiByteType, state.localFree, state.localFreeType);
 }
 
 bool buildRuntimeDirectoryFamily(RuntimeModuleState& state)
 {
-    return buildDirectoryGetEntryCount(
-            state.context, state.module, "__nativesharp_directory_get_file_count", false,
-            state.findFirstFileW, state.findFirstFileWType,
-            state.findNextFileW, state.findNextFileWType,
-            state.findClose, state.findCloseType,
-            state.multiByteToWideChar, state.multiByteToWideCharType) &&
-        buildDirectoryGetEntryCount(
-            state.context, state.module, "__nativesharp_directory_get_directory_count", true,
-            state.findFirstFileW, state.findFirstFileWType,
-            state.findNextFileW, state.findNextFileWType,
-            state.findClose, state.findCloseType,
-            state.multiByteToWideChar, state.multiByteToWideCharType) &&
-        buildDirectoryGetEntries(
-            state.context, state.module, "__nativesharp_directory_get_files", false,
-            state.getProcessHeap, state.getProcessHeapType,
-            state.heapAlloc, state.heapAllocType,
-            state.findFirstFileW, state.findFirstFileWType,
-            state.findNextFileW, state.findNextFileWType,
-            state.findClose, state.findCloseType,
-            state.multiByteToWideChar, state.multiByteToWideCharType,
-            state.wideCharToMultiByte, state.wideCharToMultiByteType) &&
-        buildDirectoryGetEntries(
-            state.context, state.module, "__nativesharp_directory_get_directories", true,
-            state.getProcessHeap, state.getProcessHeapType,
-            state.heapAlloc, state.heapAllocType,
-            state.findFirstFileW, state.findFirstFileWType,
-            state.findNextFileW, state.findNextFileWType,
-            state.findClose, state.findCloseType,
-            state.multiByteToWideChar, state.multiByteToWideCharType,
-            state.wideCharToMultiByte, state.wideCharToMultiByteType);
+    return buildDirectoryGetEntryCount(state.context, state.module, "__nativesharp_directory_get_file_count", false,
+                                       state.findFirstFileW, state.findFirstFileWType, state.findNextFileW,
+                                       state.findNextFileWType, state.findClose, state.findCloseType,
+                                       state.multiByteToWideChar, state.multiByteToWideCharType) &&
+           buildDirectoryGetEntryCount(state.context, state.module, "__nativesharp_directory_get_directory_count", true,
+                                       state.findFirstFileW, state.findFirstFileWType, state.findNextFileW,
+                                       state.findNextFileWType, state.findClose, state.findCloseType,
+                                       state.multiByteToWideChar, state.multiByteToWideCharType) &&
+           buildDirectoryGetEntries(state.context, state.module, "__nativesharp_directory_get_files", false,
+                                    state.getProcessHeap, state.getProcessHeapType, state.heapAlloc,
+                                    state.heapAllocType, state.findFirstFileW, state.findFirstFileWType,
+                                    state.findNextFileW, state.findNextFileWType, state.findClose, state.findCloseType,
+                                    state.multiByteToWideChar, state.multiByteToWideCharType, state.wideCharToMultiByte,
+                                    state.wideCharToMultiByteType) &&
+           buildDirectoryGetEntries(state.context, state.module, "__nativesharp_directory_get_directories", true,
+                                    state.getProcessHeap, state.getProcessHeapType, state.heapAlloc,
+                                    state.heapAllocType, state.findFirstFileW, state.findFirstFileWType,
+                                    state.findNextFileW, state.findNextFileWType, state.findClose, state.findCloseType,
+                                    state.multiByteToWideChar, state.multiByteToWideCharType, state.wideCharToMultiByte,
+                                    state.wideCharToMultiByteType);
 }
 
 bool buildRuntimeThreadsAndAtomicsFamily(RuntimeModuleState& state)
 {
-    return buildThreadCreate(
-            state.context, state.module, state.createThread,
-            state.createThreadType, state.threadTrampoline) &&
-        buildThreadJoin(
-            state.context, state.module, state.waitForSingleObject,
-            state.waitForSingleObjectType, state.closeHandle, state.closeHandleType) &&
-        buildThreadDetach(
-            state.context, state.module, state.closeHandle, state.closeHandleType) &&
-        // Stage 54.2 "Atomics". None of these ten take any Win32 import as an argument -- see
-        // buildInterlockedIncrementOrDecrement/buildInterlockedAdd/buildInterlockedExchange/
-        // buildInterlockedCompareExchange's own header comment above for why: they emit real
-        // atomic IR instructions directly, with no kernel32.dll dependency at all.
-        buildAtomicLoad(state.context, state.module, "__nativesharp_atomic_load_int32", 32) &&
-        buildAtomicStore(state.context, state.module, "__nativesharp_atomic_store_int32", 32) &&
-        buildAtomicLoad(state.context, state.module, "__nativesharp_atomic_load_int64", 64) &&
-        buildAtomicStore(state.context, state.module, "__nativesharp_atomic_store_int64", 64) &&
-        buildInterlockedIncrementOrDecrement(
-            state.context, state.module, "__nativesharp_interlocked_increment_int32", 32, true) &&
-        buildInterlockedIncrementOrDecrement(
-            state.context, state.module, "__nativesharp_interlocked_decrement_int32", 32, false) &&
-        buildInterlockedIncrementOrDecrement(
-            state.context, state.module, "__nativesharp_interlocked_increment_int64", 64, true) &&
-        buildInterlockedIncrementOrDecrement(
-            state.context, state.module, "__nativesharp_interlocked_decrement_int64", 64, false) &&
-        buildInterlockedAdd(
-            state.context, state.module, "__nativesharp_interlocked_add_int32", 32) &&
-        buildInterlockedAdd(
-            state.context, state.module, "__nativesharp_interlocked_add_int64", 64) &&
-        buildInterlockedExchange(
-            state.context, state.module, "__nativesharp_interlocked_exchange_int32", 32) &&
-        buildInterlockedExchange(
-            state.context, state.module, "__nativesharp_interlocked_exchange_int64", 64) &&
-        buildInterlockedCompareExchange(
-            state.context, state.module, "__nativesharp_interlocked_compare_exchange_int32", 32) &&
-        buildInterlockedCompareExchange(
-            state.context, state.module, "__nativesharp_interlocked_compare_exchange_int64", 64);
+    return buildThreadCreate(state.context, state.module, state.createThread, state.createThreadType,
+                             state.threadTrampoline) &&
+           buildThreadJoin(state.context, state.module, state.waitForSingleObject, state.waitForSingleObjectType,
+                           state.closeHandle, state.closeHandleType) &&
+           buildThreadDetach(state.context, state.module, state.closeHandle, state.closeHandleType) &&
+           // Stage 54.2 "Atomics". None of these ten take any Win32 import as an argument -- see
+           // buildInterlockedIncrementOrDecrement/buildInterlockedAdd/buildInterlockedExchange/
+           // buildInterlockedCompareExchange's own header comment above for why: they emit real
+           // atomic IR instructions directly, with no kernel32.dll dependency at all.
+           buildAtomicLoad(state.context, state.module, "__nativesharp_atomic_load_int32", 32) &&
+           buildAtomicStore(state.context, state.module, "__nativesharp_atomic_store_int32", 32) &&
+           buildAtomicLoad(state.context, state.module, "__nativesharp_atomic_load_int64", 64) &&
+           buildAtomicStore(state.context, state.module, "__nativesharp_atomic_store_int64", 64) &&
+           buildInterlockedIncrementOrDecrement(state.context, state.module,
+                                                "__nativesharp_interlocked_increment_int32", 32, true) &&
+           buildInterlockedIncrementOrDecrement(state.context, state.module,
+                                                "__nativesharp_interlocked_decrement_int32", 32, false) &&
+           buildInterlockedIncrementOrDecrement(state.context, state.module,
+                                                "__nativesharp_interlocked_increment_int64", 64, true) &&
+           buildInterlockedIncrementOrDecrement(state.context, state.module,
+                                                "__nativesharp_interlocked_decrement_int64", 64, false) &&
+           buildInterlockedAdd(state.context, state.module, "__nativesharp_interlocked_add_int32", 32) &&
+           buildInterlockedAdd(state.context, state.module, "__nativesharp_interlocked_add_int64", 64) &&
+           buildInterlockedExchange(state.context, state.module, "__nativesharp_interlocked_exchange_int32", 32) &&
+           buildInterlockedExchange(state.context, state.module, "__nativesharp_interlocked_exchange_int64", 64) &&
+           buildInterlockedCompareExchange(state.context, state.module,
+                                           "__nativesharp_interlocked_compare_exchange_int32", 32) &&
+           buildInterlockedCompareExchange(state.context, state.module,
+                                           "__nativesharp_interlocked_compare_exchange_int64", 64);
 }
 
 bool buildRuntimeMutexAndMonitorFamily(RuntimeModuleState& state)
@@ -8574,36 +7496,24 @@ bool buildRuntimeMutexAndMonitorFamily(RuntimeModuleState& state)
     // directly (Stage 54.1's declaration above) -- Mutex needs no separate WaitForSingleObject
     // import. buildMutexClose reuses closeHandle/closeHandleType directly (Stage 53.3b's
     // declaration above) -- same reason.
-    return buildMutexCreate(
-            state.context, state.module, state.createMutexA, state.createMutexAType) &&
-        buildMutexCreateNamed(
-            state.context, state.module, state.createMutexA, state.createMutexAType) &&
-        buildMutexLock(
-            state.context, state.module,
-            state.waitForSingleObject, state.waitForSingleObjectType) &&
-        buildMutexUnlock(
-            state.context, state.module, state.releaseMutex, state.releaseMutexType) &&
-        buildMutexClose(
-            state.context, state.module, state.closeHandle, state.closeHandleType) &&
-        buildGetCurrentThreadId(
-            state.context, state.module,
-            state.getCurrentThreadId, state.getCurrentThreadIdType) &&
-        // Stage 54.4 "Condition Variables".
-        buildMonitorEnter(
-            state.context, state.module,
-            state.acquireSRWLockExclusive, state.acquireSRWLockExclusiveType) &&
-        buildMonitorExit(
-            state.context, state.module,
-            state.releaseSRWLockExclusive, state.releaseSRWLockExclusiveType) &&
-        buildMonitorPulse(
-            state.context, state.module,
-            state.wakeConditionVariable, state.wakeConditionVariableType) &&
-        buildMonitorPulseAll(
-            state.context, state.module,
-            state.wakeAllConditionVariable, state.wakeAllConditionVariableType) &&
-        buildMonitorWait(
-            state.context, state.module,
-            state.sleepConditionVariableSRW, state.sleepConditionVariableSRWType);
+    return buildMutexCreate(state.context, state.module, state.createMutexA, state.createMutexAType) &&
+           buildMutexCreateNamed(state.context, state.module, state.createMutexA, state.createMutexAType) &&
+           buildMutexLock(state.context, state.module, state.waitForSingleObject, state.waitForSingleObjectType) &&
+           buildMutexUnlock(state.context, state.module, state.releaseMutex, state.releaseMutexType) &&
+           buildMutexClose(state.context, state.module, state.closeHandle, state.closeHandleType) &&
+           buildGetCurrentThreadId(state.context, state.module, state.getCurrentThreadId,
+                                   state.getCurrentThreadIdType) &&
+           // Stage 54.4 "Condition Variables".
+           buildMonitorEnter(state.context, state.module, state.acquireSRWLockExclusive,
+                             state.acquireSRWLockExclusiveType) &&
+           buildMonitorExit(state.context, state.module, state.releaseSRWLockExclusive,
+                            state.releaseSRWLockExclusiveType) &&
+           buildMonitorPulse(state.context, state.module, state.wakeConditionVariable,
+                             state.wakeConditionVariableType) &&
+           buildMonitorPulseAll(state.context, state.module, state.wakeAllConditionVariable,
+                                state.wakeAllConditionVariableType) &&
+           buildMonitorWait(state.context, state.module, state.sleepConditionVariableSRW,
+                            state.sleepConditionVariableSRWType);
 }
 
 bool buildRuntimeSynchronizationFamily(RuntimeModuleState& state)
@@ -8612,116 +7522,85 @@ bool buildRuntimeSynchronizationFamily(RuntimeModuleState& state)
     // waitForSingleObject/waitForSingleObjectType directly (Stage 54.1's declaration) --
     // Semaphore/Event need no separate WaitForSingleObject import. buildSemaphoreClose/
     // buildEventClose reuse closeHandle/closeHandleType directly (Stage 53.3b's declaration).
-    return buildWaitForHandleTimeout(
-            state.context, state.module,
-            state.waitForSingleObject, state.waitForSingleObjectType) &&
-        buildSemaphoreCreate(
-            state.context, state.module, state.createSemaphoreA, state.createSemaphoreAType) &&
-        buildSemaphoreCreateNamed(
-            state.context, state.module, state.createSemaphoreA, state.createSemaphoreAType) &&
-        buildSemaphoreRelease(
-            state.context, state.module, state.releaseSemaphore, state.releaseSemaphoreType) &&
-        buildSemaphoreClose(
-            state.context, state.module, state.closeHandle, state.closeHandleType) &&
-        buildEventCreate(
-            state.context, state.module, state.createEventA, state.createEventAType) &&
-        buildEventCreateNamed(
-            state.context, state.module, state.createEventA, state.createEventAType) &&
-        buildEventSet(state.context, state.module, state.setEvent, state.setEventType) &&
-        buildEventReset(state.context, state.module, state.resetEvent, state.resetEventType) &&
-        buildEventClose(
-            state.context, state.module, state.closeHandle, state.closeHandleType);
+    return buildWaitForHandleTimeout(state.context, state.module, state.waitForSingleObject,
+                                     state.waitForSingleObjectType) &&
+           buildSemaphoreCreate(state.context, state.module, state.createSemaphoreA, state.createSemaphoreAType) &&
+           buildSemaphoreCreateNamed(state.context, state.module, state.createSemaphoreA, state.createSemaphoreAType) &&
+           buildSemaphoreRelease(state.context, state.module, state.releaseSemaphore, state.releaseSemaphoreType) &&
+           buildSemaphoreClose(state.context, state.module, state.closeHandle, state.closeHandleType) &&
+           buildEventCreate(state.context, state.module, state.createEventA, state.createEventAType) &&
+           buildEventCreateNamed(state.context, state.module, state.createEventA, state.createEventAType) &&
+           buildEventSet(state.context, state.module, state.setEvent, state.setEventType) &&
+           buildEventReset(state.context, state.module, state.resetEvent, state.resetEventType) &&
+           buildEventClose(state.context, state.module, state.closeHandle, state.closeHandleType);
 }
 
 bool buildRuntimeProcessFamily(RuntimeModuleState& state)
 {
     // Stage 55.1 "Process".
-    return buildProcessGetCurrentProcessId(
-            state.context, state.module,
-            state.getCurrentProcessId, state.getCurrentProcessIdType) &&
-        buildProcessGetWorkingSetSize(
-            state.context, state.module, state.getCurrentProcess, state.getCurrentProcessType,
-            state.getProcessMemoryInfo, state.getProcessMemoryInfoType) &&
-        buildProcessGetKernelTime(
-            state.context, state.module, state.getCurrentProcess, state.getCurrentProcessType,
-            state.getProcessTimes, state.getProcessTimesType) &&
-        buildProcessGetUserTime(
-            state.context, state.module, state.getCurrentProcess, state.getCurrentProcessType,
-            state.getProcessTimes, state.getProcessTimesType) &&
-        buildProcessGetPriorityClass(
-            state.context, state.module, state.getCurrentProcess, state.getCurrentProcessType,
-            state.getPriorityClass, state.getPriorityClassType) &&
-        buildProcessSetPriorityClass(
-            state.context, state.module, state.getCurrentProcess, state.getCurrentProcessType,
-            state.setPriorityClass, state.setPriorityClassType);
+    return buildProcessGetCurrentProcessId(state.context, state.module, state.getCurrentProcessId,
+                                           state.getCurrentProcessIdType) &&
+           buildProcessGetWorkingSetSize(state.context, state.module, state.getCurrentProcess,
+                                         state.getCurrentProcessType, state.getProcessMemoryInfo,
+                                         state.getProcessMemoryInfoType) &&
+           buildProcessGetKernelTime(state.context, state.module, state.getCurrentProcess, state.getCurrentProcessType,
+                                     state.getProcessTimes, state.getProcessTimesType) &&
+           buildProcessGetUserTime(state.context, state.module, state.getCurrentProcess, state.getCurrentProcessType,
+                                   state.getProcessTimes, state.getProcessTimesType) &&
+           buildProcessGetPriorityClass(state.context, state.module, state.getCurrentProcess,
+                                        state.getCurrentProcessType, state.getPriorityClass,
+                                        state.getPriorityClassType) &&
+           buildProcessSetPriorityClass(state.context, state.module, state.getCurrentProcess,
+                                        state.getCurrentProcessType, state.setPriorityClass,
+                                        state.setPriorityClassType);
 }
 
 bool buildRuntimeSystemAndDiagnosticsFamily(RuntimeModuleState& state)
 {
     // Stage 55.2 "Hardware / System Info".
-    return buildSystemInfoGetPageSize(
-            state.context, state.module, state.getSystemInfo, state.getSystemInfoType) &&
-        buildSystemInfoGetProcessorArchitecture(
-            state.context, state.module, state.getSystemInfo, state.getSystemInfoType) &&
-        buildSystemInfoGetAllocationGranularity(
-            state.context, state.module, state.getSystemInfo, state.getSystemInfoType) &&
-        buildSystemInfoGetTotalPhysicalMemoryBytes(
-            state.context, state.module,
-            state.globalMemoryStatusEx, state.globalMemoryStatusExType) &&
-        buildSystemInfoGetAvailablePhysicalMemoryBytes(
-            state.context, state.module,
-            state.globalMemoryStatusEx, state.globalMemoryStatusExType) &&
-        buildSystemInfoGetMemoryLoadPercent(
-            state.context, state.module,
-            state.globalMemoryStatusEx, state.globalMemoryStatusExType) &&
-        // Stage 55.3 "Diagnostics".
-        buildDebugIsDebuggerPresent(
-            state.context, state.module,
-            state.isDebuggerPresent, state.isDebuggerPresentType) &&
-        buildDebugCaptureStackFrameCount(
-            state.context, state.module,
-            state.rtlCaptureStackBackTrace, state.rtlCaptureStackBackTraceType) &&
-        buildDebugOutputString(
-            state.context, state.module,
-            state.outputDebugStringA, state.outputDebugStringAType) &&
-        // Pre-Stage-56 "utilidades basicas" round.
-        buildThreadSleep(state.context, state.module, state.sleep, state.sleepType) &&
-        buildFileCopy(state.context, state.module, state.copyFileA, state.copyFileAType,
-            state.multiByteToWideChar, state.multiByteToWideCharType) &&
-        buildMoveFile(state.context, state.module, state.moveFileA, state.moveFileAType,
-            state.multiByteToWideChar, state.multiByteToWideCharType);
+    return buildSystemInfoGetPageSize(state.context, state.module, state.getSystemInfo, state.getSystemInfoType) &&
+           buildSystemInfoGetProcessorArchitecture(state.context, state.module, state.getSystemInfo,
+                                                   state.getSystemInfoType) &&
+           buildSystemInfoGetAllocationGranularity(state.context, state.module, state.getSystemInfo,
+                                                   state.getSystemInfoType) &&
+           buildSystemInfoGetTotalPhysicalMemoryBytes(state.context, state.module, state.globalMemoryStatusEx,
+                                                      state.globalMemoryStatusExType) &&
+           buildSystemInfoGetAvailablePhysicalMemoryBytes(state.context, state.module, state.globalMemoryStatusEx,
+                                                          state.globalMemoryStatusExType) &&
+           buildSystemInfoGetMemoryLoadPercent(state.context, state.module, state.globalMemoryStatusEx,
+                                               state.globalMemoryStatusExType) &&
+           // Stage 55.3 "Diagnostics".
+           buildDebugIsDebuggerPresent(state.context, state.module, state.isDebuggerPresent,
+                                       state.isDebuggerPresentType) &&
+           buildDebugCaptureStackFrameCount(state.context, state.module, state.rtlCaptureStackBackTrace,
+                                            state.rtlCaptureStackBackTraceType) &&
+           buildDebugOutputString(state.context, state.module, state.outputDebugStringA,
+                                  state.outputDebugStringAType) &&
+           // Pre-Stage-56 "utilidades basicas" round.
+           buildThreadSleep(state.context, state.module, state.sleep, state.sleepType) &&
+           buildFileCopy(state.context, state.module, state.copyFileA, state.copyFileAType, state.multiByteToWideChar,
+                         state.multiByteToWideCharType) &&
+           buildMoveFile(state.context, state.module, state.moveFileA, state.moveFileAType, state.multiByteToWideChar,
+                         state.multiByteToWideCharType);
 }
 
-bool buildRuntimeFamilies(
-    RuntimeModuleState& state,
-    std::string_view mainSymbol,
-    bool includeStart,
-    bool crtStartup,
-    bool includeFallbackPuts,
-    bool mainArguments)
+bool buildRuntimeFamilies(RuntimeModuleState& state, std::string_view mainSymbol, bool includeStart, bool crtStartup,
+                          bool includeFallbackPuts, bool mainArguments)
 {
-    return runtimeFoundationImportsReady(state) &&
-        runtimeSynchronizationImportsReady(state) &&
-        runtimeSystemImportsReady(state) &&
-        buildRuntimeFoundationFamily(state, mainSymbol, includeStart, crtStartup, mainArguments) &&
-        buildRuntimeConsoleAndEnvironmentFamily(state, includeStart && !crtStartup && includeFallbackPuts) &&
-        buildRuntimeFilesystemFamily(state) &&
-        buildRuntimePathsAndCommandLineFamily(state) &&
-        buildRuntimeDirectoryFamily(state) &&
-        buildRuntimeThreadsAndAtomicsFamily(state) &&
-        buildRuntimeMutexAndMonitorFamily(state) &&
-        buildRuntimeSynchronizationFamily(state) &&
-        buildRuntimeProcessFamily(state) &&
-        buildRuntimeSystemAndDiagnosticsFamily(state);
+    return runtimeFoundationImportsReady(state) && runtimeSynchronizationImportsReady(state) &&
+           runtimeSystemImportsReady(state) &&
+           buildRuntimeFoundationFamily(state, mainSymbol, includeStart, crtStartup, mainArguments) &&
+           buildRuntimeConsoleAndEnvironmentFamily(state, includeStart && !crtStartup && includeFallbackPuts) &&
+           buildRuntimeFilesystemFamily(state) && buildRuntimePathsAndCommandLineFamily(state) &&
+           buildRuntimeDirectoryFamily(state) && buildRuntimeThreadsAndAtomicsFamily(state) &&
+           buildRuntimeMutexAndMonitorFamily(state) && buildRuntimeSynchronizationFamily(state) &&
+           buildRuntimeProcessFamily(state) && buildRuntimeSystemAndDiagnosticsFamily(state);
 }
 
-std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::finalizeRuntimeModule(
-    RuntimeModuleState& state,
-    bool includeStart,
-    std::string& error) const
+std::unique_ptr<llvm_backend::LlvmModule>
+WindowsRuntimeBuilder::finalizeRuntimeModule(RuntimeModuleState& state, bool includeStart, std::string& error) const
 {
-    std::unique_ptr<llvm_backend::LlvmModule> result(
-        new llvm_backend::LlvmModule(state.context, state.module));
+    std::unique_ptr<llvm_backend::LlvmModule> result(new llvm_backend::LlvmModule(state.context, state.module));
     std::string verificationError;
     if (!result->verify(verificationError))
     {
@@ -8729,9 +7608,8 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::finalizeRuntime
         return nullptr;
     }
     std::string contractError;
-    const RuntimeAbiImageKind imageKind = includeStart
-        ? RuntimeAbiImageKind::Executable
-        : RuntimeAbiImageKind::SupportLibrary;
+    const RuntimeAbiImageKind imageKind =
+        includeStart ? RuntimeAbiImageKind::Executable : RuntimeAbiImageKind::SupportLibrary;
     if (!verifyRuntimeAbiContract(result->text(), imageKind, contractError))
     {
         error = "NativeSharp Windows runtime ABI contract verification failed: " + contractError;
@@ -8740,10 +7618,8 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::finalizeRuntime
     return result;
 }
 
-std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildInternal(
-    std::string_view mainSymbol,
-    bool includeStart,
-    std::string& error) const
+std::unique_ptr<llvm_backend::LlvmModule>
+WindowsRuntimeBuilder::buildInternal(std::string_view mainSymbol, bool includeStart, std::string& error) const
 {
     error.clear();
     if (includeStart && mainSymbol.empty())
@@ -8779,4 +7655,4 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildInternal(
     }
     return finalizeRuntimeModule(state, includeStart, error);
 }
-}
+} // namespace nativesharp::runtime

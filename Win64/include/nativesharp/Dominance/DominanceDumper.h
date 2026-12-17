@@ -25,4 +25,4 @@ private:
     static void dumpBlockRef(const cfg::CfgNode* node, std::ostream& output);
     static void dumpIndent(std::size_t depth, std::ostream& output);
 };
-}
+} // namespace nativesharp::dominance

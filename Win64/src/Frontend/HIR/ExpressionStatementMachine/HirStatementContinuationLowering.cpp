@@ -13,10 +13,9 @@ using internal::IterativeInputKind;
 using internal::LoopBlockAdvance;
 using internal::TryStatementFrameState;
 
-void ProjectOopHirModel::rollbackMatchCleanups(
-    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
-    [[maybe_unused]] std::size_t rootCleanupDepth,
-    [[maybe_unused]] std::size_t rootExceptionHandlerDepth)
+void ProjectOopHirModel::rollbackMatchCleanups([[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
+                                               [[maybe_unused]] std::size_t rootCleanupDepth,
+                                               [[maybe_unused]] std::size_t rootExceptionHandlerDepth)
 {
     // A failed If condition must still lower its then block to preserve
     // the historical diagnostic ordering.  Its continuation owns the
@@ -35,24 +34,22 @@ void ProjectOopHirModel::rollbackMatchCleanups(
     for (auto frame = frames.rbegin(); frame != frames.rend(); ++frame)
     {
         if (frame->kind == IterativeExpressionKind::Match && frame->cleanupActive)
-            activeHirCleanupRegions_.resize(frame->cleanupDepth);
-        if (frame->kind == IterativeExpressionKind::SwitchStatement &&
-            frame->cleanupActive)
         {
             activeHirCleanupRegions_.resize(frame->cleanupDepth);
         }
-        if (frame->kind == IterativeExpressionKind::ForStatement &&
-            frame->cleanupActive)
+        if (frame->kind == IterativeExpressionKind::SwitchStatement && frame->cleanupActive)
         {
             activeHirCleanupRegions_.resize(frame->cleanupDepth);
         }
-        if (frame->kind == IterativeExpressionKind::UsingStatement &&
-            frame->cleanupActive)
+        if (frame->kind == IterativeExpressionKind::ForStatement && frame->cleanupActive)
         {
             activeHirCleanupRegions_.resize(frame->cleanupDepth);
         }
-        if (frame->kind == IterativeExpressionKind::TryStatement &&
-            frame->tryStatement.has_value())
+        if (frame->kind == IterativeExpressionKind::UsingStatement && frame->cleanupActive)
+        {
+            activeHirCleanupRegions_.resize(frame->cleanupDepth);
+        }
+        if (frame->kind == IterativeExpressionKind::TryStatement && frame->tryStatement.has_value())
         {
             TryStatementFrameState& state = *frame->tryStatement;
             if (state.handlerActive)
@@ -67,7 +64,9 @@ void ProjectOopHirModel::rollbackMatchCleanups(
             }
         }
         if (frame->kind == IterativeExpressionKind::LoopBlock)
+        {
             loopBlockActive = true;
+        }
     }
     if (loopBlockActive)
     {
@@ -77,12 +76,9 @@ void ProjectOopHirModel::rollbackMatchCleanups(
 }
 
 bool ProjectOopHirModel::resumePendingConditionStatementAfterFailure(
-    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
-    [[maybe_unused]] const ast::AstNode*& current,
-    [[maybe_unused]] std::size_t& currentMemberOrdinal,
-    [[maybe_unused]] bool& currentAddressContext,
-    [[maybe_unused]] IterativeInputKind& currentInputKind,
-    [[maybe_unused]] std::unique_ptr<ProjectOopHirNode>& lowered,
+    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames, [[maybe_unused]] const ast::AstNode*& current,
+    [[maybe_unused]] std::size_t& currentMemberOrdinal, [[maybe_unused]] bool& currentAddressContext,
+    [[maybe_unused]] IterativeInputKind& currentInputKind, [[maybe_unused]] std::unique_ptr<ProjectOopHirNode>& lowered,
     [[maybe_unused]] std::string& error)
 {
     for (std::size_t index = frames.size(); index > 0U; --index)
@@ -95,35 +91,28 @@ bool ProjectOopHirModel::resumePendingConditionStatementAfterFailure(
             continue;
         }
         std::size_t retainedCleanupDepth = activeHirCleanupRegions_.size();
-        std::size_t retainedExceptionHandlerDepth =
-            activeHirExceptionHandlers_.size();
+        std::size_t retainedExceptionHandlerDepth = activeHirExceptionHandlers_.size();
         for (std::size_t child = index; child < frames.size(); ++child)
         {
             if (frames[child].kind == IterativeExpressionKind::LoopBlock)
             {
-                retainedCleanupDepth = std::min(
-                    retainedCleanupDepth, frames[child].cleanupDepth);
+                retainedCleanupDepth = std::min(retainedCleanupDepth, frames[child].cleanupDepth);
             }
-            if (frames[child].kind == IterativeExpressionKind::Match &&
-                frames[child].cleanupActive)
+            if (frames[child].kind == IterativeExpressionKind::Match && frames[child].cleanupActive)
             {
-                retainedCleanupDepth = std::min(
-                    retainedCleanupDepth, frames[child].cleanupDepth);
+                retainedCleanupDepth = std::min(retainedCleanupDepth, frames[child].cleanupDepth);
             }
-            if (frames[child].kind == IterativeExpressionKind::TryStatement &&
-                frames[child].tryStatement.has_value())
+            if (frames[child].kind == IterativeExpressionKind::TryStatement && frames[child].tryStatement.has_value())
             {
                 const TryStatementFrameState& state = *frames[child].tryStatement;
                 if (frames[child].cleanupActive)
                 {
-                    retainedCleanupDepth = std::min(
-                        retainedCleanupDepth, frames[child].cleanupDepth);
+                    retainedCleanupDepth = std::min(retainedCleanupDepth, frames[child].cleanupDepth);
                 }
                 if (state.handlerActive)
                 {
-                    retainedExceptionHandlerDepth = std::min(
-                        retainedExceptionHandlerDepth,
-                        state.exceptionHandlerDepth);
+                    retainedExceptionHandlerDepth =
+                        std::min(retainedExceptionHandlerDepth, state.exceptionHandlerDepth);
                 }
             }
         }
@@ -145,69 +134,58 @@ bool ProjectOopHirModel::resumePendingConditionStatementAfterFailure(
     return false;
 }
 
-void ProjectOopHirModel::activateLocalCleanup(
-    const std::unique_ptr<ProjectOopHirNode>& node)
+void ProjectOopHirModel::activateLocalCleanup(const std::unique_ptr<ProjectOopHirNode>& node)
 {
     const ProjectOopHirNode* declaration = node.get();
-    if (declaration != nullptr &&
-        declaration->kind == ProjectOopHirNodeKind::Block &&
-        declaration->syntax != nullptr &&
-        declaration->syntax->kind() ==
-            ast::AstNodeKind::VariableDeclarationStatement &&
-        !declaration->children.empty())
+    if (declaration != nullptr && declaration->kind == ProjectOopHirNodeKind::Block && declaration->syntax != nullptr &&
+        declaration->syntax->kind() == ast::AstNodeKind::VariableDeclarationStatement && !declaration->children.empty())
     {
         declaration = declaration->children.back().get();
     }
-    if (declaration != nullptr &&
-        declaration->kind == ProjectOopHirNodeKind::LocalDeclaration &&
+    if (declaration != nullptr && declaration->kind == ProjectOopHirNodeKind::LocalDeclaration &&
         declaration->cleanupRegionOrdinal.has_value())
     {
-        activeHirCleanupRegions_.push_back(
-            *declaration->cleanupRegionOrdinal);
+        activeHirCleanupRegions_.push_back(*declaration->cleanupRegionOrdinal);
     }
 }
 
-void ProjectOopHirModel::activateDirectStatementCleanup(
-    const std::unique_ptr<ProjectOopHirNode>& node)
+void ProjectOopHirModel::activateDirectStatementCleanup(const std::unique_ptr<ProjectOopHirNode>& node)
 {
-    if (node != nullptr &&
-        node->kind == ProjectOopHirNodeKind::LocalDeclaration &&
+    if (node != nullptr && node->kind == ProjectOopHirNodeKind::LocalDeclaration &&
         node->cleanupRegionOrdinal.has_value())
     {
         activeHirCleanupRegions_.push_back(*node->cleanupRegionOrdinal);
     }
 }
 
-bool ProjectOopHirModel::isExitValueStatement(
-    const ast::AstNode* statement) noexcept
+bool ProjectOopHirModel::isExitValueStatement(const ast::AstNode* statement) noexcept
 {
     return statement != nullptr && statement->first() != nullptr &&
-        (statement->kind() == ast::AstNodeKind::BreakStatement ||
-         statement->kind() == ast::AstNodeKind::ReturnStatement ||
-         statement->kind() == ast::AstNodeKind::ThrowStatement);
+           (statement->kind() == ast::AstNodeKind::BreakStatement ||
+            statement->kind() == ast::AstNodeKind::ReturnStatement ||
+            statement->kind() == ast::AstNodeKind::ThrowStatement);
 }
 
-bool ProjectOopHirModel::isCoroutineValueStatement(
-    const ast::AstNode* statement) noexcept
+bool ProjectOopHirModel::isCoroutineValueStatement(const ast::AstNode* statement) noexcept
 {
     return statement != nullptr && statement->first() != nullptr &&
-        statement->kind() == ast::AstNodeKind::YieldReturnStatement;
+           statement->kind() == ast::AstNodeKind::YieldReturnStatement;
 }
 
-bool ProjectOopHirModel::beginExitValueStatement(
-    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
-    [[maybe_unused]] const ast::AstNode*& current,
-    [[maybe_unused]] std::size_t& currentMemberOrdinal,
-    [[maybe_unused]] bool& currentAddressContext,
-    [[maybe_unused]] IterativeInputKind& currentInputKind,
-    [[maybe_unused]] std::string& error,
-    const ast::AstNode* statement,
-    std::size_t statementMemberOrdinal)
+bool ProjectOopHirModel::beginExitValueStatement([[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
+                                                 [[maybe_unused]] const ast::AstNode*& current,
+                                                 [[maybe_unused]] std::size_t& currentMemberOrdinal,
+                                                 [[maybe_unused]] bool& currentAddressContext,
+                                                 [[maybe_unused]] IterativeInputKind& currentInputKind,
+                                                 [[maybe_unused]] std::string& error, const ast::AstNode* statement,
+                                                 std::size_t statementMemberOrdinal)
 {
     IterativeExpressionFrame exitFrame;
     exitFrame.memberOrdinal = statementMemberOrdinal;
     if (!initializeExitValueStatementFrame(exitFrame, statement, error))
+    {
         return false;
+    }
     const bool valueAddressContext = exitFrame.addressContext;
     frames.push_back(std::move(exitFrame));
     current = statement->first();
@@ -217,19 +195,16 @@ bool ProjectOopHirModel::beginExitValueStatement(
     return true;
 }
 
-void ProjectOopHirModel::beginCoroutineValueStatement(
-    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
-    [[maybe_unused]] const ast::AstNode*& current,
-    [[maybe_unused]] std::size_t& currentMemberOrdinal,
-    [[maybe_unused]] bool& currentAddressContext,
-    [[maybe_unused]] IterativeInputKind& currentInputKind,
-    const ast::AstNode* statement,
-    std::size_t statementMemberOrdinal)
+void ProjectOopHirModel::beginCoroutineValueStatement([[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
+                                                      [[maybe_unused]] const ast::AstNode*& current,
+                                                      [[maybe_unused]] std::size_t& currentMemberOrdinal,
+                                                      [[maybe_unused]] bool& currentAddressContext,
+                                                      [[maybe_unused]] IterativeInputKind& currentInputKind,
+                                                      const ast::AstNode* statement, std::size_t statementMemberOrdinal)
 {
     IterativeExpressionFrame coroutineFrame;
     coroutineFrame.memberOrdinal = statementMemberOrdinal;
-    initializeCoroutineValueStatementFrame(
-        coroutineFrame, statement, statementMemberOrdinal);
+    initializeCoroutineValueStatementFrame(coroutineFrame, statement, statementMemberOrdinal);
     const bool valueAddressContext = coroutineFrame.addressContext;
     frames.push_back(std::move(coroutineFrame));
     current = statement->first();
@@ -238,20 +213,20 @@ void ProjectOopHirModel::beginCoroutineValueStatement(
     currentInputKind = IterativeInputKind::Expression;
 }
 
-bool ProjectOopHirModel::beginUsingStatement(
-    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
-    [[maybe_unused]] const ast::AstNode*& current,
-    [[maybe_unused]] std::size_t& currentMemberOrdinal,
-    [[maybe_unused]] bool& currentAddressContext,
-    [[maybe_unused]] IterativeInputKind& currentInputKind,
-    [[maybe_unused]] std::string& error,
-    const ast::AstNode* statement,
-    std::size_t statementMemberOrdinal)
+bool ProjectOopHirModel::beginUsingStatement([[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
+                                             [[maybe_unused]] const ast::AstNode*& current,
+                                             [[maybe_unused]] std::size_t& currentMemberOrdinal,
+                                             [[maybe_unused]] bool& currentAddressContext,
+                                             [[maybe_unused]] IterativeInputKind& currentInputKind,
+                                             [[maybe_unused]] std::string& error, const ast::AstNode* statement,
+                                             std::size_t statementMemberOrdinal)
 {
     IterativeExpressionFrame usingFrame;
     usingFrame.memberOrdinal = statementMemberOrdinal;
     if (!initializeUsingStatementFrame(usingFrame, statement, error))
+    {
         return false;
+    }
     frames.push_back(std::move(usingFrame));
     current = statement->first();
     currentMemberOrdinal = statementMemberOrdinal;
@@ -260,14 +235,12 @@ bool ProjectOopHirModel::beginUsingStatement(
     return true;
 }
 
-void ProjectOopHirModel::beginTryStatement(
-    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
-    [[maybe_unused]] const ast::AstNode*& current,
-    [[maybe_unused]] std::size_t& currentMemberOrdinal,
-    [[maybe_unused]] bool& currentAddressContext,
-    [[maybe_unused]] IterativeInputKind& currentInputKind,
-    const ast::AstNode* statement,
-    std::size_t statementMemberOrdinal)
+void ProjectOopHirModel::beginTryStatement([[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
+                                           [[maybe_unused]] const ast::AstNode*& current,
+                                           [[maybe_unused]] std::size_t& currentMemberOrdinal,
+                                           [[maybe_unused]] bool& currentAddressContext,
+                                           [[maybe_unused]] IterativeInputKind& currentInputKind,
+                                           const ast::AstNode* statement, std::size_t statementMemberOrdinal)
 {
     IterativeExpressionFrame tryFrame;
     tryFrame.memberOrdinal = statementMemberOrdinal;
@@ -279,55 +252,51 @@ void ProjectOopHirModel::beginTryStatement(
     currentInputKind = IterativeInputKind::LoopBlock;
 }
 
-bool ProjectOopHirModel::initializeStatementContinuationFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    const ast::AstNode* statementContinuation,
-    std::size_t memberOrdinal,
-    bool& addressContext,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeStatementContinuationFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                              const ast::AstNode* statementContinuation,
+                                                              std::size_t memberOrdinal, bool& addressContext,
+                                                              [[maybe_unused]] std::string& error)
 {
-    std::optional<bool> initialized =
-        initializeDeclarationContinuationFrame(frame, statementContinuation);
+    std::optional<bool> initialized = initializeDeclarationContinuationFrame(frame, statementContinuation);
     if (!initialized.has_value())
     {
-        initialized = initializeControlContinuationFrame(
-            frame, statementContinuation, error);
+        initialized = initializeControlContinuationFrame(frame, statementContinuation, error);
     }
     if (!initialized.has_value())
     {
-        initialized = initializeValueContinuationFrame(
-            frame, statementContinuation, memberOrdinal, addressContext, error);
+        initialized =
+            initializeValueContinuationFrame(frame, statementContinuation, memberOrdinal, addressContext, error);
     }
     if (initialized.has_value() && !*initialized)
+    {
         return false;
+    }
     if (!initialized.has_value())
+    {
         frame.kind = IterativeExpressionKind::ExpressionStatement;
+    }
     frame.syntax = statementContinuation;
     frame.memberOrdinal = memberOrdinal;
     return true;
 }
 
-std::optional<bool> ProjectOopHirModel::initializeDeclarationContinuationFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    const ast::AstNode* statementContinuation)
+std::optional<bool>
+ProjectOopHirModel::initializeDeclarationContinuationFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                           const ast::AstNode* statementContinuation)
 {
-    if (statementContinuation->kind() ==
-        ast::AstNodeKind::VariableDeclarationStatement)
+    if (statementContinuation->kind() == ast::AstNodeKind::VariableDeclarationStatement)
     {
         frame.kind = IterativeExpressionKind::VariableDeclaration;
     }
-    else if (statementContinuation->kind() ==
-        ast::AstNodeKind::DeconstructionDeclarationStatement)
+    else if (statementContinuation->kind() == ast::AstNodeKind::DeconstructionDeclarationStatement)
     {
         frame.kind = IterativeExpressionKind::DeconstructionDeclaration;
     }
-    else if (statementContinuation->kind() ==
-        ast::AstNodeKind::InlineAssemblyStatement)
+    else if (statementContinuation->kind() == ast::AstNodeKind::InlineAssemblyStatement)
     {
         frame.kind = IterativeExpressionKind::InlineAssemblyStatement;
     }
-    else if (statementContinuation->kind() ==
-        ast::AstNodeKind::StaticAssertStatement)
+    else if (statementContinuation->kind() == ast::AstNodeKind::StaticAssertStatement)
     {
         frame.kind = IterativeExpressionKind::StaticAssertStatement;
     }
@@ -338,34 +307,31 @@ std::optional<bool> ProjectOopHirModel::initializeDeclarationContinuationFrame(
     return true;
 }
 
-std::optional<bool> ProjectOopHirModel::initializeControlContinuationFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    const ast::AstNode* statementContinuation,
-    [[maybe_unused]] std::string& error)
+std::optional<bool>
+ProjectOopHirModel::initializeControlContinuationFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                       const ast::AstNode* statementContinuation,
+                                                       [[maybe_unused]] std::string& error)
 {
     if (statementContinuation->kind() == ast::AstNodeKind::IfStatement)
     {
         frame.kind = IterativeExpressionKind::IfStatement;
-        frame.loopBlockNode = makeNode(
-            ProjectOopHirNodeKind::If,
-            statementContinuation,
-            "builtin:void");
+        frame.loopBlockNode = makeNode(ProjectOopHirNodeKind::If, statementContinuation, "builtin:void");
     }
     else if (statementContinuation->kind() == ast::AstNodeKind::WhileStatement ||
-        statementContinuation->kind() == ast::AstNodeKind::DoWhileStatement)
+             statementContinuation->kind() == ast::AstNodeKind::DoWhileStatement)
     {
         frame.kind = IterativeExpressionKind::LoopStatement;
-        frame.loopBlockNode = makeNode(
-            statementContinuation->kind() == ast::AstNodeKind::DoWhileStatement
-                ? ProjectOopHirNodeKind::DoWhile
-                : ProjectOopHirNodeKind::While,
-            statementContinuation,
-            "builtin:void");
+        frame.loopBlockNode = makeNode(statementContinuation->kind() == ast::AstNodeKind::DoWhileStatement
+                                           ? ProjectOopHirNodeKind::DoWhile
+                                           : ProjectOopHirNodeKind::While,
+                                       statementContinuation, "builtin:void");
     }
     else if (statementContinuation->kind() == ast::AstNodeKind::SwitchStatement)
     {
         if (!initializeSwitchStatementFrame(frame, statementContinuation, error))
+        {
             return false;
+        }
     }
     else if (statementContinuation->kind() == ast::AstNodeKind::ForStatement)
     {
@@ -374,7 +340,9 @@ std::optional<bool> ProjectOopHirModel::initializeControlContinuationFrame(
     else if (statementContinuation->kind() == ast::AstNodeKind::ForeachStatement)
     {
         if (!initializeForeachStatementFrame(frame, statementContinuation, error))
+        {
             return false;
+        }
     }
     else
     {
@@ -384,34 +352,33 @@ std::optional<bool> ProjectOopHirModel::initializeControlContinuationFrame(
 }
 
 std::optional<bool> ProjectOopHirModel::initializeValueContinuationFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    const ast::AstNode* statementContinuation,
-    std::size_t memberOrdinal,
-    bool& addressContext,
-    [[maybe_unused]] std::string& error)
+    [[maybe_unused]] IterativeExpressionFrame& frame, const ast::AstNode* statementContinuation,
+    std::size_t memberOrdinal, bool& addressContext, [[maybe_unused]] std::string& error)
 {
     if ((statementContinuation->kind() == ast::AstNodeKind::BreakStatement ||
-              statementContinuation->kind() == ast::AstNodeKind::ReturnStatement ||
-              statementContinuation->kind() == ast::AstNodeKind::ThrowStatement) &&
+         statementContinuation->kind() == ast::AstNodeKind::ReturnStatement ||
+         statementContinuation->kind() == ast::AstNodeKind::ThrowStatement) &&
         statementContinuation->first() != nullptr)
     {
         frame.memberOrdinal = memberOrdinal;
         if (!initializeExitValueStatementFrame(frame, statementContinuation, error))
+        {
             return false;
+        }
         addressContext = frame.addressContext;
     }
-    else if (statementContinuation->kind() ==
-            ast::AstNodeKind::YieldReturnStatement &&
-        statementContinuation->first() != nullptr)
+    else if (statementContinuation->kind() == ast::AstNodeKind::YieldReturnStatement &&
+             statementContinuation->first() != nullptr)
     {
-        initializeCoroutineValueStatementFrame(
-            frame, statementContinuation, memberOrdinal);
+        initializeCoroutineValueStatementFrame(frame, statementContinuation, memberOrdinal);
         addressContext = frame.addressContext;
     }
     else if (statementContinuation->kind() == ast::AstNodeKind::UsingStatement)
     {
         if (!initializeUsingStatementFrame(frame, statementContinuation, error))
+        {
             return false;
+        }
     }
     else if (statementContinuation->kind() == ast::AstNodeKind::TryStatement)
     {
@@ -425,29 +392,25 @@ std::optional<bool> ProjectOopHirModel::initializeValueContinuationFrame(
 }
 
 bool ProjectOopHirModel::initializeRootLoopWorklist(
-    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
-    [[maybe_unused]] const ast::AstNode*& current,
-    [[maybe_unused]] std::size_t& currentMemberOrdinal,
-    [[maybe_unused]] bool& currentAddressContext,
-    [[maybe_unused]] IterativeInputKind& currentInputKind,
-    [[maybe_unused]] std::string& error,
-    bool& worklistComplete,
-    [[maybe_unused]] std::size_t rootCleanupDepth,
-    [[maybe_unused]] std::size_t rootExceptionHandlerDepth)
+    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames, [[maybe_unused]] const ast::AstNode*& current,
+    [[maybe_unused]] std::size_t& currentMemberOrdinal, [[maybe_unused]] bool& currentAddressContext,
+    [[maybe_unused]] IterativeInputKind& currentInputKind, [[maybe_unused]] std::string& error, bool& worklistComplete,
+    [[maybe_unused]] std::size_t rootCleanupDepth, [[maybe_unused]] std::size_t rootExceptionHandlerDepth)
 {
-    if (frames.size() != 1U) return true;
+    if (frames.size() != 1U)
+    {
+        return true;
+    }
     LoopBlockAdvance advance = LoopBlockAdvance::Complete;
     if (frames.back().kind == IterativeExpressionKind::ForStatement)
     {
-        advance = advanceForStatementFrame(
-            frames, current, currentMemberOrdinal, currentAddressContext,
-            currentInputKind, error, 0U);
+        advance = advanceForStatementFrame(frames, current, currentMemberOrdinal, currentAddressContext,
+                                           currentInputKind, error, 0U);
     }
     else if (frames.back().kind == IterativeExpressionKind::ForeachStatement)
     {
-        advance = advanceForeachStatementFrame(
-            frames, current, currentMemberOrdinal, currentAddressContext,
-            currentInputKind, error, 0U);
+        advance = advanceForeachStatementFrame(frames, current, currentMemberOrdinal, currentAddressContext,
+                                               currentInputKind, error, 0U);
     }
     else
     {
@@ -455,33 +418,33 @@ bool ProjectOopHirModel::initializeRootLoopWorklist(
     }
     if (advance == LoopBlockAdvance::Error)
     {
-        rollbackMatchCleanups(
-            frames, rootCleanupDepth, rootExceptionHandlerDepth);
+        rollbackMatchCleanups(frames, rootCleanupDepth, rootExceptionHandlerDepth);
         return false;
     }
     if (advance == LoopBlockAdvance::Complete)
+    {
         worklistComplete = true;
+    }
     return true;
 }
 
-bool ProjectOopHirModel::initializeRootVariableWorklist(
-    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
-    [[maybe_unused]] const ast::AstNode*& current,
-    [[maybe_unused]] bool& currentAddressContext,
-    [[maybe_unused]] std::unique_ptr<ProjectOopHirNode>& lowered,
-    [[maybe_unused]] std::string& error,
-    bool& worklistComplete)
+bool ProjectOopHirModel::initializeRootVariableWorklist([[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
+                                                        [[maybe_unused]] const ast::AstNode*& current,
+                                                        [[maybe_unused]] bool& currentAddressContext,
+                                                        [[maybe_unused]] std::unique_ptr<ProjectOopHirNode>& lowered,
+                                                        [[maybe_unused]] std::string& error, bool& worklistComplete)
 {
     if (!initializeVariableDeclarationFrame(frames.back(), error))
     {
         if (!lastErrorRange_.isValid())
+        {
             lastErrorRange_ = frames.back().syntax->range();
+        }
         return false;
     }
     const ast::AstNode* childSyntax = nullptr;
     bool childAddressContext = false;
-    if (nextVariableDeclarationChild(
-            frames.back(), childSyntax, childAddressContext))
+    if (nextVariableDeclarationChild(frames.back(), childSyntax, childAddressContext))
     {
         current = childSyntax;
         currentAddressContext = childAddressContext;
@@ -494,24 +457,21 @@ bool ProjectOopHirModel::initializeRootVariableWorklist(
 }
 
 bool ProjectOopHirModel::initializeRootDeconstructionWorklist(
-    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
-    [[maybe_unused]] const ast::AstNode*& current,
-    [[maybe_unused]] bool& currentAddressContext,
-    [[maybe_unused]] std::unique_ptr<ProjectOopHirNode>& lowered,
-    [[maybe_unused]] std::string& error,
-    bool& worklistComplete,
-    const ast::AstNode* statementContinuation)
+    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames, [[maybe_unused]] const ast::AstNode*& current,
+    [[maybe_unused]] bool& currentAddressContext, [[maybe_unused]] std::unique_ptr<ProjectOopHirNode>& lowered,
+    [[maybe_unused]] std::string& error, bool& worklistComplete, const ast::AstNode* statementContinuation)
 {
     if (!initializeDeconstructionDeclarationFrame(frames.back(), error))
     {
         if (!lastErrorRange_.isValid())
+        {
             lastErrorRange_ = frames.back().syntax->range();
+        }
         return false;
     }
     const ast::AstNode* childSyntax = nullptr;
     bool childAddressContext = false;
-    if (nextDeconstructionDeclarationChild(
-            frames.back(), childSyntax, childAddressContext))
+    if (nextDeconstructionDeclarationChild(frames.back(), childSyntax, childAddressContext))
     {
         current = childSyntax;
         currentAddressContext = childAddressContext;
@@ -520,29 +480,32 @@ bool ProjectOopHirModel::initializeRootDeconstructionWorklist(
     lowered = finishDeconstructionDeclarationFrame(frames.back(), error);
     frames.pop_back();
     worklistComplete = lowered != nullptr;
-    if (worklistComplete) return true;
+    if (worklistComplete)
+    {
+        return true;
+    }
     if (!lastErrorRange_.isValid())
+    {
         lastErrorRange_ = statementContinuation->range();
+    }
     return false;
 }
 
 bool ProjectOopHirModel::initializeRootInlineAssemblyWorklist(
-    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
-    [[maybe_unused]] const ast::AstNode*& current,
-    [[maybe_unused]] bool& currentAddressContext,
-    [[maybe_unused]] std::unique_ptr<ProjectOopHirNode>& lowered,
-    [[maybe_unused]] std::string& error,
-    bool& worklistComplete)
+    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames, [[maybe_unused]] const ast::AstNode*& current,
+    [[maybe_unused]] bool& currentAddressContext, [[maybe_unused]] std::unique_ptr<ProjectOopHirNode>& lowered,
+    [[maybe_unused]] std::string& error, bool& worklistComplete)
 {
     initializeInlineAssemblyFrame(frames.back());
     const ast::AstNode* childSyntax = nullptr;
     bool childAddressContext = false;
-    const bool hasChild = advanceInlineAssemblyFrame(
-        frames.back(), childSyntax, childAddressContext, error);
+    const bool hasChild = advanceInlineAssemblyFrame(frames.back(), childSyntax, childAddressContext, error);
     if (!error.empty())
     {
         if (!lastErrorRange_.isValid())
+        {
             lastErrorRange_ = frames.back().syntax->range();
+        }
         return false;
     }
     if (hasChild)
@@ -558,31 +521,28 @@ bool ProjectOopHirModel::initializeRootInlineAssemblyWorklist(
 }
 
 bool ProjectOopHirModel::initializeRootDeclarationWorklist(
-    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames,
-    [[maybe_unused]] const ast::AstNode*& current,
-    [[maybe_unused]] bool& currentAddressContext,
-    [[maybe_unused]] std::unique_ptr<ProjectOopHirNode>& lowered,
-    [[maybe_unused]] std::string& error,
-    bool& worklistComplete,
-    const ast::AstNode* statementContinuation)
+    [[maybe_unused]] std::vector<IterativeExpressionFrame>& frames, [[maybe_unused]] const ast::AstNode*& current,
+    [[maybe_unused]] bool& currentAddressContext, [[maybe_unused]] std::unique_ptr<ProjectOopHirNode>& lowered,
+    [[maybe_unused]] std::string& error, bool& worklistComplete, const ast::AstNode* statementContinuation)
 {
-    if (frames.size() != 1U) return true;
+    if (frames.size() != 1U)
+    {
+        return true;
+    }
     if (frames.back().kind == IterativeExpressionKind::VariableDeclaration)
     {
-        return initializeRootVariableWorklist(
-            frames, current, currentAddressContext,
-            lowered, error, worklistComplete);
+        return initializeRootVariableWorklist(frames, current, currentAddressContext, lowered, error, worklistComplete);
     }
     if (frames.back().kind == IterativeExpressionKind::DeconstructionDeclaration)
     {
-        return initializeRootDeconstructionWorklist(
-            frames, current, currentAddressContext, lowered, error,
-            worklistComplete, statementContinuation);
+        return initializeRootDeconstructionWorklist(frames, current, currentAddressContext, lowered, error,
+                                                    worklistComplete, statementContinuation);
     }
     if (frames.back().kind != IterativeExpressionKind::InlineAssemblyStatement)
+    {
         return true;
-    return initializeRootInlineAssemblyWorklist(
-        frames, current, currentAddressContext,
-        lowered, error, worklistComplete);
+    }
+    return initializeRootInlineAssemblyWorklist(frames, current, currentAddressContext, lowered, error,
+                                                worklistComplete);
 }
-}
+} // namespace nativesharp::frontend

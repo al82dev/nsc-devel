@@ -20,4 +20,4 @@ private:
     LLVMMetadataRef previous_ = nullptr;
     bool active_ = false;
 };
-}
+} // namespace nativesharp::llvm_backend

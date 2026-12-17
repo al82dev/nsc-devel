@@ -2,5 +2,10 @@
 
 namespace nativesharp::language
 {
-enum class AvailabilityStatus { Available, Deprecated, WrongTarget };
-}
+enum class AvailabilityStatus
+{
+    Available,
+    Deprecated,
+    WrongTarget
+};
+} // namespace nativesharp::language

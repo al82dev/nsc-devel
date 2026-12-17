@@ -12,4 +12,4 @@ struct CompilationUnitContract final
     std::vector<std::string> imports;
     std::string sourceFingerprint;
 };
-}
+} // namespace nativesharp::language

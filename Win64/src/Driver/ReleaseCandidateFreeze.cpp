@@ -9,23 +9,23 @@ namespace nativesharp::driver
 {
 namespace
 {
-constexpr const char* kFreeze =
-    "NSRCFREEZE 1\n"
-    "candidate=1.0.0-rc.1\n"
-    "promotion_target=1.0.0\n"
-    "source_baseline=none\n"
-    "breaking_change_ledger=NSBREAKING 1\n"
-    "migration_guide=NSMIGRATION-GUIDE 1\n"
-    "compatibility_matrix=NSCOMPAT-MATRIX 1\n"
-    "nsmeta=content-compatible\n"
-    "native_abi=1.0\n"
-    "runtime_abi=1.2\n"
-    "runtime_symbol_set=4\n"
-    "mir_schema=1.21\n"
-    "change_policy=no-contract-or-product-surface-changes\n"
-    "allowed_changes=release-blocker-fixes-with-new-rc-and-recertification\n"
-    "evidence_policy=clean-build-install-focused-checks-and-final-baseline\n"
-    "promotion_policy=explicit-only-after-final-capability-certification\n";
+constexpr const char* kFreeze = "NSRCFREEZE 1\n"
+                                "candidate=1.0.0-rc.1\n"
+                                "promotion_target=1.0.0\n"
+                                "source_baseline=none\n"
+                                "breaking_change_ledger=NSBREAKING 1\n"
+                                "migration_guide=NSMIGRATION-GUIDE 1\n"
+                                "compatibility_matrix=NSCOMPAT-MATRIX 1\n"
+                                "nsmeta=content-compatible\n"
+                                "native_abi=1.0\n"
+                                "runtime_abi=1.2\n"
+                                "runtime_symbol_set=4\n"
+                                "mir_schema=1.21\n"
+                                "change_policy=no-contract-or-product-surface-changes\n"
+                                "allowed_changes=release-blocker-fixes-with-new-rc-and-recertification\n"
+                                "evidence_policy=clean-build-install-focused-checks-and-final-baseline\n"
+                                "promotion_policy=explicit-only-after-final-capability-certification\n";
+
 std::string withoutMetadataLine(std::string_view text)
 {
     std::string result;
@@ -36,14 +36,20 @@ std::string withoutMetadataLine(std::string_view text)
         if (!line.starts_with("nsmeta="))
         {
             result.append(line);
-            if (end != std::string_view::npos) result.push_back('\n');
+            if (end != std::string_view::npos)
+            {
+                result.push_back('\n');
+            }
         }
-        if (end == std::string_view::npos) break;
+        if (end == std::string_view::npos)
+        {
+            break;
+        }
         text.remove_prefix(end + 1);
     }
     return result;
 }
-}
+} // namespace
 
 std::string currentReleaseCandidateFreeze()
 {

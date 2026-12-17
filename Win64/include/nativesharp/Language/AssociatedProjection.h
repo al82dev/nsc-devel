@@ -9,4 +9,4 @@ struct AssociatedProjection final
     std::string projection;
     std::string replacement;
 };
-}
+} // namespace nativesharp::language

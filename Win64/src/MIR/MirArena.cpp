@@ -13,12 +13,30 @@ namespace nativesharp::mir
 {
 MirArena::~MirArena()
 {
-    for (MirInstruction* value : instructions_) { delete value; }
-    for (MirValue* value : values_) { delete value; }
-    for (MirBlock* value : blocks_) { delete value; }
-    for (MirFunction* value : functions_) { delete value; }
-    for (MirGlobal* value : globals_) { delete value; }
-    for (MirModule* value : modules_) { delete value; }
+    for (MirInstruction* value : instructions_)
+    {
+        delete value;
+    }
+    for (MirValue* value : values_)
+    {
+        delete value;
+    }
+    for (MirBlock* value : blocks_)
+    {
+        delete value;
+    }
+    for (MirFunction* value : functions_)
+    {
+        delete value;
+    }
+    for (MirGlobal* value : globals_)
+    {
+        delete value;
+    }
+    for (MirModule* value : modules_)
+    {
+        delete value;
+    }
 }
 
 MirModule* MirArena::makeModule()
@@ -63,5 +81,8 @@ MirValue* MirArena::makeValue(sema::Type* type)
     return value;
 }
 
-const std::vector<MirValue*>& MirArena::values() const noexcept { return values_; }
+const std::vector<MirValue*>& MirArena::values() const noexcept
+{
+    return values_;
 }
+} // namespace nativesharp::mir

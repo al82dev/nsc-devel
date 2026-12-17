@@ -6,5 +6,9 @@
 
 namespace nativesharp::language
 {
-struct ConformanceCase final { std::string identity; ConformanceTier tier; };
-}
+struct ConformanceCase final
+{
+    std::string identity;
+    ConformanceTier tier;
+};
+} // namespace nativesharp::language

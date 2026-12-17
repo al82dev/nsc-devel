@@ -67,74 +67,52 @@ std::optional<std::string_view> futureErrorTypeKey(std::string_view typeKey) noe
 // Builds the opaque future and native frame contract from liveness computed by the frontend.
 // GeneratorLocal is intentionally shared with synchronous generators so await/yield cannot drift
 // into two incompatible frame ABIs.
-std::optional<AsyncFunctionPlan> buildAsyncFunctionPlan(
-    std::string_view returnType,
-    std::span<const GeneratorLocal> locals,
-    std::span<const AwaitSuspension> awaits,
-    FrameStorage storage,
-    bool hasSelfReference,
-    std::string& error) noexcept;
+std::optional<AsyncFunctionPlan> buildAsyncFunctionPlan(std::string_view returnType,
+                                                        std::span<const GeneratorLocal> locals,
+                                                        std::span<const AwaitSuspension> awaits, FrameStorage storage,
+                                                        bool hasSelfReference, std::string& error) noexcept;
 
 bool validateFutureProtocol(const FutureProtocol& protocol, std::string& error) noexcept;
 
 bool awaitAllowed(const AwaitContext& context, std::string& error) noexcept;
 
-std::vector<std::string> cancellationCleanup(
-    std::span<const std::string> activeLocals,
-    std::span<const std::string> activeDefers);
+std::vector<std::string> cancellationCleanup(std::span<const std::string> activeLocals,
+                                             std::span<const std::string> activeDefers);
 
-std::optional<AsyncCancellationPlan> buildAsyncCancellationPlan(
-    const AsyncFunctionPlan& function,
-    std::size_t suspendedState,
-    std::span<const std::string> frameSlotNames,
-    std::span<const ActiveAsyncDefer> activeDefers,
-    CancellationReason reason,
-    std::string& error) noexcept;
+std::optional<AsyncCancellationPlan> buildAsyncCancellationPlan(const AsyncFunctionPlan& function,
+                                                                std::size_t suspendedState,
+                                                                std::span<const std::string> frameSlotNames,
+                                                                std::span<const ActiveAsyncDefer> activeDefers,
+                                                                CancellationReason reason, std::string& error) noexcept;
 
-bool asyncGeneratorMayProduce(
-    AsyncGeneratorState state,
-    bool consumerRequestedNext) noexcept;
+bool asyncGeneratorMayProduce(AsyncGeneratorState state, bool consumerRequestedNext) noexcept;
 
-std::optional<AsyncGeneratorPlan> buildAsyncGeneratorPlan(
-    std::string_view itemType,
-    std::string_view errorType,
-    std::string_view cancellationType,
-    std::span<const GeneratorLocal> locals,
-    std::span<const AsyncGeneratorSuspension> suspensions,
-    FrameStorage storage,
-    bool hasSelfReference,
-    bool moveOnlyItems,
-    std::string& error) noexcept;
+std::optional<AsyncGeneratorPlan>
+buildAsyncGeneratorPlan(std::string_view itemType, std::string_view errorType, std::string_view cancellationType,
+                        std::span<const GeneratorLocal> locals, std::span<const AsyncGeneratorSuspension> suspensions,
+                        FrameStorage storage, bool hasSelfReference, bool moveOnlyItems, std::string& error) noexcept;
 
 bool structurallySend(const ThreadSafetyFacts& facts) noexcept;
 bool structurallySync(const ThreadSafetyFacts& facts) noexcept;
 
-ThreadSafetyDecision evaluateThreadSafety(
-    const ThreadSafetyTypeFacts& facts) noexcept;
+ThreadSafetyDecision evaluateThreadSafety(const ThreadSafetyTypeFacts& facts) noexcept;
 
-ThreadSafetyMetadata exportThreadSafetyMetadata(
-    std::string_view typeName,
-    const ThreadSafetyDecision& decision);
-std::optional<ThreadSafetyDecision> importThreadSafetyMetadata(
-    const ThreadSafetyMetadata& metadata,
-    std::string& error) noexcept;
+ThreadSafetyMetadata exportThreadSafetyMetadata(std::string_view typeName, const ThreadSafetyDecision& decision);
+std::optional<ThreadSafetyDecision> importThreadSafetyMetadata(const ThreadSafetyMetadata& metadata,
+                                                               std::string& error) noexcept;
 
 bool taskBorrowMayEscapeScope(bool childJoined, bool borrowOutlivesScope) noexcept;
 
-std::optional<TaskScopePlan> buildTaskScopePlan(
-    const TaskExecutorProtocol& executor,
-    std::span<const ScopedTask> children,
-    std::size_t nestingDepth,
-    bool noHeap,
-    std::string& error) noexcept;
+std::optional<TaskScopePlan> buildTaskScopePlan(const TaskExecutorProtocol& executor,
+                                                std::span<const ScopedTask> children, std::size_t nestingDepth,
+                                                bool noHeap, std::string& error) noexcept;
 
-std::vector<TaskScopeAction> planTaskScopeExit(
-    const TaskScopePlan& scope,
-    std::span<const std::string> completedChildren,
-    TaskScopeExitReason reason) noexcept;
+std::vector<TaskScopeAction> planTaskScopeExit(const TaskScopePlan& scope,
+                                               std::span<const std::string> completedChildren,
+                                               TaskScopeExitReason reason) noexcept;
 
 std::string concurrencyContractManifest();
 std::string concurrencyContractFingerprintHex();
 bool writeConcurrencyContract(const std::filesystem::path& destination, std::string& error);
 bool verifyConcurrencyContractFile(const std::filesystem::path& source, std::string& error);
-}
+} // namespace nativesharp::language

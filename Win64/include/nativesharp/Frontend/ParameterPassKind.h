@@ -22,4 +22,4 @@ enum class ParameterPassKind
     Out,
     In
 };
-}
+} // namespace nativesharp::frontend

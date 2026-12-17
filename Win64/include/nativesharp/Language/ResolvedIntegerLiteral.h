@@ -13,4 +13,4 @@ struct ResolvedIntegerLiteral final
     IntegerType type;
     bool usedContext = false;
 };
-}
+} // namespace nativesharp::language

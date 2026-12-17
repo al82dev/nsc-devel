@@ -13,4 +13,4 @@ enum class VariableDeclarationFrameMode : std::uint8_t
     VlaExtents,
     Ready,
 };
-}
+} // namespace nativesharp::frontend::internal

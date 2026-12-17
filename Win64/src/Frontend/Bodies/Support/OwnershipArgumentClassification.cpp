@@ -52,13 +52,18 @@ namespace nativesharp::frontend
 language::PointerContract pointerContractFromSyntax(const ast::TypeSyntax* syntax) noexcept
 {
     language::PointerContract contract;
-    if (syntax == nullptr) return contract;
+    if (syntax == nullptr)
+    {
+        return contract;
+    }
     contract.mutablePointee = !syntax->isPointeeConst();
     for (auto modifier = syntax->modifiers().rbegin(); modifier != syntax->modifiers().rend(); ++modifier)
     {
-        if (modifier->kind != ast::TypeModifierSyntaxKind::Pointer) continue;
-        contract.nullable = modifier->pointerNullability !=
-            ast::PointerNullabilitySyntaxKind::NonNull;
+        if (modifier->kind != ast::TypeModifierSyntaxKind::Pointer)
+        {
+            continue;
+        }
+        contract.nullable = modifier->pointerNullability != ast::PointerNullabilitySyntaxKind::NonNull;
         contract.hasProvenance = modifier->pointerHasProvenance;
         contract.knownAlignment = modifier->pointerKnownAlignment;
         contract.addressSpace = modifier->pointerAddressSpace;
@@ -88,13 +93,9 @@ bool isGenericValueTypeKey(std::string_view typeKey) noexcept
 // que cualquier forma de argumento vale. Comprobar el calificador antes que la ownabilidad
 // rechazaba `LinkedList<int>.AddFirst`, que pasa un `move` de un `int` a un parametro `owned T` --
 // medido en Stage 52 y arreglado entonces; aqui se conserva ese orden intacto.
-OwnershipArgumentFit classifyOwnershipArgument(
-    bool parameterOwnable,
-    sema::OwnershipKind parameterOwnership,
-    sema::OwnershipKind argumentOwnership,
-    bool argumentTransfer,
-    bool argumentIsFreshOwner,
-    bool argumentIsNull) noexcept
+OwnershipArgumentFit classifyOwnershipArgument(bool parameterOwnable, sema::OwnershipKind parameterOwnership,
+                                               sema::OwnershipKind argumentOwnership, bool argumentTransfer,
+                                               bool argumentIsFreshOwner, bool argumentIsNull) noexcept
 {
     // LA HISTORIA COMPLETA DE ESE ORDEN, medida en Stage 52 y conservada aqui porque no esta
     // escrita en ningun otro sitio:
@@ -124,7 +125,10 @@ OwnershipArgumentFit classifyOwnershipArgument(
         // T41: null names no owner and therefore has nothing to copy or transfer. Treating it as
         // a fresh owner would make overload resolution work, but would also manufacture a false
         // ownership-transfer binding downstream. Keep absence explicit instead.
-        if (argumentIsNull) return OwnershipArgumentFit::Ok;
+        if (argumentIsNull)
+        {
+            return OwnershipArgumentFit::Ok;
+        }
         // DOS FORMAS DE SATISFACER UN `owned`, y la segunda faltaba.
         //
         //   1. una TRANSFERENCIA de un owner con nombre: `move(local)`, `move(p.campo)`;
@@ -134,20 +138,19 @@ OwnershipArgumentFit classifyOwnershipArgument(
         // lenguaje sino por una que no contemplaba el caso: no hay de donde mover, asi que `move`
         // ni siquiera se puede escribir ahi. El parametro `owned` se queda con el valor en las
         // dos formas, que es lo unico que la regla tiene que garantizar.
-        const bool transfers =
-            argumentOwnership == sema::OwnershipKind::Owned && argumentTransfer;
-        if (transfers || argumentIsFreshOwner) return OwnershipArgumentFit::Ok;
+        const bool transfers = argumentOwnership == sema::OwnershipKind::Owned && argumentTransfer;
+        if (transfers || argumentIsFreshOwner)
+        {
+            return OwnershipArgumentFit::Ok;
+        }
         return OwnershipArgumentFit::OwnedRequiresTransfer;
     }
     if (parameterOwnership == sema::OwnershipKind::Borrowed)
     {
         const bool checkedBorrowSource =
-            (argumentOwnership == sema::OwnershipKind::Owned ||
-             argumentOwnership == sema::OwnershipKind::Borrowed) &&
+            (argumentOwnership == sema::OwnershipKind::Owned || argumentOwnership == sema::OwnershipKind::Borrowed) &&
             !argumentTransfer;
-        return checkedBorrowSource
-            ? OwnershipArgumentFit::Ok
-            : OwnershipArgumentFit::BorrowedRequiresCheckedSource;
+        return checkedBorrowSource ? OwnershipArgumentFit::Ok : OwnershipArgumentFit::BorrowedRequiresCheckedSource;
     }
     // Parametro sin calificador. Lo que no puede colarse dentro es un CONTRATO: una transferencia
     // o un prestamo se perderian en silencio, que es justo lo que Stage 50 existe para impedir.
@@ -175,44 +178,44 @@ OwnershipArgumentFit classifyOwnershipArgument(
     return OwnershipArgumentFit::Ok;
 }
 
-std::string ownershipArgumentFitMessage(
-    OwnershipArgumentFit fit,
-    std::string_view parameterName,
-    std::string_view parameterTypeKey)
+std::string ownershipArgumentFitMessage(OwnershipArgumentFit fit, std::string_view parameterName,
+                                        std::string_view parameterTypeKey)
 {
     const std::string parameter =
         "parameter '" + std::string(parameterName) + "' of type '" + std::string(parameterTypeKey) + "'";
     switch (fit)
     {
-        case OwnershipArgumentFit::OwnedRequiresTransfer:
-            return "owned " + parameter +
-                " requires an ownership transfer: pass move(...) or a value that already owns "
-                "its storage";
-        case OwnershipArgumentFit::BorrowedRequiresCheckedSource:
-            return "borrowed " + parameter +
-                " requires an owned or borrowed source; a moved value cannot be borrowed";
-        case OwnershipArgumentFit::UnqualifiedRejectsOwnership:
-            return "unqualified " + parameter +
-                " cannot receive an ownership transfer or a borrowed value";
-        case OwnershipArgumentFit::Ok:
-            break;
+    case OwnershipArgumentFit::OwnedRequiresTransfer:
+        return "owned " + parameter +
+               " requires an ownership transfer: pass move(...) or a value that already owns "
+               "its storage";
+    case OwnershipArgumentFit::BorrowedRequiresCheckedSource:
+        return "borrowed " + parameter + " requires an owned or borrowed source; a moved value cannot be borrowed";
+    case OwnershipArgumentFit::UnqualifiedRejectsOwnership:
+        return "unqualified " + parameter + " cannot receive an ownership transfer or a borrowed value";
+    case OwnershipArgumentFit::Ok:
+        break;
     }
     return {};
 }
 
 using lexer::TokenKind;
 
-std::string typeCandidateList(
-    std::span<const std::size_t> candidates,
-    const ProjectNameLookup& lookup)
+std::string typeCandidateList(std::span<const std::size_t> candidates, const ProjectNameLookup& lookup)
 {
     std::string result;
     for (const std::size_t ordinal : candidates)
     {
-        if (ordinal >= lookup.namedTypes().size()) continue;
-        if (!result.empty()) result += ", ";
+        if (ordinal >= lookup.namedTypes().size())
+        {
+            continue;
+        }
+        if (!result.empty())
+        {
+            result += ", ";
+        }
         result += lookup.namedTypes()[ordinal].identity.key();
     }
     return result;
 }
-}
+} // namespace nativesharp::frontend

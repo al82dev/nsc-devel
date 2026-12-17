@@ -37,4 +37,4 @@ struct ProjectLoadOptions final
     //     para comparar ambas rutas.
     bool usePrecompiledSnapshots = true;
 };
-}
+} // namespace nativesharp::compilation

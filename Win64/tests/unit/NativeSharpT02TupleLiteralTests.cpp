@@ -13,8 +13,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -24,23 +24,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -51,29 +44,24 @@ ExitCode runDriver(
     return result;
 }
 
-bool rejected(
-    const std::filesystem::path& directory,
-    std::string_view source,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejected(const std::filesystem::path& directory, std::string_view source, std::string_view expected,
+              std::string& diagnostic)
 {
     writeProject(directory, "Rejected", source);
     const std::string project = (directory / "Rejected.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--check-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--check-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
     return result != ExitCode::Success && diagnostic.find(expected) != std::string::npos;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t02_tuple_literals";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t02_tuple_literals";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
@@ -131,25 +119,21 @@ namespace TupleLiterals
 
     const std::string project = (root / "positive" / "TupleLiterals.nsproj").string();
     const std::string executable = (root / "positive" / "TupleLiterals.exe").string();
-    const std::array<std::string_view, 5> emitArguments = {
-        "--emit-project-oop-exe", project, "-O0", "-o", executable};
+    const std::array<std::string_view, 5> emitArguments = {"--emit-project-oop-exe", project, "-O0", "-o", executable};
     std::string output;
     std::string error;
     const ExitCode emitted = runDriver(emitArguments, output, error);
-    tests.expect(
-        emitted == ExitCode::Success,
-        "O0 compiles inferred, widened, reference-upcast, temporary and overloaded tuples (" +
-            error + output + ")");
+    tests.expect(emitted == ExitCode::Success,
+                 "O0 compiles inferred, widened, reference-upcast, temporary and overloaded tuples (" + error + output +
+                     ")");
     if (emitted == ExitCode::Success)
     {
-        tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
-            "tuple literals evaluate once left-to-right and choose the best element-wise overload");
+        tests.expect(std::system(("\"" + executable + "\"").c_str()) == 42,
+                     "tuple literals evaluate once left-to-right and choose the best element-wise overload");
     }
 
     std::string diagnostic;
-    tests.expect(
-        rejected(root / "element_error", R"NS(
+    tests.expect(rejected(root / "element_error", R"NS(
 class Program
 {
     public static int Main()
@@ -158,12 +142,12 @@ class Program
         return 0;
     }
 }
-)NS", "cannot convert tuple element 2", diagnostic),
-        "an invalid tuple conversion identifies the failing element (" + diagnostic + ")");
+)NS",
+                          "cannot convert tuple element 2", diagnostic),
+                 "an invalid tuple conversion identifies the failing element (" + diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "arity_error", R"NS(
+    tests.expect(rejected(root / "arity_error", R"NS(
 class Program
 {
     public static int Main()
@@ -172,8 +156,9 @@ class Program
         return 0;
     }
 }
-)NS", "tuple conversion requires equal arity", diagnostic),
-        "an invalid tuple conversion reports source and target arity (" + diagnostic + ")");
+)NS",
+                          "tuple conversion requires equal arity", diagnostic),
+                 "an invalid tuple conversion reports source and target arity (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

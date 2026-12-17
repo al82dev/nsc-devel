@@ -77,21 +77,21 @@ using UsrTable = std::map<std::string, std::optional<std::string>>;
 
 // EN: Header text shared by every probe; each line declares one category under test.
 // ES: Texto de encabezado común a todas las sondas; cada línea declara una categoría probada.
-const char* const kProbeHeader =
-    "typedef int CIdInt;\n"
-    "struct CIdRecord { int value; };\n"
-    "struct __attribute__((packed)) CIdPacked { int value; };\n"
-    "struct CIdArray { double values[2]; };\n"
-    "int __attribute__((sysv_abi)) cid_variadic(int, ...);\n"
-    "struct CIdCarriers { int tag; union { int x; float f; struct { short z; }; }; struct { short y; }; unsigned : 1; };\n"
-    "typedef struct { int raw; } CIdAnonRecord;\n"
-    "union CIdUnion { int whole; unsigned char bytes[4]; };\n"
-    "enum CIdKind { CIdFirst = 1, CIdSecond = 2 };\n"
-    "enum { CIdLoose = 7 };\n"
-    "extern int cid_global;\n"
-    "static int cid_static_global = 3;\n"
-    "int cid_function(int value);\n"
-    "static inline int cid_inline(void) { return 1; }\n";
+const char* const kProbeHeader = "typedef int CIdInt;\n"
+                                 "struct CIdRecord { int value; };\n"
+                                 "struct __attribute__((packed)) CIdPacked { int value; };\n"
+                                 "struct CIdArray { double values[2]; };\n"
+                                 "int __attribute__((sysv_abi)) cid_variadic(int, ...);\n"
+                                 "struct CIdCarriers { int tag; union { int x; float f; struct { short z; }; }; struct "
+                                 "{ short y; }; unsigned : 1; };\n"
+                                 "typedef struct { int raw; } CIdAnonRecord;\n"
+                                 "union CIdUnion { int whole; unsigned char bytes[4]; };\n"
+                                 "enum CIdKind { CIdFirst = 1, CIdSecond = 2 };\n"
+                                 "enum { CIdLoose = 7 };\n"
+                                 "extern int cid_global;\n"
+                                 "static int cid_static_global = 3;\n"
+                                 "int cid_function(int value);\n"
+                                 "static inline int cid_inline(void) { return 1; }\n";
 
 // EN: Categories whose USR Clang 23.1.0 derives without the header file name. Observed forms:
 //     c:@F@f, c:@g, c:@S@R, c:@S@R@FI@f, c:@U@U, c:@E@E, c:@E@E@X, c:@SA@T for a struct named
@@ -103,24 +103,28 @@ const char* const kProbeHeader =
 //     nombrado solo por un typedef y, para un enum anónimo, c:@Ea@<primer enumerador>@X (el enum
 //     anónimo se nombra por su primer enumerador).
 //     Las demás categorías incluyen el nombre del encabezado: c:a.h@T@T, c:a.h@F@f, c:a.h@g.
-const std::vector<std::string> kHeaderIndependent = {
-    "function", "global", "record", "field", "union", "enum", "enumerator", "anonymous-enumerator",
-    "typedef-anonymous-record"};
+const std::vector<std::string> kHeaderIndependent = {"function",
+                                                     "global",
+                                                     "record",
+                                                     "field",
+                                                     "union",
+                                                     "enum",
+                                                     "enumerator",
+                                                     "anonymous-enumerator",
+                                                     "typedef-anonymous-record"};
 const std::vector<std::string> kHeaderDependent = {"inline-function", "static-global", "alias"};
 
 // EN: Homonymous headers: dirA/same.h and dirB/same.h have this identical text.
 // ES: Encabezados homónimos: dirA/same.h y dirB/same.h tienen este texto idéntico.
-const char* const kHomonymHeader =
-    "typedef int CSameInt;\n"
-    "static int c_same_static = 3;\n"
-    "static inline int c_same_inline(void) { return 1; }\n";
+const char* const kHomonymHeader = "typedef int CSameInt;\n"
+                                   "static int c_same_static = 3;\n"
+                                   "static inline int c_same_inline(void) { return 1; }\n";
 
 // EN: dirC/same.h: same names and file name, different declarations.
 // ES: dirC/same.h: mismos nombres y nombre de archivo, declaraciones distintas.
-const char* const kHomonymOtherHeader =
-    "typedef long long CSameInt;\n"
-    "static int c_same_static = 4;\n"
-    "static inline int c_same_inline(void) { return 2; }\n";
+const char* const kHomonymOtherHeader = "typedef long long CSameInt;\n"
+                                        "static int c_same_static = 4;\n"
+                                        "static inline int c_same_inline(void) { return 2; }\n";
 
 // EN: Reports a failed expectation on stderr. Returns the condition unchanged; no side effects
 //     besides the message. O(1).
@@ -191,23 +195,38 @@ void collectCallableAndAliasUsrs(const CppInteropSession& session, UsrTable& tab
     {
         for (const auto& function : *functions)
         {
-            if (function.qualifiedName == "cid_function") table["function"] = function.clangUsr;
-            if (function.qualifiedName == "cid_inline") table["inline-function"] = function.clangUsr;
+            if (function.qualifiedName == "cid_function")
+            {
+                table["function"] = function.clangUsr;
+            }
+            if (function.qualifiedName == "cid_inline")
+            {
+                table["inline-function"] = function.clangUsr;
+            }
         }
     }
     if (const auto globals = session.globalsSnapshot())
     {
         for (const auto& global : *globals)
         {
-            if (global.qualifiedName == "cid_global") table["global"] = global.clangUsr;
-            if (global.qualifiedName == "cid_static_global") table["static-global"] = global.clangUsr;
+            if (global.qualifiedName == "cid_global")
+            {
+                table["global"] = global.clangUsr;
+            }
+            if (global.qualifiedName == "cid_static_global")
+            {
+                table["static-global"] = global.clangUsr;
+            }
         }
     }
     if (const auto aliases = session.typeAliasesSnapshot())
     {
         for (const auto& alias : *aliases)
         {
-            if (alias.qualifiedName == "CIdInt") table["alias"] = alias.clangUsr;
+            if (alias.qualifiedName == "CIdInt")
+            {
+                table["alias"] = alias.clangUsr;
+            }
         }
     }
 }
@@ -225,10 +244,19 @@ void collectTypeUsrs(const CppInteropSession& session, UsrTable& table)
             if (record.qualifiedName == "CIdRecord")
             {
                 table["record"] = record.clangUsr;
-                if (!record.fields.empty()) table["field"] = record.fields.front().clangUsr;
+                if (!record.fields.empty())
+                {
+                    table["field"] = record.fields.front().clangUsr;
+                }
             }
-            if (record.qualifiedName == "CIdUnion") table["union"] = record.clangUsr;
-            if (record.qualifiedName == "CIdAnonRecord") table["typedef-anonymous-record"] = record.clangUsr;
+            if (record.qualifiedName == "CIdUnion")
+            {
+                table["union"] = record.clangUsr;
+            }
+            if (record.qualifiedName == "CIdAnonRecord")
+            {
+                table["typedef-anonymous-record"] = record.clangUsr;
+            }
         }
     }
     if (const auto enums = session.enumsSnapshot())
@@ -238,11 +266,17 @@ void collectTypeUsrs(const CppInteropSession& session, UsrTable& table)
             if (enumeration.name == "CIdKind")
             {
                 table["enum"] = enumeration.clangUsr;
-                if (!enumeration.enumerators.empty()) table["enumerator"] = enumeration.enumerators.front().clangUsr;
+                if (!enumeration.enumerators.empty())
+                {
+                    table["enumerator"] = enumeration.enumerators.front().clangUsr;
+                }
             }
             const bool loose = enumeration.name.empty() && enumeration.enumerators.size() == 1 &&
-                enumeration.enumerators.front().name == "CIdLoose";
-            if (loose) table["anonymous-enumerator"] = enumeration.enumerators.front().clangUsr;
+                               enumeration.enumerators.front().name == "CIdLoose";
+            if (loose)
+            {
+                table["anonymous-enumerator"] = enumeration.enumerators.front().clangUsr;
+            }
         }
     }
 }
@@ -262,7 +296,10 @@ UsrTable collectUsrs(const CppInteropSession& session)
 std::string show(const UsrTable& table, const std::string& key)
 {
     const auto found = table.find(key);
-    if (found == table.end() || !found->second) return "<absent>";
+    if (found == table.end() || !found->second)
+    {
+        return "<absent>";
+    }
     return *found->second;
 }
 
@@ -292,16 +329,22 @@ bool checkUsrTables(const UsrTable& first, const UsrTable& again, const UsrTable
         const auto found = first.find(key);
         const bool present = found != first.end() && found->second && !found->second->empty();
         ok &= expect(present, "Clang provides a USR for C category " + key);
-        if (!present) continue;
+        if (!present)
+        {
+            continue;
+        }
         const auto stable = again.find(key);
         ok &= expect(stable != again.end() && stable->second == found->second,
                      "USR of " + key + " is identical in an independent session of the same header");
         const auto moved = renamed.find(key);
         const bool movedPresent = moved != renamed.end() && moved->second && !moved->second->empty();
         ok &= expect(movedPresent, "renamed header still provides a USR for " + key);
-        if (!movedPresent) continue;
-        const bool independent = std::find(kHeaderIndependent.begin(), kHeaderIndependent.end(), key) !=
-            kHeaderIndependent.end();
+        if (!movedPresent)
+        {
+            continue;
+        }
+        const bool independent =
+            std::find(kHeaderIndependent.begin(), kHeaderIndependent.end(), key) != kHeaderIndependent.end();
         ok &= expect(independent ? moved->second == found->second : moved->second != found->second,
                      independent ? "USR of " + key + " does not depend on the header file name"
                                  : "USR of " + key + " depends on the header file name");
@@ -317,57 +360,72 @@ bool checkUsrStability(CppClangSessionFactory& factory, const std::string& resou
     auto first = openSession(factory, headerOptions(resource, directory, driver, "a.h"));
     auto again = openSession(factory, headerOptions(resource, directory, driver, "a.h"));
     auto renamed = openSession(factory, headerOptions(resource, directory, driver, "b.h"));
-    if (!expect(first && again && renamed, "probe sessions open on a.h and b.h")) return false;
+    if (!expect(first && again && renamed, "probe sessions open on a.h and b.h"))
+    {
+        return false;
+    }
     const auto firstTable = collectUsrs(*first);
     const auto records = first->recordsSnapshot();
     bool carriersOk = expect(records.has_value(), "anonymous carrier record snapshot is available");
     if (records)
     {
-        const auto record = std::find_if(records->begin(), records->end(), [](const auto& item) {
-            return item.qualifiedName == "CIdCarriers";
-        });
+        const auto record = std::find_if(records->begin(), records->end(),
+                                         [](const auto& item)
+                                         {
+                                             return item.qualifiedName == "CIdCarriers";
+                                         });
         carriersOk &= expect(record != records->end(), "anonymous carrier owner is captured");
         if (record != records->end())
         {
             carriersOk &= expect(record->fields.size() == 4 && !record->fields[0].isAnonymousCarrier &&
-                record->fields[1].isAnonymousCarrier && record->fields[2].isAnonymousCarrier &&
-                !record->fields[3].isAnonymousCarrier && record->fields[3].bitWidth.has_value(),
-                "anonymous union and struct carriers are distinguished from unnamed bit-fields");
-            const auto findPath = [&](std::vector<std::size_t> path) {
+                                     record->fields[1].isAnonymousCarrier && record->fields[2].isAnonymousCarrier &&
+                                     !record->fields[3].isAnonymousCarrier && record->fields[3].bitWidth.has_value(),
+                                 "anonymous union and struct carriers are distinguished from unnamed bit-fields");
+            const auto findPath = [&](std::vector<std::size_t> path)
+            {
                 return std::find_if(record->anonymousCRecords.begin(), record->anonymousCRecords.end(),
-                    [&](const auto& nested) { return nested.carrierPath == path; });
+                                    [&](const auto& nested)
+                                    {
+                                        return nested.carrierPath == path;
+                                    });
             };
             const auto nestedUnion = findPath({1});
             const auto nestedStruct = findPath({2});
             const auto deepStruct = findPath({1, 2});
-            carriersOk &= expect(record->anonymousCRecords.size() == 3 &&
-                nestedUnion != record->anonymousCRecords.end() && nestedUnion->kind == CppRecordKind::Union &&
-                nestedUnion->fields.size() == 3 && nestedUnion->fields[2].isAnonymousCarrier &&
-                nestedStruct != record->anonymousCRecords.end() && nestedStruct->kind == CppRecordKind::Struct &&
-                deepStruct != record->anonymousCRecords.end() && deepStruct->fields.size() == 1 &&
-                deepStruct->fields[0].name == "z" && deepStruct->fields[0].offsetBits == 0 &&
-                deepStruct->sizeBits == 16 && deepStruct->alignmentBits == 16,
+            carriersOk &= expect(
+                record->anonymousCRecords.size() == 3 && nestedUnion != record->anonymousCRecords.end() &&
+                    nestedUnion->kind == CppRecordKind::Union && nestedUnion->fields.size() == 3 &&
+                    nestedUnion->fields[2].isAnonymousCarrier && nestedStruct != record->anonymousCRecords.end() &&
+                    nestedStruct->kind == CppRecordKind::Struct && deepStruct != record->anonymousCRecords.end() &&
+                    deepStruct->fields.size() == 1 && deepStruct->fields[0].name == "z" &&
+                    deepStruct->fields[0].offsetBits == 0 && deepStruct->sizeBits == 16 &&
+                    deepStruct->alignmentBits == 16,
                 "anonymous aggregates preserve nested paths, layout and source fields");
             const auto materialized = materializeCppAnonymousCRecords(*record);
             const auto* declarations = std::get_if<std::vector<CppRecordDeclaration>>(&materialized);
-            carriersOk &= expect(declarations && declarations->size() == 4 &&
-                (*declarations)[0].fields[1].name == "__nsc_c_anonymous_1" &&
-                (*declarations)[0].fields[1].type.recordIdentity &&
-                (*declarations)[0].fields[1].type.recordIdentity->containingRecords ==
-                    std::vector<std::string>{"CIdCarriers"} &&
-                (*declarations)[1].kind == CppRecordKind::Union &&
-                (*declarations)[1].fields[2].name == "__nsc_c_anonymous_2" &&
-                (*declarations)[3].containingRecords ==
-                    std::vector<std::string>({"CIdCarriers", "__nsc_c_anonymous_1"}) &&
-                record->fields[1].name.empty(),
-                "anonymous records get deterministic nested identities without modifying the Clang observation");
+            carriersOk &=
+                expect(declarations && declarations->size() == 4 &&
+                           (*declarations)[0].fields[1].name == "__nsc_c_anonymous_1" &&
+                           (*declarations)[0].fields[1].type.recordIdentity &&
+                           (*declarations)[0].fields[1].type.recordIdentity->containingRecords ==
+                               std::vector<std::string>{"CIdCarriers"} &&
+                           (*declarations)[1].kind == CppRecordKind::Union &&
+                           (*declarations)[1].fields[2].name == "__nsc_c_anonymous_2" &&
+                           (*declarations)[3].containingRecords ==
+                               std::vector<std::string>({"CIdCarriers", "__nsc_c_anonymous_1"}) &&
+                           record->fields[1].name.empty(),
+                       "anonymous records get deterministic nested identities without modifying the Clang observation");
             if (declarations)
             {
                 std::vector<CppCRecordSnapshot> snapshots;
                 for (const auto& declaration : *declarations)
                 {
                     const auto identity = projectCppRecordIdentity(declaration, "Probe");
-                    if (!identity) { carriersOk = false; break; }
+                    if (!identity)
+                    {
+                        carriersOk = false;
+                        break;
+                    }
                     CppCRecordSnapshot snapshot;
                     snapshot.identityKey = identity->key();
                     snapshot.moduleName = "Probe";
@@ -382,116 +440,149 @@ bool checkUsrStability(CppClangSessionFactory& factory, const std::string& resou
                     snapshot.fields = declaration.fields;
                     snapshots.push_back(std::move(snapshot));
                 }
-                std::sort(snapshots.begin(), snapshots.end(), [](const auto& a, const auto& b) {
-                    return a.identityKey < b.identityKey;
-                });
+                std::sort(snapshots.begin(), snapshots.end(),
+                          [](const auto& a, const auto& b)
+                          {
+                              return a.identityKey < b.identityKey;
+                          });
                 std::vector<std::uint8_t> bytes;
                 std::string error;
                 metadata_detail::CDependencyCatalog dependencies, restoredDependencies;
                 std::vector<CppCRecordSnapshot> restored;
                 std::vector<CppCEnumSnapshot> restoredEnums;
-                const bool encoded = snapshots.size() == declarations->size() &&
+                const bool encoded =
+                    snapshots.size() == declarations->size() &&
                     metadata_detail::encodeCTypeCatalogWithAnonymousCarriers(snapshots, {}, dependencies, bytes, error);
                 const bool decoded = encoded && metadata_detail::decodeCTypeCatalogWithAnonymousCarriers(
-                    bytes, restored, restoredEnums, restoredDependencies, error);
+                                                    bytes, restored, restoredEnums, restoredDependencies, error);
                 std::size_t carrierCount = 0;
                 for (const auto& item : restored)
-                    for (const auto& field : item.fields) carrierCount += field.isAnonymousCarrier;
+                {
+                    for (const auto& field : item.fields)
+                    {
+                        carrierCount += field.isAnonymousCarrier;
+                    }
+                }
                 carriersOk &= expect(decoded && restored.size() == 4 && carrierCount == 3,
-                    "anonymous carrier envelope preserves all nested carrier markers");
-                dependencies.enumerators.push_back({"Probe", "header-id", "CConstant", "c:@E@CConstant",
-                                                    "builtin:int", 7});
+                                     "anonymous carrier envelope preserves all nested carrier markers");
+                dependencies.enumerators.push_back(
+                    {"Probe", "header-id", "CConstant", "c:@E@CConstant", "builtin:int", 7});
                 std::vector<std::uint8_t> combined;
                 std::vector<CppCRecordSnapshot> combinedRecords;
                 std::vector<CppCEnumSnapshot> combinedEnums;
                 metadata_detail::CDependencyCatalog combinedDependencies;
                 const bool combinedOk = metadata_detail::encodeCTypeCatalogWithAnonymousCarriers(
-                    snapshots, {}, dependencies, combined, error) &&
-                    metadata_detail::decodeCTypeCatalogAndDependencies(combined, combinedRecords,
-                        combinedEnums, combinedDependencies, error);
+                                            snapshots, {}, dependencies, combined, error) &&
+                                        metadata_detail::decodeCTypeCatalogAndDependencies(
+                                            combined, combinedRecords, combinedEnums, combinedDependencies, error);
                 std::size_t combinedCarriers = 0;
                 for (const auto& item : combinedRecords)
-                    for (const auto& field : item.fields) combinedCarriers += field.isAnonymousCarrier;
-                carriersOk &= expect(combinedOk && combinedCarriers == 3 &&
-                    combinedDependencies.enumerators.size() == 1 &&
-                    combinedDependencies.enumerators[0].name == "CConstant" &&
-                    combinedDependencies.enumerators[0].bits == 7,
-                    "anonymous carriers and C enumerator dependencies survive the same envelope");
+                {
+                    for (const auto& field : item.fields)
+                    {
+                        combinedCarriers += field.isAnonymousCarrier;
+                    }
+                }
+                carriersOk &=
+                    expect(combinedOk && combinedCarriers == 3 && combinedDependencies.enumerators.size() == 1 &&
+                               combinedDependencies.enumerators[0].name == "CConstant" &&
+                               combinedDependencies.enumerators[0].bits == 7,
+                           "anonymous carriers and C enumerator dependencies survive the same envelope");
                 const auto observedEnums = first->enumsSnapshot();
                 if (observedEnums)
                 {
                     const auto enumeration = std::find_if(observedEnums->begin(), observedEnums->end(),
-                        [](const auto& item) { return item.name == "CIdKind"; });
+                                                          [](const auto& item)
+                                                          {
+                                                              return item.name == "CIdKind";
+                                                          });
                     if (enumeration != observedEnums->end())
                     {
-                        std::vector<CppCEnumSnapshot> inputEnums{{"Probe::CIdKind", "x86_64-pc-windows-msvc", *enumeration}};
+                        std::vector<CppCEnumSnapshot> inputEnums{
+                            {"Probe::CIdKind", "x86_64-pc-windows-msvc", *enumeration}};
                         std::vector<std::uint8_t> provenanceBytes;
                         std::vector<CppCRecordSnapshot> provenanceRecords;
                         std::vector<CppCEnumSnapshot> provenanceEnums;
                         metadata_detail::CDependencyCatalog provenanceDependencies;
-                        const bool provenanceOk = enumeration->sourceProvenance &&
-                            metadata_detail::encodeCTypeCatalogWithEnumProvenance(snapshots, inputEnums,
-                                dependencies, provenanceBytes, error) &&
-                            metadata_detail::decodeCTypeCatalogWithEnumProvenance(provenanceBytes, provenanceRecords,
-                                provenanceEnums, provenanceDependencies, error);
+                        const bool provenanceOk =
+                            enumeration->sourceProvenance &&
+                            metadata_detail::encodeCTypeCatalogWithEnumProvenance(snapshots, inputEnums, dependencies,
+                                                                                  provenanceBytes, error) &&
+                            metadata_detail::decodeCTypeCatalogWithEnumProvenance(
+                                provenanceBytes, provenanceRecords, provenanceEnums, provenanceDependencies, error);
                         std::size_t restoredCarriers = 0;
                         for (const auto& item : provenanceRecords)
-                            for (const auto& field : item.fields) restoredCarriers += field.isAnonymousCarrier;
-                        carriersOk &= expect(provenanceOk && provenanceEnums.size() == 1 &&
-                            provenanceEnums[0].declaration.sourceProvenance == enumeration->sourceProvenance &&
-                            restoredCarriers == 3 && provenanceDependencies.enumerators.size() == 1,
+                        {
+                            for (const auto& field : item.fields)
+                            {
+                                restoredCarriers += field.isAnonymousCarrier;
+                            }
+                        }
+                        carriersOk &= expect(
+                            provenanceOk && provenanceEnums.size() == 1 &&
+                                provenanceEnums[0].declaration.sourceProvenance == enumeration->sourceProvenance &&
+                                restoredCarriers == 3 && provenanceDependencies.enumerators.size() == 1,
                             "enum source provenance survives with carriers and dependencies");
                         if (provenanceOk)
                         {
                             using Comparison = metadata_detail::CRecordContractComparison;
-                            const auto compare = [&](const CppCEnumSnapshot& candidate, Comparison expected,
-                                                     const char* message) {
+                            const auto compare =
+                                [&](const CppCEnumSnapshot& candidate, Comparison expected, const char* message)
+                            {
                                 Comparison actual{};
                                 const bool compared = metadata_detail::compareCEnumSourceEvidence(
                                     inputEnums[0], candidate, actual, error);
                                 carriersOk &= expect(compared && actual == expected, message);
                             };
                             compare(provenanceEnums[0], Comparison::Matching,
-                                "same enum contract and source are reconciled");
+                                    "same enum contract and source are reconciled");
                             auto changed = provenanceEnums[0];
                             changed.declaration.enumerators[0].decimalValue = "999";
-                            compare(changed, Comparison::Different,
-                                "changed enum value prevents reconciliation");
+                            compare(changed, Comparison::Different, "changed enum value prevents reconciliation");
                             changed = provenanceEnums[0];
                             ++changed.declaration.sourceProvenance->byteOffset;
                             compare(changed, Comparison::Different,
-                                "different enum source offset prevents reconciliation");
+                                    "different enum source offset prevents reconciliation");
                             changed = provenanceEnums[0];
                             changed.declaration.sourceProvenance.reset();
                             compare(changed, Comparison::Insufficient,
-                                "missing enum source cannot establish reconciliation");
+                                    "missing enum source cannot establish reconciliation");
                             changed = provenanceEnums[0];
                             changed.declaration.clangUsr.reset();
                             compare(changed, Comparison::Insufficient,
-                                "missing enum USR cannot establish reconciliation");
+                                    "missing enum USR cannot establish reconciliation");
                             std::vector<CppCRecordSnapshot> dispatchedRecords;
                             std::vector<CppCEnumSnapshot> dispatchedEnums;
                             metadata_detail::CDependencyCatalog dispatchedDependencies;
-                            const bool acceptedNew = metadata_detail::decodeCTypeCatalogAndDependencies(provenanceBytes,
-                                dispatchedRecords, dispatchedEnums, dispatchedDependencies, error);
+                            const bool acceptedNew = metadata_detail::decodeCTypeCatalogAndDependencies(
+                                provenanceBytes, dispatchedRecords, dispatchedEnums, dispatchedDependencies, error);
                             carriersOk &= expect(acceptedNew && dispatchedEnums.size() == 1 &&
-                                dispatchedEnums[0].declaration.sourceProvenance == enumeration->sourceProvenance,
-                                "enum provenance envelope decodes by content");
+                                                     dispatchedEnums[0].declaration.sourceProvenance ==
+                                                         enumeration->sourceProvenance,
+                                                 "enum provenance envelope decodes by content");
                             provenanceBytes.push_back(0);
                             const auto oldCount = provenanceEnums.size();
-                            carriersOk &= expect(!metadata_detail::decodeCTypeCatalogWithEnumProvenance(provenanceBytes,
-                                provenanceRecords, provenanceEnums, provenanceDependencies, error) &&
-                                provenanceEnums.size() == oldCount,
-                                "enum provenance envelope rejects trailing bytes without changing output");
+                            carriersOk &=
+                                expect(!metadata_detail::decodeCTypeCatalogWithEnumProvenance(
+                                           provenanceBytes, provenanceRecords, provenanceEnums, provenanceDependencies,
+                                           error) &&
+                                           provenanceEnums.size() == oldCount,
+                                       "enum provenance envelope rejects trailing bytes without changing output");
                             inputEnums[0].declaration.sourceProvenance->bufferSha256 = "invalid";
-                            carriersOk &= expect(!metadata_detail::encodeCTypeCatalogWithEnumProvenance(snapshots,
-                                inputEnums, dependencies, provenanceBytes, error),
-                                "enum provenance envelope rejects invalid digest");
+                            carriersOk &= expect(!metadata_detail::encodeCTypeCatalogWithEnumProvenance(
+                                                     snapshots, inputEnums, dependencies, provenanceBytes, error),
+                                                 "enum provenance envelope rejects invalid digest");
                         }
                     }
-                    else carriersOk &= expect(false, "named enum for provenance is available");
+                    else
+                    {
+                        carriersOk &= expect(false, "named enum for provenance is available");
+                    }
                 }
-                else carriersOk &= expect(false, "enum snapshot for provenance is available");
+                else
+                {
+                    carriersOk &= expect(false, "enum snapshot for provenance is available");
+                }
                 if (encoded)
                 {
                     std::vector<CppCRecordSnapshot> dispatched;
@@ -500,7 +591,7 @@ bool checkUsrStability(CppClangSessionFactory& factory, const std::string& resou
                     const bool currentAccepted = metadata_detail::decodeCTypeCatalogAndDependencies(
                         bytes, dispatched, dispatchedEnums, dispatchedDependencies, error);
                     carriersOk &= expect(currentAccepted && dispatched.size() == 4,
-                        "anonymous carrier envelope requires the newer metadata version");
+                                         "anonymous carrier envelope requires the newer metadata version");
                 }
                 if (encoded)
                 {
@@ -508,25 +599,29 @@ bool checkUsrStability(CppClangSessionFactory& factory, const std::string& resou
                     std::copy_n(duplicate.end() - 24, 8, duplicate.end() - 8);
                     auto untouched = restored;
                     const auto before = untouched.size();
-                    carriersOk &= expect(!metadata_detail::decodeCTypeCatalogWithAnonymousCarriers(
-                        duplicate, untouched, restoredEnums, restoredDependencies, error) && untouched.size() == before,
-                        "anonymous carrier envelope rejects duplicate indices without changing output");
+                    carriersOk &=
+                        expect(!metadata_detail::decodeCTypeCatalogWithAnonymousCarriers(
+                                   duplicate, untouched, restoredEnums, restoredDependencies, error) &&
+                                   untouched.size() == before,
+                               "anonymous carrier envelope rejects duplicate indices without changing output");
                     auto outside = bytes;
                     std::fill_n(outside.end() - 8, 4, static_cast<std::uint8_t>(0xff));
                     carriersOk &= expect(!metadata_detail::decodeCTypeCatalogWithAnonymousCarriers(
-                        outside, untouched, restoredEnums, restoredDependencies, error) && untouched.size() == before,
-                        "anonymous carrier envelope rejects out-of-range record indices");
+                                             outside, untouched, restoredEnums, restoredDependencies, error) &&
+                                             untouched.size() == before,
+                                         "anonymous carrier envelope rejects out-of-range record indices");
                     bytes.push_back(0);
                     restored.clear();
                     carriersOk &= expect(!metadata_detail::decodeCTypeCatalogWithAnonymousCarriers(
-                        bytes, restored, restoredEnums, restoredDependencies, error) && restored.empty(),
-                        "anonymous carrier envelope rejects trailing bytes without publishing output");
+                                             bytes, restored, restoredEnums, restoredDependencies, error) &&
+                                             restored.empty(),
+                                         "anonymous carrier envelope rejects trailing bytes without publishing output");
                 }
             }
             auto conflicting = *record;
             conflicting.fields[0].name = "__nsc_c_anonymous_1";
             carriersOk &= expect(std::holds_alternative<std::string>(materializeCppAnonymousCRecords(conflicting)),
-                "anonymous carrier names do not overwrite a source field");
+                                 "anonymous carrier names do not overwrite a source field");
         }
     }
     const auto againTable = collectUsrs(*again);
@@ -547,8 +642,8 @@ std::filesystem::path writeProject(const std::filesystem::path& directory, const
 {
     std::filesystem::create_directories(directory);
     const auto project = std::filesystem::absolute(directory / (name + ".nsproj"));
-    const bool written = writeText(project, "<Project><PropertyGroup><Name>" + name +
-                                   "</Name></PropertyGroup></Project>\n") &&
+    const bool written =
+        writeText(project, "<Project><PropertyGroup><Name>" + name + "</Name></PropertyGroup></Project>\n") &&
         writeText(directory / "Main.ns", mainSource);
     return written ? project : std::filesystem::path();
 }
@@ -575,7 +670,10 @@ bool checkExternalSelection(const nativesharp::frontend::ProjectCompilation& com
 {
     bool ok = true;
     const auto* graph = compilation.projectGraph();
-    if (!expect(graph != nullptr, "two-header project graph is available")) return false;
+    if (!expect(graph != nullptr, "two-header project graph is available"))
+    {
+        return false;
+    }
     auto functions = collectCppSemanticFunctions(*graph, compilation.cppProjectSessions());
     const auto* entries = std::get_if<std::vector<CppSemanticInventoryEntry>>(&functions);
     ok &= expect(entries != nullptr, "two-header function inventory is collected");
@@ -584,7 +682,7 @@ bool checkExternalSelection(const nativesharp::frontend::ProjectCompilation& com
         auto selected = selectCppSemanticFunctions(*entries, 0, "cid_function");
         const auto* groups = std::get_if<CppSemanticFunctionGroups>(&selected);
         ok &= expect(groups && groups->groups.size() == 1 && groups->groups.front().inventoryIndices.size() == 2 &&
-                     groups->groups.front().symbol.cppClangUsr,
+                         groups->groups.front().symbol.cppClangUsr,
                      "one external C function declared by two headers forms one group with its USR");
         if (groups && groups->groups.size() == 1 && !groups->groups.front().inventoryIndices.empty())
         {
@@ -593,58 +691,75 @@ bool checkExternalSelection(const nativesharp::frontend::ProjectCompilation& com
             metadata_detail::CDependencyFunctionSnapshot captured;
             std::string why;
             ok &= expect(metadata_detail::captureCDependencyFunction(*entries, group.symbol, entry.referenceIndex,
-                "reference-a", captured, why) && captured.declaration.clangUsr == group.symbol.cppClangUsr &&
-                captured.linkSymbol == group.symbol.mangledName,
-                "selected real Clang C function is captured with its symbol and USR");
-            if (!why.empty()) std::cerr << "real function capture: " << why << '\n';
+                                                                     "reference-a", captured, why) &&
+                             captured.declaration.clangUsr == group.symbol.cppClangUsr &&
+                             captured.linkSymbol == group.symbol.mangledName,
+                         "selected real Clang C function is captured with its symbol and USR");
+            if (!why.empty())
+            {
+                std::cerr << "real function capture: " << why << '\n';
+            }
             std::vector<std::uint8_t> bytes;
             metadata_detail::CDependencyFunctionSnapshot restored;
             const bool decoded = metadata_detail::encodeCDependencyFunction(captured, bytes, why) &&
-                metadata_detail::decodeCDependencyFunction(bytes, restored, why);
+                                 metadata_detail::decodeCDependencyFunction(bytes, restored, why);
             ok &= expect(decoded && compilation.nameLookup(), "real C function snapshot can be decoded");
             if (decoded && compilation.nameLookup())
             {
                 auto projected = projectCppPrecompiledCFunction(restored, {}, 0, group.symbol.moduleName,
-                    entry.targetTriple, *compilation.nameLookup());
+                                                                entry.targetTriple, *compilation.nameLookup());
                 const auto* symbol = std::get_if<nativesharp::frontend::NamespaceFunctionSymbol>(&projected);
                 ok &= expect(symbol && symbol->cppCanonicalIdentity == group.symbol.cppCanonicalIdentity &&
-                    symbol->mangledName == group.symbol.mangledName && symbol->cppClangUsr == group.symbol.cppClangUsr,
-                    "restored C function projects to the same ABI identity as the live declaration");
-                const auto invalid = projectCppPrecompiledCFunction(restored, {}, 0, "wrong-owner",
-                    entry.targetTriple, *compilation.nameLookup());
+                                 symbol->mangledName == group.symbol.mangledName &&
+                                 symbol->cppClangUsr == group.symbol.cppClangUsr,
+                             "restored C function projects to the same ABI identity as the live declaration");
+                const auto invalid = projectCppPrecompiledCFunction(restored, {}, 0, "wrong-owner", entry.targetTriple,
+                                                                    *compilation.nameLookup());
                 ok &= expect(std::holds_alternative<CppSemanticFunctionFailure>(invalid),
-                    "restored C function rejects a different owner");
+                             "restored C function rejects a different owner");
             }
         }
         auto inlineSelected = selectCppSemanticFunctions(*entries, 0, "cid_inline");
         const auto* inlineGroups = std::get_if<CppSemanticFunctionGroups>(&inlineSelected);
         std::cout << "OBSERVATION static inline cid_inline from a.h and b.h: "
-                  << (inlineGroups ? std::to_string(inlineGroups->groups.size()) + " group(s)"
-                                   : "selection failure: " +
-                                     std::get<CppSemanticFunctionGroupFailure>(inlineSelected).message) << '\n';
+                  << (inlineGroups
+                          ? std::to_string(inlineGroups->groups.size()) + " group(s)"
+                          : "selection failure: " + std::get<CppSemanticFunctionGroupFailure>(inlineSelected).message)
+                  << '\n';
         ok &= expect(inlineGroups && inlineGroups->groups.size() == 2,
                      "two C static inline definitions retain distinct groups");
         if (inlineGroups)
+        {
             for (const auto& group : inlineGroups->groups)
             {
-                if (group.inventoryIndices.empty()) { ok = false; continue; }
+                if (group.inventoryIndices.empty())
+                {
+                    ok = false;
+                    continue;
+                }
                 const auto& entry = entries->at(group.inventoryIndices.front());
                 metadata_detail::CDependencyFunctionSnapshot captured, restored;
                 std::vector<std::uint8_t> encoded;
                 std::string why;
-                const bool capturedInline = metadata_detail::captureCDependencyFunction(*entries, group.symbol,
-                    entry.referenceIndex, "inline-reference-" + std::to_string(entry.referenceIndex),
-                    captured, why) && metadata_detail::encodeCDependencyFunction(captured, encoded, why) &&
+                const bool capturedInline =
+                    metadata_detail::captureCDependencyFunction(
+                        *entries, group.symbol, entry.referenceIndex,
+                        "inline-reference-" + std::to_string(entry.referenceIndex), captured, why) &&
+                    metadata_detail::encodeCDependencyFunction(captured, encoded, why) &&
                     metadata_detail::decodeCDependencyFunction(encoded, restored, why) &&
                     restored.declaration.isCStaticInlineDefinition &&
                     restored.declaration.languageLinkage == entry.declaration.languageLinkage &&
                     restored.declaration.clangUsr == group.symbol.cppClangUsr &&
                     restored.linkSymbol == group.symbol.mangledName;
                 ok &= expect(capturedInline, "C static inline dependency retains its own symbol and USR");
-                if (!why.empty()) std::cerr << "static inline capture: " << why
-                    << " linkage=" << static_cast<int>(entry.declaration.languageLinkage)
-                    << " inline=" << entry.declaration.isCStaticInlineDefinition << '\n';
+                if (!why.empty())
+                {
+                    std::cerr << "static inline capture: " << why
+                              << " linkage=" << static_cast<int>(entry.declaration.languageLinkage)
+                              << " inline=" << entry.declaration.isCStaticInlineDefinition << '\n';
+                }
             }
+        }
     }
     auto globals = collectCppSemanticGlobals(*graph, compilation.cppProjectSessions());
     const auto* globalEntries = std::get_if<std::vector<CppSemanticGlobalEntry>>(&globals);
@@ -671,37 +786,42 @@ bool checkExternalSelection(const nativesharp::frontend::ProjectCompilation& com
             metadata_detail::CDependencyGlobalSnapshot captured;
             std::string why;
             ok &= expect(metadata_detail::captureCDependencyGlobal(*globalEntries, selectedState, entry.referenceIndex,
-                "reference-a", captured, why) && captured.linkSymbol == candidate.externalSymbol &&
-                captured.declaration.clangUsr == candidate.clangUsr,
-                "selected real Clang C global is captured with its symbol and USR");
-            if (!why.empty()) std::cerr << "real global capture: " << why << '\n';
+                                                                   "reference-a", captured, why) &&
+                             captured.linkSymbol == candidate.externalSymbol &&
+                             captured.declaration.clangUsr == candidate.clangUsr,
+                         "selected real Clang C global is captured with its symbol and USR");
+            if (!why.empty())
+            {
+                std::cerr << "real global capture: " << why << '\n';
+            }
             std::vector<std::uint8_t> bytes;
             metadata_detail::CDependencyGlobalSnapshot restored;
             const bool decoded = metadata_detail::encodeCDependencyGlobal(captured, bytes, why) &&
-                metadata_detail::decodeCDependencyGlobal(bytes, restored, why);
+                                 metadata_detail::decodeCDependencyGlobal(bytes, restored, why);
             ok &= expect(decoded && compilation.nameLookup(), "real C global snapshot can be decoded");
             if (decoded && compilation.nameLookup())
             {
-                auto projected = projectCppPrecompiledCGlobal(restored, candidate.projectOrdinal,
-                    candidate.moduleName, entry.targetTriple, *compilation.nameLookup());
+                auto projected = projectCppPrecompiledCGlobal(restored, candidate.projectOrdinal, candidate.moduleName,
+                                                              entry.targetTriple, *compilation.nameLookup());
                 const auto* value = std::get_if<CppSemanticGlobal>(&projected);
-                ok &= expect(value && value->externalSymbol == candidate.externalSymbol &&
-                    value->typeKey == candidate.typeKey && value->clangUsr == candidate.clangUsr &&
-                    value->isVolatile == candidate.isVolatile && value->threadLocal == candidate.threadLocal,
-                    "restored C global projects to the live symbol, type and qualifiers");
+                ok &=
+                    expect(value && value->externalSymbol == candidate.externalSymbol &&
+                               value->typeKey == candidate.typeKey && value->clangUsr == candidate.clangUsr &&
+                               value->isVolatile == candidate.isVolatile && value->threadLocal == candidate.threadLocal,
+                           "restored C global projects to the live symbol, type and qualifiers");
                 auto tlsDll = restored;
                 tlsDll.declaration.threadLocal = true;
                 tlsDll.declaration.dllImport = false;
                 tlsDll.effectiveDllImport = true;
-                auto projectedTls = projectCppPrecompiledCGlobal(tlsDll, candidate.projectOrdinal,
-                    candidate.moduleName, entry.targetTriple, *compilation.nameLookup());
+                auto projectedTls = projectCppPrecompiledCGlobal(tlsDll, candidate.projectOrdinal, candidate.moduleName,
+                                                                 entry.targetTriple, *compilation.nameLookup());
                 const auto* tlsValue = std::get_if<CppSemanticGlobal>(&projectedTls);
                 ok &= expect(tlsValue && tlsValue->threadLocal && tlsValue->dllImport,
-                    "restored TLS global preserves effective DLL import without a declaration attribute");
-                const auto invalid = projectCppPrecompiledCGlobal(restored, candidate.projectOrdinal,
-                    "wrong-owner", entry.targetTriple, *compilation.nameLookup());
+                             "restored TLS global preserves effective DLL import without a declaration attribute");
+                const auto invalid = projectCppPrecompiledCGlobal(restored, candidate.projectOrdinal, "wrong-owner",
+                                                                  entry.targetTriple, *compilation.nameLookup());
                 ok &= expect(std::holds_alternative<CppSemanticGlobalFailure>(invalid),
-                    "restored C global rejects a different owner");
+                             "restored C global rejects a different owner");
             }
         }
         const auto internal = selectCppSemanticGlobal(*globalEntries, 0, "cid_static_global");
@@ -717,27 +837,37 @@ bool checkTaggedTypes(const nativesharp::frontend::ProjectCompilation& compilati
 {
     bool ok = true;
     const auto* graph = compilation.projectGraph();
-    if (!graph) return false;
+    if (!graph)
+    {
+        return false;
+    }
     auto inventory = collectCppSemanticRecords(*graph, compilation.cppProjectSessions());
     const auto* records = std::get_if<std::vector<CppSemanticRecordEntry>>(&inventory);
     ok &= expect(records != nullptr, "two-header record inventory is collected");
     if (records)
     {
         const auto grouped = groupCppSemanticRecords(*records);
-        const auto group = std::find_if(grouped.groups.begin(), grouped.groups.end(), [](const auto& item) {
-            return item.identity.name() == "CIdRecord";
-        });
+        const auto group = std::find_if(grouped.groups.begin(), grouped.groups.end(),
+                                        [](const auto& item)
+                                        {
+                                            return item.identity.name() == "CIdRecord";
+                                        });
         ok &= expect(group != grouped.groups.end() && group->inventoryIndices.size() == 2 &&
-                     group->status != CppRecordGroupStatus::Conflict && group->clangUsr,
+                         group->status != CppRecordGroupStatus::Conflict && group->clangUsr,
                      "one tagged C struct defined by two headers keeps one group and USR");
     }
     std::vector<nativesharp::frontend::CppImportedTypeDeclaration> types;
     std::string error;
     const bool provided = provideCppEnumTypes(*graph, compilation.cppProjectSessions(), types, error);
-    const auto kind = std::find_if(types.begin(), types.end(), [](const auto& type) {
-        return type.identity.name() == "CIdKind";
-    });
-    if (!provided) std::cerr << "two-header enum provider: " << error << '\n';
+    const auto kind = std::find_if(types.begin(), types.end(),
+                                   [](const auto& type)
+                                   {
+                                       return type.identity.name() == "CIdKind";
+                                   });
+    if (!provided)
+    {
+        std::cerr << "two-header enum provider: " << error << '\n';
+    }
     ok &= expect(provided && kind != types.end() && kind->clangUsr,
                  "one tagged C enum defined by two headers is provided with its USR");
     return ok;
@@ -749,14 +879,23 @@ bool checkTwoHeaderProject(CppClangSessionFactory& factory, const std::string& r
                            const std::filesystem::path& directory, const std::string& driver)
 {
     const auto project = writeProject(directory / "two-headers", "CIdentityTwoHeaders", "int Main() { return 0; }\n");
-    if (!expect(!project.empty(), "two-header project is written")) return false;
+    if (!expect(!project.empty(), "two-header project is written"))
+    {
+        return false;
+    }
     nativesharp::frontend::ProjectCompilation compilation;
     std::string error;
     const bool loaded = compilation.setCppProjectSessions(
                             twoHeaderSessions(factory, resource, directory, driver, project, "a.h", "b.h"), error) &&
-        compilation.compileProjectNames(project, error);
-    if (!loaded) std::cerr << "two-header project: " << error << '\n';
-    if (!expect(loaded, "two-header project loads its names")) return false;
+                        compilation.compileProjectNames(project, error);
+    if (!loaded)
+    {
+        std::cerr << "two-header project: " << error << '\n';
+    }
+    if (!expect(loaded, "two-header project loads its names"))
+    {
+        return false;
+    }
     const bool external = checkExternalSelection(compilation);
     const bool tagged = checkTaggedTypes(compilation);
     const auto* graph = compilation.projectGraph();
@@ -766,22 +905,27 @@ bool checkTwoHeaderProject(CppClangSessionFactory& factory, const std::string& r
     bool aliasCaptured = aliases && provideCppTypeAliases(*graph, compilation.cppProjectSessions(), provided, error);
     if (aliasCaptured)
     {
-        const auto selected = std::find_if(provided.begin(), provided.end(), [](const auto& item) {
-            return item.referenceIndex == 0 && item.declaration.name == "CIdInt";
-        });
+        const auto selected = std::find_if(provided.begin(), provided.end(),
+                                           [](const auto& item)
+                                           {
+                                               return item.referenceIndex == 0 && item.declaration.name == "CIdInt";
+                                           });
         metadata_detail::CDependencyAliasSnapshot captured;
-        aliasCaptured = selected != provided.end() && metadata_detail::captureCDependencyAlias(
-            *aliases, *selected, graph->projects()[selected->projectOrdinal].moduleName(),
-            "reference-a", captured, error) && captured.declaration.clangUsr == selected->declaration.clangUsr;
+        aliasCaptured = selected != provided.end() &&
+                        metadata_detail::captureCDependencyAlias(
+                            *aliases, *selected, graph->projects()[selected->projectOrdinal].moduleName(),
+                            "reference-a", captured, error) &&
+                        captured.declaration.clangUsr == selected->declaration.clangUsr;
         if (aliasCaptured)
         {
             std::vector<std::uint8_t> bytes;
             metadata_detail::CDependencyAliasSnapshot decoded;
             nativesharp::frontend::CppImportedTypeAlias restored{};
-            aliasCaptured = metadata_detail::encodeCDependencyAlias(captured, bytes, error) &&
+            aliasCaptured =
+                metadata_detail::encodeCDependencyAlias(captured, bytes, error) &&
                 metadata_detail::decodeCDependencyAlias(bytes, decoded, error) &&
-                reconstructCppPrecompiledCAlias(decoded, *graph, selected->projectOrdinal,
-                    selected->referenceIndex, selected->targetTriple, restored, error) &&
+                reconstructCppPrecompiledCAlias(decoded, *graph, selected->projectOrdinal, selected->referenceIndex,
+                                                selected->targetTriple, restored, error) &&
                 restored.declaration.clangUsr == selected->declaration.clangUsr &&
                 restored.declaration.underlyingType.canonicalSpelling ==
                     selected->declaration.underlyingType.canonicalSpelling;
@@ -793,23 +937,31 @@ bool checkTwoHeaderProject(CppClangSessionFactory& factory, const std::string& r
                 module.moduleName = decoded.moduleName;
                 std::vector<nativesharp::frontend::CppImportedTypeAlias> fromMetadata;
                 aliasCaptured = metadata_detail::encodeCTypeCatalogWithDependencies({}, {}, dependencies,
-                    module.cppCTypeCatalog, error) &&
-                    provideCppTypeAliasesWithPrecompiledCatalogs(*graph, {}, std::span(&module, 1),
-                        fromMetadata, error) && fromMetadata.size() == 1 &&
-                    fromMetadata[0].declaration.clangUsr == decoded.declaration.clangUsr &&
-                    fromMetadata[0].projectOrdinal == selected->projectOrdinal;
-                if (!aliasCaptured) std::cerr << "precompiled alias provider: " << error << '\n';
+                                                                                    module.cppCTypeCatalog, error) &&
+                                provideCppTypeAliasesWithPrecompiledCatalogs(*graph, {}, std::span(&module, 1),
+                                                                             fromMetadata, error) &&
+                                fromMetadata.size() == 1 &&
+                                fromMetadata[0].declaration.clangUsr == decoded.declaration.clangUsr &&
+                                fromMetadata[0].projectOrdinal == selected->projectOrdinal;
+                if (!aliasCaptured)
+                {
+                    std::cerr << "precompiled alias provider: " << error << '\n';
+                }
             }
             if (aliasCaptured)
             {
                 const auto previous = restored.declaration.name;
                 aliasCaptured = !reconstructCppPrecompiledCAlias(decoded, *graph, graph->projects().size(),
-                    selected->referenceIndex, selected->targetTriple, restored, error) &&
-                    restored.declaration.name == previous;
+                                                                 selected->referenceIndex, selected->targetTriple,
+                                                                 restored, error) &&
+                                restored.declaration.name == previous;
             }
         }
     }
-    if (!aliasCaptured) std::cerr << "real alias capture: " << error << '\n';
+    if (!aliasCaptured)
+    {
+        std::cerr << "real alias capture: " << error << '\n';
+    }
     return external && tagged && expect(aliasCaptured, "real Clang C alias observation is captured with its USR");
 }
 
@@ -832,30 +984,32 @@ std::string diagnosticText(const nativesharp::frontend::ProjectCompilation& comp
 //     `second`. `label` nombra la carpeta del proyecto. Devuelve true si los nombres del proyecto
 //     compilan sin errores; los diagnósticos se imprimen como evidencia.
 bool bindTwoSessionAlias(CppClangSessionFactory& factory, const std::string& resource,
-                         const std::filesystem::path& directory, const std::string& driver,
-                         const std::string& label, const std::string& first, const std::string& second,
-                         const std::string& alias)
+                         const std::filesystem::path& directory, const std::string& driver, const std::string& label,
+                         const std::string& first, const std::string& second, const std::string& alias)
 {
     const auto project = writeProject(directory / ("alias-" + label), "CIdentityAlias",
                                       "int Use(" + alias + " value) { return 0; } int Main() { return 0; }\n");
     nativesharp::frontend::ProjectCompilation compilation;
     std::string error;
-    const bool configured = !project.empty() &&
+    const bool configured =
+        !project.empty() &&
         compilation.setCppProjectSessions(
             twoHeaderSessions(factory, resource, directory, driver, project, first, second), error) &&
         compilation.setCppTypeAliasProvider(provideCppTypeAliases, error);
-    const bool bound = configured && compilation.compileProjectNames(project, error) &&
-        !compilation.diagnostics().hasErrors();
+    const bool bound =
+        configured && compilation.compileProjectNames(project, error) && !compilation.diagnostics().hasErrors();
     const auto* lookup = compilation.nameLookup();
-    const bool observedAlias = bound && lookup && std::any_of(lookup->bindings().begin(), lookup->bindings().end(),
-        [&](const auto& binding) {
-            return binding.writtenName == alias && binding.expandedCppAlias &&
-                binding.expandedCppAlias->declaration.name == alias &&
-                binding.expandedCppAlias->declaration.clangUsr.has_value();
-        });
-    std::cout << "OBSERVATION typedef " << alias << " from " << first << " and " << second << ": bound="
-              << (bound ? "yes" : "no") << " diagnostics=" << diagnosticText(compilation)
-              << " error='" << error << "'\n";
+    const bool observedAlias = bound && lookup &&
+                               std::any_of(lookup->bindings().begin(), lookup->bindings().end(),
+                                           [&](const auto& binding)
+                                           {
+                                               return binding.writtenName == alias && binding.expandedCppAlias &&
+                                                      binding.expandedCppAlias->declaration.name == alias &&
+                                                      binding.expandedCppAlias->declaration.clangUsr.has_value();
+                                           });
+    std::cout << "OBSERVATION typedef " << alias << " from " << first << " and " << second
+              << ": bound=" << (bound ? "yes" : "no") << " diagnostics=" << diagnosticText(compilation) << " error='"
+              << error << "'\n";
     return bound && expect(observedAlias, "resolved C typedef retains the selected declaration");
 }
 
@@ -869,9 +1023,10 @@ bool checkTwoSessionAlias(CppClangSessionFactory& factory, const std::string& re
                           const std::filesystem::path& directory, const std::string& driver)
 {
     const bool control = bindTwoSessionAlias(factory, resource, directory, driver, "a-a", "a.h", "a.h", "CIdInt");
-    const bool distinctHeaders = bindTwoSessionAlias(factory, resource, directory, driver, "a-b", "a.h", "b.h", "CIdInt");
+    const bool distinctHeaders =
+        bindTwoSessionAlias(factory, resource, directory, driver, "a-b", "a.h", "b.h", "CIdInt");
     return expect(control, "one typedef observed by two sessions of the same header binds") &&
-        expect(distinctHeaders, "equivalent C typedefs from different headers bind");
+           expect(distinctHeaders, "equivalent C typedefs from different headers bind");
 }
 
 // EN: Probe 4 (observation). Two anonymous enums from c.h and d.h share the first enumerator
@@ -884,7 +1039,10 @@ void observeAnonymousEnumCollision(CppClangSessionFactory& factory, const std::s
                                    const std::filesystem::path& directory, const std::string& driver)
 {
     if (!writeText(directory / "c.h", "enum { CIdShared = 1 };\n") ||
-        !writeText(directory / "d.h", "enum { CIdShared = 2 };\n")) return;
+        !writeText(directory / "d.h", "enum { CIdShared = 2 };\n"))
+    {
+        return;
+    }
     const auto project = writeProject(directory / "anonymous-enum", "CIdentityAnonymousEnum",
                                       "int Main() { if (CIdShared == 1) return 0; return 1; }\n");
     CppProjectSessions group;
@@ -895,26 +1053,35 @@ void observeAnonymousEnumCollision(CppClangSessionFactory& factory, const std::s
     groups.push_back(std::move(group));
     nativesharp::frontend::ProjectCompilation compilation;
     std::string error;
-    const bool configured = !project.empty() && compilation.setCppProjectSessions(std::move(groups), error) &&
+    const bool configured =
+        !project.empty() && compilation.setCppProjectSessions(std::move(groups), error) &&
         compilation.setCppGlobalProvider(
-            [&compilation](const auto& graph, auto projects, auto demands, auto& states, auto& why) {
+            [&compilation](const auto& graph, auto projects, auto demands, auto& states, auto& why)
+            {
                 const auto* lookup = compilation.nameLookup();
-                if (!lookup) { why = "name lookup is unavailable"; return false; }
+                if (!lookup)
+                {
+                    why = "name lookup is unavailable";
+                    return false;
+                }
                 return provideCppSemanticValuesWithLookup(graph, projects, *lookup, demands, states, why);
-            }, error);
+            },
+            error);
     const bool members = configured && compilation.compileProjectMembers(project, error);
     std::string values;
     if (members && compilation.namespaceFunctionModel())
     {
         for (const auto& state : compilation.namespaceFunctionModel()->states())
         {
-            if (state.name != "CIdShared") continue;
+            if (state.name != "CIdShared")
+            {
+                continue;
+            }
             values += "[value=" + std::to_string(state.integerValue) + " importError='" + state.cppImportError + "']";
         }
     }
     std::cout << "OBSERVATION anonymous CIdShared from c.h (1) and d.h (2): members=" << (members ? "yes" : "no")
-              << " states=" << values << " diagnostics=" << diagnosticText(compilation)
-              << " error='" << error << "'\n";
+              << " states=" << values << " diagnostics=" << diagnosticText(compilation) << " error='" << error << "'\n";
 }
 
 // EN: Reads the USRs of the homonymous-header declarations (typedef, static inline function and
@@ -928,21 +1095,30 @@ UsrTable collectHomonymUsrs(const CppInteropSession& session)
     {
         for (const auto& alias : *aliases)
         {
-            if (alias.qualifiedName == "CSameInt") table["alias"] = alias.clangUsr;
+            if (alias.qualifiedName == "CSameInt")
+            {
+                table["alias"] = alias.clangUsr;
+            }
         }
     }
     if (const auto functions = session.freeFunctionsSnapshot())
     {
         for (const auto& function : *functions)
         {
-            if (function.qualifiedName == "c_same_inline") table["inline-function"] = function.clangUsr;
+            if (function.qualifiedName == "c_same_inline")
+            {
+                table["inline-function"] = function.clangUsr;
+            }
         }
     }
     if (const auto globals = session.globalsSnapshot())
     {
         for (const auto& global : *globals)
         {
-            if (global.qualifiedName == "c_same_static") table["static-global"] = global.clangUsr;
+            if (global.qualifiedName == "c_same_static")
+            {
+                table["static-global"] = global.clangUsr;
+            }
         }
     }
     return table;
@@ -960,7 +1136,10 @@ bool checkHomonymUsrs(CppClangSessionFactory& factory, const std::string& resour
     auto first = openSession(factory, headerOptions(resource, directory, driver, "dirA/same.h"));
     auto twin = openSession(factory, headerOptions(resource, directory, driver, "dirB/same.h"));
     auto other = openSession(factory, headerOptions(resource, directory, driver, "dirC/same.h"));
-    if (!expect(first && twin && other, "homonymous header sessions open")) return false;
+    if (!expect(first && twin && other, "homonymous header sessions open"))
+    {
+        return false;
+    }
     const auto firstTable = collectHomonymUsrs(*first);
     const auto twinTable = collectHomonymUsrs(*twin);
     const auto otherTable = collectHomonymUsrs(*other);
@@ -971,8 +1150,8 @@ bool checkHomonymUsrs(CppClangSessionFactory& factory, const std::string& resour
                   << " dirC=" << show(otherTable, key) << '\n';
         const auto found = firstTable.find(key);
         const bool present = found != firstTable.end() && found->second && !found->second->empty();
-        ok &= expect(present && twinTable.count(key) && otherTable.count(key) &&
-                     twinTable.at(key) == found->second && otherTable.at(key) == found->second,
+        ok &= expect(present && twinTable.count(key) && otherTable.count(key) && twinTable.at(key) == found->second &&
+                         otherTable.at(key) == found->second,
                      "homonymous headers in different directories give one USR for " + key);
     }
     first->close();
@@ -990,17 +1169,18 @@ bool checkHomonymUsrs(CppClangSessionFactory& factory, const std::string& resour
 bool checkHomonymProject(CppClangSessionFactory& factory, const std::string& resource,
                          const std::filesystem::path& directory, const std::string& driver)
 {
-    bool ok = expect(bindTwoSessionAlias(factory, resource, directory, driver, "same-a-b", "dirA/same.h",
-                                         "dirB/same.h", "CSameInt"),
-                     "one typedef type from homonymous headers in two directories binds");
-    ok &= expect(!bindTwoSessionAlias(factory, resource, directory, driver, "same-a-c", "dirA/same.h",
-                                      "dirC/same.h", "CSameInt"),
+    bool ok = expect(
+        bindTwoSessionAlias(factory, resource, directory, driver, "same-a-b", "dirA/same.h", "dirB/same.h", "CSameInt"),
+        "one typedef type from homonymous headers in two directories binds");
+    ok &= expect(!bindTwoSessionAlias(factory, resource, directory, driver, "same-a-c", "dirA/same.h", "dirC/same.h",
+                                      "CSameInt"),
                  "typedefs of different types from homonymous headers do not bind");
-    const auto project = writeProject(directory / "homonym-functions", "CIdentityHomonym",
-                                      "int Main() { return 0; }\n");
+    const auto project =
+        writeProject(directory / "homonym-functions", "CIdentityHomonym", "int Main() { return 0; }\n");
     nativesharp::frontend::ProjectCompilation compilation;
     std::string error;
-    const bool loaded = !project.empty() &&
+    const bool loaded =
+        !project.empty() &&
         compilation.setCppProjectSessions(
             twoHeaderSessions(factory, resource, directory, driver, project, "dirA/same.h", "dirC/same.h"), error) &&
         compilation.compileProjectNames(project, error);
@@ -1025,9 +1205,12 @@ bool checkHomonymHeaders(CppClangSessionFactory& factory, const std::string& res
     std::filesystem::create_directories(directory / "dirB");
     std::filesystem::create_directories(directory / "dirC");
     const bool written = writeText(directory / "dirA" / "same.h", kHomonymHeader) &&
-        writeText(directory / "dirB" / "same.h", kHomonymHeader) &&
-        writeText(directory / "dirC" / "same.h", kHomonymOtherHeader);
-    if (!expect(written, "homonymous headers are written")) return false;
+                         writeText(directory / "dirB" / "same.h", kHomonymHeader) &&
+                         writeText(directory / "dirC" / "same.h", kHomonymOtherHeader);
+    if (!expect(written, "homonymous headers are written"))
+    {
+        return false;
+    }
     const bool usrs = checkHomonymUsrs(factory, resource, directory, driver);
     const bool project = checkHomonymProject(factory, resource, directory, driver);
     return usrs && project;
@@ -1061,18 +1244,27 @@ std::optional<NestedFieldEnum> readNestedFieldEnum(const CppInteropSession& sess
                                                    const std::string& fieldName)
 {
     const auto records = session.recordsSnapshot();
-    if (!records) return std::nullopt;
+    if (!records)
+    {
+        return std::nullopt;
+    }
     for (const auto& record : *records)
     {
-        if (record.qualifiedName != recordName) continue;
+        if (record.qualifiedName != recordName)
+        {
+            continue;
+        }
         for (const auto& field : record.fields)
         {
             if (field.name != fieldName || field.type.kind != CppTypeKind::Enumeration || !field.type.enumIdentity)
+            {
                 continue;
+            }
             const auto& identity = *field.type.enumIdentity;
             std::cout << "OBSERVATION nested enum " << recordName << '.' << fieldName << ": name='" << identity.name
-                      << "' qualified='" << identity.qualifiedName << "' anonymousContext="
-                      << (identity.anonymousContext ? "yes" : "no") << " usr=" << identity.clangUsr.value_or("<absent>")
+                      << "' qualified='" << identity.qualifiedName
+                      << "' anonymousContext=" << (identity.anonymousContext ? "yes" : "no")
+                      << " usr=" << identity.clangUsr.value_or("<absent>")
                       << " fieldUsr=" << field.clangUsr.value_or("<absent>") << " underlying="
                       << (field.type.enumUnderlying ? field.type.enumUnderlying->canonicalSpelling : "<absent>")
                       << '\n';
@@ -1087,11 +1279,19 @@ std::optional<NestedFieldEnum> readNestedFieldEnum(const CppInteropSession& sess
 bool listsEnumerator(const CppInteropSession& session, const std::string& enumerator)
 {
     const auto enums = session.enumsSnapshot();
-    if (!enums) return false;
-    return std::any_of(enums->begin(), enums->end(), [&](const auto& enumeration) {
-        return std::any_of(enumeration.enumerators.begin(), enumeration.enumerators.end(),
-                           [&](const auto& item) { return item.name == enumerator; });
-    });
+    if (!enums)
+    {
+        return false;
+    }
+    return std::any_of(enums->begin(), enums->end(),
+                       [&](const auto& enumeration)
+                       {
+                           return std::any_of(enumeration.enumerators.begin(), enumeration.enumerators.end(),
+                                              [&](const auto& item)
+                                              {
+                                                  return item.name == enumerator;
+                                              });
+                       });
 }
 
 // EN: Probe 6. Enums declared inside a C record field (finding H4), read from nested.h twice and
@@ -1112,12 +1312,18 @@ bool checkNestedFieldEnums(CppClangSessionFactory& factory, const std::string& r
                            const std::filesystem::path& directory, const std::string& driver)
 {
     if (!expect(writeText(directory / "nested.h", kNestedEnumHeader) &&
-                writeText(directory / "nested-copy.h", kNestedEnumHeader), "nested enum headers are written"))
+                    writeText(directory / "nested-copy.h", kNestedEnumHeader),
+                "nested enum headers are written"))
+    {
         return false;
+    }
     auto first = openSession(factory, headerOptions(resource, directory, driver, "nested.h"));
     auto again = openSession(factory, headerOptions(resource, directory, driver, "nested.h"));
     auto renamed = openSession(factory, headerOptions(resource, directory, driver, "nested-copy.h"));
-    if (!expect(first && again && renamed, "nested enum sessions open")) return false;
+    if (!expect(first && again && renamed, "nested enum sessions open"))
+    {
+        return false;
+    }
     const auto anonymous = readNestedFieldEnum(*first, "CNestAnonField", "level");
     const auto anonymousAgain = readNestedFieldEnum(*again, "CNestAnonField", "level");
     const auto anonymousRenamed = readNestedFieldEnum(*renamed, "CNestAnonField", "level");
@@ -1126,21 +1332,25 @@ bool checkNestedFieldEnums(CppClangSessionFactory& factory, const std::string& r
     const auto namedRenamed = readNestedFieldEnum(*renamed, "CNestNamedField", "kind");
     bool ok = expect(anonymous && anonymousAgain && anonymousRenamed && named && namedAgain && namedRenamed,
                      "nested enum fields are captured");
-    if (!ok) return false;
+    if (!ok)
+    {
+        return false;
+    }
     ok &= expect(named->enumUsr == std::optional<std::string>("c:@E@CNestNamed") &&
-                 namedAgain->enumUsr == named->enumUsr && namedRenamed->enumUsr == named->enumUsr &&
-                 named->qualifiedName == "CNestNamed",
+                     namedAgain->enumUsr == named->enumUsr && namedRenamed->enumUsr == named->enumUsr &&
+                     named->qualifiedName == "CNestNamed",
                  "named nested enum has the header-independent USR c:@E@CNestNamed and file-scope name");
     ok &= expect(anonymous->enumUsr && anonymous->enumUsr->starts_with("c:@SA@CNestAnonField@E@nested.h@") &&
-                 anonymousAgain->enumUsr == anonymous->enumUsr && anonymousRenamed->enumUsr &&
-                 anonymousRenamed->enumUsr->starts_with("c:@SA@CNestAnonField@E@nested-copy.h@"),
+                     anonymousAgain->enumUsr == anonymous->enumUsr && anonymousRenamed->enumUsr &&
+                     anonymousRenamed->enumUsr->starts_with("c:@SA@CNestAnonField@E@nested-copy.h@"),
                  "anonymous nested enum USR is stable per header and depends on the header file name");
     ok &= expect(anonymous->name.empty() &&
-                 anonymous->qualifiedName.find(directory.filename().string()) != std::string::npos,
+                     anonymous->qualifiedName.find(directory.filename().string()) != std::string::npos,
                  "anonymous nested enum qualified name embeds the header path");
-    ok &= expect(anonymous->fieldUsr == std::optional<std::string>("c:@SA@CNestAnonField@FI@level") &&
-                 anonymousAgain->fieldUsr == anonymous->fieldUsr && anonymousRenamed->fieldUsr == anonymous->fieldUsr,
-                 "owning field USR of the anonymous enum is header-independent");
+    ok &=
+        expect(anonymous->fieldUsr == std::optional<std::string>("c:@SA@CNestAnonField@FI@level") &&
+                   anonymousAgain->fieldUsr == anonymous->fieldUsr && anonymousRenamed->fieldUsr == anonymous->fieldUsr,
+               "owning field USR of the anonymous enum is header-independent");
     for (const auto* name : {"CNestLow", "CNestNamedA"})
     {
         std::cout << "OBSERVATION enum snapshot lists nested enumerator " << name << ": "
@@ -1196,28 +1406,29 @@ bool checkCppEnumCatalogueIdentity()
     std::vector<CppCRecordSnapshot> records;
     std::vector<CppCEnumSnapshot> decoded;
     std::string error;
-    bool ok = expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
-        decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
-        decoded[0].declaration.isCxx && decoded[0].declaration.clangUsr == item.declaration.clangUsr &&
-        decoded[0].declaration.enumerators[0].valueType.enumIdentity &&
-        decoded[0].declaration.enumerators[0].valueType.enumIdentity->clangUsr == item.declaration.clangUsr,
-        "C++ enum catalogue preserves origin and enumerator identity");
+    bool ok =
+        expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
+                   decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
+                   decoded[0].declaration.isCxx && decoded[0].declaration.clangUsr == item.declaration.clangUsr &&
+                   decoded[0].declaration.enumerators[0].valueType.enumIdentity &&
+                   decoded[0].declaration.enumerators[0].valueType.enumIdentity->clangUsr == item.declaration.clangUsr,
+               "C++ enum catalogue preserves origin and enumerator identity");
     item.declaration.enumerators[0].valueType.enumIdentity->clangUsr = "test:other";
     ok &= expect(!encodeCTypeCatalog({}, std::span(&item, 1), bytes, error),
-        "C++ enum catalogue rejects a different enumerator type identity");
+                 "C++ enum catalogue rejects a different enumerator type identity");
     item.identityKey = nativesharp::compilation::TypeIdentity("CIdentityEnvelope", {"Scope"}, {}, "CEnvOnly").key();
     item.declaration.qualifiedName = "Scope::CEnvOnly";
     item.declaration.enumerators[0].valueType.enumIdentity->clangUsr = "test:enum";
     item.declaration.enumerators[0].valueType.enumIdentity->qualifiedName = "Scope::CEnvOnly";
     decoded.clear();
     ok &= expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
-        decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
-        decoded[0].identityKey == item.identityKey && decoded[0].declaration.isCxx &&
-        decoded[0].declaration.qualifiedName == "Scope::CEnvOnly",
-        "C++ enum catalogue preserves namespace identity");
+                     decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
+                     decoded[0].identityKey == item.identityKey && decoded[0].declaration.isCxx &&
+                     decoded[0].declaration.qualifiedName == "Scope::CEnvOnly",
+                 "C++ enum catalogue preserves namespace identity");
     item.declaration.enumerators[0].valueType.enumIdentity->qualifiedName = "Other::CEnvOnly";
     ok &= expect(!encodeCTypeCatalog({}, std::span(&item, 1), bytes, error),
-        "C++ enum catalogue rejects a different enumerator namespace");
+                 "C++ enum catalogue rejects a different enumerator namespace");
     item.declaration.enumerators[0].valueType.enumIdentity->qualifiedName = "Scope::CEnvOnly";
     auto unsignedBase = *item.declaration.underlyingType;
     unsignedBase.kind = CppTypeKind::UnsignedInteger;
@@ -1228,17 +1439,17 @@ bool checkCppEnumCatalogueIdentity()
     item.declaration.enumerators[0].valueIsUnsigned = true;
     decoded.clear();
     ok &= expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
-        decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
-        decoded[0].declaration.underlyingType->kind == CppTypeKind::UnsignedInteger &&
-        decoded[0].declaration.enumerators[0].decimalValue == "4294967295",
-        "C++ enum catalogue preserves unsigned base and maximum value");
+                     decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
+                     decoded[0].declaration.underlyingType->kind == CppTypeKind::UnsignedInteger &&
+                     decoded[0].declaration.enumerators[0].decimalValue == "4294967295",
+                 "C++ enum catalogue preserves unsigned base and maximum value");
     item.declaration.scoped = true;
     decoded.clear();
     ok &= expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
-        decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
-        decoded[0].declaration.isCxx && decoded[0].declaration.scoped &&
-        decoded[0].declaration.enumerators[0].decimalValue == "4294967295",
-        "C++ enum catalogue preserves scoped semantics and value");
+                     decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
+                     decoded[0].declaration.isCxx && decoded[0].declaration.scoped &&
+                     decoded[0].declaration.enumerators[0].decimalValue == "4294967295",
+                 "C++ enum catalogue preserves scoped semantics and value");
     auto shortBase = unsignedBase;
     shortBase.kind = CppTypeKind::SignedInteger;
     shortBase.spelling = shortBase.canonicalSpelling = shortBase.unqualifiedCanonicalSpelling = "short";
@@ -1252,10 +1463,11 @@ bool checkCppEnumCatalogueIdentity()
     item.declaration.enumerators[0].valueIsUnsigned = false;
     decoded.clear();
     ok &= expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
-        decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
-        decoded[0].declaration.sizeBits == 16 && decoded[0].declaration.underlyingType->canonicalSpelling == "short" &&
-        decoded[0].declaration.enumerators[0].decimalValue == "-32768",
-        "C++ enum catalogue preserves short base and minimum value");
+                     decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
+                     decoded[0].declaration.sizeBits == 16 &&
+                     decoded[0].declaration.underlyingType->canonicalSpelling == "short" &&
+                     decoded[0].declaration.enumerators[0].decimalValue == "-32768",
+                 "C++ enum catalogue preserves short base and minimum value");
     shortBase.kind = CppTypeKind::UnsignedInteger;
     shortBase.spelling = shortBase.canonicalSpelling = shortBase.unqualifiedCanonicalSpelling = "unsigned short";
     item.declaration.underlyingType = shortBase;
@@ -1264,19 +1476,19 @@ bool checkCppEnumCatalogueIdentity()
     item.declaration.enumerators[0].valueIsUnsigned = true;
     decoded.clear();
     ok &= expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
-        decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
-        decoded[0].declaration.underlyingType->canonicalSpelling == "unsigned short" &&
-        decoded[0].declaration.enumerators[0].decimalValue == "65535",
-        "C++ enum catalogue preserves unsigned short base and maximum value");
+                     decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
+                     decoded[0].declaration.underlyingType->canonicalSpelling == "unsigned short" &&
+                     decoded[0].declaration.enumerators[0].decimalValue == "65535",
+                 "C++ enum catalogue preserves unsigned short base and maximum value");
     shortBase.spelling = shortBase.canonicalSpelling = shortBase.unqualifiedCanonicalSpelling = "wchar_t";
     item.declaration.underlyingType = shortBase;
     item.declaration.enumerators[0].valueType.enumUnderlying = std::make_shared<const CppType>(shortBase);
     decoded.clear();
     ok &= expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
-        decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
-        decoded[0].declaration.underlyingType->canonicalSpelling == "wchar_t" &&
-        decoded[0].declaration.enumerators[0].decimalValue == "65535",
-        "C++ enum catalogue preserves wchar_t base and value");
+                     decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
+                     decoded[0].declaration.underlyingType->canonicalSpelling == "wchar_t" &&
+                     decoded[0].declaration.enumerators[0].decimalValue == "65535",
+                 "C++ enum catalogue preserves wchar_t base and value");
     auto longBase = shortBase;
     longBase.kind = CppTypeKind::SignedInteger;
     longBase.spelling = longBase.canonicalSpelling = longBase.unqualifiedCanonicalSpelling = "long long";
@@ -1290,10 +1502,10 @@ bool checkCppEnumCatalogueIdentity()
     item.declaration.enumerators[0].valueIsUnsigned = false;
     decoded.clear();
     ok &= expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
-        decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
-        decoded[0].declaration.underlyingType->canonicalSpelling == "long long" &&
-        decoded[0].declaration.enumerators[0].decimalValue == "-1099511627776",
-        "C++ enum catalogue preserves long long base and a value outside 32 bits");
+                     decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
+                     decoded[0].declaration.underlyingType->canonicalSpelling == "long long" &&
+                     decoded[0].declaration.enumerators[0].decimalValue == "-1099511627776",
+                 "C++ enum catalogue preserves long long base and a value outside 32 bits");
     longBase.kind = CppTypeKind::UnsignedInteger;
     longBase.spelling = longBase.canonicalSpelling = longBase.unqualifiedCanonicalSpelling = "unsigned long long";
     item.declaration.underlyingType = longBase;
@@ -1302,10 +1514,10 @@ bool checkCppEnumCatalogueIdentity()
     item.declaration.enumerators[0].valueIsUnsigned = true;
     decoded.clear();
     ok &= expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
-        decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
-        decoded[0].declaration.underlyingType->canonicalSpelling == "unsigned long long" &&
-        decoded[0].declaration.enumerators[0].decimalValue == "18446744073709551615",
-        "C++ enum catalogue preserves unsigned long long maximum");
+                     decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
+                     decoded[0].declaration.underlyingType->canonicalSpelling == "unsigned long long" &&
+                     decoded[0].declaration.enumerators[0].decimalValue == "18446744073709551615",
+                 "C++ enum catalogue preserves unsigned long long maximum");
     auto charBase = longBase;
     charBase.kind = CppTypeKind::SignedInteger;
     charBase.spelling = charBase.canonicalSpelling = charBase.unqualifiedCanonicalSpelling = "signed char";
@@ -1319,10 +1531,10 @@ bool checkCppEnumCatalogueIdentity()
     item.declaration.enumerators[0].valueIsUnsigned = false;
     decoded.clear();
     ok &= expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
-        decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
-        decoded[0].declaration.underlyingType->canonicalSpelling == "signed char" &&
-        decoded[0].declaration.enumerators[0].decimalValue == "-128",
-        "C++ enum catalogue preserves signed char minimum");
+                     decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
+                     decoded[0].declaration.underlyingType->canonicalSpelling == "signed char" &&
+                     decoded[0].declaration.enumerators[0].decimalValue == "-128",
+                 "C++ enum catalogue preserves signed char minimum");
     charBase.kind = CppTypeKind::UnsignedInteger;
     charBase.spelling = charBase.canonicalSpelling = charBase.unqualifiedCanonicalSpelling = "unsigned char";
     item.declaration.underlyingType = charBase;
@@ -1331,10 +1543,10 @@ bool checkCppEnumCatalogueIdentity()
     item.declaration.enumerators[0].valueIsUnsigned = true;
     decoded.clear();
     ok &= expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
-        decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
-        decoded[0].declaration.underlyingType->canonicalSpelling == "unsigned char" &&
-        decoded[0].declaration.enumerators[0].decimalValue == "255",
-        "C++ enum catalogue preserves unsigned char maximum");
+                     decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
+                     decoded[0].declaration.underlyingType->canonicalSpelling == "unsigned char" &&
+                     decoded[0].declaration.enumerators[0].decimalValue == "255",
+                 "C++ enum catalogue preserves unsigned char maximum");
     charBase.kind = CppTypeKind::SignedInteger;
     charBase.spelling = charBase.canonicalSpelling = charBase.unqualifiedCanonicalSpelling = "char";
     item.declaration.underlyingType = charBase;
@@ -1343,16 +1555,22 @@ bool checkCppEnumCatalogueIdentity()
     item.declaration.enumerators[0].valueIsUnsigned = false;
     decoded.clear();
     ok &= expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
-        decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
-        decoded[0].declaration.underlyingType->canonicalSpelling == "char" &&
-        decoded[0].declaration.enumerators[0].decimalValue == "-128",
-        "C++ enum catalogue preserves signed plain char representation");
-    struct ExtraBase { const char* name; unsigned bits; bool isUnsigned; const char* value; };
+                     decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
+                     decoded[0].declaration.underlyingType->canonicalSpelling == "char" &&
+                     decoded[0].declaration.enumerators[0].decimalValue == "-128",
+                 "C++ enum catalogue preserves signed plain char representation");
+
+    struct ExtraBase
+    {
+        const char* name;
+        unsigned bits;
+        bool isUnsigned;
+        const char* value;
+    };
+
     for (const auto& extra : {ExtraBase{"long", 32, false, "-2147483648"},
-             ExtraBase{"unsigned long", 32, true, "4294967295"},
-             ExtraBase{"char8_t", 8, true, "255"},
-             ExtraBase{"char16_t", 16, true, "65535"},
-             ExtraBase{"char32_t", 32, true, "4294967295"}})
+                              ExtraBase{"unsigned long", 32, true, "4294967295"}, ExtraBase{"char8_t", 8, true, "255"},
+                              ExtraBase{"char16_t", 16, true, "65535"}, ExtraBase{"char32_t", 32, true, "4294967295"}})
     {
         auto base = charBase;
         base.kind = extra.isUnsigned ? CppTypeKind::UnsignedInteger : CppTypeKind::SignedInteger;
@@ -1368,12 +1586,12 @@ bool checkCppEnumCatalogueIdentity()
         enumerator.valueIsUnsigned = extra.isUnsigned;
         decoded.clear();
         ok &= expect(encodeCTypeCatalog({}, std::span(&item, 1), bytes, error) &&
-            decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
-            decoded[0].declaration.scoped &&
-            decoded[0].declaration.underlyingType->canonicalSpelling == extra.name &&
-            decoded[0].declaration.enumerators[0].decimalValue == extra.value &&
-            decoded[0].declaration.enumerators[0].valueIsUnsigned == extra.isUnsigned,
-            "C++ enum catalogue preserves Win64 base spelling, sign and value");
+                         decodeCTypeCatalog(bytes, records, decoded, error) && decoded.size() == 1 &&
+                         decoded[0].declaration.scoped &&
+                         decoded[0].declaration.underlyingType->canonicalSpelling == extra.name &&
+                         decoded[0].declaration.enumerators[0].decimalValue == extra.value &&
+                         decoded[0].declaration.enumerators[0].valueIsUnsigned == extra.isUnsigned,
+                     "C++ enum catalogue preserves Win64 base spelling, sign and value");
     }
     return ok;
 }
@@ -1394,7 +1612,8 @@ void observeCatalogueEnvelope()
     using namespace nativesharp::interop::metadata_detail;
     const bool encoded = encodeCTypeCatalog({}, enums, legacy, error);
     const bool envelope = encodeCTypeCatalogWithProvenance({}, enums, versioned, error);
-    const auto prefix = [](const std::vector<std::uint8_t>& bytes) {
+    const auto prefix = [](const std::vector<std::uint8_t>& bytes)
+    {
         static const char* const digits = "0123456789abcdef";
         std::string text;
         for (std::size_t i = 0; i < bytes.size() && i < 12; ++i)
@@ -1410,9 +1629,9 @@ void observeCatalogueEnvelope()
     std::string detail;
     const bool roundTrip = encoded && decodeCTypeCatalogByContent(legacy, records, decoded, detail);
     std::cout << "OBSERVATION legacy enum-only C catalogue encoded=" << (encoded ? "yes" : "no")
-              << " first bytes=" << prefix(legacy) << "classified-as-envelope="
-              << (encoded && isCTypeCatalogWithProvenance(legacy) ? "yes" : "no") << " decoded="
-              << (roundTrip ? "yes" : "no") << " detail='" << detail << "'\n";
+              << " first bytes=" << prefix(legacy)
+              << "classified-as-envelope=" << (encoded && isCTypeCatalogWithProvenance(legacy) ? "yes" : "no")
+              << " decoded=" << (roundTrip ? "yes" : "no") << " detail='" << detail << "'\n";
     std::cout << "OBSERVATION versioned enum-only C catalogue encoded=" << (envelope ? "yes" : "no")
               << " first bytes=" << prefix(versioned) << '\n';
 }
@@ -1420,134 +1639,213 @@ void observeCatalogueEnvelope()
 bool checkGenericForeignCandidates(CppClangSessionFactory& factory, const std::string& resource,
                                    const std::filesystem::path& directory, const std::string& driver)
 {
-    const auto project = writeProject(directory / "generic-candidates", "CGenericCandidates",
-        "namespace Example { class Bridge { public static int Test<T>(T value) { "
-        "CIdInt x = 0; cid_function(x); return cid_global; } "
-        "public static int Shadow<T>(T value) { int cid_global = 3; return cid_global; } "
-        "public static int Arrow<T>(T value) { var left = creator(); var right = other(); "
-        "return left->size0() + right->size0(); } } }\n");
+    const auto project =
+        writeProject(directory / "generic-candidates", "CGenericCandidates",
+                     "namespace Example { class Bridge { public static int Test<T>(T value) { "
+                     "CIdInt x = 0; cid_function(x); return cid_global; } "
+                     "public static int Shadow<T>(T value) { int cid_global = 3; return cid_global; } "
+                     "public static int Arrow<T>(T value) { var left = creator(); var right = other(); "
+                     "return left->size0() + right->size0(); } } }\n");
     nativesharp::frontend::ProjectCompilation compilation;
     std::string error;
-    const bool ready = !project.empty() && compilation.setCppProjectSessions(
-        twoHeaderSessions(factory, resource, directory, driver, project, "a.h", "b.h"), error) &&
-        compilation.setCppTypeAliasProvider(provideCppTypeAliases, error) &&
-        compilation.setCppGlobalProvider([](const auto&, auto, auto, auto&, auto&) { return true; }, error) &&
-        compilation.compileProjectMembers(project, error);
-    if (!ready) std::cerr << "generic foreign candidates: " << error << '\n';
-    if (!expect(ready && compilation.genericModel(), "generic candidates fixture compiles")) return false;
+    const bool ready = !project.empty() &&
+                       compilation.setCppProjectSessions(
+                           twoHeaderSessions(factory, resource, directory, driver, project, "a.h", "b.h"), error) &&
+                       compilation.setCppTypeAliasProvider(provideCppTypeAliases, error) &&
+                       compilation.setCppGlobalProvider(
+                           [](const auto&, auto, auto, auto&, auto&)
+                           {
+                               return true;
+                           },
+                           error) &&
+                       compilation.compileProjectMembers(project, error);
+    if (!ready)
+    {
+        std::cerr << "generic foreign candidates: " << error << '\n';
+    }
+    if (!expect(ready && compilation.genericModel(), "generic candidates fixture compiles"))
+    {
+        return false;
+    }
     bool call = false, global = false, alias = false, shadow = false;
     for (const auto& record : compilation.genericModel()->templates())
+    {
         for (const auto& candidate : record.foreignReferenceCandidates)
         {
-            if (candidate.lexicalNamespace != "Example" || !candidate.syntax) continue;
+            if (candidate.lexicalNamespace != "Example" || !candidate.syntax)
+            {
+                continue;
+            }
             if (record.name == "Test")
             {
                 call |= candidate.syntax->kind() == nativesharp::ast::AstNodeKind::IdentifierExpression &&
-                    candidate.syntax->text() == "cid_function";
+                        candidate.syntax->text() == "cid_function";
                 global |= candidate.syntax->kind() == nativesharp::ast::AstNodeKind::IdentifierExpression &&
-                    candidate.syntax->text() == "cid_global";
+                          candidate.syntax->text() == "cid_global";
                 alias |= candidate.typeSyntax && candidate.writtenTypeName == "CIdInt";
             }
             if (record.name == "Shadow")
+            {
                 shadow |= candidate.syntax->kind() == nativesharp::ast::AstNodeKind::IdentifierExpression &&
-                    candidate.syntax->text() == "cid_global";
+                          candidate.syntax->text() == "cid_global";
+            }
         }
+    }
     bool ok = expect(call && global && alias && shadow,
-        "generic candidate capture retains lexical context and does not claim shadowed names are imports");
+                     "generic candidate capture retains lexical context and does not claim shadowed names are imports");
     nativesharp::frontend::ProjectNamespaceFunctionModel observer;
     nativesharp::diagnostics::DiagnosticEngine observerDiagnostics;
     const bool observed = compilation.nameLookup() && compilation.memberModel() &&
-        observer.setCaptureCppFunctionDemands(true) &&
-        observer.build(*compilation.nameLookup(), *compilation.memberModel(), compilation.units(),
-                       observerDiagnostics, compilation.genericModel());
-    if (!expect(observed, "namespace observer builds for generic candidate fixture")) return false;
+                          observer.setCaptureCppFunctionDemands(true) &&
+                          observer.build(*compilation.nameLookup(), *compilation.memberModel(), compilation.units(),
+                                         observerDiagnostics, compilation.genericModel());
+    if (!expect(observed, "namespace observer builds for generic candidate fixture"))
+    {
+        return false;
+    }
     bool observedCall = false, observedGlobal = false, observedShadow = false;
     for (const auto& record : compilation.genericModel()->templates())
+    {
         for (const auto& candidate : record.foreignReferenceCandidates)
+        {
             for (const auto& demand : observer.cppFunctionDemands())
             {
                 if (candidate.syntax != demand.syntax || candidate.typeSyntax ||
-                    record.projectOrdinal != demand.projectOrdinal) continue;
+                    record.projectOrdinal != demand.projectOrdinal)
+                {
+                    continue;
+                }
                 if (record.name == "Test" && demand.writtenName == "cid_function" && demand.directCall)
+                {
                     observedCall = true;
+                }
                 if (record.name == "Test" && demand.writtenName == "cid_global" && !demand.directCall)
+                {
                     observedGlobal = true;
+                }
                 if (record.name == "Shadow" && demand.writtenName == "cid_global" && !demand.directCall)
+                {
                     observedShadow = true;
+                }
             }
+        }
+    }
     ok &= expect(observedCall && observedGlobal && observedShadow,
-        "observer demands include the generic C call, C global and shadowed local");
+                 "observer demands include the generic C call, C global and shadowed local");
     bool retainedCall = false, retainedGlobal = false, retainedShadow = false;
     for (const auto& record : compilation.genericModel()->templates())
+    {
         for (const auto& retained : compilation.cppTemplateDemands())
         {
-            if (retained.templateKey != record.canonicalKey) continue;
-            if (record.name == "Test" && retained.demand.writtenName == "cid_function" &&
-                retained.demand.directCall) retainedCall = true;
-            if (record.name == "Test" && retained.demand.writtenName == "cid_global" &&
-                !retained.demand.directCall) retainedGlobal = true;
-            if (record.name == "Shadow" && retained.demand.writtenName == "cid_global" &&
-                !retained.demand.directCall) retainedShadow = true;
+            if (retained.templateKey != record.canonicalKey)
+            {
+                continue;
+            }
+            if (record.name == "Test" && retained.demand.writtenName == "cid_function" && retained.demand.directCall)
+            {
+                retainedCall = true;
+            }
+            if (record.name == "Test" && retained.demand.writtenName == "cid_global" && !retained.demand.directCall)
+            {
+                retainedGlobal = true;
+            }
+            if (record.name == "Shadow" && retained.demand.writtenName == "cid_global" && !retained.demand.directCall)
+            {
+                retainedShadow = true;
+            }
         }
+    }
     ok &= expect(retainedCall && retainedGlobal && !retainedShadow,
-        "compilation retains C demands and excludes the proven shadowed block local");
+                 "compilation retains C demands and excludes the proven shadowed block local");
     bool foundArrow = false;
     for (const auto& record : compilation.genericModel()->templates())
+    {
         if (record.name == "Arrow")
         {
             foundArrow = true;
-            std::unordered_map<const nativesharp::ast::AstNode*, std::vector<metadata_detail::TemplateFactoryIdentity>> initializers;
+            std::unordered_map<const nativesharp::ast::AstNode*, std::vector<metadata_detail::TemplateFactoryIdentity>>
+                initializers;
             for (const auto& item : compilation.cppTemplateDemands())
+            {
                 if (item.templateKey == record.canonicalKey && item.demand.directCall)
                 {
-                    if (item.demand.writtenName == "creator") initializers.emplace(item.demand.syntax, std::vector<metadata_detail::TemplateFactoryIdentity>{{"P::Probe", "usr-probe", "ref-0"}});
-                    if (item.demand.writtenName == "other") initializers.emplace(item.demand.syntax, std::vector<metadata_detail::TemplateFactoryIdentity>{{"P::Other", "usr-other", "ref-0"}});
+                    if (item.demand.writtenName == "creator")
+                    {
+                        initializers.emplace(item.demand.syntax, std::vector<metadata_detail::TemplateFactoryIdentity>{
+                                                                     {"P::Probe", "usr-probe", "ref-0"}});
+                    }
+                    if (item.demand.writtenName == "other")
+                    {
+                        initializers.emplace(item.demand.syntax, std::vector<metadata_detail::TemplateFactoryIdentity>{
+                                                                     {"P::Other", "usr-other", "ref-0"}});
+                    }
                 }
+            }
             const auto selected = metadata_detail::selectTemplateInstanceMethods(record.syntax, initializers);
-            ok &= expect(initializers.size() == 2 && selected.size() == 2 &&
-                selected[0].ownerIdentityKey == "P::Other" && selected[0].methodName == "size0" &&
-                selected[1].ownerIdentityKey == "P::Probe" && selected[1].methodName == "size0",
-                "parsed generic body preserves initializer and receiver nodes for same-named instance methods");
+            ok &=
+                expect(initializers.size() == 2 && selected.size() == 2 && selected[0].ownerIdentityKey == "P::Other" &&
+                           selected[0].methodName == "size0" && selected[1].ownerIdentityKey == "P::Probe" &&
+                           selected[1].methodName == "size0",
+                       "parsed generic body preserves initializer and receiver nodes for same-named instance methods");
         }
+    }
     ok &= expect(foundArrow, "parsed generic arrow fixture exists");
     nativesharp::interop::LibraryMetadata published;
     for (const auto& record : compilation.genericModel()->templates())
+    {
         if (record.name == "Test")
         {
             nativesharp::interop::LibraryMetadataGenericTemplate item;
             item.canonicalKey = record.canonicalKey;
             published.genericTemplates.push_back(std::move(item));
         }
+    }
     auto inventory = collectCppSemanticFunctions(*compilation.projectGraph(), compilation.cppProjectSessions());
     const auto* entries = std::get_if<std::vector<CppSemanticInventoryEntry>>(&inventory);
-    if (!expect(entries != nullptr, "generic fixture function inventory is available")) return false;
+    if (!expect(entries != nullptr, "generic fixture function inventory is available"))
+    {
+        return false;
+    }
     const auto candidates = selectCppPublishedTemplateFunctions(compilation, published, *entries);
     bool selectedFunction = false, selectedOtherTemplate = false;
     for (const auto& candidate : candidates)
     {
         selectedOtherTemplate |= candidate.templateKey != published.genericTemplates.front().canonicalKey;
         for (const auto& group : candidate.selection.candidates.groups)
+        {
             if (group.symbol.name == "cid_function" && group.inventoryIndices.size() == 2)
+            {
                 selectedFunction = true;
+            }
+        }
     }
     ok &= expect(published.genericTemplates.size() == 1 && selectedFunction && !selectedOtherTemplate,
-        "published generic function candidates retain both header origins and exclude other templates");
+                 "published generic function candidates retain both header origins and exclude other templates");
     auto globalInventory = collectCppSemanticGlobals(*compilation.projectGraph(), compilation.cppProjectSessions());
     const auto* globals = std::get_if<std::vector<CppSemanticGlobalEntry>>(&globalInventory);
-    if (!expect(globals != nullptr, "generic fixture global inventory is available")) return false;
+    if (!expect(globals != nullptr, "generic fixture global inventory is available"))
+    {
+        return false;
+    }
     const auto globalCandidates = selectCppPublishedTemplateGlobals(compilation, published, *globals);
     bool selectedGlobal = false, globalFromOtherTemplate = false;
     for (const auto& candidate : globalCandidates)
     {
         globalFromOtherTemplate |= candidate.templateKey != published.genericTemplates.front().canonicalKey;
         if (candidate.selection.candidate && candidate.selection.candidate->name == "cid_global" &&
-            candidate.selection.declarationIndices.size() == 2) selectedGlobal = true;
+            candidate.selection.declarationIndices.size() == 2)
+        {
+            selectedGlobal = true;
+        }
     }
     ok &= expect(selectedGlobal && !globalFromOtherTemplate,
-        "published generic global candidates retain both header origins and exclude other templates");
+                 "published generic global candidates retain both header origins and exclude other templates");
     auto aliasInventory = collectCppSemanticTypeAliases(*compilation.projectGraph(), compilation.cppProjectSessions());
     const auto* aliases = std::get_if<std::vector<CppSemanticTypeAliasEntry>>(&aliasInventory);
-    if (!expect(aliases != nullptr, "generic fixture alias inventory is available")) return false;
+    if (!expect(aliases != nullptr, "generic fixture alias inventory is available"))
+    {
+        return false;
+    }
     const auto aliasCandidates = selectCppPublishedTemplateAliases(compilation, published, *aliases);
     bool selectedAlias = false, aliasFromOtherTemplate = false;
     bool bindingMatches = true;
@@ -1555,22 +1853,39 @@ bool checkGenericForeignCandidates(CppClangSessionFactory& factory, const std::s
     {
         aliasFromOtherTemplate |= candidate.templateKey != published.genericTemplates.front().canonicalKey;
         for (const auto& record : compilation.genericModel()->templates())
-            if (record.canonicalKey == candidate.templateKey && candidate.candidateIndex < record.foreignReferenceCandidates.size())
+        {
+            if (record.canonicalKey == candidate.templateKey &&
+                candidate.candidateIndex < record.foreignReferenceCandidates.size())
             {
                 const auto* syntax = record.foreignReferenceCandidates[candidate.candidateIndex].typeSyntax;
                 const auto bindings = compilation.nameLookup()->bindings();
                 const auto binding = std::find_if(bindings.begin(), bindings.end(),
-                    [&](const auto& item) { return item.syntax == syntax; });
+                                                  [&](const auto& item)
+                                                  {
+                                                      return item.syntax == syntax;
+                                                  });
                 bindingMatches &= candidate.hasNameBinding == (binding != bindings.end());
-                if (binding != bindings.end()) bindingMatches &= candidate.resolvedAlias == binding->expandedCppAlias;
+                if (binding != bindings.end())
+                {
+                    bindingMatches &= candidate.resolvedAlias == binding->expandedCppAlias;
+                }
             }
+        }
         std::size_t origins = 0;
         for (const auto index : candidate.inventoryIndices)
-            if (aliases->at(index).declaration.name == "CIdInt") ++origins;
-        if (origins == 2) selectedAlias = true;
+        {
+            if (aliases->at(index).declaration.name == "CIdInt")
+            {
+                ++origins;
+            }
+        }
+        if (origins == 2)
+        {
+            selectedAlias = true;
+        }
     }
     ok &= expect(selectedAlias && !aliasFromOtherTemplate,
-        "published generic alias candidates retain both header origins and exclude other templates");
+                 "published generic alias candidates retain both header origins and exclude other templates");
     ok &= expect(bindingMatches, "published generic alias candidates retain actual binding observations");
     if (!aliases->empty())
     {
@@ -1583,10 +1898,14 @@ bool checkGenericForeignCandidates(CppClangSessionFactory& factory, const std::s
         std::vector<metadata_detail::CDependencyAliasSnapshot> captured(1);
         captured.front().moduleName = "sentinel";
         std::string why;
-        if (entry.referenceIndex >= compilation.projectGraph()->projects()[entry.projectOrdinal].cppLibraryReferences().size())
+        if (entry.referenceIndex >=
+            compilation.projectGraph()->projects()[entry.projectOrdinal].cppLibraryReferences().size())
+        {
             ok &= expect(!captureCppTemplateAliasCandidates(*compilation.projectGraph(), std::span(&candidate, 1),
-                *aliases, captured, why) && captured.size() == 1 && captured.front().moduleName == "sentinel",
-                "resolved template alias rejects missing source reference without changing output");
+                                                            *aliases, captured, why) &&
+                             captured.size() == 1 && captured.front().moduleName == "sentinel",
+                         "resolved template alias rejects missing source reference without changing output");
+        }
     }
     return ok;
 }
@@ -1595,7 +1914,8 @@ bool checkGenericInstanceFactories(CppClangSessionFactory& factory, const std::s
                                    const std::filesystem::path& directory, const std::string& driver)
 {
     const auto folder = directory / "generic-instance-factories";
-    const auto project = writeProject(folder, "CxxInstanceFactories",
+    const auto project = writeProject(
+        folder, "CxxInstanceFactories",
         "namespace Published { class Bridge { public static int Run<T>(T value) { "
         "var left = Demo.make(); var right = Demo.other(); return left->size0() + right->size0(); } "
         "public static int RunArgs<T>(T value) { var left = Demo.makeWith(7); return left->size0(); } "
@@ -1604,129 +1924,213 @@ bool checkGenericInstanceFactories(CppClangSessionFactory& factory, const std::s
         "public static int VariadicFactory<T>(T value) { var item = Demo.makeVar(value, 9); return item->size0(); } "
         "public static int Chained<T>(T value) { return Demo.makeWith(value)->size0(); } } }\n");
     const auto header = std::filesystem::absolute(folder / "api.h");
-    if (project.empty() || !writeText(header, "namespace Demo { struct Probe { int marker; int size0() const; }; "
-        "struct Other { int marker; int size0() const; }; Probe* make(); Other* other(); "
-        "Probe* makeWith(int); Probe* choose(int); Other* choose(double); "
-        "Probe* arity(int); Other* arity(int, int); Probe* makeVar(int, ...); }\n") ||
+    if (project.empty() ||
+        !writeText(header, "namespace Demo { struct Probe { int marker; int size0() const; }; "
+                           "struct Other { int marker; int size0() const; }; Probe* make(); Other* other(); "
+                           "Probe* makeWith(int); Probe* choose(int); Other* choose(double); "
+                           "Probe* arity(int); Other* arity(int, int); Probe* makeVar(int, ...); }\n") ||
         !writeText(project, "<Project><PropertyGroup><Name>CxxInstanceFactories</Name></PropertyGroup><ItemGroup>"
-            "<CppLibraryReference Header=\"" + header.generic_string() + "\" Language=\"C++\" Standard=\"c++20\" />"
-            "</ItemGroup></Project>\n")) return false;
+                            "<CppLibraryReference Header=\"" +
+                                header.generic_string() +
+                                "\" Language=\"C++\" Standard=\"c++20\" />"
+                                "</ItemGroup></Project>\n"))
+    {
+        return false;
+    }
     auto options = headerOptions(resource, folder, driver, "api.h");
-    options.language = CppLanguageMode::Cpp; options.languageStandard = "c++20"; options.input = CppFileInput{header};
-    CppProjectSessions sessions; sessions.projectFile = project;
+    options.language = CppLanguageMode::Cpp;
+    options.languageStandard = "c++20";
+    options.input = CppFileInput{header};
+    CppProjectSessions sessions;
+    sessions.projectFile = project;
     sessions.sessions.push_back(openSession(factory, std::move(options)));
-    if (!sessions.sessions.front()) return false;
-    std::vector<CppProjectSessions> groups; groups.push_back(std::move(sessions));
+    if (!sessions.sessions.front())
+    {
+        return false;
+    }
+    std::vector<CppProjectSessions> groups;
+    groups.push_back(std::move(sessions));
     nativesharp::frontend::ProjectCompilation compilation;
     std::string error;
-    const bool ready = compilation.setCppProjectSessions(std::move(groups), error) &&
+    const bool ready =
+        compilation.setCppProjectSessions(std::move(groups), error) &&
         compilation.setExperimentalCppTypeProvider(provideExperimentalCppRecordTypes, error) &&
         compilation.setExperimentalCppTypeSelector(selectExperimentalCppRecordTypesForCompilation, error) &&
         compilation.setExperimentalCppInstanceMethodProvider(provideExperimentalCppInstanceMethods, error) &&
         compilation.enableCppImportedMethodLowering(error) &&
-        compilation.setCppNamespaceProvider([](const auto&, auto, auto&, auto&) { return true; }, error) &&
-        compilation.setCppFunctionProvider([&compilation](const auto& graph, auto projects, auto, auto demands,
-            auto& projected, auto& deferred, auto& why) {
-                if (!compilation.nameLookup()) return false;
-                return provideExperimentalCppFunctionsWithRecords(graph, projects, *compilation.nameLookup(),
-                    demands, projected, deferred, why);
-            }, error) && compilation.compileProjectMembers(project, error);
-    if (!ready) std::cerr << "generic C++ factory fixture: " << error << '\n';
+        compilation.setCppNamespaceProvider(
+            [](const auto&, auto, auto&, auto&)
+            {
+                return true;
+            },
+            error) &&
+        compilation.setCppFunctionProvider(
+            [&compilation](const auto& graph, auto projects, auto, auto demands, auto& projected, auto& deferred,
+                           auto& why)
+            {
+                if (!compilation.nameLookup())
+                {
+                    return false;
+                }
+                return provideExperimentalCppFunctionsWithRecords(graph, projects, *compilation.nameLookup(), demands,
+                                                                  projected, deferred, why);
+            },
+            error) &&
+        compilation.compileProjectMembers(project, error);
+    if (!ready)
+    {
+        std::cerr << "generic C++ factory fixture: " << error << '\n';
+    }
     if (!expect(ready && compilation.genericModel() && compilation.namespaceFunctionModel(),
-                "generic C++ factory fixture compiles")) return false;
+                "generic C++ factory fixture compiles"))
+    {
+        return false;
+    }
     const auto* functions = compilation.namespaceFunctionModel();
-    std::unordered_map<const nativesharp::ast::AstNode*, std::vector<metadata_detail::TemplateFactoryIdentity>> initializers;
+    std::unordered_map<const nativesharp::ast::AstNode*, std::vector<metadata_detail::TemplateFactoryIdentity>>
+        initializers;
     bool exact = true, found = false;
     for (const auto& record : compilation.genericModel()->templates())
+    {
         if (record.name == "Run")
         {
             found = true;
             for (const auto& item : compilation.cppTemplateDemands())
             {
                 if (item.templateKey != record.canonicalKey || !item.demand.directCall ||
-                    (item.demand.writtenName != "Demo.make" && item.demand.writtenName != "Demo.other")) continue;
+                    (item.demand.writtenName != "Demo.make" && item.demand.writtenName != "Demo.other"))
+                {
+                    continue;
+                }
                 const auto* binding = functions->referenceBinding(item.demand.syntax);
                 if (!binding || binding->candidateFunctionOrdinals.size() != 1 ||
-                    binding->candidateFunctionOrdinals[0] >= functions->functions().size()) { exact = false; continue; }
+                    binding->candidateFunctionOrdinals[0] >= functions->functions().size())
+                {
+                    exact = false;
+                    continue;
+                }
                 const auto& function = functions->functions()[binding->candidateFunctionOrdinals[0]];
                 if (!function.parameters.empty() || !function.cppClangUsr || function.cppClangUsr->empty() ||
                     !function.declaredTypeKey.starts_with("type:") || !function.declaredTypeKey.ends_with('*'))
-                { exact = false; continue; }
-                initializers.emplace(item.demand.syntax, std::vector<metadata_detail::TemplateFactoryIdentity>{{
-                    function.declaredTypeKey.substr(5, function.declaredTypeKey.size() - 6), "test-owner-usr", "ref-0"}});
+                {
+                    exact = false;
+                    continue;
+                }
+                initializers.emplace(item.demand.syntax,
+                                     std::vector<metadata_detail::TemplateFactoryIdentity>{
+                                         {function.declaredTypeKey.substr(5, function.declaredTypeKey.size() - 6),
+                                          "test-owner-usr", "ref-0"}});
             }
             const auto selected = metadata_detail::selectTemplateInstanceMethods(record.syntax, initializers);
             exact &= selected.size() == 2 && selected[0].ownerIdentityKey.ends_with("Demo.Other") &&
-                selected[1].ownerIdentityKey.ends_with("Demo.Probe");
+                     selected[1].ownerIdentityKey.ends_with("Demo.Probe");
         }
+    }
     bool ok = expect(found && exact && initializers.size() == 2,
-        "real C++ factories bind uniquely to distinct record owners in the generic body");
+                     "real C++ factories bind uniquely to distinct record owners in the generic body");
     LibraryMetadata published;
     for (const auto& record : compilation.genericModel()->templates())
+    {
         if (record.name == "Run")
         {
             LibraryMetadataGenericTemplate item;
             item.canonicalKey = record.canonicalKey;
             published.genericTemplates.push_back(std::move(item));
         }
+    }
     std::vector<metadata_detail::TemplateInstanceMethodCandidate> resolved;
-    const bool selected = metadata_detail::selectResolvedTemplateInstanceMethods(compilation, published, resolved, error);
-    if (!selected) std::cerr << "resolved instance template selection: " << error << '\n';
+    const bool selected =
+        metadata_detail::selectResolvedTemplateInstanceMethods(compilation, published, resolved, error);
+    if (!selected)
+    {
+        std::cerr << "resolved instance template selection: " << error << '\n';
+    }
     ok &= expect(selected && resolved.size() == 2 && resolved[0].ownerIdentityKey.ends_with("Demo.Other") &&
-        resolved[0].methodName == "size0" && resolved[1].ownerIdentityKey.ends_with("Demo.Probe") &&
-        resolved[1].methodName == "size0", "Clang-backed selector preserves each real method owner");
+                     resolved[0].methodName == "size0" && resolved[1].ownerIdentityKey.ends_with("Demo.Probe") &&
+                     resolved[1].methodName == "size0",
+                 "Clang-backed selector preserves each real method owner");
     LibraryMetadata argumentMetadata;
     LibraryMetadata ambiguousMetadata;
     LibraryMetadata arityMetadata;
     LibraryMetadata variadicMetadata;
     LibraryMetadata chainedMetadata;
     for (const auto& record : compilation.genericModel()->templates())
+    {
         if (record.name == "RunArgs" || record.name == "Ambiguous" || record.name == "DifferentArity" ||
             record.name == "VariadicFactory" || record.name == "Chained")
         {
             LibraryMetadataGenericTemplate item;
             item.canonicalKey = record.canonicalKey;
-            if (record.name == "RunArgs") argumentMetadata.genericTemplates.push_back(std::move(item));
-            else if (record.name == "Ambiguous") ambiguousMetadata.genericTemplates.push_back(std::move(item));
-            else if (record.name == "DifferentArity") arityMetadata.genericTemplates.push_back(std::move(item));
-            else if (record.name == "VariadicFactory") variadicMetadata.genericTemplates.push_back(std::move(item));
-            else chainedMetadata.genericTemplates.push_back(std::move(item));
+            if (record.name == "RunArgs")
+            {
+                argumentMetadata.genericTemplates.push_back(std::move(item));
+            }
+            else if (record.name == "Ambiguous")
+            {
+                ambiguousMetadata.genericTemplates.push_back(std::move(item));
+            }
+            else if (record.name == "DifferentArity")
+            {
+                arityMetadata.genericTemplates.push_back(std::move(item));
+            }
+            else if (record.name == "VariadicFactory")
+            {
+                variadicMetadata.genericTemplates.push_back(std::move(item));
+            }
+            else
+            {
+                chainedMetadata.genericTemplates.push_back(std::move(item));
+            }
         }
-    std::vector<metadata_detail::TemplateInstanceMethodCandidate> argumentMethods, ambiguousMethods, arityMethods, variadicMethods, chainedMethods;
+    }
+    std::vector<metadata_detail::TemplateInstanceMethodCandidate> argumentMethods, ambiguousMethods, arityMethods,
+        variadicMethods, chainedMethods;
     ok &= expect(argumentMetadata.genericTemplates.size() == 1 &&
-        metadata_detail::selectResolvedTemplateInstanceMethods(compilation, argumentMetadata, argumentMethods, error) &&
-        argumentMethods.size() == 1 && argumentMethods[0].ownerIdentityKey.ends_with("Demo.Probe") &&
-        argumentMethods[0].methodName == "size0", "unique C++ factory with argument resolves its record owner");
+                     metadata_detail::selectResolvedTemplateInstanceMethods(compilation, argumentMetadata,
+                                                                            argumentMethods, error) &&
+                     argumentMethods.size() == 1 && argumentMethods[0].ownerIdentityKey.ends_with("Demo.Probe") &&
+                     argumentMethods[0].methodName == "size0",
+                 "unique C++ factory with argument resolves its record owner");
     ok &= expect(ambiguousMetadata.genericTemplates.size() == 1 &&
-        metadata_detail::selectResolvedTemplateInstanceMethods(compilation, ambiguousMetadata, ambiguousMethods, error) &&
-        ambiguousMethods.size() == 2 && ambiguousMethods[0].ownerIdentityKey.ends_with("Demo.Other") &&
-        ambiguousMethods[1].ownerIdentityKey.ends_with("Demo.Probe"),
-        "overloaded C++ factory retains both possible record owners");
-    ok &= expect(arityMetadata.genericTemplates.size() == 1 &&
-        metadata_detail::selectResolvedTemplateInstanceMethods(compilation, arityMetadata, arityMethods, error) &&
-        arityMethods.size() == 2 && arityMethods[0].ownerIdentityKey.ends_with("Demo.Other") &&
-        arityMethods[1].ownerIdentityKey.ends_with("Demo.Probe"),
+                     metadata_detail::selectResolvedTemplateInstanceMethods(compilation, ambiguousMetadata,
+                                                                            ambiguousMethods, error) &&
+                     ambiguousMethods.size() == 2 && ambiguousMethods[0].ownerIdentityKey.ends_with("Demo.Other") &&
+                     ambiguousMethods[1].ownerIdentityKey.ends_with("Demo.Probe"),
+                 "overloaded C++ factory retains both possible record owners");
+    ok &= expect(
+        arityMetadata.genericTemplates.size() == 1 &&
+            metadata_detail::selectResolvedTemplateInstanceMethods(compilation, arityMetadata, arityMethods, error) &&
+            arityMethods.size() == 2 && arityMethods[0].ownerIdentityKey.ends_with("Demo.Other") &&
+            arityMethods[1].ownerIdentityKey.ends_with("Demo.Probe"),
         "overloaded C++ factory retains owners with different arities without selecting an overload");
     ok &= expect(variadicMetadata.genericTemplates.size() == 1 &&
-        metadata_detail::selectResolvedTemplateInstanceMethods(compilation, variadicMetadata, variadicMethods, error) &&
-        variadicMethods.size() == 1 && variadicMethods[0].ownerIdentityKey.ends_with("Demo.Probe") &&
-        variadicMethods[0].methodName == "size0", "variadic C++ factory retains its verified record owner");
+                     metadata_detail::selectResolvedTemplateInstanceMethods(compilation, variadicMetadata,
+                                                                            variadicMethods, error) &&
+                     variadicMethods.size() == 1 && variadicMethods[0].ownerIdentityKey.ends_with("Demo.Probe") &&
+                     variadicMethods[0].methodName == "size0",
+                 "variadic C++ factory retains its verified record owner");
     ok &= expect(chainedMetadata.genericTemplates.size() == 1 &&
-        metadata_detail::selectResolvedTemplateInstanceMethods(compilation, chainedMetadata, chainedMethods, error) &&
-        chainedMethods.size() == 1 && chainedMethods[0].ownerIdentityKey.ends_with("Demo.Probe") &&
-        chainedMethods[0].methodName == "size0", "direct factory receiver retains its verified record owner");
+                     metadata_detail::selectResolvedTemplateInstanceMethods(compilation, chainedMetadata,
+                                                                            chainedMethods, error) &&
+                     chainedMethods.size() == 1 && chainedMethods[0].ownerIdentityKey.ends_with("Demo.Probe") &&
+                     chainedMethods[0].methodName == "size0",
+                 "direct factory receiver retains its verified record owner");
     std::vector<std::uint8_t> bytes;
     std::vector<CppCRecordSnapshot> records;
     std::vector<CppCEnumSnapshot> enums;
     metadata_detail::CDependencyCatalog dependencies;
-    const bool captured = provideCppCRecordMetadataCatalog(compilation, published, bytes, error) &&
-        !bytes.empty() &&
+    const bool captured =
+        provideCppCRecordMetadataCatalog(compilation, published, bytes, error) && !bytes.empty() &&
         metadata_detail::decodeCTypeCatalogAndDependencies(bytes, records, enums, dependencies, error);
-    if (!captured) std::cerr << "generic instance capture: " << error << '\n';
+    if (!captured)
+    {
+        std::cerr << "generic instance capture: " << error << '\n';
+    }
     ok &= expect(captured && dependencies.instanceMethods.size() == 2 &&
-        dependencies.instanceMethods[0].receiverConst && dependencies.instanceMethods[1].receiverConst &&
-        dependencies.instanceMethods[0].method.ownerIdentityKey != dependencies.instanceMethods[1].method.ownerIdentityKey,
-        "real C++ template captures both instance methods with distinct owners and const receivers");
+                     dependencies.instanceMethods[0].receiverConst && dependencies.instanceMethods[1].receiverConst &&
+                     dependencies.instanceMethods[0].method.ownerIdentityKey !=
+                         dependencies.instanceMethods[1].method.ownerIdentityKey,
+                 "real C++ template captures both instance methods with distinct owners and const receivers");
     return ok;
 }
 
@@ -1743,30 +2147,55 @@ bool checkGenericAliasPublication(CppClangSessionFactory& factory, const std::st
         "public static int Array<T>(T value) { CIdArray record; return 0; } } }\n";
     const auto project = writeProject(directory / "generic-publish", "CGenericPublish", templateSource);
     const auto header = std::filesystem::absolute(directory / "a.h");
-    if (project.empty() || !writeText(project,
-        "<Project><PropertyGroup><Name>CGenericPublish</Name></PropertyGroup><ItemGroup>"
-        "<CppLibraryReference Header=\"" + header.generic_string() + "\" Language=\"C\" Standard=\"c11\" />"
-        "</ItemGroup></Project>\n")) return false;
+    if (project.empty() ||
+        !writeText(project, "<Project><PropertyGroup><Name>CGenericPublish</Name></PropertyGroup><ItemGroup>"
+                            "<CppLibraryReference Header=\"" +
+                                header.generic_string() +
+                                "\" Language=\"C\" Standard=\"c11\" />"
+                                "</ItemGroup></Project>\n"))
+    {
+        return false;
+    }
     auto options = headerOptions(resource, directory, driver, "a.h");
     options.input = CppFileInput{header};
     CppProjectSessions sessions;
     sessions.projectFile = project;
     sessions.sessions.push_back(openSession(factory, std::move(options)));
-    if (!sessions.sessions.front()) return false;
+    if (!sessions.sessions.front())
+    {
+        return false;
+    }
     std::vector<CppProjectSessions> groups;
     groups.push_back(std::move(sessions));
     nativesharp::frontend::ProjectCompilation compilation;
     std::string error;
     const bool ready = compilation.setCppProjectSessions(std::move(groups), error) &&
-        compilation.setExperimentalCppTypeProvider(provideExperimentalCppRecordTypes, error) &&
-        compilation.setCppTypeAliasProvider(provideCppTypeAliases, error) &&
-        compilation.setCppNamespaceProvider([](const auto&, auto, auto&, auto&) { return true; }, error) &&
-        compilation.setCppFunctionProvider([](const auto&, auto, auto, auto, auto&, auto&, auto&) { return true; }, error) &&
-        compilation.compileProjectMembers(project, error);
-    if (!ready) std::cerr << "generic publication fixture: " << error << ' ' << diagnosticText(compilation) << '\n';
-    if (!expect(ready && compilation.genericModel(), "generic publication fixture compiles with C project reference")) return false;
+                       compilation.setExperimentalCppTypeProvider(provideExperimentalCppRecordTypes, error) &&
+                       compilation.setCppTypeAliasProvider(provideCppTypeAliases, error) &&
+                       compilation.setCppNamespaceProvider(
+                           [](const auto&, auto, auto&, auto&)
+                           {
+                               return true;
+                           },
+                           error) &&
+                       compilation.setCppFunctionProvider(
+                           [](const auto&, auto, auto, auto, auto&, auto&, auto&)
+                           {
+                               return true;
+                           },
+                           error) &&
+                       compilation.compileProjectMembers(project, error);
+    if (!ready)
+    {
+        std::cerr << "generic publication fixture: " << error << ' ' << diagnosticText(compilation) << '\n';
+    }
+    if (!expect(ready && compilation.genericModel(), "generic publication fixture compiles with C project reference"))
+    {
+        return false;
+    }
     LibraryMetadata metadata;
     for (const auto& record : compilation.genericModel()->templates())
+    {
         if (record.name == "Test" || record.name == "Call" || record.name == "Global" || record.name == "Record" ||
             record.name == "Packed" || record.name == "Variadic" || record.name == "Array")
         {
@@ -1774,155 +2203,268 @@ bool checkGenericAliasPublication(CppClangSessionFactory& factory, const std::st
             item.canonicalKey = record.canonicalKey;
             metadata.genericTemplates.push_back(std::move(item));
         }
-    const auto functionsResult = collectCppSemanticFunctions(*compilation.projectGraph(), compilation.cppProjectSessions());
+    }
+    const auto functionsResult =
+        collectCppSemanticFunctions(*compilation.projectGraph(), compilation.cppProjectSessions());
     const auto* functions = std::get_if<std::vector<CppSemanticInventoryEntry>>(&functionsResult);
-    if (!expect(functions != nullptr, "real C function inventory is available")) return false;
+    if (!expect(functions != nullptr, "real C function inventory is available"))
+    {
+        return false;
+    }
     const auto functionCandidates = selectCppPublishedTemplateFunctions(compilation, metadata, *functions);
     std::vector<metadata_detail::CDependencyFunctionSnapshot> capturedFunctions;
-    if (!expect(captureCppTemplateFunctionCandidates(*compilation.projectGraph(), functionCandidates,
-            *functions, capturedFunctions, error) && capturedFunctions.size() == 2 &&
-            std::any_of(capturedFunctions.begin(), capturedFunctions.end(), [](const auto& value) {
-                return value.declaration.name == "cid_function" && value.linkSymbol == "cid_function";
-            }),
-            "real public template captures the external C function candidate")) return false;
+    if (!expect(captureCppTemplateFunctionCandidates(*compilation.projectGraph(), functionCandidates, *functions,
+                                                     capturedFunctions, error) &&
+                    capturedFunctions.size() == 2 &&
+                    std::any_of(capturedFunctions.begin(), capturedFunctions.end(),
+                                [](const auto& value)
+                                {
+                                    return value.declaration.name == "cid_function" &&
+                                           value.linkSymbol == "cid_function";
+                                }),
+                "real public template captures the external C function candidate"))
+    {
+        return false;
+    }
     const auto globalsResult = collectCppSemanticGlobals(*compilation.projectGraph(), compilation.cppProjectSessions());
     const auto* globals = std::get_if<std::vector<CppSemanticGlobalEntry>>(&globalsResult);
-    if (!expect(globals != nullptr, "real C global inventory is available")) return false;
+    if (!expect(globals != nullptr, "real C global inventory is available"))
+    {
+        return false;
+    }
     std::vector<metadata_detail::CDependencyGlobalSnapshot> capturedGlobals;
     if (!expect(captureCppTemplateGlobalCandidates(compilation, metadata, *globals, capturedGlobals, error) &&
-            capturedGlobals.size() == 1 && capturedGlobals.front().declaration.name == "cid_global" &&
-            capturedGlobals.front().linkSymbol == "cid_global",
-            "real public template captures the external C global candidate")) return false;
+                    capturedGlobals.size() == 1 && capturedGlobals.front().declaration.name == "cid_global" &&
+                    capturedGlobals.front().linkSymbol == "cid_global",
+                "real public template captures the external C global candidate"))
+    {
+        return false;
+    }
     std::vector<std::uint8_t> bytes;
     std::vector<CppCRecordSnapshot> records;
     std::vector<CppCEnumSnapshot> enums;
     metadata_detail::CDependencyCatalog dependencies;
-    const auto observedInventory = collectCppSemanticTypeAliases(*compilation.projectGraph(), compilation.cppProjectSessions());
+    const auto observedInventory =
+        collectCppSemanticTypeAliases(*compilation.projectGraph(), compilation.cppProjectSessions());
     if (const auto* observed = std::get_if<std::vector<CppSemanticTypeAliasEntry>>(&observedInventory))
     {
         const auto candidates = selectCppPublishedTemplateAliases(compilation, metadata, *observed);
         for (const auto& item : candidates)
+        {
             std::cout << "OBSERVATION generic publication alias candidates=" << item.inventoryIndices.size()
                       << " binding=" << item.hasNameBinding << " selected=" << (item.resolvedAlias != nullptr) << '\n';
+        }
     }
-    const bool produced = !metadata.genericTemplates.empty() &&
-        provideCppCRecordMetadataCatalog(compilation, metadata, bytes, error);
-    if (produced && bytes.empty()) error = "producer returned an empty C dependency catalogue";
-    const bool captured = produced && !bytes.empty() &&
+    const bool produced =
+        !metadata.genericTemplates.empty() && provideCppCRecordMetadataCatalog(compilation, metadata, bytes, error);
+    if (produced && bytes.empty())
+    {
+        error = "producer returned an empty C dependency catalogue";
+    }
+    const bool captured =
+        produced && !bytes.empty() &&
         metadata_detail::decodeCTypeCatalogAndDependencies(bytes, records, enums, dependencies, error) &&
         dependencies.aliases.size() == 1 && dependencies.aliases[0].declaration.name == "CIdInt";
-    if (!captured) std::cerr << "generic alias publication: " << error << '\n';
-    if (!expect(captured, "producer retains a template alias candidate from a real C project reference")) return false;
+    if (!captured)
+    {
+        std::cerr << "generic alias publication: " << error << '\n';
+    }
+    if (!expect(captured, "producer retains a template alias candidate from a real C project reference"))
+    {
+        return false;
+    }
     const auto variadicFunction = std::find_if(dependencies.functions.begin(), dependencies.functions.end(),
-        [](const auto& function) { return function.declaration.name == "cid_variadic"; });
+                                               [](const auto& function)
+                                               {
+                                                   return function.declaration.name == "cid_variadic";
+                                               });
     if (!expect(variadicFunction != dependencies.functions.end() && variadicFunction->variadicBasePlan &&
-                variadicFunction->variadicBasePlan->symbol == "cid_variadic" &&
-                variadicFunction->variadicBasePlan->arguments.size() == 1,
-                "producer publishes the Clang plan for the variadic fixed prefix")) return false;
+                    variadicFunction->variadicBasePlan->symbol == "cid_variadic" &&
+                    variadicFunction->variadicBasePlan->arguments.size() == 1,
+                "producer publishes the Clang plan for the variadic fixed prefix"))
+    {
+        return false;
+    }
     auto mismatchedVariadic = *variadicFunction;
     auto badBase = *mismatchedVariadic.variadicBasePlan;
     badBase.symbol = "other_symbol";
     mismatchedVariadic.variadicBasePlan = std::make_shared<const abi_plan::VariadicCallPlan>(std::move(badBase));
     std::vector<std::uint8_t> badVariadicBytes;
     if (!expect(!metadata_detail::encodeCDependencyFunction(mismatchedVariadic, badVariadicBytes, error),
-                "variadic base plan is rejected when bound to another symbol")) return false;
+                "variadic base plan is rejected when bound to another symbol"))
+    {
+        return false;
+    }
     std::vector<std::uint8_t> validVariadicBytes;
-    if (!metadata_detail::encodeCDependencyFunction(*variadicFunction, validVariadicBytes, error)) return false;
+    if (!metadata_detail::encodeCDependencyFunction(*variadicFunction, validVariadicBytes, error))
+    {
+        return false;
+    }
     for (std::size_t length = 0; length < validVariadicBytes.size(); ++length)
     {
         metadata_detail::CDependencyFunctionSnapshot rejected;
-        if (!expect(!metadata_detail::decodeCDependencyFunction(
-                        std::span(validVariadicBytes).first(length), rejected, error),
-                    "truncated variadic dependency is rejected")) return false;
+        if (!expect(!metadata_detail::decodeCDependencyFunction(std::span(validVariadicBytes).first(length), rejected,
+                                                                error),
+                    "truncated variadic dependency is rejected"))
+        {
+            return false;
+        }
     }
-    const auto publishedRecord = std::find_if(records.begin(), records.end(), [](const auto& record) {
-        return record.name == "CIdRecord";
-    });
+    const auto publishedRecord = std::find_if(records.begin(), records.end(),
+                                              [](const auto& record)
+                                              {
+                                                  return record.name == "CIdRecord";
+                                              });
     if (!expect(publishedRecord != records.end() && publishedRecord->plainReplaySyntax && publishedRecord->clangUsr,
-                "producer publishes the plain C record observation with its Clang identity")) return false;
-    const auto packedRecord = std::find_if(records.begin(), records.end(), [](const auto& record) {
-        return record.name == "CIdPacked";
-    });
+                "producer publishes the plain C record observation with its Clang identity"))
+    {
+        return false;
+    }
+    const auto packedRecord = std::find_if(records.begin(), records.end(),
+                                           [](const auto& record)
+                                           {
+                                               return record.name == "CIdPacked";
+                                           });
     if (!expect(packedRecord != records.end() && !packedRecord->plainReplaySyntax && packedRecord->packedReplaySyntax,
-                "producer captures packed syntax without attesting it as plain")) return false;
-    const auto arrayRecord = std::find_if(records.begin(), records.end(), [](const auto& record) {
-        return record.name == "CIdArray";
-    });
-    if (!expect(arrayRecord != records.end() && arrayRecord->plainReplaySyntax &&
-                arrayRecord->fields.size() == 1 && arrayRecord->fields[0].type.arrayCount == 2,
-                "producer preserves a plain fixed-array field for replay")) return false;
+                "producer captures packed syntax without attesting it as plain"))
+    {
+        return false;
+    }
+    const auto arrayRecord = std::find_if(records.begin(), records.end(),
+                                          [](const auto& record)
+                                          {
+                                              return record.name == "CIdArray";
+                                          });
+    if (!expect(arrayRecord != records.end() && arrayRecord->plainReplaySyntax && arrayRecord->fields.size() == 1 &&
+                    arrayRecord->fields[0].type.arrayCount == 2,
+                "producer preserves a plain fixed-array field for replay"))
+    {
+        return false;
+    }
     auto brokenArray = *arrayRecord;
     brokenArray.fields[0].type.arrayCount = 3;
     std::vector<std::uint8_t> rejectedArray;
     if (!expect(!metadata_detail::encodeCRecordCatalog(std::span(&brokenArray, 1), rejectedArray, error),
-                "inconsistent replay array dimensions are rejected")) return false;
+                "inconsistent replay array dimensions are rejected"))
+    {
+        return false;
+    }
     auto contradictoryRecord = *packedRecord;
     contradictoryRecord.plainReplaySyntax = true;
     std::vector<std::uint8_t> rejectedRecord;
     if (!expect(!metadata_detail::encodeCRecordCatalog(std::span(&contradictoryRecord, 1), rejectedRecord, error),
-                "contradictory plain and packed observations are rejected")) return false;
+                "contradictory plain and packed observations are rejected"))
+    {
+        return false;
+    }
     auto withoutObservation = records;
-    for (auto& record : withoutObservation) { record.plainReplaySyntax = false; record.packedReplaySyntax = false; }
+    for (auto& record : withoutObservation)
+    {
+        record.plainReplaySyntax = false;
+        record.packedReplaySyntax = false;
+    }
     nativesharp::frontend::PrecompiledSyntaxModule observedModule, unobservedModule;
     observedModule.metadataPath = directory / "observed.nsmeta";
     unobservedModule.metadataPath = directory / "unobserved.nsmeta";
     observedModule.cppCTypeCatalog = bytes;
     if (!metadata_detail::encodeCTypeCatalogWithDependencies(withoutObservation, enums, dependencies,
-            unobservedModule.cppCTypeCatalog, error)) return false;
+                                                             unobservedModule.cppCTypeCatalog, error))
+    {
+        return false;
+    }
     std::vector<nativesharp::frontend::PrecompiledSyntaxModule> repeatedModules{observedModule, unobservedModule};
     std::vector<nativesharp::frontend::CppImportedTypeDeclaration> restoredTypes;
-    const bool repeatedOk = metadata_detail::reconstructPrecompiledCImportedTypes(repeatedModules,
-                    *compilation.projectGraph(), "x86_64-pc-windows-msvc", restoredTypes, error);
+    const bool repeatedOk = metadata_detail::reconstructPrecompiledCImportedTypes(
+        repeatedModules, *compilation.projectGraph(), "x86_64-pc-windows-msvc", restoredTypes, error);
     if (!repeatedOk || restoredTypes.size() != records.size())
+    {
         std::cerr << "repeated catalogues: " << error << " restored=" << restoredTypes.size()
                   << " records=" << records.size() << '\n';
+    }
     if (!expect(repeatedOk && restoredTypes.size() == records.size(),
-                "different replay observations do not change C type identity")) return false;
+                "different replay observations do not change C type identity"))
+    {
+        return false;
+    }
     metadata.targetTriple = "x86_64-pc-windows-msvc";
     metadata.cppCRecordCatalog = bytes;
     if (!expect(metadata_detail::verifyBinaryClosureMetadata(metadata, error),
-                "extended C catalogue passes metadata verification")) return false;
+                "extended C catalogue passes metadata verification"))
+    {
+        return false;
+    }
     auto invalidDependencies = dependencies;
     invalidDependencies.aliases.front().declaration.clangUsr.reset();
     std::vector<std::uint8_t> invalidBytes;
     if (!expect(metadata_detail::encodeCTypeCatalogWithDependencies({}, {}, invalidDependencies, invalidBytes, error),
-                "incomplete alias catalogue is constructed for the verifier")) return false;
+                "incomplete alias catalogue is constructed for the verifier"))
+    {
+        return false;
+    }
     metadata.cppCRecordCatalog = invalidBytes;
     if (!expect(!metadata_detail::verifyBinaryClosureMetadata(metadata, error),
-                "metadata verification rejects an alias without Clang identity")) return false;
+                "metadata verification rejects an alias without Clang identity"))
+    {
+        return false;
+    }
 
-    const auto consumerProject = writeProject(directory / "generic-alias-consumer", "CGenericConsumer",
-        "int Main() { return Published.Bridge.Test<int>(1) + Published.Bridge.Call<int>(1); }\n");
+    const auto consumerProject =
+        writeProject(directory / "generic-alias-consumer", "CGenericConsumer",
+                     "int Main() { return Published.Bridge.Test<int>(1) + Published.Bridge.Call<int>(1); }\n");
     const auto metadataPath = std::filesystem::absolute(directory / "generic-publish" / "synthetic.nsmeta");
-    if (consumerProject.empty() || !writeText(metadataPath, "test metadata identity")) return false;
+    if (consumerProject.empty() || !writeText(metadataPath, "test metadata identity"))
+    {
+        return false;
+    }
     nativesharp::frontend::PrecompiledSyntaxModule module;
     module.ownerProjectFile = consumerProject;
     module.metadataPath = metadataPath;
     module.moduleName = "CGenericPublish";
     module.templateSourceText = templateSource;
     dependencies.functions = capturedFunctions;
-    if (!metadata_detail::encodeCTypeCatalogWithDependencies(records, enums, dependencies, bytes, error)) return false;
+    if (!metadata_detail::encodeCTypeCatalogWithDependencies(records, enums, dependencies, bytes, error))
+    {
+        return false;
+    }
     module.cppCTypeCatalog = bytes;
     nativesharp::frontend::ProjectCompilation consumer;
-    const bool consumed = consumer.setPrecompiledModules({std::move(module)}, error) &&
+    const bool consumed =
+        consumer.setPrecompiledModules({std::move(module)}, error) &&
         consumer.setCppTypeAliasProvider(
-            [&consumer](const auto& graph, auto sessions, auto& aliases, auto& why) {
-                return provideCppTypeAliasesWithPrecompiledCatalogs(
-                    graph, sessions, consumer.precompiledModules(), aliases, why);
-            }, error) &&
+            [&consumer](const auto& graph, auto sessions, auto& aliases, auto& why)
+            {
+                return provideCppTypeAliasesWithPrecompiledCatalogs(graph, sessions, consumer.precompiledModules(),
+                                                                    aliases, why);
+            },
+            error) &&
         consumer.setCppFunctionProvider(
-            [&consumer](const auto& graph, auto sessions, auto, auto demands, auto& functions, auto& deferred, auto& why) {
+            [&consumer](const auto& graph, auto sessions, auto, auto demands, auto& functions, auto& deferred,
+                        auto& why)
+            {
                 const auto* lookup = consumer.nameLookup();
-                return lookup && provideCppFunctionsWithPrecompiledCatalogs(graph, sessions,
-                    consumer.precompiledModules(), *lookup, demands, functions, deferred, why);
-            }, error) && consumer.compileProjectMembers(consumerProject, error);
-    if (!consumed) std::cerr << "generic alias consumer: " << error << ' ' << diagnosticText(consumer) << '\n';
-    if (!expect(consumed, "consumer compiles generic alias using only precompiled catalogue")) return false;
+                return lookup &&
+                       provideCppFunctionsWithPrecompiledCatalogs(graph, sessions, consumer.precompiledModules(),
+                                                                  *lookup, demands, functions, deferred, why);
+            },
+            error) &&
+        consumer.compileProjectMembers(consumerProject, error);
+    if (!consumed)
+    {
+        std::cerr << "generic alias consumer: " << error << ' ' << diagnosticText(consumer) << '\n';
+    }
+    if (!expect(consumed, "consumer compiles generic alias using only precompiled catalogue"))
+    {
+        return false;
+    }
     const auto* model = consumer.namespaceFunctionModel();
-    const auto restoredFunctions = model ? model->functions() : std::span<const nativesharp::frontend::NamespaceFunctionSymbol>{};
-    return expect(std::any_of(restoredFunctions.begin(), restoredFunctions.end(), [](const auto& item) {
-        return item.name == "cid_function" && item.mangledName == "cid_function";
-    }), "consumer restores a demanded C function from the precompiled catalogue");
+    const auto restoredFunctions =
+        model ? model->functions() : std::span<const nativesharp::frontend::NamespaceFunctionSymbol>{};
+    return expect(std::any_of(restoredFunctions.begin(), restoredFunctions.end(),
+                              [](const auto& item)
+                              {
+                                  return item.name == "cid_function" && item.mangledName == "cid_function";
+                              }),
+                  "consumer restores a demanded C function from the precompiled catalogue");
 }
 
 bool checkTemplateInstanceMethodSelection()
@@ -1933,121 +2475,153 @@ bool checkTemplateInstanceMethodSelection()
     AstNode root(AstNodeKind::BlockStatement, {});
     AstNode first(AstNodeKind::VariableDeclarationStatement, {}), firstFactory(AstNodeKind::CallExpression, {});
     AstNode second(AstNodeKind::VariableDeclarationStatement, {}), secondFactory(AstNodeKind::CallExpression, {});
-    first.setText("left"); first.setFirst(&firstFactory); root.addChild(&first);
-    second.setText("right"); second.setFirst(&secondFactory); root.addChild(&second);
+    first.setText("left");
+    first.setFirst(&firstFactory);
+    root.addChild(&first);
+    second.setText("right");
+    second.setFirst(&secondFactory);
+    root.addChild(&second);
     AstNode leftName(AstNodeKind::IdentifierExpression, {}), leftArrow(AstNodeKind::UnaryExpression, {});
     AstNode leftMember(AstNodeKind::MemberExpression, {}), leftCall(AstNodeKind::CallExpression, {});
-    leftName.setText("left"); leftArrow.setAuxiliaryText("arrow"); leftArrow.setFirst(&leftName);
-    leftMember.setText("size0"); leftMember.setFirst(&leftArrow); leftCall.setFirst(&leftMember); root.addChild(&leftCall);
+    leftName.setText("left");
+    leftArrow.setAuxiliaryText("arrow");
+    leftArrow.setFirst(&leftName);
+    leftMember.setText("size0");
+    leftMember.setFirst(&leftArrow);
+    leftCall.setFirst(&leftMember);
+    root.addChild(&leftCall);
     AstNode rightName(AstNodeKind::IdentifierExpression, {}), rightArrow(AstNodeKind::UnaryExpression, {});
     AstNode rightMember(AstNodeKind::MemberExpression, {}), rightCall(AstNodeKind::CallExpression, {});
-    rightName.setText("right"); rightArrow.setAuxiliaryText("arrow"); rightArrow.setFirst(&rightName);
-    rightMember.setText("size0"); rightMember.setFirst(&rightArrow); rightCall.setFirst(&rightMember); root.addChild(&rightCall);
-    using nativesharp::interop::metadata_detail::TemplateFactoryObservation;
+    rightName.setText("right");
+    rightArrow.setAuxiliaryText("arrow");
+    rightArrow.setFirst(&rightName);
+    rightMember.setText("size0");
+    rightMember.setFirst(&rightArrow);
+    rightCall.setFirst(&rightMember);
+    root.addChild(&rightCall);
     using nativesharp::interop::metadata_detail::resolveTemplateFactoryObservations;
+    using nativesharp::interop::metadata_detail::TemplateFactoryObservation;
     std::vector<TemplateFactoryObservation> observations{
         {&firstFactory, "P::Probe", "usr-factory-probe", "make-probe", "reference-0", "usr-probe", true},
         {&secondFactory, "P::Other", "usr-factory-other", "make-other", "reference-1", "usr-other", true}};
     auto resolved = resolveTemplateFactoryObservations(observations);
     bool factoryOk = expect(resolved.size() == 2 && resolved.at(&firstFactory)[0].ownerIdentityKey == "P::Probe" &&
-        resolved.at(&secondFactory)[0].ownerIdentityKey == "P::Other", "unique C++ factory observations retain both owners");
+                                resolved.at(&secondFactory)[0].ownerIdentityKey == "P::Other",
+                            "unique C++ factory observations retain both owners");
     observations.push_back(observations.front());
     factoryOk &= expect(resolveTemplateFactoryObservations(observations).size() == 2,
-        "identical C++ factory observations are not ambiguous");
+                        "identical C++ factory observations are not ambiguous");
     observations.back().referenceIdentity = "reference-other";
     resolved = resolveTemplateFactoryObservations(observations);
     factoryOk &= expect(resolved.size() == 1 && !resolved.contains(&firstFactory),
-        "different C++ factory provenance remains unresolved");
+                        "different C++ factory provenance remains unresolved");
     observations.pop_back();
-    observations.push_back({&firstFactory, "P::Other", "usr-overload", "make-other-overload", "reference-0", "usr-other", true});
+    observations.push_back(
+        {&firstFactory, "P::Other", "usr-overload", "make-other-overload", "reference-0", "usr-other", true});
     resolved = resolveTemplateFactoryObservations(observations);
     factoryOk &= expect(resolved.size() == 2 && resolved.at(&firstFactory).size() == 2,
-        "different verified overloads preserve all possible owners");
+                        "different verified overloads preserve all possible owners");
     observations.back().projectable = false;
     resolved = resolveTemplateFactoryObservations(observations);
     factoryOk &= expect(resolved.size() == 1 && !resolved.contains(&firstFactory),
-        "an unknown overload prevents partial factory selection");
-    observations.pop_back(); observations.front().projectable = false;
+                        "an unknown overload prevents partial factory selection");
+    observations.pop_back();
+    observations.front().projectable = false;
     resolved = resolveTemplateFactoryObservations(observations);
     factoryOk &= expect(resolved.size() == 1 && !resolved.contains(&firstFactory),
-        "unprojectable C++ factory remains unresolved");
+                        "unprojectable C++ factory remains unresolved");
     using nativesharp::interop::metadata_detail::TemplateFactoryIdentity;
     std::unordered_map<const AstNode*, std::vector<TemplateFactoryIdentity>> factories{
         {&firstFactory, {{"P::Probe", "usr-probe", "reference-0"}}},
         {&secondFactory, {{"P::Other", "usr-other", "reference-1"}}}};
     auto selected = selectTemplateInstanceMethods(&root, factories);
     bool ok = factoryOk && expect(selected.size() == 2 && selected[0].ownerIdentityKey == "P::Other" &&
-        selected[0].methodName == "size0" && selected[1].ownerIdentityKey == "P::Probe" &&
-        selected[1].methodName == "size0", "template instance methods retain distinct owners for homonymous methods");
+                                      selected[0].methodName == "size0" && selected[1].ownerIdentityKey == "P::Probe" &&
+                                      selected[1].methodName == "size0",
+                                  "template instance methods retain distinct owners for homonymous methods");
     AstNode chainRoot(AstNodeKind::BlockStatement, {}), chainFactory(AstNodeKind::CallExpression, {});
     AstNode chainArrow(AstNodeKind::UnaryExpression, {}), chainMember(AstNodeKind::MemberExpression, {});
     AstNode chainCall(AstNodeKind::CallExpression, {});
-    chainArrow.setAuxiliaryText("arrow"); chainArrow.setFirst(&chainFactory);
-    chainMember.setText("size0"); chainMember.setFirst(&chainArrow); chainCall.setFirst(&chainMember);
+    chainArrow.setAuxiliaryText("arrow");
+    chainArrow.setFirst(&chainFactory);
+    chainMember.setText("size0");
+    chainMember.setFirst(&chainArrow);
+    chainCall.setFirst(&chainMember);
     chainRoot.addChild(&chainCall);
     std::unordered_map<const AstNode*, std::vector<TemplateFactoryIdentity>> chainFactories{
         {&chainFactory, {{"P::Probe", "usr-probe", "reference-0"}}}};
     ok &= expect(selectTemplateInstanceMethods(&chainRoot, chainFactories).size() == 1,
-        "direct factory receiver selects its verified method owner");
+                 "direct factory receiver selects its verified method owner");
     chainFactories[&chainFactory][0].referenceIdentity.clear();
     ok &= expect(selectTemplateInstanceMethods(&chainRoot, chainFactories).empty(),
-        "direct factory receiver without provenance is not selected");
+                 "direct factory receiver without provenance is not selected");
     chainFactories.clear();
     ok &= expect(selectTemplateInstanceMethods(&chainRoot, chainFactories).empty(),
-        "unresolved direct factory receiver is not selected");
+                 "unresolved direct factory receiver is not selected");
     AstNode sharedRoot(AstNodeKind::BlockStatement, {});
-    sharedRoot.addChild(&first); sharedRoot.addChild(&leftCall); sharedRoot.addChild(&leftName);
+    sharedRoot.addChild(&first);
+    sharedRoot.addChild(&leftCall);
+    sharedRoot.addChild(&leftName);
     ok &= expect(selectTemplateInstanceMethods(&sharedRoot, factories).empty(),
-        "template instance selection omits syntax shared by different parents");
+                 "template instance selection omits syntax shared by different parents");
     factories.erase(&secondFactory);
     selected = selectTemplateInstanceMethods(&root, factories);
     ok &= expect(selected.size() == 1 && selected[0].ownerIdentityKey == "P::Probe",
-        "template instance selection omits unresolved initializer");
+                 "template instance selection omits unresolved initializer");
     factories.emplace(&secondFactory, std::vector<TemplateFactoryIdentity>{{"P::Other", "usr-other", "reference-1"}});
     AstNode newFactory(AstNodeKind::CallExpression, {}), writtenName(AstNodeKind::IdentifierExpression, {});
     AstNode simpleAssignment(AstNodeKind::AssignmentExpression, {}), statement(AstNodeKind::ExpressionStatement, {});
-    writtenName.setText("left"); simpleAssignment.setTokenKind(nativesharp::lexer::TokenKind::Equal);
-    simpleAssignment.setFirst(&writtenName); simpleAssignment.setSecond(&newFactory);
-    statement.setFirst(&simpleAssignment); root.addChild(&statement);
+    writtenName.setText("left");
+    simpleAssignment.setTokenKind(nativesharp::lexer::TokenKind::Equal);
+    simpleAssignment.setFirst(&writtenName);
+    simpleAssignment.setSecond(&newFactory);
+    statement.setFirst(&simpleAssignment);
+    root.addChild(&statement);
     factories.emplace(&newFactory, std::vector<TemplateFactoryIdentity>{{"P::Probe", "usr-probe", "reference-0"}});
     ok &= expect(selectTemplateInstanceMethods(&root, factories).size() == 2,
-        "template instance selection accepts reassignment from a proven matching owner");
+                 "template instance selection accepts reassignment from a proven matching owner");
     factories[&newFactory][0].referenceIdentity = "reference-other";
     selected = selectTemplateInstanceMethods(&root, factories);
     ok &= expect(selected.size() == 1 && selected[0].ownerIdentityKey == "P::Other",
-        "template instance selection rejects reassignment from a different reference");
+                 "template instance selection rejects reassignment from a different reference");
     factories[&newFactory][0].referenceIdentity = "reference-0";
     factories[&newFactory][0].ownerClangUsr = "other-usr";
     selected = selectTemplateInstanceMethods(&root, factories);
     ok &= expect(selected.size() == 1 && selected[0].ownerIdentityKey == "P::Other",
-        "template instance selection rejects reassignment from a different record USR");
+                 "template instance selection rejects reassignment from a different record USR");
     factories[&newFactory][0].ownerClangUsr = "usr-probe";
     simpleAssignment.setTokenKind(nativesharp::lexer::TokenKind::PlusEqual);
     selected = selectTemplateInstanceMethods(&root, factories);
     ok &= expect(selected.size() == 1 && selected[0].ownerIdentityKey == "P::Other",
-        "template instance selection rejects compound reassignment");
+                 "template instance selection rejects compound reassignment");
     simpleAssignment.setTokenKind(nativesharp::lexer::TokenKind::Equal);
     simpleAssignment.setReference(true);
     selected = selectTemplateInstanceMethods(&root, factories);
     ok &= expect(selected.size() == 1 && selected[0].ownerIdentityKey == "P::Other",
-        "template instance selection rejects reference reassignment");
+                 "template instance selection rejects reference reassignment");
     simpleAssignment.setReference(false);
     AstNode assignedName(AstNodeKind::IdentifierExpression, {}), assignment(AstNodeKind::AssignmentExpression, {});
-    assignedName.setText("left"); assignment.setFirst(&assignedName); root.addChild(&assignment);
+    assignedName.setText("left");
+    assignment.setFirst(&assignedName);
+    root.addChild(&assignment);
     selected = selectTemplateInstanceMethods(&root, factories);
     ok &= expect(selected.size() == 1 && selected[0].ownerIdentityKey == "P::Other",
-        "template instance selection omits reassigned receiver");
+                 "template instance selection omits reassigned receiver");
     AstNode escapedName(AstNodeKind::IdentifierExpression, {}), address(AstNodeKind::UnaryExpression, {});
-    escapedName.setText("right"); address.setFirst(&escapedName); root.addChild(&address);
+    escapedName.setText("right");
+    address.setFirst(&escapedName);
+    root.addChild(&address);
     ok &= expect(selectTemplateInstanceMethods(&root, factories).empty(),
-        "template instance selection omits escaped receiver");
+                 "template instance selection omits escaped receiver");
     escapedName.setText("unrelated");
     selected = selectTemplateInstanceMethods(&root, factories);
     ok &= expect(selected.size() == 1 && selected[0].ownerIdentityKey == "P::Other",
-        "template instance receiver is eligible after removing the escape");
-    AstNode shadow(AstNodeKind::VariableDeclarationStatement, {}); shadow.setText("right"); root.addChild(&shadow);
+                 "template instance receiver is eligible after removing the escape");
+    AstNode shadow(AstNodeKind::VariableDeclarationStatement, {});
+    shadow.setText("right");
+    root.addChild(&shadow);
     ok &= expect(selectTemplateInstanceMethods(&root, factories).empty(),
-        "template instance selection omits shadowed receiver");
+                 "template instance selection omits shadowed receiver");
     return ok;
 }
 
@@ -2057,48 +2631,63 @@ bool checkTemplateConditionalReceiverSelection()
 {
     using nativesharp::ast::AstNode;
     using nativesharp::ast::AstNodeKind;
-    using nativesharp::interop::metadata_detail::TemplateFactoryIdentity;
     using nativesharp::interop::metadata_detail::selectTemplateInstanceMethods;
+    using nativesharp::interop::metadata_detail::TemplateFactoryIdentity;
     AstNode root(AstNodeKind::BlockStatement, {}), declaration(AstNodeKind::VariableDeclarationStatement, {});
     AstNode conditional(AstNodeKind::ConditionalExpression, {}), condition(AstNodeKind::IdentifierExpression, {});
     AstNode whenTrue(AstNodeKind::CallExpression, {}), whenFalse(AstNodeKind::CallExpression, {});
-    condition.setText("flag"); conditional.setFirst(&condition);
-    conditional.setSecond(&whenTrue); conditional.setThird(&whenFalse);
-    declaration.setText("item"); declaration.setFirst(&conditional); root.addChild(&declaration);
+    condition.setText("flag");
+    conditional.setFirst(&condition);
+    conditional.setSecond(&whenTrue);
+    conditional.setThird(&whenFalse);
+    declaration.setText("item");
+    declaration.setFirst(&conditional);
+    root.addChild(&declaration);
     AstNode name(AstNodeKind::IdentifierExpression, {}), arrow(AstNodeKind::UnaryExpression, {});
     AstNode member(AstNodeKind::MemberExpression, {}), call(AstNodeKind::CallExpression, {});
-    name.setText("item"); arrow.setAuxiliaryText("arrow"); arrow.setFirst(&name);
-    member.setText("size0"); member.setFirst(&arrow); call.setFirst(&member); root.addChild(&call);
+    name.setText("item");
+    arrow.setAuxiliaryText("arrow");
+    arrow.setFirst(&name);
+    member.setText("size0");
+    member.setFirst(&arrow);
+    call.setFirst(&member);
+    root.addChild(&call);
     const TemplateFactoryIdentity probe{"P::Probe", "usr-probe", "reference-0"};
     const TemplateFactoryIdentity other{"P::Other", "usr-other", "reference-0"};
-    std::unordered_map<const AstNode*, std::vector<TemplateFactoryIdentity>> factories{
-        {&whenTrue, {probe}}, {&whenFalse, {probe}}};
+    std::unordered_map<const AstNode*, std::vector<TemplateFactoryIdentity>> factories{{&whenTrue, {probe}},
+                                                                                       {&whenFalse, {probe}}};
     auto selected = selectTemplateInstanceMethods(&root, factories);
-    bool ok = expect(selected.size() == 1 && selected[0].ownerIdentityKey == "P::Probe" &&
-        selected[0].methodName == "size0", "conditional receiver with matching factory arms selects its owner");
-    factories[&whenTrue] = {probe, other}; factories[&whenFalse] = {other, probe};
+    bool ok =
+        expect(selected.size() == 1 && selected[0].ownerIdentityKey == "P::Probe" && selected[0].methodName == "size0",
+               "conditional receiver with matching factory arms selects its owner");
+    factories[&whenTrue] = {probe, other};
+    factories[&whenFalse] = {other, probe};
     ok &= expect(selectTemplateInstanceMethods(&root, factories).size() == 2,
-        "conditional receiver accepts equal owner sets in a different order");
-    factories[&whenTrue] = {probe}; factories[&whenFalse] = {probe, other};
+                 "conditional receiver accepts equal owner sets in a different order");
+    factories[&whenTrue] = {probe};
+    factories[&whenFalse] = {probe, other};
     ok &= expect(selectTemplateInstanceMethods(&root, factories).empty(),
-        "conditional receiver rejects arms with different owner sets");
+                 "conditional receiver rejects arms with different owner sets");
     factories[&whenFalse] = {{"P::Probe", "usr-probe", "reference-1"}};
     ok &= expect(selectTemplateInstanceMethods(&root, factories).empty(),
-        "conditional receiver rejects an arm from a different reference");
+                 "conditional receiver rejects an arm from a different reference");
     factories[&whenFalse] = {{"P::Probe", "usr-other-probe", "reference-0"}};
     ok &= expect(selectTemplateInstanceMethods(&root, factories).empty(),
-        "conditional receiver rejects an arm with a different record USR");
+                 "conditional receiver rejects an arm with a different record USR");
     factories.erase(&whenFalse);
     ok &= expect(selectTemplateInstanceMethods(&root, factories).empty(),
-        "conditional receiver rejects an unresolved arm");
+                 "conditional receiver rejects an unresolved arm");
     AstNode nested(AstNodeKind::ConditionalExpression, {}), nestedTrue(AstNodeKind::CallExpression, {});
     AstNode nestedFalse(AstNodeKind::CallExpression, {}), nestedCondition(AstNodeKind::IdentifierExpression, {});
-    nestedCondition.setText("flag"); nested.setFirst(&nestedCondition);
-    nested.setSecond(&nestedTrue); nested.setThird(&nestedFalse);
+    nestedCondition.setText("flag");
+    nested.setFirst(&nestedCondition);
+    nested.setSecond(&nestedTrue);
+    nested.setThird(&nestedFalse);
     conditional.setThird(&nested);
-    factories[&nestedTrue] = {probe}; factories[&nestedFalse] = {probe};
+    factories[&nestedTrue] = {probe};
+    factories[&nestedFalse] = {probe};
     ok &= expect(selectTemplateInstanceMethods(&root, factories).empty(),
-        "conditional receiver does not resolve nested conditional arms");
+                 "conditional receiver does not resolve nested conditional arms");
     return ok;
 }
 
@@ -2108,23 +2697,35 @@ bool checkTemplateConditionalReassignment()
 {
     using nativesharp::ast::AstNode;
     using nativesharp::ast::AstNodeKind;
-    using nativesharp::interop::metadata_detail::TemplateFactoryIdentity;
     using nativesharp::interop::metadata_detail::selectTemplateInstanceMethods;
+    using nativesharp::interop::metadata_detail::TemplateFactoryIdentity;
     AstNode root(AstNodeKind::BlockStatement, {}), declaration(AstNodeKind::VariableDeclarationStatement, {});
     AstNode initializer(AstNodeKind::CallExpression, {});
-    declaration.setText("item"); declaration.setFirst(&initializer); root.addChild(&declaration);
+    declaration.setText("item");
+    declaration.setFirst(&initializer);
+    root.addChild(&declaration);
     AstNode name(AstNodeKind::IdentifierExpression, {}), arrow(AstNodeKind::UnaryExpression, {});
     AstNode member(AstNodeKind::MemberExpression, {}), call(AstNodeKind::CallExpression, {});
-    name.setText("item"); arrow.setAuxiliaryText("arrow"); arrow.setFirst(&name);
-    member.setText("size0"); member.setFirst(&arrow); call.setFirst(&member); root.addChild(&call);
+    name.setText("item");
+    arrow.setAuxiliaryText("arrow");
+    arrow.setFirst(&name);
+    member.setText("size0");
+    member.setFirst(&arrow);
+    call.setFirst(&member);
+    root.addChild(&call);
     AstNode written(AstNodeKind::IdentifierExpression, {}), assignment(AstNodeKind::AssignmentExpression, {});
     AstNode statement(AstNodeKind::ExpressionStatement, {}), conditional(AstNodeKind::ConditionalExpression, {});
     AstNode whenTrue(AstNodeKind::CallExpression, {}), whenFalse(AstNodeKind::CallExpression, {});
     AstNode condition(AstNodeKind::IdentifierExpression, {});
-    condition.setText("flag"); conditional.setFirst(&condition);
-    conditional.setSecond(&whenTrue); conditional.setThird(&whenFalse);
-    written.setText("item"); assignment.setTokenKind(nativesharp::lexer::TokenKind::Equal);
-    assignment.setFirst(&written); assignment.setSecond(&conditional); statement.setFirst(&assignment);
+    condition.setText("flag");
+    conditional.setFirst(&condition);
+    conditional.setSecond(&whenTrue);
+    conditional.setThird(&whenFalse);
+    written.setText("item");
+    assignment.setTokenKind(nativesharp::lexer::TokenKind::Equal);
+    assignment.setFirst(&written);
+    assignment.setSecond(&conditional);
+    statement.setFirst(&assignment);
     root.addChild(&statement);
     const TemplateFactoryIdentity probe{"P::Probe", "usr-probe", "reference-0"};
     const TemplateFactoryIdentity other{"P::Other", "usr-other", "reference-0"};
@@ -2132,19 +2733,23 @@ bool checkTemplateConditionalReassignment()
         {&initializer, {probe}}, {&whenTrue, {probe}}, {&whenFalse, {probe}}};
     const auto selected = selectTemplateInstanceMethods(&root, factories);
     bool ok = expect(selected.size() == 1 && selected[0].ownerIdentityKey == "P::Probe",
-        "receiver reassigned from a conditional with matching arms keeps its owner");
+                     "receiver reassigned from a conditional with matching arms keeps its owner");
     factories[&whenFalse] = {other};
     ok &= expect(selectTemplateInstanceMethods(&root, factories).empty(),
-        "receiver reassigned from a conditional with a different owner is not selected");
+                 "receiver reassigned from a conditional with a different owner is not selected");
     factories[&whenFalse] = {probe};
     AstNode escaped(AstNodeKind::IdentifierExpression, {}), address(AstNodeKind::UnaryExpression, {});
-    escaped.setText("item"); address.setFirst(&escaped); root.addChild(&address);
+    escaped.setText("item");
+    address.setFirst(&escaped);
+    root.addChild(&address);
     ok &= expect(selectTemplateInstanceMethods(&root, factories).empty(),
-        "escaped receiver reassigned from a conditional is not selected");
+                 "escaped receiver reassigned from a conditional is not selected");
     escaped.setText("unrelated");
-    AstNode shadow(AstNodeKind::VariableDeclarationStatement, {}); shadow.setText("item"); root.addChild(&shadow);
+    AstNode shadow(AstNodeKind::VariableDeclarationStatement, {});
+    shadow.setText("item");
+    root.addChild(&shadow);
     ok &= expect(selectTemplateInstanceMethods(&root, factories).empty(),
-        "shadowed receiver reassigned from a conditional is not selected");
+                 "shadowed receiver reassigned from a conditional is not selected");
     return ok;
 }
 
@@ -2167,28 +2772,32 @@ bool checkDependencyTypeCodec()
     std::vector<std::uint8_t> bytes;
     std::string error;
     CppType restored;
-    bool ok = expect(encodeCDependencyType(pointer, bytes, error) &&
-        decodeCDependencyType(bytes, restored, error) && restored.kind == CppTypeKind::Pointer &&
-        restored.isConst && restored.element && restored.element->kind == CppTypeKind::Atomic &&
-        restored.element->isVolatile && restored.element->element && restored.element->element->ieeeBinary64,
-        "C dependency type round trip preserves atomic qualifiers and floating format");
+    bool ok = expect(encodeCDependencyType(pointer, bytes, error) && decodeCDependencyType(bytes, restored, error) &&
+                         restored.kind == CppTypeKind::Pointer && restored.isConst && restored.element &&
+                         restored.element->kind == CppTypeKind::Atomic && restored.element->isVolatile &&
+                         restored.element->element && restored.element->element->ieeeBinary64,
+                     "C dependency type round trip preserves atomic qualifiers and floating format");
     const auto validBytes = bytes;
     bytes.push_back(0);
     CppType trailing;
     trailing.spelling = "sentinel";
     ok &= expect(!decodeCDependencyType(bytes, trailing, error) && trailing.spelling == "sentinel",
-        "C dependency type rejects trailing data without changing output");
+                 "C dependency type rejects trailing data without changing output");
     CppType malformedAtomic;
     malformedAtomic.kind = CppTypeKind::Atomic;
     std::vector<std::uint8_t> unchanged{42};
-    ok &= expect(!encodeCDependencyType(malformedAtomic, unchanged, error) && unchanged == std::vector<std::uint8_t>{42},
-        "C dependency type rejects an atomic without an element");
+    ok &=
+        expect(!encodeCDependencyType(malformedAtomic, unchanged, error) && unchanged == std::vector<std::uint8_t>{42},
+               "C dependency type rejects an atomic without an element");
     bytes = validBytes;
     CppType untouched;
     untouched.spelling = "sentinel";
-    if (!bytes.empty()) bytes.pop_back();
+    if (!bytes.empty())
+    {
+        bytes.pop_back();
+    }
     ok &= expect(!decodeCDependencyType(bytes, untouched, error) && untouched.spelling == "sentinel",
-        "truncated C dependency type preserves output on failure");
+                 "truncated C dependency type preserves output on failure");
     CDependencyFunctionSnapshot function;
     function.moduleName = "Producer";
     function.referenceIdentity = "header-digest";
@@ -2209,27 +2818,30 @@ bool checkDependencyTypeCodec()
     selected.mangledName = "c_function";
     selected.cppCanonicalIdentity = "c_function|signature";
     selected.cppClangUsr = function.declaration.clangUsr;
-    std::vector<CppSemanticInventoryEntry> inventory{{{}, 2, 4, "x86_64-pc-windows-msvc",
-        function.declaration, selected}};
+    std::vector<CppSemanticInventoryEntry> inventory{
+        {{}, 2, 4, "x86_64-pc-windows-msvc", function.declaration, selected}};
     CDependencyFunctionSnapshot captured;
-    ok &= expect(captureCDependencyFunction(inventory, selected, 2, "header-digest", captured, error) &&
-        captured.linkSymbol == selected.mangledName && captured.declaration.clangUsr == selected.cppClangUsr,
-        "C dependency capture requires an explicitly selected function with matching provenance");
+    ok &=
+        expect(captureCDependencyFunction(inventory, selected, 2, "header-digest", captured, error) &&
+                   captured.linkSymbol == selected.mangledName && captured.declaration.clangUsr == selected.cppClangUsr,
+               "C dependency capture requires an explicitly selected function with matching provenance");
     captured.moduleName = "sentinel";
     ok &= expect(!captureCDependencyFunction(inventory, selected, 3, "header-digest", captured, error) &&
-        captured.moduleName == "sentinel", "C dependency capture rejects another reference without changing output");
+                     captured.moduleName == "sentinel",
+                 "C dependency capture rejects another reference without changing output");
     inventory.push_back(inventory.front());
     ok &= expect(!captureCDependencyFunction(inventory, selected, 2, "header-digest", captured, error) &&
-        captured.moduleName == "sentinel", "C dependency capture rejects ambiguous observations");
+                     captured.moduleName == "sentinel",
+                 "C dependency capture rejects ambiguous observations");
     std::vector<std::uint8_t> functionBytes;
     CDependencyFunctionSnapshot decoded;
     ok &= expect(encodeCDependencyFunction(function, functionBytes, error) &&
-        decodeCDependencyFunction(functionBytes, decoded, error) &&
-        decoded.declaration.clangUsr == function.declaration.clangUsr &&
-        decoded.declaration.returnType.ieeeBinary64 && decoded.declaration.parameters.size() == 1 &&
-        decoded.declaration.parameters[0].type.element &&
-        decoded.declaration.parameters[0].type.element->kind == CppTypeKind::Atomic,
-        "C dependency function round trip preserves identity, signature and atomic type");
+                     decodeCDependencyFunction(functionBytes, decoded, error) &&
+                     decoded.declaration.clangUsr == function.declaration.clangUsr &&
+                     decoded.declaration.returnType.ieeeBinary64 && decoded.declaration.parameters.size() == 1 &&
+                     decoded.declaration.parameters[0].type.element &&
+                     decoded.declaration.parameters[0].type.element->kind == CppTypeKind::Atomic,
+                 "C dependency function round trip preserves identity, signature and atomic type");
     auto cppFunction = function;
     cppFunction.linkSymbol = "?f@ns@@YAHH@Z";
     cppFunction.declaration.name = "f";
@@ -2240,12 +2852,12 @@ bool checkDependencyTypeCodec()
     std::vector<std::uint8_t> cppFunctionBytes;
     CDependencyFunctionSnapshot decodedCpp;
     ok &= expect(encodeCDependencyFunction(cppFunction, cppFunctionBytes, error) &&
-        decodeCDependencyFunction(cppFunctionBytes, decodedCpp, error) &&
-        decodedCpp.declaration.languageLinkage == CppLanguageLinkage::Cpp &&
-        decodedCpp.declaration.qualifiedName == "ns::f" &&
-        decodedCpp.declaration.externalSymbol == cppFunction.declaration.externalSymbol &&
-        decodedCpp.declaration.clangUsr == cppFunction.declaration.clangUsr,
-        "C++ dependency function round trip preserves linkage and qualified identity");
+                     decodeCDependencyFunction(cppFunctionBytes, decodedCpp, error) &&
+                     decodedCpp.declaration.languageLinkage == CppLanguageLinkage::Cpp &&
+                     decodedCpp.declaration.qualifiedName == "ns::f" &&
+                     decodedCpp.declaration.externalSymbol == cppFunction.declaration.externalSymbol &&
+                     decodedCpp.declaration.clangUsr == cppFunction.declaration.clangUsr,
+                 "C++ dependency function round trip preserves linkage and qualified identity");
     CDependencyCatalog methodCatalog;
     CDependencyCatalog::StaticMethod method;
     method.ownerIdentityKey = "Producer::ns.Widget";
@@ -2259,23 +2871,24 @@ bool checkDependencyTypeCodec()
     std::vector<std::uint8_t> methodBytes;
     CDependencyCatalog restoredMethods;
     ok &= expect(encodeCDependencyCatalog(methodCatalog, methodBytes, error) &&
-        decodeCDependencyCatalog(methodBytes, restoredMethods, error) &&
-        restoredMethods.staticMethods.size() == 1 &&
-        restoredMethods.staticMethods[0].ownerIdentityKey == method.ownerIdentityKey &&
-        restoredMethods.staticMethods[0].ownerClangUsr == method.ownerClangUsr &&
-        restoredMethods.staticMethods[0].function.declaration.parameters[0].objectSizeMode == 1 &&
-        restoredMethods.staticMethods[0].function.declaration.parameters[0].objectSizeDynamic,
-        "static method dependency preserves owner, identity and object size contract");
+                     decodeCDependencyCatalog(methodBytes, restoredMethods, error) &&
+                     restoredMethods.staticMethods.size() == 1 &&
+                     restoredMethods.staticMethods[0].ownerIdentityKey == method.ownerIdentityKey &&
+                     restoredMethods.staticMethods[0].ownerClangUsr == method.ownerClangUsr &&
+                     restoredMethods.staticMethods[0].function.declaration.parameters[0].objectSizeMode == 1 &&
+                     restoredMethods.staticMethods[0].function.declaration.parameters[0].objectSizeDynamic,
+                 "static method dependency preserves owner, identity and object size contract");
     auto combinedMethodCatalog = methodCatalog;
-    combinedMethodCatalog.enumerators.push_back({"Producer", "cpp-reference:0", "CAnonValue",
-        "c:@Ea@CAnonValue@CAnonValue", "builtin:int", 42});
+    combinedMethodCatalog.enumerators.push_back(
+        {"Producer", "cpp-reference:0", "CAnonValue", "c:@Ea@CAnonValue@CAnonValue", "builtin:int", 42});
     std::vector<std::uint8_t> combinedMethodBytes;
     CDependencyCatalog restoredCombinedMethods;
     ok &= expect(encodeCDependencyCatalog(combinedMethodCatalog, combinedMethodBytes, error) &&
-        decodeCDependencyCatalog(combinedMethodBytes, restoredCombinedMethods, error) &&
-        restoredCombinedMethods.enumerators.size() == 1 && restoredCombinedMethods.staticMethods.size() == 1 &&
-        restoredCombinedMethods.staticMethods[0].ownerClangUsr == method.ownerClangUsr,
-        "static methods and C enumerators coexist in one dependency catalogue");
+                     decodeCDependencyCatalog(combinedMethodBytes, restoredCombinedMethods, error) &&
+                     restoredCombinedMethods.enumerators.size() == 1 &&
+                     restoredCombinedMethods.staticMethods.size() == 1 &&
+                     restoredCombinedMethods.staticMethods[0].ownerClangUsr == method.ownerClangUsr,
+                 "static methods and C enumerators coexist in one dependency catalogue");
     auto instanceCatalog = combinedMethodCatalog;
     CDependencyCatalog::InstanceMethod instanceMethod;
     instanceMethod.method = method;
@@ -2283,13 +2896,14 @@ bool checkDependencyTypeCodec()
     instanceCatalog.instanceMethods.push_back(instanceMethod);
     std::vector<std::uint8_t> instanceBytes;
     CDependencyCatalog restoredInstance;
-    ok &= expect(encodeCDependencyCatalog(instanceCatalog, instanceBytes, error) &&
-        decodeCDependencyCatalog(instanceBytes, restoredInstance, error) &&
-        restoredInstance.enumerators.size() == 1 && restoredInstance.staticMethods.size() == 1 &&
-        restoredInstance.instanceMethods.size() == 1 && restoredInstance.instanceMethods[0].receiverConst &&
-        restoredInstance.instanceMethods[0].method.ownerClangUsr == method.ownerClangUsr &&
-        restoredInstance.instanceMethods[0].method.function.declaration.parameters[0].objectSizeDynamic,
-        "instance method receiver and size contract coexist with static methods and C enumerators");
+    ok &=
+        expect(encodeCDependencyCatalog(instanceCatalog, instanceBytes, error) &&
+                   decodeCDependencyCatalog(instanceBytes, restoredInstance, error) &&
+                   restoredInstance.enumerators.size() == 1 && restoredInstance.staticMethods.size() == 1 &&
+                   restoredInstance.instanceMethods.size() == 1 && restoredInstance.instanceMethods[0].receiverConst &&
+                   restoredInstance.instanceMethods[0].method.ownerClangUsr == method.ownerClangUsr &&
+                   restoredInstance.instanceMethods[0].method.function.declaration.parameters[0].objectSizeDynamic,
+               "instance method receiver and size contract coexist with static methods and C enumerators");
     auto onlyInstance = methodCatalog;
     onlyInstance.staticMethods.clear();
     instanceMethod.receiverConst = false;
@@ -2297,33 +2911,37 @@ bool checkDependencyTypeCodec()
     std::vector<std::uint8_t> onlyInstanceBytes;
     CDependencyCatalog restoredOnlyInstance;
     ok &= expect(encodeCDependencyCatalog(onlyInstance, onlyInstanceBytes, error) &&
-        decodeCDependencyCatalog(onlyInstanceBytes, restoredOnlyInstance, error) &&
-        restoredOnlyInstance.staticMethods.empty() && restoredOnlyInstance.instanceMethods.size() == 1 &&
-        !restoredOnlyInstance.instanceMethods[0].receiverConst,
-        "mutable instance receiver survives without a static method group");
+                     decodeCDependencyCatalog(onlyInstanceBytes, restoredOnlyInstance, error) &&
+                     restoredOnlyInstance.staticMethods.empty() && restoredOnlyInstance.instanceMethods.size() == 1 &&
+                     !restoredOnlyInstance.instanceMethods[0].receiverConst,
+                 "mutable instance receiver survives without a static method group");
     onlyInstanceBytes.pop_back();
     CDependencyCatalog unchangedInstances;
     unchangedInstances.instanceMethods.push_back(instanceMethod);
     ok &= expect(!decodeCDependencyCatalog(onlyInstanceBytes, unchangedInstances, error) &&
-        unchangedInstances.instanceMethods.size() == 1,
-        "truncated instance method dependency leaves output unchanged");
+                     unchangedInstances.instanceMethods.size() == 1,
+                 "truncated instance method dependency leaves output unchanged");
     auto invalidMethodCatalog = methodCatalog;
     invalidMethodCatalog.staticMethods[0].ownerClangUsr.clear();
     std::vector<std::uint8_t> unchangedMethod{42};
     ok &= expect(!encodeCDependencyCatalog(invalidMethodCatalog, unchangedMethod, error) &&
-        unchangedMethod == std::vector<std::uint8_t>{42},
-        "static method dependency rejects missing owner identity without changing output");
+                     unchangedMethod == std::vector<std::uint8_t>{42},
+                 "static method dependency rejects missing owner identity without changing output");
     invalidMethodCatalog = methodCatalog;
     invalidMethodCatalog.staticMethods.push_back(method);
     ok &= expect(!encodeCDependencyCatalog(invalidMethodCatalog, unchangedMethod, error),
-        "static method catalogue rejects duplicate dependencies");
-    if (!methodBytes.empty()) methodBytes.pop_back();
+                 "static method catalogue rejects duplicate dependencies");
+    if (!methodBytes.empty())
+    {
+        methodBytes.pop_back();
+    }
     CDependencyCatalog untouchedMethods;
     untouchedMethods.staticMethods.push_back(method);
     ok &= expect(!decodeCDependencyCatalog(methodBytes, untouchedMethods, error) &&
-        untouchedMethods.staticMethods.size() == 1,
-        "truncated static method catalogue leaves output unchanged");
+                     untouchedMethods.staticMethods.size() == 1,
+                 "truncated static method catalogue leaves output unchanged");
     for (std::uint8_t mode = 0; mode != 4; ++mode)
+    {
         for (bool dynamic : {false, true})
         {
             auto objectSizeFunction = cppFunction;
@@ -2332,18 +2950,19 @@ bool checkDependencyTypeCodec()
             std::vector<std::uint8_t> objectSizeBytes;
             CDependencyFunctionSnapshot objectSizeDecoded;
             ok &= expect(encodeCDependencyFunction(objectSizeFunction, objectSizeBytes, error) &&
-                decodeCDependencyFunction(objectSizeBytes, objectSizeDecoded, error) &&
-                objectSizeDecoded.declaration.parameters[0].objectSizeMode == mode &&
-                objectSizeDecoded.declaration.parameters[0].objectSizeDynamic == dynamic,
-                "C++ dependency retains object size mode and dynamic flag");
+                             decodeCDependencyFunction(objectSizeBytes, objectSizeDecoded, error) &&
+                             objectSizeDecoded.declaration.parameters[0].objectSizeMode == mode &&
+                             objectSizeDecoded.declaration.parameters[0].objectSizeDynamic == dynamic,
+                         "C++ dependency retains object size mode and dynamic flag");
             if (!objectSizeBytes.empty())
             {
                 objectSizeBytes.back() = 9;
                 CDependencyFunctionSnapshot rejected;
                 ok &= expect(!decodeCDependencyFunction(objectSizeBytes, rejected, error),
-                    "C++ dependency rejects an invalid object size mode");
+                             "C++ dependency rejects an invalid object size mode");
             }
         }
+    }
     auto fixedSizeFunction = cppFunction;
     fixedSizeFunction.declaration.callingConvention = "sysv_abi";
     fixedSizeFunction.declaration.hasPrototype = true;
@@ -2372,27 +2991,27 @@ bool checkDependencyTypeCodec()
     std::vector<std::uint8_t> fixedSizeBytes;
     CDependencyFunctionSnapshot fixedSizeDecoded;
     ok &= expect(encodeCDependencyFunction(fixedSizeFunction, fixedSizeBytes, error) &&
-        decodeCDependencyFunction(fixedSizeBytes, fixedSizeDecoded, error) &&
-        fixedSizeDecoded.declaration.abiPlan &&
-        fixedSizeDecoded.declaration.abiPlan->objectSizeAfter == std::vector<std::uint8_t>{1} &&
-        fixedSizeDecoded.declaration.abiPlan->physicalParameters.size() == 2,
-        "C++ dependency retains the fixed object size physical plan");
+                     decodeCDependencyFunction(fixedSizeBytes, fixedSizeDecoded, error) &&
+                     fixedSizeDecoded.declaration.abiPlan &&
+                     fixedSizeDecoded.declaration.abiPlan->objectSizeAfter == std::vector<std::uint8_t>{1} &&
+                     fixedSizeDecoded.declaration.abiPlan->physicalParameters.size() == 2,
+                 "C++ dependency retains the fixed object size physical plan");
     auto mismatchFixedSize = fixedSizeFunction;
     mismatchFixedSize.declaration.parameters[0].objectSizeMode.reset();
     std::vector<std::uint8_t> invalidFixedSizeBytes;
     ok &= expect(!encodeCDependencyFunction(mismatchFixedSize, invalidFixedSizeBytes, error),
-        "C++ dependency rejects a fixed object size plan without a matching attribute");
+                 "C++ dependency rejects a fixed object size plan without a matching attribute");
     auto corruptFixedPlan = std::make_shared<abi_plan::Plan>(*fixedSizePlan);
     corruptFixedPlan->physicalParameters[1].type.widthOrCount = 32;
     mismatchFixedSize = fixedSizeFunction;
     mismatchFixedSize.declaration.abiPlan = corruptFixedPlan;
     ok &= expect(!encodeCDependencyFunction(mismatchFixedSize, invalidFixedSizeBytes, error),
-        "C++ dependency rejects a fixed object size plan with an invalid physical width");
+                 "C++ dependency rejects a fixed object size plan with an invalid physical width");
     auto invalidDynamicSize = cppFunction;
     invalidDynamicSize.declaration.parameters[0].objectSizeDynamic = true;
     std::vector<std::uint8_t> invalidDynamicBytes;
     ok &= expect(!encodeCDependencyFunction(invalidDynamicSize, invalidDynamicBytes, error),
-        "C++ dependency rejects a dynamic object size without a mode");
+                 "C++ dependency rejects a dynamic object size without a mode");
     auto recordFunction = function;
     recordFunction.declaration.callingConvention = "sysv_abi";
     recordFunction.declaration.returnType = CppType{};
@@ -2420,18 +3039,24 @@ bool checkDependencyTypeCodec()
     std::vector<std::uint8_t> recordBytes;
     CDependencyFunctionSnapshot restoredRecord;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVThreeByteRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
-        "C dependency function round trip retains the supported SysV record plan");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVThreeByteRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
+                 "C dependency function round trip retains the supported SysV record plan");
     auto truncatedRecord = recordBytes;
-    if (!truncatedRecord.empty()) truncatedRecord.pop_back();
+    if (!truncatedRecord.empty())
+    {
+        truncatedRecord.pop_back();
+    }
     restoredRecord.moduleName = "sentinel";
     ok &= expect(!decodeCDependencyFunction(truncatedRecord, restoredRecord, error) &&
-        restoredRecord.moduleName == "sentinel", "truncated SysV record plan is rejected without changing output");
+                     restoredRecord.moduleName == "sentinel",
+                 "truncated SysV record plan is rejected without changing output");
     recordFunction.declaration.parameters[0].type.sizeBits = 32;
     std::vector<std::uint8_t> unchangedRecord{42};
     ok &= expect(!encodeCDependencyFunction(recordFunction, unchangedRecord, error) &&
-        unchangedRecord == std::vector<std::uint8_t>{42}, "SysV record plan rejects a conflicting C signature");
+                     unchangedRecord == std::vector<std::uint8_t>{42},
+                 "SysV record plan rejects a conflicting C signature");
     auto plan4 = std::make_shared<abi_plan::Plan>(*plan);
     plan4->physicalReturn.widthOrCount = 32;
     plan4->logicalReturn.coercion->widthOrCount = 32;
@@ -2439,10 +3064,11 @@ bool checkDependencyTypeCodec()
     plan4->physicalParameters[0].type.widthOrCount = 32;
     recordFunction.declaration.abiPlan = plan4;
     recordFunction.declaration.returnType.sizeBits = 32;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVSmallRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalReturn.widthOrCount == 32,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVSmallRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalReturn.widthOrCount == 32,
         "C dependency function retains a direct four-byte SysV record plan");
     auto twoSmallPlan = std::make_shared<abi_plan::Plan>(*plan4);
     auto secondLogical = twoSmallPlan->logicalParameters[0];
@@ -2451,28 +3077,31 @@ bool checkDependencyTypeCodec()
     twoSmallPlan->physicalParameters.push_back(twoSmallPlan->physicalParameters[0]);
     recordFunction.declaration.abiPlan = twoSmallPlan;
     recordFunction.declaration.parameters.push_back(recordFunction.declaration.parameters[0]);
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVTwoSmallRecordsRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVTwoSmallRecordsRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
         "C dependency function retains two direct record arguments");
     auto heteroPlan = std::make_shared<abi_plan::Plan>(*twoSmallPlan);
     heteroPlan->logicalParameters[1].coercion->widthOrCount = 64;
     heteroPlan->physicalParameters[1].type.widthOrCount = 64;
     recordFunction.declaration.abiPlan = heteroPlan;
     recordFunction.declaration.parameters[1].type.sizeBits = 64;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVSmallRecordsRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalParameters[1].type.widthOrCount == 64,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVSmallRecordsRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalParameters[1].type.widthOrCount == 64,
         "C dependency function retains direct record arguments of different sizes");
     recordFunction.declaration.parameters[1].type.sizeBits = 32;
     const auto savedSecondType = recordFunction.declaration.parameters[1].type;
     recordFunction.declaration.parameters[1].type.kind = CppTypeKind::SignedInteger;
     recordFunction.declaration.abiPlan = twoSmallPlan;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.parameters[1].type.kind == CppTypeKind::SignedInteger &&
-        abi_plan::isSysVSmallRecordsRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            restoredRecord.declaration.parameters[1].type.kind == CppTypeKind::SignedInteger &&
+            abi_plan::isSysVSmallRecordsRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
         "C dependency function retains a record and an integer argument");
     recordFunction.declaration.parameters[1].type = savedSecondType;
     auto scalarFloatPlan = std::make_shared<abi_plan::Plan>(*twoSmallPlan);
@@ -2481,24 +3110,27 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters[1].type.kind = CppTypeKind::Floating;
     recordFunction.declaration.abiPlan = scalarFloatPlan;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.abiPlan->physicalParameters[1].type.kind == abi_plan::TypeKind::Float,
-        "C dependency function retains a record and a float argument");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[1].type.kind == abi_plan::TypeKind::Float,
+                 "C dependency function retains a record and a float argument");
     scalarFloatPlan->logicalParameters[1].coercion = abi_plan::Type{abi_plan::TypeKind::Double};
     scalarFloatPlan->physicalParameters[1].type = abi_plan::Type{abi_plan::TypeKind::Double};
     recordFunction.declaration.parameters[1].type.sizeBits = 64;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.abiPlan->physicalParameters[1].type.kind == abi_plan::TypeKind::Double,
-        "C dependency function retains a record and a double argument");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[1].type.kind == abi_plan::TypeKind::Double,
+                 "C dependency function retains a record and a double argument");
     recordFunction.declaration.parameters[1].type = savedSecondType;
     recordFunction.declaration.abiPlan = twoSmallPlan;
     const auto savedFirstType = recordFunction.declaration.parameters[0].type;
     recordFunction.declaration.parameters[0].type.kind = CppTypeKind::SignedInteger;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.parameters[0].type.kind == CppTypeKind::SignedInteger &&
-        abi_plan::isSysVSmallRecordsRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            restoredRecord.declaration.parameters[0].type.kind == CppTypeKind::SignedInteger &&
+            abi_plan::isSysVSmallRecordsRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
         "C dependency function retains an integer and a record argument");
     recordFunction.declaration.parameters[0].type = savedFirstType;
     auto firstFloatPlan = std::make_shared<abi_plan::Plan>(*twoSmallPlan);
@@ -2507,16 +3139,18 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters[0].type.kind = CppTypeKind::Floating;
     recordFunction.declaration.abiPlan = firstFloatPlan;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.abiPlan->physicalParameters[0].type.kind == abi_plan::TypeKind::Float,
-        "C dependency function retains a float and a record argument");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[0].type.kind == abi_plan::TypeKind::Float,
+                 "C dependency function retains a float and a record argument");
     firstFloatPlan->logicalParameters[0].coercion = abi_plan::Type{abi_plan::TypeKind::Double};
     firstFloatPlan->physicalParameters[0].type = abi_plan::Type{abi_plan::TypeKind::Double};
     recordFunction.declaration.parameters[0].type.sizeBits = 64;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.abiPlan->physicalParameters[0].type.kind == abi_plan::TypeKind::Double,
-        "C dependency function retains a double and a record argument");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[0].type.kind == abi_plan::TypeKind::Double,
+                 "C dependency function retains a double and a record argument");
     firstFloatPlan->logicalParameters[0].coercion = abi_plan::Type{abi_plan::TypeKind::Float};
     firstFloatPlan->physicalParameters[0].type = abi_plan::Type{abi_plan::TypeKind::Float};
     auto thirdFloat = firstFloatPlan->logicalParameters[0];
@@ -2526,10 +3160,11 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters[0].type.sizeBits = 32;
     recordFunction.declaration.parameters.push_back(recordFunction.declaration.parameters[0]);
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.abiPlan->physicalParameters.size() == 3 &&
-        restoredRecord.declaration.abiPlan->physicalParameters[2].type.kind == abi_plan::TypeKind::Float,
-        "C dependency function retains two floats and a record argument");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     restoredRecord.declaration.abiPlan->physicalParameters.size() == 3 &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[2].type.kind == abi_plan::TypeKind::Float,
+                 "C dependency function retains two floats and a record argument");
     for (std::size_t i = 3; i < 10; ++i)
     {
         auto logical = firstFloatPlan->logicalParameters[0];
@@ -2547,10 +3182,11 @@ bool checkDependencyTypeCodec()
         recordFunction.declaration.parameters.push_back(parameter);
     }
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.abiPlan->physicalParameters.size() == 10 &&
-        restoredRecord.declaration.abiPlan->physicalParameters[8].type.kind == abi_plan::TypeKind::Double,
-        "C dependency function retains mixed floating arguments beyond register capacity");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     restoredRecord.declaration.abiPlan->physicalParameters.size() == 10 &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[8].type.kind == abi_plan::TypeKind::Double,
+                 "C dependency function retains mixed floating arguments beyond register capacity");
     recordFunction.declaration.parameters.resize(3);
     recordFunction.declaration.parameters.pop_back();
     recordFunction.declaration.parameters[0].type = savedFirstType;
@@ -2565,21 +3201,27 @@ bool checkDependencyTypeCodec()
         recordFunction.declaration.parameters.push_back(recordFunction.declaration.parameters[0]);
     }
     recordFunction.declaration.abiPlan = eightPlan;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVSmallRecordsRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->logicalParameters.size() == 8,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVSmallRecordsRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->logicalParameters.size() == 8,
         "C dependency function retains eight direct record arguments");
     for (const auto index : {2U, 4U, 6U})
+    {
         recordFunction.declaration.parameters[index].type.kind = CppTypeKind::SignedInteger;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.parameters[6].type.kind == CppTypeKind::SignedInteger &&
-        abi_plan::isSysVSmallRecordsRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->logicalParameters.size() == 8,
+    }
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            restoredRecord.declaration.parameters[6].type.kind == CppTypeKind::SignedInteger &&
+            abi_plan::isSysVSmallRecordsRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->logicalParameters.size() == 8,
         "C dependency function retains eight mixed record and integer arguments");
     for (const auto index : {2U, 4U, 6U})
+    {
         recordFunction.declaration.parameters[index].type.kind = CppTypeKind::Record;
+    }
     recordFunction.declaration.parameters.resize(2);
     recordFunction.declaration.parameters.pop_back();
     for (const std::uint64_t bits : {8U, 16U, 40U, 48U, 56U, 64U})
@@ -2592,10 +3234,11 @@ bool checkDependencyTypeCodec()
         recordFunction.declaration.abiPlan = smallPlan;
         recordFunction.declaration.returnType.sizeBits = bits;
         recordFunction.declaration.parameters[0].type.sizeBits = bits;
-        ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            restoredRecord.declaration.abiPlan->physicalReturn.widthOrCount == bits &&
-            abi_plan::isSysVSmallRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
+        ok &= expect(
+            encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+                decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+                restoredRecord.declaration.abiPlan->physicalReturn.widthOrCount == bits &&
+                abi_plan::isSysVSmallRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
             "C dependency function retains a small SysV record plan");
     }
     auto pairPlan = std::make_shared<abi_plan::Plan>(*plan4);
@@ -2611,9 +3254,10 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.abiPlan = pairPlan;
     recordFunction.declaration.returnType.sizeBits = 128;
     recordFunction.declaration.parameters[0].type.sizeBits = 128;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVTwoI64RecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVTwoI64RecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
         "C dependency function retains a two-piece SysV record plan");
     auto pairScalarPlan = std::make_shared<abi_plan::Plan>(*pairPlan);
     auto scalarParameter = recordFunction.declaration.parameters[0];
@@ -2625,20 +3269,26 @@ bool checkDependencyTypeCodec()
         scalar.passing = abi_plan::Passing::Direct;
         scalar.firstPhysical = i + 2;
         scalar.physicalCount = 1;
-        scalar.coercion = i == 0 ? abi_plan::Type{abi_plan::TypeKind::Integer, 32} : abi_plan::Type{abi_plan::TypeKind::Float};
+        scalar.coercion =
+            i == 0 ? abi_plan::Type{abi_plan::TypeKind::Integer, 32} : abi_plan::Type{abi_plan::TypeKind::Float};
         pairScalarPlan->logicalParameters.push_back(scalar);
         abi_plan::PhysicalParameter physical;
         physical.type = *scalar.coercion;
         pairScalarPlan->physicalParameters.push_back(physical);
-        if (i == 1) scalarParameter.type.kind = CppTypeKind::Floating;
+        if (i == 1)
+        {
+            scalarParameter.type.kind = CppTypeKind::Floating;
+        }
         recordFunction.declaration.parameters.push_back(scalarParameter);
     }
     recordFunction.declaration.abiPlan = pairScalarPlan;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVTwoIntegerRecordWithScalars(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->logicalParameters[2].firstPhysical == 3,
-        "C dependency function retains a two-piece record and scalar arguments");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVTwoIntegerRecordWithScalars(*restoredRecord.declaration.abiPlan,
+                                                                 recordFunction.linkSymbol) &&
+                     restoredRecord.declaration.abiPlan->logicalParameters[2].firstPhysical == 3,
+                 "C dependency function retains a two-piece record and scalar arguments");
     recordFunction.declaration.parameters.resize(1);
     auto twoPairPlan = std::make_shared<abi_plan::Plan>(*pairPlan);
     auto secondPair = twoPairPlan->logicalParameters[0];
@@ -2660,10 +3310,12 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters.push_back(scalarParameter);
     recordFunction.declaration.abiPlan = twoPairPlan;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVTwoIntegerRecordWithScalars(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->logicalParameters[2].firstPhysical == 4,
-        "C dependency function retains two two-piece records and an integer argument");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVTwoIntegerRecordWithScalars(*restoredRecord.declaration.abiPlan,
+                                                                 recordFunction.linkSymbol) &&
+                     restoredRecord.declaration.abiPlan->logicalParameters[2].firstPhysical == 4,
+                 "C dependency function retains two two-piece records and an integer argument");
     auto differentPairPlan = std::make_shared<abi_plan::Plan>(*twoPairPlan);
     differentPairPlan->physicalReturn.elements[1].widthOrCount = 32;
     differentPairPlan->logicalReturn.coercion->elements[1].widthOrCount = 32;
@@ -2673,11 +3325,13 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters[0].type.sizeBits = 96;
     recordFunction.declaration.abiPlan = differentPairPlan;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVTwoIntegerRecordWithScalars(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalParameters[1].type.widthOrCount == 32 &&
-        restoredRecord.declaration.abiPlan->physicalParameters[3].type.widthOrCount == 64,
-        "C dependency function retains two-piece records of different sizes");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVTwoIntegerRecordWithScalars(*restoredRecord.declaration.abiPlan,
+                                                                 recordFunction.linkSymbol) &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[1].type.widthOrCount == 32 &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[3].type.widthOrCount == 64,
+                 "C dependency function retains two-piece records of different sizes");
     auto scalarFirstPlan = std::make_shared<abi_plan::Plan>(*differentPairPlan);
     std::rotate(scalarFirstPlan->logicalParameters.begin(), scalarFirstPlan->logicalParameters.end() - 1,
                 scalarFirstPlan->logicalParameters.end());
@@ -2690,11 +3344,13 @@ bool checkDependencyTypeCodec()
                 recordFunction.declaration.parameters.end());
     recordFunction.declaration.abiPlan = scalarFirstPlan;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVTwoIntegerRecordWithScalars(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->logicalParameters[1].firstPhysical == 1 &&
-        restoredRecord.declaration.abiPlan->logicalParameters[2].firstPhysical == 3,
-        "C dependency function retains a scalar before two records");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVTwoIntegerRecordWithScalars(*restoredRecord.declaration.abiPlan,
+                                                                 recordFunction.linkSymbol) &&
+                     restoredRecord.declaration.abiPlan->logicalParameters[1].firstPhysical == 1 &&
+                     restoredRecord.declaration.abiPlan->logicalParameters[2].firstPhysical == 3,
+                 "C dependency function retains a scalar before two records");
     std::rotate(recordFunction.declaration.parameters.begin(), recordFunction.declaration.parameters.begin() + 1,
                 recordFunction.declaration.parameters.end());
     auto pairSmallPlan = std::make_shared<abi_plan::Plan>(*differentPairPlan);
@@ -2706,11 +3362,13 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters[1].type.sizeBits = 32;
     recordFunction.declaration.abiPlan = pairSmallPlan;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVTwoIntegerRecordWithScalars(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->logicalParameters[1].physicalCount == 1 &&
-        restoredRecord.declaration.abiPlan->logicalParameters[2].firstPhysical == 3,
-        "C dependency function retains records passed in one and two pieces");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVTwoIntegerRecordWithScalars(*restoredRecord.declaration.abiPlan,
+                                                                 recordFunction.linkSymbol) &&
+                     restoredRecord.declaration.abiPlan->logicalParameters[1].physicalCount == 1 &&
+                     restoredRecord.declaration.abiPlan->logicalParameters[2].firstPhysical == 3,
+                 "C dependency function retains records passed in one and two pieces");
     recordFunction.declaration.returnType.sizeBits = 128;
     recordFunction.declaration.parameters[0].type.sizeBits = 128;
     recordFunction.declaration.parameters.resize(1);
@@ -2725,10 +3383,12 @@ bool checkDependencyTypeCodec()
         recordFunction.declaration.returnType.sizeBits = 64 + bits;
         recordFunction.declaration.parameters[0].type.sizeBits = 64 + bits;
         ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            abi_plan::isSysVTwoIntegerRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-            restoredRecord.declaration.abiPlan->physicalReturn.elements[1].widthOrCount == bits,
-            "C dependency function retains the second piece width");
+                         decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                         restoredRecord.declaration.abiPlan &&
+                         abi_plan::isSysVTwoIntegerRecordRoundTrip(*restoredRecord.declaration.abiPlan,
+                                                                   recordFunction.linkSymbol) &&
+                         restoredRecord.declaration.abiPlan->physicalReturn.elements[1].widthOrCount == bits,
+                     "C dependency function retains the second piece width");
     }
     auto indirectPlan = std::make_shared<abi_plan::Plan>();
     indirectPlan->symbol = recordFunction.linkSymbol;
@@ -2761,9 +3421,10 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.returnType.alignmentBits = 8;
     recordFunction.declaration.parameters[0].type.sizeBits = 192;
     recordFunction.declaration.parameters[0].type.alignmentBits = 8;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVIndirectRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVIndirectRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
         "C dependency function retains the indirect SysV record plan");
     auto indirectMixedPlan = std::make_shared<abi_plan::Plan>(*indirectPlan);
     indirectMixedPlan->logicalParameters.clear();
@@ -2787,7 +3448,8 @@ bool checkDependencyTypeCodec()
         else
         {
             logical.passing = abi_plan::Passing::Direct;
-            logical.coercion = i == 0 ? abi_plan::Type{abi_plan::TypeKind::Float} : abi_plan::Type{abi_plan::TypeKind::Integer, 32};
+            logical.coercion =
+                i == 0 ? abi_plan::Type{abi_plan::TypeKind::Float} : abi_plan::Type{abi_plan::TypeKind::Integer, 32};
             physical.type = *logical.coercion;
             parameter.type.kind = i == 0 ? CppTypeKind::Floating : CppTypeKind::SignedInteger;
             parameter.type.sizeBits = 32;
@@ -2798,11 +3460,13 @@ bool checkDependencyTypeCodec()
     }
     recordFunction.declaration.abiPlan = indirectMixedPlan;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalParameters[2].byValue &&
-        restoredRecord.declaration.abiPlan->physicalParameters[4].byValue,
-        "C dependency function retains two indirect records mixed with scalars");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan,
+                                                                 recordFunction.linkSymbol) &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[2].byValue &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[4].byValue,
+                 "C dependency function retains two indirect records mixed with scalars");
     auto differentIndirectPlan = std::make_shared<abi_plan::Plan>(*indirectMixedPlan);
     differentIndirectPlan->logicalReturn.alignment = 4;
     differentIndirectPlan->physicalParameters[0].alignment = 4;
@@ -2814,12 +3478,14 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters[3].type.alignmentBits = 128;
     recordFunction.declaration.abiPlan = differentIndirectPlan;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->logicalReturn.alignment == 4 &&
-        restoredRecord.declaration.abiPlan->physicalParameters[2].alignment == 8 &&
-        restoredRecord.declaration.abiPlan->physicalParameters[4].alignment == 16,
-        "C dependency function retains different indirect record sizes and alignments");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan,
+                                                                 recordFunction.linkSymbol) &&
+                     restoredRecord.declaration.abiPlan->logicalReturn.alignment == 4 &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[2].alignment == 8 &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[4].alignment == 16,
+                 "C dependency function retains different indirect record sizes and alignments");
     auto directIndirectPlan = std::make_shared<abi_plan::Plan>(*differentIndirectPlan);
     directIndirectPlan->logicalParameters[1].passing = abi_plan::Passing::Direct;
     directIndirectPlan->logicalParameters[1].byValue = false;
@@ -2831,11 +3497,13 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters[1].type.alignmentBits = 32;
     recordFunction.declaration.abiPlan = directIndirectPlan;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->logicalParameters[1].passing == abi_plan::Passing::Direct &&
-        restoredRecord.declaration.abiPlan->physicalParameters[4].byValue,
-        "C dependency function retains direct and indirect record arguments");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan,
+                                                                 recordFunction.linkSymbol) &&
+                     restoredRecord.declaration.abiPlan->logicalParameters[1].passing == abi_plan::Passing::Direct &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[4].byValue,
+                 "C dependency function retains direct and indirect record arguments");
     auto pairIndirectPlan = std::make_shared<abi_plan::Plan>(*directIndirectPlan);
     abi_plan::Type directPair;
     directPair.kind = abi_plan::TypeKind::Structure;
@@ -2851,22 +3519,26 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters[1].type.sizeBits = 96;
     recordFunction.declaration.abiPlan = pairIndirectPlan;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->logicalParameters[1].physicalCount == 2 &&
-        restoredRecord.declaration.abiPlan->physicalParameters[5].byValue,
-        "C dependency function retains a direct two-piece record and an indirect record");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan,
+                                                                 recordFunction.linkSymbol) &&
+                     restoredRecord.declaration.abiPlan->logicalParameters[1].physicalCount == 2 &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[5].byValue,
+                 "C dependency function retains a direct two-piece record and an indirect record");
     auto mixedIndirectPlan = std::make_shared<abi_plan::Plan>(*pairIndirectPlan);
     mixedIndirectPlan->logicalParameters[1].coercion->elements[0] = abi_plan::Type{abi_plan::TypeKind::Double};
     mixedIndirectPlan->physicalParameters[2].type = abi_plan::Type{abi_plan::TypeKind::Double};
     recordFunction.declaration.parameters[1].type.sizeBits = 128;
     recordFunction.declaration.parameters[1].type.alignmentBits = 64;
     recordFunction.declaration.abiPlan = mixedIndirectPlan;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalParameters[2].type.kind == abi_plan::TypeKind::Double &&
-        restoredRecord.declaration.abiPlan->physicalParameters[3].type.widthOrCount == 32,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan,
+                                                        recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalParameters[2].type.kind == abi_plan::TypeKind::Double &&
+            restoredRecord.declaration.abiPlan->physicalParameters[3].type.widthOrCount == 32,
         "C dependency function retains mixed direct pieces and an indirect record");
     const auto savedPackedReturnType = recordFunction.declaration.returnType;
     const auto savedPackedArgumentType = recordFunction.declaration.parameters[3].type;
@@ -2881,22 +3553,29 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters[3].type.alignmentBits = 8;
     recordFunction.declaration.abiPlan = packedIndirectPlan;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.abiPlan->logicalReturn.alignment == 1 &&
-        restoredRecord.declaration.abiPlan->logicalParameters[3].passing == abi_plan::Passing::Indirect &&
-        restoredRecord.declaration.abiPlan->physicalParameters[5].byValue &&
-        restoredRecord.declaration.abiPlan->physicalParameters[5].alignment == 8,
-        "C dependency function retains a small indirect record and indirect return");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     restoredRecord.declaration.abiPlan->logicalReturn.alignment == 1 &&
+                     restoredRecord.declaration.abiPlan->logicalParameters[3].passing == abi_plan::Passing::Indirect &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[5].byValue &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[5].alignment == 8,
+                 "C dependency function retains a small indirect record and indirect return");
     auto invalidSmallIndirectBytes = recordBytes;
-    if (!invalidSmallIndirectBytes.empty()) invalidSmallIndirectBytes.back() = 2;
+    if (!invalidSmallIndirectBytes.empty())
+    {
+        invalidSmallIndirectBytes.back() = 2;
+    }
     ok &= expect(!invalidSmallIndirectBytes.empty() &&
-        !decodeCDependencyFunction(invalidSmallIndirectBytes, restoredRecord, error),
-        "C dependency function rejects a conflicting small indirect descriptor");
+                     !decodeCDependencyFunction(invalidSmallIndirectBytes, restoredRecord, error),
+                 "C dependency function rejects a conflicting small indirect descriptor");
     recordFunction.declaration.returnType = savedPackedReturnType;
     recordFunction.declaration.parameters[3].type = savedPackedArgumentType;
     auto directPairReturnPlan = std::make_shared<abi_plan::Plan>(*mixedIndirectPlan);
     directPairReturnPlan->physicalParameters.erase(directPairReturnPlan->physicalParameters.begin());
-    for (auto& logical : directPairReturnPlan->logicalParameters) --logical.firstPhysical;
+    for (auto& logical : directPairReturnPlan->logicalParameters)
+    {
+        --logical.firstPhysical;
+    }
     directPairReturnPlan->physicalReturn = *directPairReturnPlan->logicalParameters[1].coercion;
     directPairReturnPlan->logicalReturn = {};
     directPairReturnPlan->logicalReturn.passing = abi_plan::Passing::Direct;
@@ -2905,26 +3584,29 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.returnType.sizeBits = 128;
     recordFunction.declaration.returnType.alignmentBits = 64;
     recordFunction.declaration.abiPlan = directPairReturnPlan;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVDirectPairReturnWithArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind == abi_plan::TypeKind::Double &&
-        restoredRecord.declaration.abiPlan->physicalReturn.elements[1].widthOrCount == 32 &&
-        restoredRecord.declaration.abiPlan->physicalParameters[4].byValue,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVDirectPairReturnWithArguments(*restoredRecord.declaration.abiPlan,
+                                                          recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind == abi_plan::TypeKind::Double &&
+            restoredRecord.declaration.abiPlan->physicalReturn.elements[1].widthOrCount == 32 &&
+            restoredRecord.declaration.abiPlan->physicalParameters[4].byValue,
         "C dependency function retains a direct mixed pair return and indirect argument");
     for (unsigned width : {8u, 16u, 32u})
     {
         auto integerPairPlan = std::make_shared<abi_plan::Plan>(*directPairReturnPlan);
-        integerPairPlan->physicalReturn.elements = {
-            abi_plan::Type{abi_plan::TypeKind::Integer, 64}, abi_plan::Type{abi_plan::TypeKind::Integer, width}};
+        integerPairPlan->physicalReturn.elements = {abi_plan::Type{abi_plan::TypeKind::Integer, 64},
+                                                    abi_plan::Type{abi_plan::TypeKind::Integer, width}};
         integerPairPlan->logicalReturn.coercion = integerPairPlan->physicalReturn;
         recordFunction.declaration.abiPlan = integerPairPlan;
         ok &= expect(abi_plan::isSysVDirectPairLayout(integerPairPlan->physicalReturn, 128, 64) &&
-            !abi_plan::isSysVDirectPairLayout(integerPairPlan->physicalReturn, 128, 32) &&
-            encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            restoredRecord.declaration.abiPlan->physicalReturn.elements[1].widthOrCount == width,
-            "C dependency function retains a padded integer pair return");
+                         !abi_plan::isSysVDirectPairLayout(integerPairPlan->physicalReturn, 128, 32) &&
+                         encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+                         decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                         restoredRecord.declaration.abiPlan &&
+                         restoredRecord.declaration.abiPlan->physicalReturn.elements[1].widthOrCount == width,
+                     "C dependency function retains a padded integer pair return");
     }
     auto vectorPairReturnPlan = std::make_shared<abi_plan::Plan>(*directPairReturnPlan);
     abi_plan::Type returnedVector{abi_plan::TypeKind::Vector, 2};
@@ -2933,77 +3615,93 @@ bool checkDependencyTypeCodec()
     vectorPairReturnPlan->logicalReturn.coercion = vectorPairReturnPlan->physicalReturn;
     recordFunction.declaration.returnType.alignmentBits = 32;
     recordFunction.declaration.abiPlan = vectorPairReturnPlan;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind == abi_plan::TypeKind::Vector &&
-        restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind == abi_plan::TypeKind::Vector,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind == abi_plan::TypeKind::Vector &&
+            restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind == abi_plan::TypeKind::Vector,
         "C dependency function retains both vector return pieces with indirect argument");
     for (unsigned variant = 0; variant < 7; ++variant)
     {
         auto paddedPlan = std::make_shared<abi_plan::Plan>(*directPairReturnPlan);
         const bool vectorFirst = variant >= 5;
         const bool integerFirst = variant < 3;
-        const unsigned width = integerFirst ? (variant == 0 ? 8 : variant == 1 ? 16 : 32) :
-            (variant == 3 || variant == 5 ? 8 : 16);
+        const unsigned width = integerFirst ? (variant == 0   ? 8
+                                               : variant == 1 ? 16
+                                                              : 32)
+                                            : (variant == 3 || variant == 5 ? 8 : 16);
         const abi_plan::Type integerPiece{abi_plan::TypeKind::Integer, width};
         const abi_plan::Type doublePiece{abi_plan::TypeKind::Double};
-        paddedPlan->physicalReturn.elements = integerFirst ? std::vector<abi_plan::Type>{integerPiece, doublePiece} :
-            std::vector<abi_plan::Type>{vectorFirst ? returnedVector : doublePiece, integerPiece};
+        paddedPlan->physicalReturn.elements =
+            integerFirst ? std::vector<abi_plan::Type>{integerPiece, doublePiece}
+                         : std::vector<abi_plan::Type>{vectorFirst ? returnedVector : doublePiece, integerPiece};
         paddedPlan->logicalReturn.coercion = paddedPlan->physicalReturn;
         recordFunction.declaration.returnType.sizeBits = vectorFirst ? 96 : 128;
         recordFunction.declaration.returnType.alignmentBits = vectorFirst ? 32 : 64;
         recordFunction.declaration.abiPlan = paddedPlan;
-        ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            restoredRecord.declaration.abiPlan->physicalReturn.elements[integerFirst ? 0 : 1].widthOrCount == width,
+        ok &= expect(
+            encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+                decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+                restoredRecord.declaration.abiPlan->physicalReturn.elements[integerFirst ? 0 : 1].widthOrCount == width,
             "C dependency function retains padded integer and floating return pieces");
         ok &= expect(!abi_plan::isSysVDirectPairLayout(paddedPlan->physicalReturn, 64, vectorFirst ? 32 : 64),
-            "padded SysV pair rejects a record smaller than its second piece");
+                     "padded SysV pair rejects a record smaller than its second piece");
     }
     for (unsigned variant = 0; variant < 4; ++variant)
     {
         auto alignedPlan = std::make_shared<abi_plan::Plan>(*directPairReturnPlan);
         const abi_plan::Type floatPiece{abi_plan::TypeKind::Float};
         const abi_plan::Type integerPiece{abi_plan::TypeKind::Integer, 64};
-        alignedPlan->physicalReturn.elements = variant == 0 ? std::vector<abi_plan::Type>{floatPiece, integerPiece} :
-            variant == 1 ? std::vector<abi_plan::Type>{integerPiece, floatPiece} :
-            variant == 2 ? std::vector<abi_plan::Type>{floatPiece, returnedVector} :
-                           std::vector<abi_plan::Type>{returnedVector, floatPiece};
+        alignedPlan->physicalReturn.elements = variant == 0   ? std::vector<abi_plan::Type>{floatPiece, integerPiece}
+                                               : variant == 1 ? std::vector<abi_plan::Type>{integerPiece, floatPiece}
+                                               : variant == 2 ? std::vector<abi_plan::Type>{floatPiece, returnedVector}
+                                                              : std::vector<abi_plan::Type>{returnedVector, floatPiece};
         alignedPlan->logicalReturn.coercion = alignedPlan->physicalReturn;
         recordFunction.declaration.returnType.sizeBits = 128;
         recordFunction.declaration.returnType.alignmentBits = 64;
         recordFunction.declaration.abiPlan = alignedPlan;
         ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind == alignedPlan->physicalReturn.elements[0].kind &&
-            restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind == alignedPlan->physicalReturn.elements[1].kind,
-            "C dependency function retains aligned float and integer or vector pieces");
+                         decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                         restoredRecord.declaration.abiPlan &&
+                         restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind ==
+                             alignedPlan->physicalReturn.elements[0].kind &&
+                         restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind ==
+                             alignedPlan->physicalReturn.elements[1].kind,
+                     "C dependency function retains aligned float and integer or vector pieces");
     }
     for (unsigned variant = 0; variant < 5; ++variant)
     {
         auto singleReturnPlan = std::make_shared<abi_plan::Plan>(*directPairReturnPlan);
-        singleReturnPlan->physicalReturn = variant == 0 ? abi_plan::Type{abi_plan::TypeKind::Integer, 24} :
-            variant == 1 ? abi_plan::Type{abi_plan::TypeKind::Float} : variant == 2 ? returnedVector :
-            abi_plan::Type{abi_plan::TypeKind::Integer, variant == 3 ? 32U : 64U};
+        singleReturnPlan->physicalReturn = variant == 0   ? abi_plan::Type{abi_plan::TypeKind::Integer, 24}
+                                           : variant == 1 ? abi_plan::Type{abi_plan::TypeKind::Float}
+                                           : variant == 2
+                                               ? returnedVector
+                                               : abi_plan::Type{abi_plan::TypeKind::Integer, variant == 3 ? 32U : 64U};
         singleReturnPlan->logicalReturn.coercion = singleReturnPlan->physicalReturn;
         recordFunction.declaration.returnType.sizeBits = variant == 0 ? 24 : variant == 1 || variant == 3 ? 32 : 64;
         recordFunction.declaration.returnType.alignmentBits = variant == 0 ? 8 : variant == 4 ? 64 : 32;
         recordFunction.declaration.abiPlan = singleReturnPlan;
-        ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            abi_plan::isSysVDirectSingleReturnWithArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-            restoredRecord.declaration.abiPlan->physicalReturn.kind == singleReturnPlan->physicalReturn.kind &&
-            restoredRecord.declaration.abiPlan->physicalReturn.widthOrCount == singleReturnPlan->physicalReturn.widthOrCount,
+        ok &= expect(
+            encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+                decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+                abi_plan::isSysVDirectSingleReturnWithArguments(*restoredRecord.declaration.abiPlan,
+                                                                recordFunction.linkSymbol) &&
+                restoredRecord.declaration.abiPlan->physicalReturn.kind == singleReturnPlan->physicalReturn.kind &&
+                restoredRecord.declaration.abiPlan->physicalReturn.widthOrCount ==
+                    singleReturnPlan->physicalReturn.widthOrCount,
             "C dependency function retains a single direct record return with indirect argument");
     }
     auto invalidPairReturn = *directPairReturnPlan;
     invalidPairReturn.logicalReturn.coercion->elements[1].widthOrCount = 64;
     ok &= expect(!abi_plan::isSysVDirectPairReturnWithArguments(invalidPairReturn, recordFunction.linkSymbol),
-        "SysV record plan rejects inconsistent direct return pieces");
+                 "SysV record plan rejects inconsistent direct return pieces");
     recordFunction.declaration.returnType = originalIndirectReturnType;
     auto scalarReturnPlan = std::make_shared<abi_plan::Plan>(*mixedIndirectPlan);
     scalarReturnPlan->physicalParameters.erase(scalarReturnPlan->physicalParameters.begin());
-    for (auto& logical : scalarReturnPlan->logicalParameters) --logical.firstPhysical;
+    for (auto& logical : scalarReturnPlan->logicalParameters)
+    {
+        --logical.firstPhysical;
+    }
     scalarReturnPlan->physicalReturn = abi_plan::Type{abi_plan::TypeKind::Integer, 32};
     scalarReturnPlan->logicalReturn = {};
     scalarReturnPlan->logicalReturn.passing = abi_plan::Passing::Direct;
@@ -3014,11 +3712,13 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.returnType.alignmentBits = 32;
     const auto scalarReturnType = recordFunction.declaration.returnType;
     recordFunction.declaration.abiPlan = scalarReturnPlan;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVScalarReturnWithRecordArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalParameters[1].type.kind == abi_plan::TypeKind::Double &&
-        restoredRecord.declaration.abiPlan->physicalParameters[4].byValue,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVScalarReturnWithRecordArguments(*restoredRecord.declaration.abiPlan,
+                                                            recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalParameters[1].type.kind == abi_plan::TypeKind::Double &&
+            restoredRecord.declaration.abiPlan->physicalParameters[4].byValue,
         "C dependency function retains scalar return and direct and indirect record arguments");
     auto packedScalarPlan = std::make_shared<abi_plan::Plan>(*scalarReturnPlan);
     packedScalarPlan->logicalParameters[3].alignment = 8;
@@ -3027,10 +3727,11 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters[3].type.alignmentBits = 8;
     recordFunction.declaration.abiPlan = packedScalarPlan;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.abiPlan->logicalParameters[3].passing == abi_plan::Passing::Indirect &&
-        restoredRecord.declaration.abiPlan->physicalParameters[4].byValue,
-        "C dependency function retains a small indirect argument with scalar return");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     restoredRecord.declaration.abiPlan->logicalParameters[3].passing == abi_plan::Passing::Indirect &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[4].byValue,
+                 "C dependency function retains a small indirect argument with scalar return");
     recordFunction.declaration.parameters[3].type = savedPackedArgumentType;
     const auto savedScalarParameters = recordFunction.declaration.parameters;
     auto scalarSmallRecord = std::make_shared<abi_plan::Plan>(*scalarReturnPlan);
@@ -3046,19 +3747,22 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters[1].type.alignmentBits = 32;
     recordFunction.declaration.abiPlan = scalarSmallRecord;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVScalarReturnWithRecordArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalParameters[1].type.widthOrCount == 32,
-        "C dependency function retains a one-piece integer record with scalar return");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVScalarReturnWithRecordArguments(*restoredRecord.declaration.abiPlan,
+                                                                     recordFunction.linkSymbol) &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[1].type.widthOrCount == 32,
+                 "C dependency function retains a one-piece integer record with scalar return");
     abi_plan::Type vectorArgument{abi_plan::TypeKind::Vector, 2};
     vectorArgument.elements.push_back(abi_plan::Type{abi_plan::TypeKind::Float});
     scalarSmallRecord->logicalParameters[1].coercion = vectorArgument;
     scalarSmallRecord->physicalParameters[1].type = vectorArgument;
     recordFunction.declaration.parameters[1].type.sizeBits = 64;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.abiPlan->physicalParameters[1].type.kind == abi_plan::TypeKind::Vector,
-        "C dependency function retains a one-piece vector record with scalar return");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[1].type.kind == abi_plan::TypeKind::Vector,
+                 "C dependency function retains a one-piece vector record with scalar return");
     recordFunction.declaration.parameters = savedScalarParameters;
     for (unsigned variant = 0; variant < 4; ++variant)
     {
@@ -3079,7 +3783,8 @@ bool checkDependencyTypeCodec()
         physical.type = *narrow.coercion;
         physical.signExtend = isSigned;
         physical.zeroExtend = !isSigned;
-        recordFunction.declaration.returnType.kind = isSigned ? CppTypeKind::SignedInteger : CppTypeKind::UnsignedInteger;
+        recordFunction.declaration.returnType.kind =
+            isSigned ? CppTypeKind::SignedInteger : CppTypeKind::UnsignedInteger;
         recordFunction.declaration.returnType.sizeBits = bits;
         recordFunction.declaration.returnType.alignmentBits = bits;
         recordFunction.declaration.parameters[2].type.kind = recordFunction.declaration.returnType.kind;
@@ -3087,24 +3792,27 @@ bool checkDependencyTypeCodec()
         recordFunction.declaration.parameters[2].type.alignmentBits = bits;
         recordFunction.declaration.abiPlan = narrowPlan;
         ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            abi_plan::isSysVScalarReturnWithRecordArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-            restoredRecord.declaration.abiPlan->returnSignExtend == isSigned &&
-            restoredRecord.declaration.abiPlan->returnZeroExtend == !isSigned &&
-            restoredRecord.declaration.abiPlan->physicalParameters[3].signExtend == isSigned &&
-            restoredRecord.declaration.abiPlan->physicalParameters[3].zeroExtend == !isSigned,
-            "C dependency function retains narrow signedness on return and argument");
+                         decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                         restoredRecord.declaration.abiPlan &&
+                         abi_plan::isSysVScalarReturnWithRecordArguments(*restoredRecord.declaration.abiPlan,
+                                                                         recordFunction.linkSymbol) &&
+                         restoredRecord.declaration.abiPlan->returnSignExtend == isSigned &&
+                         restoredRecord.declaration.abiPlan->returnZeroExtend == !isSigned &&
+                         restoredRecord.declaration.abiPlan->physicalParameters[3].signExtend == isSigned &&
+                         restoredRecord.declaration.abiPlan->physicalParameters[3].zeroExtend == !isSigned,
+                     "C dependency function retains narrow signedness on return and argument");
         auto invalidNarrow = *narrowPlan;
         invalidNarrow.physicalParameters[3].signExtend = !isSigned;
         invalidNarrow.physicalParameters[3].zeroExtend = isSigned;
         ok &= expect(!abi_plan::isSysVScalarReturnWithRecordArguments(invalidNarrow, recordFunction.linkSymbol),
-            "SysV record argument rejects an inconsistent narrow extension");
+                     "SysV record argument rejects an inconsistent narrow extension");
     }
     recordFunction.declaration.parameters = savedScalarParameters;
     for (const bool boolean : {true, false})
     {
         auto typedPlan = std::make_shared<abi_plan::Plan>(*scalarReturnPlan);
-        typedPlan->physicalReturn = boolean ? abi_plan::Type{abi_plan::TypeKind::Integer, 1} : abi_plan::Type{abi_plan::TypeKind::Pointer};
+        typedPlan->physicalReturn =
+            boolean ? abi_plan::Type{abi_plan::TypeKind::Integer, 1} : abi_plan::Type{abi_plan::TypeKind::Pointer};
         typedPlan->logicalReturn = {};
         typedPlan->logicalReturn.passing = boolean ? abi_plan::Passing::Extend : abi_plan::Passing::Direct;
         typedPlan->logicalReturn.coercion = typedPlan->physicalReturn;
@@ -3119,24 +3827,29 @@ bool checkDependencyTypeCodec()
         semantic.kind = boolean ? CppTypeKind::Boolean : CppTypeKind::Pointer;
         semantic.sizeBits = boolean ? 8 : 64;
         semantic.alignmentBits = boolean ? 8 : 64;
-        if (!boolean) semantic.element = std::make_shared<CppType>(scalarReturnType);
+        if (!boolean)
+        {
+            semantic.element = std::make_shared<CppType>(scalarReturnType);
+        }
         recordFunction.declaration.returnType = semantic;
         recordFunction.declaration.parameters[2].type = semantic;
         recordFunction.declaration.abiPlan = typedPlan;
         ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            abi_plan::isSysVScalarReturnWithRecordArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-            restoredRecord.declaration.abiPlan->physicalReturn.kind == typedPlan->physicalReturn.kind &&
-            restoredRecord.declaration.abiPlan->returnZeroExtend == boolean &&
-            restoredRecord.declaration.abiPlan->physicalParameters[3].zeroExtend == boolean,
-            "C dependency function retains boolean or pointer return and argument");
+                         decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                         restoredRecord.declaration.abiPlan &&
+                         abi_plan::isSysVScalarReturnWithRecordArguments(*restoredRecord.declaration.abiPlan,
+                                                                         recordFunction.linkSymbol) &&
+                         restoredRecord.declaration.abiPlan->physicalReturn.kind == typedPlan->physicalReturn.kind &&
+                         restoredRecord.declaration.abiPlan->returnZeroExtend == boolean &&
+                         restoredRecord.declaration.abiPlan->physicalParameters[3].zeroExtend == boolean,
+                     "C dependency function retains boolean or pointer return and argument");
         if (boolean)
         {
             auto invalidBoolean = *typedPlan;
             invalidBoolean.returnZeroExtend = invalidBoolean.logicalReturn.zeroExtend = false;
             invalidBoolean.returnSignExtend = invalidBoolean.logicalReturn.signExtend = true;
             ok &= expect(!abi_plan::isSysVScalarReturnWithRecordArguments(invalidBoolean, recordFunction.linkSymbol),
-                "SysV record plan rejects signed extension of a boolean return");
+                         "SysV record plan rejects signed extension of a boolean return");
         }
     }
     recordFunction.declaration.returnType = scalarReturnType;
@@ -3155,93 +3868,111 @@ bool checkDependencyTypeCodec()
         recordFunction.declaration.parameters[2].type = enumeration;
         recordFunction.declaration.abiPlan = scalarReturnPlan;
         ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            restoredRecord.declaration.returnType.enumUnderlying &&
-            restoredRecord.declaration.returnType.enumUnderlying->kind == underlying.kind &&
-            restoredRecord.declaration.abiPlan->physicalReturn.kind == abi_plan::TypeKind::Integer &&
-            restoredRecord.declaration.abiPlan->physicalReturn.widthOrCount == 32,
-            "C dependency function retains enum underlying type with record arguments");
+                         decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                         restoredRecord.declaration.abiPlan && restoredRecord.declaration.returnType.enumUnderlying &&
+                         restoredRecord.declaration.returnType.enumUnderlying->kind == underlying.kind &&
+                         restoredRecord.declaration.abiPlan->physicalReturn.kind == abi_plan::TypeKind::Integer &&
+                         restoredRecord.declaration.abiPlan->physicalReturn.widthOrCount == 32,
+                     "C dependency function retains enum underlying type with record arguments");
         recordFunction.declaration.returnType.enumUnderlying.reset();
         unchangedRecord = {42};
-        ok &= expect(!encodeCDependencyFunction(recordFunction, unchangedRecord, error) && unchangedRecord == std::vector<std::uint8_t>{42},
-            "C dependency function rejects enum without an underlying type");
+        ok &= expect(!encodeCDependencyFunction(recordFunction, unchangedRecord, error) &&
+                         unchangedRecord == std::vector<std::uint8_t>{42},
+                     "C dependency function rejects enum without an underlying type");
     }
     recordFunction.declaration.returnType = scalarReturnType;
     recordFunction.declaration.parameters = savedScalarParameters;
     auto invalidScalarPlan = *scalarReturnPlan;
     invalidScalarPlan.physicalParameters[4].byValue = false;
     ok &= expect(!abi_plan::isSysVScalarReturnWithRecordArguments(invalidScalarPlan, recordFunction.linkSymbol),
-        "scalar SysV plan rejects a missing byval attribute");
+                 "scalar SysV plan rejects a missing byval attribute");
     invalidScalarPlan = *scalarReturnPlan;
     invalidScalarPlan.physicalReturn.widthOrCount = 64;
     ok &= expect(!abi_plan::isSysVScalarReturnWithRecordArguments(invalidScalarPlan, recordFunction.linkSymbol),
-        "scalar SysV plan rejects a conflicting return width");
+                 "scalar SysV plan rejects a conflicting return width");
     for (unsigned variant = 0; variant < 6; ++variant)
     {
         auto changedReturn = std::make_shared<abi_plan::Plan>(*scalarReturnPlan);
         const bool noReturn = variant == 4;
         const bool floating = variant == 2 || variant == 3;
         const unsigned bits = variant == 0 || variant == 3 || variant == 5 ? 64 : 32;
-        changedReturn->physicalReturn = noReturn ? abi_plan::Type{abi_plan::TypeKind::Void} :
-            floating ? abi_plan::Type{bits == 32 ? abi_plan::TypeKind::Float : abi_plan::TypeKind::Double} :
-                       abi_plan::Type{abi_plan::TypeKind::Integer, bits};
+        changedReturn->physicalReturn =
+            noReturn   ? abi_plan::Type{abi_plan::TypeKind::Void}
+            : floating ? abi_plan::Type{bits == 32 ? abi_plan::TypeKind::Float : abi_plan::TypeKind::Double}
+                       : abi_plan::Type{abi_plan::TypeKind::Integer, bits};
         changedReturn->logicalReturn = {};
         changedReturn->logicalReturn.passing = noReturn ? abi_plan::Passing::Ignore : abi_plan::Passing::Direct;
-        if (!noReturn) changedReturn->logicalReturn.coercion = changedReturn->physicalReturn;
-        recordFunction.declaration.returnType.kind = noReturn ? CppTypeKind::Void : floating ? CppTypeKind::Floating :
-            variant == 1 || variant == 5 ? CppTypeKind::UnsignedInteger : CppTypeKind::SignedInteger;
+        if (!noReturn)
+        {
+            changedReturn->logicalReturn.coercion = changedReturn->physicalReturn;
+        }
+        recordFunction.declaration.returnType.kind = noReturn                       ? CppTypeKind::Void
+                                                     : floating                     ? CppTypeKind::Floating
+                                                     : variant == 1 || variant == 5 ? CppTypeKind::UnsignedInteger
+                                                                                    : CppTypeKind::SignedInteger;
         recordFunction.declaration.returnType.sizeBits = noReturn ? std::nullopt : std::optional<std::uint64_t>{bits};
-        recordFunction.declaration.returnType.alignmentBits = noReturn ? std::nullopt : std::optional<std::uint64_t>{bits};
+        recordFunction.declaration.returnType.alignmentBits =
+            noReturn ? std::nullopt : std::optional<std::uint64_t>{bits};
         recordFunction.declaration.abiPlan = changedReturn;
-        ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            abi_plan::isSysVScalarReturnWithRecordArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-            restoredRecord.declaration.abiPlan->physicalReturn.kind == changedReturn->physicalReturn.kind &&
-            restoredRecord.declaration.abiPlan->physicalReturn.widthOrCount == changedReturn->physicalReturn.widthOrCount,
+        ok &= expect(
+            encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+                decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+                abi_plan::isSysVScalarReturnWithRecordArguments(*restoredRecord.declaration.abiPlan,
+                                                                recordFunction.linkSymbol) &&
+                restoredRecord.declaration.abiPlan->physicalReturn.kind == changedReturn->physicalReturn.kind &&
+                restoredRecord.declaration.abiPlan->physicalReturn.widthOrCount ==
+                    changedReturn->physicalReturn.widthOrCount,
             "C dependency function retains scalar or void return with record arguments");
     }
     recordFunction.declaration.returnType = savedReturnType;
     auto inconsistentIndirectPlan = *mixedIndirectPlan;
     inconsistentIndirectPlan.physicalParameters[2].type.kind = abi_plan::TypeKind::Float;
     ok &= expect(!abi_plan::isSysVIndirectRecordWithArguments(inconsistentIndirectPlan, recordFunction.linkSymbol),
-        "indirect SysV plan rejects inconsistent mixed piece classification");
+                 "indirect SysV plan rejects inconsistent mixed piece classification");
     auto integerDoublePlan = std::make_shared<abi_plan::Plan>(*mixedIndirectPlan);
-    integerDoublePlan->logicalParameters[1].coercion->elements = {{abi_plan::TypeKind::Integer, 64}, {abi_plan::TypeKind::Double}};
+    integerDoublePlan->logicalParameters[1].coercion->elements = {{abi_plan::TypeKind::Integer, 64},
+                                                                  {abi_plan::TypeKind::Double}};
     integerDoublePlan->physicalParameters[2].type = integerDoublePlan->logicalParameters[1].coercion->elements[0];
     integerDoublePlan->physicalParameters[3].type = integerDoublePlan->logicalParameters[1].coercion->elements[1];
     recordFunction.declaration.abiPlan = integerDoublePlan;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.abiPlan->physicalParameters[2].type.kind == abi_plan::TypeKind::Integer &&
-        restoredRecord.declaration.abiPlan->physicalParameters[3].type.kind == abi_plan::TypeKind::Double,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            restoredRecord.declaration.abiPlan->physicalParameters[2].type.kind == abi_plan::TypeKind::Integer &&
+            restoredRecord.declaration.abiPlan->physicalParameters[3].type.kind == abi_plan::TypeKind::Double,
         "C dependency function retains integer and double direct pieces with sret");
     auto vectorFloatWithIndirectPlan = std::make_shared<abi_plan::Plan>(*mixedIndirectPlan);
     abi_plan::Type vectorPiece{abi_plan::TypeKind::Vector, 2};
     vectorPiece.elements.push_back(abi_plan::Type{abi_plan::TypeKind::Float});
-    vectorFloatWithIndirectPlan->logicalParameters[1].coercion->elements = {vectorPiece, abi_plan::Type{abi_plan::TypeKind::Float}};
+    vectorFloatWithIndirectPlan->logicalParameters[1].coercion->elements = {vectorPiece,
+                                                                            abi_plan::Type{abi_plan::TypeKind::Float}};
     vectorFloatWithIndirectPlan->physicalParameters[2].type = vectorPiece;
     vectorFloatWithIndirectPlan->physicalParameters[3].type = abi_plan::Type{abi_plan::TypeKind::Float};
     recordFunction.declaration.parameters[1].type.sizeBits = 96;
     recordFunction.declaration.parameters[1].type.alignmentBits = 32;
     recordFunction.declaration.abiPlan = vectorFloatWithIndirectPlan;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.abiPlan->physicalParameters[2].type.kind == abi_plan::TypeKind::Vector &&
-        restoredRecord.declaration.abiPlan->physicalParameters[3].type.kind == abi_plan::TypeKind::Float,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            restoredRecord.declaration.abiPlan->physicalParameters[2].type.kind == abi_plan::TypeKind::Vector &&
+            restoredRecord.declaration.abiPlan->physicalParameters[3].type.kind == abi_plan::TypeKind::Float,
         "C dependency function retains vector and float direct pieces with sret");
     auto corruptedPieceBytes = recordBytes;
-    if (corruptedPieceBytes.size() >= 8) corruptedPieceBytes[corruptedPieceBytes.size() - 6] = 255;
+    if (corruptedPieceBytes.size() >= 8)
+    {
+        corruptedPieceBytes[corruptedPieceBytes.size() - 6] = 255;
+    }
     ok &= expect(corruptedPieceBytes.size() >= 8 &&
-        !decodeCDependencyFunction(corruptedPieceBytes, restoredRecord, error),
-        "C dependency function rejects an invalid direct piece descriptor");
+                     !decodeCDependencyFunction(corruptedPieceBytes, restoredRecord, error),
+                 "C dependency function rejects an invalid direct piece descriptor");
     auto inconsistentVectorPlan = *vectorFloatWithIndirectPlan;
     inconsistentVectorPlan.physicalParameters[2].type.elements[0].widthOrCount = 1;
     ok &= expect(!abi_plan::isSysVIndirectRecordWithArguments(inconsistentVectorPlan, recordFunction.linkSymbol),
-        "indirect SysV plan rejects an inconsistent vector element");
+                 "indirect SysV plan rejects an inconsistent vector element");
     inconsistentVectorPlan = *vectorFloatWithIndirectPlan;
     inconsistentVectorPlan.logicalParameters[1].byValue = true;
     ok &= expect(!abi_plan::isSysVIndirectRecordWithArguments(inconsistentVectorPlan, recordFunction.linkSymbol),
-        "indirect SysV plan rejects direct pieces with indirect attributes");
+                 "indirect SysV plan rejects direct pieces with indirect attributes");
     auto mixedWithoutByval = std::make_shared<abi_plan::Plan>(*mixedIndirectPlan);
     mixedWithoutByval->logicalParameters.pop_back();
     mixedWithoutByval->physicalParameters.pop_back();
@@ -3250,18 +3981,21 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters[1].type.alignmentBits = 64;
     recordFunction.declaration.abiPlan = mixedWithoutByval;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->logicalParameters.size() == 3,
-        "C dependency function retains an indirect return without byval arguments");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan,
+                                                                 recordFunction.linkSymbol) &&
+                     restoredRecord.declaration.abiPlan->logicalParameters.size() == 3,
+                 "C dependency function retains an indirect return without byval arguments");
     auto doubleI64WithoutByval = std::make_shared<abi_plan::Plan>(*mixedWithoutByval);
     doubleI64WithoutByval->logicalParameters[1].coercion->elements[1].widthOrCount = 64;
     doubleI64WithoutByval->physicalParameters[3].type.widthOrCount = 64;
     recordFunction.declaration.abiPlan = doubleI64WithoutByval;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.abiPlan->physicalParameters[3].type.widthOrCount == 64,
-        "C dependency function retains double and i64 record pieces with indirect return");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     restoredRecord.declaration.abiPlan->physicalParameters[3].type.widthOrCount == 64,
+                 "C dependency function retains double and i64 record pieces with indirect return");
     auto singleWithoutByval = std::make_shared<abi_plan::Plan>(*mixedWithoutByval);
     singleWithoutByval->logicalParameters[1].physicalCount = 1;
     singleWithoutByval->logicalParameters[2].firstPhysical = 3;
@@ -3269,16 +4003,20 @@ bool checkDependencyTypeCodec()
     for (const auto kind : {abi_plan::TypeKind::Float, abi_plan::TypeKind::Double, abi_plan::TypeKind::Vector})
     {
         abi_plan::Type piece{kind, kind == abi_plan::TypeKind::Vector ? 2U : 0U};
-        if (kind == abi_plan::TypeKind::Vector) piece.elements.push_back(abi_plan::Type{abi_plan::TypeKind::Float});
+        if (kind == abi_plan::TypeKind::Vector)
+        {
+            piece.elements.push_back(abi_plan::Type{abi_plan::TypeKind::Float});
+        }
         singleWithoutByval->logicalParameters[1].coercion = piece;
         singleWithoutByval->physicalParameters[2].type = piece;
         recordFunction.declaration.parameters[1].type.sizeBits = kind == abi_plan::TypeKind::Float ? 32 : 64;
         recordFunction.declaration.parameters[1].type.alignmentBits = kind == abi_plan::TypeKind::Double ? 64 : 32;
         recordFunction.declaration.abiPlan = singleWithoutByval;
         ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            restoredRecord.declaration.abiPlan->physicalParameters[2].type.kind == kind,
-            "C dependency function retains a single direct floating or vector record piece");
+                         decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                         restoredRecord.declaration.abiPlan &&
+                         restoredRecord.declaration.abiPlan->physicalParameters[2].type.kind == kind,
+                     "C dependency function retains a single direct floating or vector record piece");
     }
     recordFunction.declaration.returnType.sizeBits = 192;
     recordFunction.declaration.returnType.alignmentBits = 8;
@@ -3288,17 +4026,20 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters.clear();
     recordFunction.declaration.abiPlan = sretOnly;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalParameters.size() == 1,
-        "C dependency function retains an indirect return without parameters");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVIndirectRecordWithArguments(*restoredRecord.declaration.abiPlan,
+                                                                 recordFunction.linkSymbol) &&
+                     restoredRecord.declaration.abiPlan->physicalParameters.size() == 1,
+                 "C dependency function retains an indirect return without parameters");
     recordFunction.declaration.parameters.resize(1);
     recordFunction.declaration.parameters[0] = indirectRecordParameter;
     recordFunction.declaration.abiPlan = indirectPlan;
     recordFunction.declaration.returnType.alignmentBits = 32;
     unchangedRecord = {42};
     ok &= expect(!encodeCDependencyFunction(recordFunction, unchangedRecord, error) &&
-        unchangedRecord == std::vector<std::uint8_t>{42}, "indirect SysV plan rejects a conflicting record alignment");
+                     unchangedRecord == std::vector<std::uint8_t>{42},
+                 "indirect SysV plan rejects a conflicting record alignment");
     for (const std::uint64_t alignment : {2U, 4U, 8U, 16U, 32U, 64U, 128U, 256U})
     {
         auto alignedPlan = std::make_shared<abi_plan::Plan>(*indirectPlan);
@@ -3308,14 +4049,17 @@ bool checkDependencyTypeCodec()
         alignedPlan->physicalParameters[1].alignment = alignment < 8 ? 8 : alignment;
         recordFunction.declaration.abiPlan = alignedPlan;
         recordFunction.declaration.returnType.sizeBits = alignment >= 16 ? (alignment < 32 ? 256 : alignment * 8) : 192;
-        recordFunction.declaration.parameters[0].type.sizeBits = alignment >= 16 ? (alignment < 32 ? 256 : alignment * 8) : 192;
+        recordFunction.declaration.parameters[0].type.sizeBits =
+            alignment >= 16 ? (alignment < 32 ? 256 : alignment * 8) : 192;
         recordFunction.declaration.returnType.alignmentBits = alignment * 8;
         recordFunction.declaration.parameters[0].type.alignmentBits = alignment * 8;
         ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            abi_plan::isSysVIndirectRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-            restoredRecord.declaration.abiPlan->logicalReturn.alignment == alignment,
-            "indirect SysV dependency retains the return alignment");
+                         decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                         restoredRecord.declaration.abiPlan &&
+                         abi_plan::isSysVIndirectRecordRoundTrip(*restoredRecord.declaration.abiPlan,
+                                                                 recordFunction.linkSymbol) &&
+                         restoredRecord.declaration.abiPlan->logicalReturn.alignment == alignment,
+                     "indirect SysV dependency retains the return alignment");
     }
     auto mixedPlan = std::make_shared<abi_plan::Plan>(*pairPlan);
     const abi_plan::Type doubleType{abi_plan::TypeKind::Double};
@@ -3331,9 +4075,11 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.parameters[0].type.sizeBits = 128;
     recordFunction.declaration.parameters[0].type.alignmentBits = 64;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVMixedDoubleI32RecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
-        "C dependency function retains a mixed double and integer SysV plan");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVMixedDoubleI32RecordRoundTrip(*restoredRecord.declaration.abiPlan,
+                                                                   recordFunction.linkSymbol),
+                 "C dependency function retains a mixed double and integer SysV plan");
     auto reversePlan = std::make_shared<abi_plan::Plan>(*mixedPlan);
     const abi_plan::Type int64Type{abi_plan::TypeKind::Integer, 64};
     reversePlan->physicalReturn.elements = {int64Type, doubleType};
@@ -3342,10 +4088,12 @@ bool checkDependencyTypeCodec()
     reversePlan->physicalParameters[0].type = int64Type;
     reversePlan->physicalParameters[1].type = doubleType;
     recordFunction.declaration.abiPlan = reversePlan;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        !abi_plan::isSysVMixedDoubleI32RecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            !abi_plan::isSysVMixedDoubleI32RecordRoundTrip(*restoredRecord.declaration.abiPlan,
+                                                           recordFunction.linkSymbol),
         "C dependency function retains an integer and double SysV plan");
     auto doublePairPlan = std::make_shared<abi_plan::Plan>(*reversePlan);
     doublePairPlan->physicalReturn.elements = {doubleType, doubleType};
@@ -3354,10 +4102,11 @@ bool checkDependencyTypeCodec()
     doublePairPlan->physicalParameters[0].type = doubleType;
     doublePairPlan->physicalParameters[1].type = doubleType;
     recordFunction.declaration.abiPlan = doublePairPlan;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind == abi_plan::TypeKind::Double,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind == abi_plan::TypeKind::Double,
         "C dependency function retains a pair of doubles SysV plan");
     auto doubleFloatPlan = std::make_shared<abi_plan::Plan>(*doublePairPlan);
     const abi_plan::Type floatForDouble{abi_plan::TypeKind::Float};
@@ -3366,10 +4115,11 @@ bool checkDependencyTypeCodec()
     doubleFloatPlan->logicalParameters[0].coercion = doubleFloatPlan->physicalReturn;
     doubleFloatPlan->physicalParameters[1].type = floatForDouble;
     recordFunction.declaration.abiPlan = doubleFloatPlan;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind == abi_plan::TypeKind::Float,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind == abi_plan::TypeKind::Float,
         "C dependency function retains a double and float SysV plan");
     auto floatDoublePlan = std::make_shared<abi_plan::Plan>(*doublePairPlan);
     floatDoublePlan->physicalReturn.elements[0] = floatForDouble;
@@ -3377,10 +4127,11 @@ bool checkDependencyTypeCodec()
     floatDoublePlan->logicalParameters[0].coercion = floatDoublePlan->physicalReturn;
     floatDoublePlan->physicalParameters[0].type = floatForDouble;
     recordFunction.declaration.abiPlan = floatDoublePlan;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind == abi_plan::TypeKind::Float,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind == abi_plan::TypeKind::Float,
         "C dependency function retains a float and double SysV plan");
     auto floatPlan = std::make_shared<abi_plan::Plan>(*reversePlan);
     const abi_plan::Type floatType{abi_plan::TypeKind::Float};
@@ -3393,10 +4144,11 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.returnType.alignmentBits = 32;
     recordFunction.declaration.parameters[0].type.sizeBits = 96;
     recordFunction.declaration.parameters[0].type.alignmentBits = 32;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind == abi_plan::TypeKind::Float,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind == abi_plan::TypeKind::Float,
         "C dependency function retains an integer and float SysV plan");
     auto vectorPlan = std::make_shared<abi_plan::Plan>(*floatPlan);
     abi_plan::Type vectorType{abi_plan::TypeKind::Vector, 2};
@@ -3408,10 +4160,11 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.abiPlan = vectorPlan;
     recordFunction.declaration.returnType.sizeBits = 128;
     recordFunction.declaration.parameters[0].type.sizeBits = 128;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind == abi_plan::TypeKind::Vector,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind == abi_plan::TypeKind::Vector,
         "C dependency function retains a two-float vector SysV plan");
     auto vectorFirstPlan = std::make_shared<abi_plan::Plan>(*vectorPlan);
     vectorFirstPlan->physicalReturn.elements = {vectorType, int64Type};
@@ -3420,16 +4173,17 @@ bool checkDependencyTypeCodec()
     vectorFirstPlan->physicalParameters[0].type = vectorType;
     vectorFirstPlan->physicalParameters[1].type = int64Type;
     recordFunction.declaration.abiPlan = vectorFirstPlan;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind == abi_plan::TypeKind::Vector,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind == abi_plan::TypeKind::Vector,
         "C dependency function retains a vector-first SysV plan");
     for (const bool vectorFirst : {true, false})
     {
         auto vectorDoublePlan = std::make_shared<abi_plan::Plan>(*vectorFirstPlan);
-        vectorDoublePlan->physicalReturn.elements = vectorFirst ?
-            std::vector<abi_plan::Type>{vectorType, doubleType} : std::vector<abi_plan::Type>{doubleType, vectorType};
+        vectorDoublePlan->physicalReturn.elements = vectorFirst ? std::vector<abi_plan::Type>{vectorType, doubleType}
+                                                                : std::vector<abi_plan::Type>{doubleType, vectorType};
         vectorDoublePlan->logicalReturn.coercion = vectorDoublePlan->physicalReturn;
         vectorDoublePlan->logicalParameters[0].coercion = vectorDoublePlan->physicalReturn;
         vectorDoublePlan->physicalParameters[0].type = vectorDoublePlan->physicalReturn.elements[0];
@@ -3439,10 +4193,12 @@ bool checkDependencyTypeCodec()
         recordFunction.declaration.returnType.alignmentBits = 64;
         recordFunction.declaration.parameters[0].type.sizeBits = 128;
         recordFunction.declaration.parameters[0].type.alignmentBits = 64;
-        ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-            (restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind == abi_plan::TypeKind::Vector) == vectorFirst,
+        ok &= expect(
+            encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+                decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+                abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+                (restoredRecord.declaration.abiPlan->physicalReturn.elements[0].kind == abi_plan::TypeKind::Vector) ==
+                    vectorFirst,
             "C dependency function retains vector and double order");
     }
     recordFunction.declaration.returnType.alignmentBits = 32;
@@ -3455,10 +4211,11 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.abiPlan = vectorShortPlan;
     recordFunction.declaration.returnType.sizeBits = 96;
     recordFunction.declaration.parameters[0].type.sizeBits = 96;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalReturn.elements[1].widthOrCount == 32,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalReturn.elements[1].widthOrCount == 32,
         "C dependency function retains a vector and i32 SysV plan");
     auto twoVectorPlan = std::make_shared<abi_plan::Plan>(*vectorFirstPlan);
     twoVectorPlan->physicalReturn.elements[1] = vectorType;
@@ -3468,18 +4225,20 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.abiPlan = twoVectorPlan;
     recordFunction.declaration.returnType.sizeBits = 128;
     recordFunction.declaration.parameters[0].type.sizeBits = 128;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind == abi_plan::TypeKind::Vector,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind == abi_plan::TypeKind::Vector,
         "C dependency function retains a two-vector SysV plan");
     recordFunction.declaration.returnType.alignmentBits = 128;
     recordFunction.declaration.parameters[0].type.alignmentBits = 128;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        restoredRecord.declaration.returnType.alignmentBits == 128 &&
-        abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
-        "C dependency function retains sixteen-byte vector record alignment");
+    ok &=
+        expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+                   decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                   restoredRecord.declaration.abiPlan && restoredRecord.declaration.returnType.alignmentBits == 128 &&
+                   abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
+               "C dependency function retains sixteen-byte vector record alignment");
     recordFunction.declaration.returnType.alignmentBits = 32;
     recordFunction.declaration.parameters[0].type.alignmentBits = 32;
     auto vectorFloatPlan = std::make_shared<abi_plan::Plan>(*twoVectorPlan);
@@ -3490,10 +4249,11 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.abiPlan = vectorFloatPlan;
     recordFunction.declaration.returnType.sizeBits = 96;
     recordFunction.declaration.parameters[0].type.sizeBits = 96;
-    ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-        restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind == abi_plan::TypeKind::Float,
+    ok &= expect(
+        encodeCDependencyFunction(recordFunction, recordBytes, error) &&
+            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
+            abi_plan::isSysVMixedRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
+            restoredRecord.declaration.abiPlan->physicalReturn.elements[1].kind == abi_plan::TypeKind::Float,
         "C dependency function retains a vector and float SysV plan");
     auto singleVectorPlan = std::make_shared<abi_plan::Plan>(*vectorPlan);
     singleVectorPlan->physicalReturn = vectorType;
@@ -3506,9 +4266,11 @@ bool checkDependencyTypeCodec()
     recordFunction.declaration.returnType.sizeBits = 64;
     recordFunction.declaration.parameters[0].type.sizeBits = 64;
     ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-        decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-        abi_plan::isSysVSingleVector2FRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol),
-        "C dependency function retains a single-vector SysV plan");
+                     decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                     restoredRecord.declaration.abiPlan &&
+                     abi_plan::isSysVSingleVector2FRecordRoundTrip(*restoredRecord.declaration.abiPlan,
+                                                                   recordFunction.linkSymbol),
+                 "C dependency function retains a single-vector SysV plan");
     for (const bool isFloat : {true, false})
     {
         auto floatingPlan = std::make_shared<abi_plan::Plan>(*singleVectorPlan);
@@ -3523,15 +4285,20 @@ bool checkDependencyTypeCodec()
         recordFunction.declaration.parameters[0].type.sizeBits = isFloat ? 32 : 64;
         recordFunction.declaration.parameters[0].type.alignmentBits = isFloat ? 32 : 64;
         ok &= expect(encodeCDependencyFunction(recordFunction, recordBytes, error) &&
-            decodeCDependencyFunction(recordBytes, restoredRecord, error) && restoredRecord.declaration.abiPlan &&
-            abi_plan::isSysVSingleFloatingRecordRoundTrip(*restoredRecord.declaration.abiPlan, recordFunction.linkSymbol) &&
-            restoredRecord.declaration.abiPlan->physicalReturn.kind == type.kind,
-            "C dependency function retains a single floating SysV plan");
+                         decodeCDependencyFunction(recordBytes, restoredRecord, error) &&
+                         restoredRecord.declaration.abiPlan &&
+                         abi_plan::isSysVSingleFloatingRecordRoundTrip(*restoredRecord.declaration.abiPlan,
+                                                                       recordFunction.linkSymbol) &&
+                         restoredRecord.declaration.abiPlan->physicalReturn.kind == type.kind,
+                     "C dependency function retains a single floating SysV plan");
     }
-    if (!functionBytes.empty()) functionBytes.pop_back();
+    if (!functionBytes.empty())
+    {
+        functionBytes.pop_back();
+    }
     decoded.moduleName = "sentinel";
     ok &= expect(!decodeCDependencyFunction(functionBytes, decoded, error) && decoded.moduleName == "sentinel",
-        "truncated C dependency function preserves output on failure");
+                 "truncated C dependency function preserves output on failure");
     CDependencyGlobalSnapshot global;
     global.moduleName = "Producer";
     global.referenceIdentity = "header-digest";
@@ -3556,34 +4323,43 @@ bool checkDependencyTypeCodec()
     selectedGlobal.cppDllImport = true;
     selectedGlobal.cppClangUsr = global.declaration.clangUsr;
     selectedGlobal.cppMicrosoftVolatileSemantics = false;
-    std::vector<CppSemanticGlobalEntry> globalInventory{{{}, 2, 4, "x86_64-pc-windows-msvc",
-        global.declaration, CppSemanticGlobalFailure{"not used"}, true, false}};
+    std::vector<CppSemanticGlobalEntry> globalInventory{
+        {{}, 2, 4, "x86_64-pc-windows-msvc", global.declaration, CppSemanticGlobalFailure{"not used"}, true, false}};
     CDependencyGlobalSnapshot capturedGlobal;
-    ok &= expect(captureCDependencyGlobal(globalInventory, selectedGlobal, 2, "header-digest", capturedGlobal, error) &&
-        capturedGlobal.linkSymbol == selectedGlobal.storageName && capturedGlobal.declaration.threadLocal &&
-        capturedGlobal.effectiveDllImport && !capturedGlobal.declaration.dllImport,
-        "C dependency capture retains TLS DLL import inferred from the project reference");
+    ok &=
+        expect(captureCDependencyGlobal(globalInventory, selectedGlobal, 2, "header-digest", capturedGlobal, error) &&
+                   capturedGlobal.linkSymbol == selectedGlobal.storageName && capturedGlobal.declaration.threadLocal &&
+                   capturedGlobal.effectiveDllImport && !capturedGlobal.declaration.dllImport,
+               "C dependency capture retains TLS DLL import inferred from the project reference");
     global.effectiveDllImport = true;
     capturedGlobal.moduleName = "sentinel";
-    ok &= expect(!captureCDependencyGlobal(globalInventory, selectedGlobal, 3, "header-digest", capturedGlobal, error) &&
-        capturedGlobal.moduleName == "sentinel", "C global capture rejects another reference without changing output");
+    ok &=
+        expect(!captureCDependencyGlobal(globalInventory, selectedGlobal, 3, "header-digest", capturedGlobal, error) &&
+                   capturedGlobal.moduleName == "sentinel",
+               "C global capture rejects another reference without changing output");
     globalInventory.push_back(globalInventory.front());
-    ok &= expect(!captureCDependencyGlobal(globalInventory, selectedGlobal, 2, "header-digest", capturedGlobal, error) &&
-        capturedGlobal.moduleName == "sentinel", "C global capture rejects ambiguous observations");
+    ok &=
+        expect(!captureCDependencyGlobal(globalInventory, selectedGlobal, 2, "header-digest", capturedGlobal, error) &&
+                   capturedGlobal.moduleName == "sentinel",
+               "C global capture rejects ambiguous observations");
     std::vector<std::uint8_t> globalBytes;
     CDependencyGlobalSnapshot decodedGlobal;
     ok &= expect(encodeCDependencyGlobal(global, globalBytes, error) &&
-        decodeCDependencyGlobal(globalBytes, decodedGlobal, error) &&
-        decodedGlobal.microsoftVolatileSemantics == std::optional<bool>{false} &&
-        decodedGlobal.declaration.threadLocal && decodedGlobal.effectiveDllImport &&
-        !decodedGlobal.declaration.dllImport && decodedGlobal.declaration.declarationAlignmentBits == 64 &&
-        decodedGlobal.declaration.clangUsr == global.declaration.clangUsr &&
-        decodedGlobal.declaration.type.element && decodedGlobal.declaration.type.element->kind == CppTypeKind::Atomic,
-        "C dependency global preserves identity, TLS, alignment, mode and type");
-    if (!globalBytes.empty()) globalBytes.pop_back();
+                     decodeCDependencyGlobal(globalBytes, decodedGlobal, error) &&
+                     decodedGlobal.microsoftVolatileSemantics == std::optional<bool>{false} &&
+                     decodedGlobal.declaration.threadLocal && decodedGlobal.effectiveDllImport &&
+                     !decodedGlobal.declaration.dllImport && decodedGlobal.declaration.declarationAlignmentBits == 64 &&
+                     decodedGlobal.declaration.clangUsr == global.declaration.clangUsr &&
+                     decodedGlobal.declaration.type.element &&
+                     decodedGlobal.declaration.type.element->kind == CppTypeKind::Atomic,
+                 "C dependency global preserves identity, TLS, alignment, mode and type");
+    if (!globalBytes.empty())
+    {
+        globalBytes.pop_back();
+    }
     decodedGlobal.moduleName = "sentinel";
     ok &= expect(!decodeCDependencyGlobal(globalBytes, decodedGlobal, error) && decodedGlobal.moduleName == "sentinel",
-        "truncated C dependency global preserves output on failure");
+                 "truncated C dependency global preserves output on failure");
     CDependencyAliasSnapshot alias;
     alias.moduleName = "Producer";
     alias.referenceIdentity = "header-digest";
@@ -3594,29 +4370,37 @@ bool checkDependencyTypeCodec()
     nativesharp::frontend::CppImportedTypeAlias selectedAlias{4, {}, 2, "x86_64-pc-windows-msvc", alias.declaration};
     std::vector<CppSemanticTypeAliasEntry> aliasInventory{{{}, 2, 4, "x86_64-pc-windows-msvc", alias.declaration}};
     CDependencyAliasSnapshot capturedAlias;
-    ok &= expect(captureCDependencyAlias(aliasInventory, selectedAlias, "Producer", "header-digest", capturedAlias, error) &&
-        capturedAlias.declaration.clangUsr == alias.declaration.clangUsr,
+    ok &= expect(
+        captureCDependencyAlias(aliasInventory, selectedAlias, "Producer", "header-digest", capturedAlias, error) &&
+            capturedAlias.declaration.clangUsr == alias.declaration.clangUsr,
         "C alias capture retains the selected reference identity");
     capturedAlias.moduleName = "sentinel";
     selectedAlias.referenceIndex = 3;
-    ok &= expect(!captureCDependencyAlias(aliasInventory, selectedAlias, "Producer", "header-digest", capturedAlias, error) &&
-        capturedAlias.moduleName == "sentinel", "C alias capture rejects another reference without changing output");
+    ok &= expect(
+        !captureCDependencyAlias(aliasInventory, selectedAlias, "Producer", "header-digest", capturedAlias, error) &&
+            capturedAlias.moduleName == "sentinel",
+        "C alias capture rejects another reference without changing output");
     selectedAlias.referenceIndex = 2;
     aliasInventory.push_back(aliasInventory.front());
-    ok &= expect(!captureCDependencyAlias(aliasInventory, selectedAlias, "Producer", "header-digest", capturedAlias, error) &&
-        capturedAlias.moduleName == "sentinel", "C alias capture rejects ambiguous observations");
+    ok &= expect(
+        !captureCDependencyAlias(aliasInventory, selectedAlias, "Producer", "header-digest", capturedAlias, error) &&
+            capturedAlias.moduleName == "sentinel",
+        "C alias capture rejects ambiguous observations");
     std::vector<std::uint8_t> aliasBytes;
     CDependencyAliasSnapshot decodedAlias;
     ok &= expect(encodeCDependencyAlias(alias, aliasBytes, error) &&
-        decodeCDependencyAlias(aliasBytes, decodedAlias, error) &&
-        decodedAlias.declaration.clangUsr == alias.declaration.clangUsr &&
-        decodedAlias.declaration.underlyingType.element &&
-        decodedAlias.declaration.underlyingType.element->kind == CppTypeKind::Atomic,
-        "C dependency alias preserves identity and underlying type");
-    if (!aliasBytes.empty()) aliasBytes.pop_back();
+                     decodeCDependencyAlias(aliasBytes, decodedAlias, error) &&
+                     decodedAlias.declaration.clangUsr == alias.declaration.clangUsr &&
+                     decodedAlias.declaration.underlyingType.element &&
+                     decodedAlias.declaration.underlyingType.element->kind == CppTypeKind::Atomic,
+                 "C dependency alias preserves identity and underlying type");
+    if (!aliasBytes.empty())
+    {
+        aliasBytes.pop_back();
+    }
     decodedAlias.moduleName = "sentinel";
     ok &= expect(!decodeCDependencyAlias(aliasBytes, decodedAlias, error) && decodedAlias.moduleName == "sentinel",
-        "truncated C dependency alias preserves output on failure");
+                 "truncated C dependency alias preserves output on failure");
     CDependencyCatalog catalogue;
     catalogue.functions.push_back(function);
     catalogue.globals.push_back(global);
@@ -3624,28 +4408,26 @@ bool checkDependencyTypeCodec()
     std::vector<std::uint8_t> catalogueBytes;
     CDependencyCatalog restoredCatalogue;
     ok &= expect(encodeCDependencyCatalog(catalogue, catalogueBytes, error) &&
-        decodeCDependencyCatalog(catalogueBytes, restoredCatalogue, error) &&
-        restoredCatalogue.functions.size() == 1 && restoredCatalogue.globals.size() == 1 &&
-        restoredCatalogue.aliases.size() == 1 &&
-        restoredCatalogue.functions[0].linkSymbol == function.linkSymbol &&
-        restoredCatalogue.globals[0].declaration.threadLocal &&
-        restoredCatalogue.aliases[0].declaration.clangUsr == alias.declaration.clangUsr,
-        "C dependency catalogue preserves three declaration categories");
+                     decodeCDependencyCatalog(catalogueBytes, restoredCatalogue, error) &&
+                     restoredCatalogue.functions.size() == 1 && restoredCatalogue.globals.size() == 1 &&
+                     restoredCatalogue.aliases.size() == 1 &&
+                     restoredCatalogue.functions[0].linkSymbol == function.linkSymbol &&
+                     restoredCatalogue.globals[0].declaration.threadLocal &&
+                     restoredCatalogue.aliases[0].declaration.clangUsr == alias.declaration.clangUsr,
+                 "C dependency catalogue preserves three declaration categories");
     ok &= expect(!catalogueBytes.empty() && catalogueBytes[0] == 1,
-        "C dependency catalogue without enumerators retains version one");
+                 "C dependency catalogue without enumerators retains version one");
     auto withEnumerator = catalogue;
-    withEnumerator.enumerators.push_back({"TestModule", "cpp-reference:0", "CAnonValue",
-        "c:@Ea@CAnonValue@CAnonValue", "builtin:int", 42});
+    withEnumerator.enumerators.push_back(
+        {"TestModule", "cpp-reference:0", "CAnonValue", "c:@Ea@CAnonValue@CAnonValue", "builtin:int", 42});
     std::vector<std::uint8_t> enumeratorBytes;
     CDependencyCatalog restoredEnumerator;
-    ok &= expect(encodeCDependencyCatalog(withEnumerator, enumeratorBytes, error) &&
-        !enumeratorBytes.empty() && enumeratorBytes[0] == 2 &&
-        decodeCDependencyCatalog(enumeratorBytes, restoredEnumerator, error) &&
-        restoredEnumerator.enumerators.size() == 1 &&
-        restoredEnumerator.enumerators[0].name == "CAnonValue" &&
-        restoredEnumerator.enumerators[0].clangUsr == "c:@Ea@CAnonValue@CAnonValue" &&
-        restoredEnumerator.enumerators[0].typeKey == "builtin:int" &&
-        restoredEnumerator.enumerators[0].bits == 42,
+    ok &= expect(
+        encodeCDependencyCatalog(withEnumerator, enumeratorBytes, error) && !enumeratorBytes.empty() &&
+            enumeratorBytes[0] == 2 && decodeCDependencyCatalog(enumeratorBytes, restoredEnumerator, error) &&
+            restoredEnumerator.enumerators.size() == 1 && restoredEnumerator.enumerators[0].name == "CAnonValue" &&
+            restoredEnumerator.enumerators[0].clangUsr == "c:@Ea@CAnonValue@CAnonValue" &&
+            restoredEnumerator.enumerators[0].typeKey == "builtin:int" && restoredEnumerator.enumerators[0].bits == 42,
         "C dependency catalogue preserves an anonymous enumerator in version two");
     const std::vector<CppCEnumSnapshot> sourceEnums{syntheticEnumSnapshot()};
     std::vector<std::uint8_t> enumeratorEnvelope;
@@ -3653,28 +4435,31 @@ bool checkDependencyTypeCodec()
     std::vector<CppCEnumSnapshot> enumVersionEnums;
     CDependencyCatalog enumVersionDependencies;
     ok &= expect(encodeCTypeCatalogWithDependencies({}, {}, withEnumerator, enumeratorEnvelope, error) &&
-        decodeCTypeCatalogAndDependencies(enumeratorEnvelope, enumVersionRecords, enumVersionEnums,
-            enumVersionDependencies, error) && enumVersionDependencies.enumerators.size() == 1,
-        "anonymous enumerator dependencies decode by content");
+                     decodeCTypeCatalogAndDependencies(enumeratorEnvelope, enumVersionRecords, enumVersionEnums,
+                                                       enumVersionDependencies, error) &&
+                     enumVersionDependencies.enumerators.size() == 1,
+                 "anonymous enumerator dependencies decode by content");
     std::vector<std::uint8_t> envelope;
     std::vector<CppCRecordSnapshot> restoredRecords;
     std::vector<CppCEnumSnapshot> restoredEnums;
     CDependencyCatalog restoredDependencies;
-    ok &= expect(encodeCTypeCatalogWithDependencies({}, sourceEnums, catalogue, envelope, error) &&
-        decodeCTypeCatalogWithDependencies(envelope, restoredRecords, restoredEnums, restoredDependencies, error) &&
-        restoredEnums.size() == 1 && restoredEnums[0].identityKey == sourceEnums[0].identityKey &&
-        restoredDependencies.functions.size() == 1 && restoredDependencies.globals.size() == 1 &&
-        restoredDependencies.aliases.size() == 1, "C dependency envelope preserves types and declarations");
+    ok &= expect(
+        encodeCTypeCatalogWithDependencies({}, sourceEnums, catalogue, envelope, error) &&
+            decodeCTypeCatalogWithDependencies(envelope, restoredRecords, restoredEnums, restoredDependencies, error) &&
+            restoredEnums.size() == 1 && restoredEnums[0].identityKey == sourceEnums[0].identityKey &&
+            restoredDependencies.functions.size() == 1 && restoredDependencies.globals.size() == 1 &&
+            restoredDependencies.aliases.size() == 1,
+        "C dependency envelope preserves types and declarations");
     CDependencyCatalog dispatched;
     std::vector<CppCRecordSnapshot> dispatchedRecords;
     std::vector<CppCEnumSnapshot> dispatchedEnums;
-    ok &= expect(decodeCTypeCatalogAndDependencies(envelope, dispatchedRecords, dispatchedEnums,
-        dispatched, error) && dispatched.functions.size() == 1 && dispatchedEnums.size() == 1,
-        "C dependency envelope dispatch decodes by content");
+    ok &= expect(decodeCTypeCatalogAndDependencies(envelope, dispatchedRecords, dispatchedEnums, dispatched, error) &&
+                     dispatched.functions.size() == 1 && dispatchedEnums.size() == 1,
+                 "C dependency envelope dispatch decodes by content");
     dispatchedEnums.clear();
     ok &= expect(decodeCTypeCatalogByContent(envelope, dispatchedRecords, dispatchedEnums, error) &&
-        dispatchedEnums.size() == 1 && dispatchedEnums[0].identityKey == sourceEnums[0].identityKey,
-        "versioned type reader extracts enums from the dependency envelope");
+                     dispatchedEnums.size() == 1 && dispatchedEnums[0].identityKey == sourceEnums[0].identityKey,
+                 "versioned type reader extracts enums from the dependency envelope");
     // EN: Integration with `development`: NSMETA has no minor, so the rejections of an envelope under an older
     //     minor no longer exist; the envelope is read by its tag.
     // ES: Integracion con `development`: NSMETA no tiene minor, asi que ya no existen los rechazos de una
@@ -3683,20 +4468,28 @@ bool checkDependencyTypeCodec()
     //     format number it is not read, and the current writer never emits it (T08-D24).
     // ES: El catalogo heredado de solo enums se distinguia de la envoltura 4 solo por el NSMETA 1.42 declarado; sin
     //     numero de formato no se lee, y el escritor actual nunca lo emite (T08-D24).
-    if (!envelope.empty()) envelope.pop_back();
+    if (!envelope.empty())
+    {
+        envelope.pop_back();
+    }
     restoredDependencies.functions.clear();
-    ok &= expect(!decodeCTypeCatalogWithDependencies(envelope, restoredRecords, restoredEnums,
-        restoredDependencies, error) && restoredDependencies.functions.empty(),
+    ok &= expect(
+        !decodeCTypeCatalogWithDependencies(envelope, restoredRecords, restoredEnums, restoredDependencies, error) &&
+            restoredDependencies.functions.empty(),
         "truncated C dependency envelope preserves outputs");
     catalogue.functions.push_back(function);
     std::vector<std::uint8_t> unchangedCatalogue{42};
     ok &= expect(!encodeCDependencyCatalog(catalogue, unchangedCatalogue, error) &&
-        unchangedCatalogue == std::vector<std::uint8_t>{42},
-        "C dependency catalogue rejects duplicate snapshots without changing output");
-    if (!catalogueBytes.empty()) catalogueBytes.pop_back();
+                     unchangedCatalogue == std::vector<std::uint8_t>{42},
+                 "C dependency catalogue rejects duplicate snapshots without changing output");
+    if (!catalogueBytes.empty())
+    {
+        catalogueBytes.pop_back();
+    }
     restoredCatalogue.functions.clear();
     ok &= expect(!decodeCDependencyCatalog(catalogueBytes, restoredCatalogue, error) &&
-        restoredCatalogue.functions.empty(), "truncated C dependency catalogue preserves output");
+                     restoredCatalogue.functions.empty(),
+                 "truncated C dependency catalogue preserves output");
     return ok;
 }
 
@@ -3753,24 +4546,32 @@ std::string consumerSource(const std::vector<CppCEnumSnapshot>& enums)
 // ES: Configura una compilación consumidora igual que el driver con catálogos C precompilados
 //     (selector, proveedor de campos y de valores) y compila sus miembros.
 bool compileConsumer(nativesharp::frontend::ProjectCompilation& consumer,
-                     nativesharp::frontend::PrecompiledSyntaxModule module,
-                     const std::filesystem::path& project, std::string& error)
+                     nativesharp::frontend::PrecompiledSyntaxModule module, const std::filesystem::path& project,
+                     std::string& error)
 {
     const bool configured = consumer.setPrecompiledModules({std::move(module)}, error) &&
-        consumer.setExperimentalCppTypeSelector(selectCppTypesWithPrecompiledCatalogs, error) &&
-        consumer.setExperimentalCppInstanceFieldProvider(
-            [&consumer](const auto& graph, auto projects, const auto& names, auto& out, auto& why) {
-                return provideCppFieldsWithPrecompiledCatalogs(graph, projects, consumer.precompiledModules(),
-                                                               names, out, why);
-            }, error) &&
-        consumer.setCppGlobalProvider(
-            [&consumer](const auto& graph, auto projects, auto wanted, auto& out, auto& why) {
-                const auto* names = consumer.nameLookup();
-                if (!names) { why = "consumer name lookup is unavailable"; return false; }
-                return provideCppValuesWithPrecompiledCatalogs(graph, projects, consumer.precompiledModules(),
-                                                               *names, wanted, out, why);
-            }, error) &&
-        consumer.enableCppImportedFieldLowering(error);
+                            consumer.setExperimentalCppTypeSelector(selectCppTypesWithPrecompiledCatalogs, error) &&
+                            consumer.setExperimentalCppInstanceFieldProvider(
+                                [&consumer](const auto& graph, auto projects, const auto& names, auto& out, auto& why)
+                                {
+                                    return provideCppFieldsWithPrecompiledCatalogs(
+                                        graph, projects, consumer.precompiledModules(), names, out, why);
+                                },
+                                error) &&
+                            consumer.setCppGlobalProvider(
+                                [&consumer](const auto& graph, auto projects, auto wanted, auto& out, auto& why)
+                                {
+                                    const auto* names = consumer.nameLookup();
+                                    if (!names)
+                                    {
+                                        why = "consumer name lookup is unavailable";
+                                        return false;
+                                    }
+                                    return provideCppValuesWithPrecompiledCatalogs(
+                                        graph, projects, consumer.precompiledModules(), *names, wanted, out, why);
+                                },
+                                error) &&
+                            consumer.enableCppImportedFieldLowering(error);
     return configured && consumer.compileProjectMembers(project, error);
 }
 
@@ -3782,24 +4583,32 @@ bool checkRestoredRecords(const nativesharp::frontend::ProjectCompilation& consu
     bool ok = true;
     const auto* lookup = consumer.nameLookup();
     const auto* members = consumer.memberModel();
-    if (!expect(lookup && members, "consumer name lookup and member model exist")) return false;
+    if (!expect(lookup && members, "consumer name lookup and member model exist"))
+    {
+        return false;
+    }
     for (const auto& record : stored)
     {
-        const auto clang = std::find_if(live.begin(), live.end(), [&](const auto& item) {
-            return item.qualifiedName == record.name;
-        });
+        const auto clang = std::find_if(live.begin(), live.end(),
+                                        [&](const auto& item)
+                                        {
+                                            return item.qualifiedName == record.name;
+                                        });
         const auto ordinal = lookup->typeOrdinalForIdentity(record.identityKey);
         const auto* restored = ordinal ? lookup->cppImportedType(*ordinal) : nullptr;
         const bool known = clang != live.end() && clang->clangUsr && !clang->clangUsr->empty();
         ok &= expect(known && restored && restored->clangUsr == clang->clangUsr,
                      "consumer restores the Clang USR of C record " + record.name);
-        if (!known || !ordinal || !restored) continue;
+        if (!known || !ordinal || !restored)
+        {
+            continue;
+        }
         std::cout << "RESTORED record " << record.name << " usr=" << restored->clangUsr.value_or("<absent>") << '\n';
         for (const auto& field : clang->fields)
         {
             const auto indices = members->findMembers(*ordinal, field.name);
             const bool matched = indices.size() == 1 && field.clangUsr &&
-                members->members()[indices.front()].cppClangUsr == field.clangUsr;
+                                 members->members()[indices.front()].cppClangUsr == field.clangUsr;
             ok &= expect(matched, "consumer restores the Clang USR of C field " + record.name + "." + field.name);
             if (matched)
             {
@@ -3817,10 +4626,16 @@ bool checkRestoredRecords(const nativesharp::frontend::ProjectCompilation& consu
 //     hallar la declaración viva de un enum cuyo nombre puede estar vacío (enum anónimo con typedef).
 bool sameEnumerators(const CppEnumDeclaration& left, const CppEnumDeclaration& right)
 {
-    if (left.enumerators.size() != right.enumerators.size() || left.enumerators.empty()) return false;
+    if (left.enumerators.size() != right.enumerators.size() || left.enumerators.empty())
+    {
+        return false;
+    }
     for (std::size_t index = 0; index < left.enumerators.size(); ++index)
     {
-        if (left.enumerators[index].name != right.enumerators[index].name) return false;
+        if (left.enumerators[index].name != right.enumerators[index].name)
+        {
+            return false;
+        }
     }
     return true;
 }
@@ -3833,29 +4648,42 @@ bool checkRestoredEnums(const nativesharp::frontend::ProjectCompilation& consume
     bool ok = true;
     const auto* lookup = consumer.nameLookup();
     const auto* values = consumer.namespaceFunctionModel();
-    if (!expect(lookup && values, "consumer name lookup and namespace model exist")) return false;
+    if (!expect(lookup && values, "consumer name lookup and namespace model exist"))
+    {
+        return false;
+    }
     for (const auto& enumeration : stored)
     {
         const auto& name = enumeration.declaration.name;
-        const auto clang = std::find_if(live.begin(), live.end(), [&](const auto& item) {
-            return sameEnumerators(item, enumeration.declaration);
-        });
+        const auto clang = std::find_if(live.begin(), live.end(),
+                                        [&](const auto& item)
+                                        {
+                                            return sameEnumerators(item, enumeration.declaration);
+                                        });
         const auto ordinal = lookup->typeOrdinalForIdentity(enumeration.identityKey);
         const auto* restored = ordinal ? lookup->cppImportedType(*ordinal) : nullptr;
         const bool known = clang != live.end() && clang->clangUsr && !clang->clangUsr->empty();
         ok &= expect(known && restored && restored->clangUsr == clang->clangUsr,
                      "consumer restores the Clang USR of C enum " + name);
-        if (!known || !restored) continue;
+        if (!known || !restored)
+        {
+            continue;
+        }
         std::cout << "RESTORED enum " << name << " usr=" << restored->clangUsr.value_or("<absent>") << '\n';
         for (const auto& value : clang->enumerators)
         {
             const auto states = values->states();
-            const auto state = std::find_if(states.begin(), states.end(), [&](const auto& item) {
-                return item.name == value.name && item.isCppEnumConstant;
-            });
+            const auto state = std::find_if(states.begin(), states.end(),
+                                            [&](const auto& item)
+                                            {
+                                                return item.name == value.name && item.isCppEnumConstant;
+                                            });
             const bool matched = state != states.end() && value.clangUsr && state->cppClangUsr == value.clangUsr;
             ok &= expect(matched, "consumer restores the Clang USR of C enumerator " + value.name);
-            if (matched) std::cout << "RESTORED enumerator " << value.name << " usr=" << *value.clangUsr << '\n';
+            if (matched)
+            {
+                std::cout << "RESTORED enumerator " << value.name << " usr=" << *value.clangUsr << '\n';
+            }
         }
     }
     return ok;
@@ -3890,18 +4718,30 @@ int verifyRestoredUsrs(char** argv)
     LibraryMetadata metadata;
     std::vector<CppCRecordSnapshot> records;
     std::vector<CppCEnumSnapshot> enums;
-    if (!readProducerCatalogue(argv[2], metadata, records, enums)) return 1;
-    if (!expect(!records.empty() || !enums.empty(), "producer catalogue contains C records or enums")) return 1;
+    if (!readProducerCatalogue(argv[2], metadata, records, enums))
+    {
+        return 1;
+    }
+    if (!expect(!records.empty() || !enums.empty(), "producer catalogue contains C records or enums"))
+    {
+        return 1;
+    }
     const auto header = std::filesystem::absolute(argv[3]);
     CppClangSessionFactory factory;
-    auto session = openSession(factory, headerOptions(argv[4], header.parent_path(), argv[5],
-                                                      header.filename().string()));
+    auto session =
+        openSession(factory, headerOptions(argv[4], header.parent_path(), argv[5], header.filename().string()));
     const auto liveRecords = session ? session->recordsSnapshot() : std::nullopt;
     const auto liveEnums = session ? session->enumsSnapshot() : std::nullopt;
-    if (!expect(liveRecords && liveEnums, "live Clang session exposes the producer header")) return 1;
+    if (!expect(liveRecords && liveEnums, "live Clang session exposes the producer header"))
+    {
+        return 1;
+    }
     const auto directory = std::filesystem::absolute(std::filesystem::path(argv[6]) / "c-identity-consumer");
     const auto project = writeProject(directory, "CIdentityConsumer", consumerSource(enums));
-    if (!expect(!project.empty(), "consumer project is written")) return 1;
+    if (!expect(!project.empty(), "consumer project is written"))
+    {
+        return 1;
+    }
     nativesharp::frontend::PrecompiledSyntaxModule module;
     module.ownerProjectFile = project;
     module.metadataPath = std::filesystem::absolute(argv[2]);
@@ -3912,7 +4752,10 @@ int verifyRestoredUsrs(char** argv)
     std::string error;
     const bool compiled = compileConsumer(consumer, std::move(module), project, error);
     session->close();
-    if (!compiled) std::cerr << "consumer: " << error << '\n';
+    if (!compiled)
+    {
+        std::cerr << "consumer: " << error << '\n';
+    }
     bool ok = expect(compiled, "consumer compiles members from the producer catalogue");
     ok &= compiled && checkRestoredRecords(consumer, records, *liveRecords);
     ok &= compiled && checkRestoredEnums(consumer, enums, *liveEnums);
@@ -3920,23 +4763,25 @@ int verifyRestoredUsrs(char** argv)
                      : "Consumer USR restoration failed\n");
     return ok ? 0 : 1;
 }
+
 // EN: Writes a consumer project beneath `directory` that references `library` through a real
 //     LibraryReference and compiles Main.ns. Returns the absolute project path or an empty path.
 // ES: Escribe bajo `directory` un proyecto consumidor que referencia `library` mediante un
 //     LibraryReference real y compila Main.ns. Devuelve la ruta absoluta del proyecto o una vacía.
-std::filesystem::path writeDriverConsumer(const std::filesystem::path& directory,
-                                          const std::filesystem::path& library, const std::string& mainSource)
+std::filesystem::path writeDriverConsumer(const std::filesystem::path& directory, const std::filesystem::path& library,
+                                          const std::string& mainSource)
 {
     std::filesystem::create_directories(directory);
     const auto project = std::filesystem::absolute(directory / "CIdentityDriverConsumer.nsproj");
-    const std::string text =
-        "<Project>\n"
-        "  <PropertyGroup><Name>CIdentityDriverConsumer</Name></PropertyGroup>\n"
-        "  <ItemGroup>\n"
-        "    <Compile Include=\"Main.ns\" />\n"
-        "    <LibraryReference Include=\"" + library.string() + "\" />\n"
-        "  </ItemGroup>\n"
-        "</Project>\n";
+    const std::string text = "<Project>\n"
+                             "  <PropertyGroup><Name>CIdentityDriverConsumer</Name></PropertyGroup>\n"
+                             "  <ItemGroup>\n"
+                             "    <Compile Include=\"Main.ns\" />\n"
+                             "    <LibraryReference Include=\"" +
+                             library.string() +
+                             "\" />\n"
+                             "  </ItemGroup>\n"
+                             "</Project>\n";
     const bool written = writeText(project, text) && writeText(directory / "Main.ns", mainSource);
     return written ? project : std::filesystem::path();
 }
@@ -3947,15 +4792,21 @@ std::filesystem::path writeDriverConsumer(const std::filesystem::path& directory
 // ES: Carga el grafo del proyecto consumidor y deja que el driver prepare los módulos precompilados
 //     (configurePrecompiledModules: carga de bibliotecas, transporte del catálogo e instalación de
 //     proveedores) y después compila los miembros.
-bool compileThroughDriver(nativesharp::frontend::ProjectCompilation& consumer,
-                          const std::filesystem::path& project, std::string& error)
+bool compileThroughDriver(nativesharp::frontend::ProjectCompilation& consumer, const std::filesystem::path& project,
+                          std::string& error)
 {
     nativesharp::compilation::ProjectLoadOptions loadOptions;
     nativesharp::compilation::ProjectGraphLoader loader(1, {}, loadOptions);
     auto graph = loader.load(project, error);
-    if (!graph) return false;
+    if (!graph)
+    {
+        return false;
+    }
     nativesharp::compilation::CompilationInputManifest manifest(std::move(*graph), loadOptions);
-    if (!nativesharp::driver::configurePrecompiledModules(manifest, consumer, error, false)) return false;
+    if (!nativesharp::driver::configurePrecompiledModules(manifest, consumer, error, false))
+    {
+        return false;
+    }
     return consumer.compileProjectMembers(project, error);
 }
 
@@ -3971,23 +4822,38 @@ int verifyDriverRestoredUsrs(char** argv)
     LibraryMetadata metadata;
     std::vector<CppCRecordSnapshot> records;
     std::vector<CppCEnumSnapshot> enums;
-    if (!readProducerCatalogue(metadataPath, metadata, records, enums)) return 1;
-    if (!expect(!records.empty() || !enums.empty(), "producer catalogue contains C records or enums")) return 1;
+    if (!readProducerCatalogue(metadataPath, metadata, records, enums))
+    {
+        return 1;
+    }
+    if (!expect(!records.empty() || !enums.empty(), "producer catalogue contains C records or enums"))
+    {
+        return 1;
+    }
     const auto header = std::filesystem::absolute(argv[3]);
     CppClangSessionFactory factory;
-    auto session = openSession(factory, headerOptions(argv[4], header.parent_path(), argv[5],
-                                                      header.filename().string()));
+    auto session =
+        openSession(factory, headerOptions(argv[4], header.parent_path(), argv[5], header.filename().string()));
     const auto liveRecords = session ? session->recordsSnapshot() : std::nullopt;
     const auto liveEnums = session ? session->enumsSnapshot() : std::nullopt;
-    if (!expect(liveRecords && liveEnums, "live Clang session exposes the producer header")) return 1;
+    if (!expect(liveRecords && liveEnums, "live Clang session exposes the producer header"))
+    {
+        return 1;
+    }
     session->close();
-    const auto project = writeDriverConsumer(library.parent_path() / "c-identity-driver-consumer", library,
-                                             consumerSource(enums));
-    if (!expect(!project.empty(), "driver consumer project is written")) return 1;
+    const auto project =
+        writeDriverConsumer(library.parent_path() / "c-identity-driver-consumer", library, consumerSource(enums));
+    if (!expect(!project.empty(), "driver consumer project is written"))
+    {
+        return 1;
+    }
     nativesharp::frontend::ProjectCompilation consumer;
     std::string error;
     const bool compiled = compileThroughDriver(consumer, project, error);
-    if (!compiled) std::cerr << "driver consumer: " << error << " " << diagnosticText(consumer) << '\n';
+    if (!compiled)
+    {
+        std::cerr << "driver consumer: " << error << " " << diagnosticText(consumer) << '\n';
+    }
     bool ok = expect(compiled, "driver consumer compiles members from the precompiled library");
     ok &= compiled && checkRestoredRecords(consumer, records, *liveRecords);
     ok &= compiled && checkRestoredEnums(consumer, enums, *liveEnums);
@@ -3995,6 +4861,7 @@ int verifyDriverRestoredUsrs(char** argv)
                      : "Driver consumer USR restoration failed\n");
     return ok ? 0 : 1;
 }
+
 // EN: One row of typedefs/casos.txt. Outcomes are runs, alias, record or member; see validar.cmd.
 // ES: Una fila de typedefs/casos.txt. Los resultados son runs, alias, record o member; ver validar.cmd.
 struct TypedefCase
@@ -4019,13 +4886,23 @@ std::vector<TypedefCase> readTypedefCases(const std::filesystem::path& file)
     std::string line;
     while (std::getline(input, line))
     {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.empty() || line.front() == '#') continue;
+        if (!line.empty() && line.back() == '\r')
+        {
+            line.pop_back();
+        }
+        if (line.empty() || line.front() == '#')
+        {
+            continue;
+        }
         std::istringstream row(line);
         TypedefCase item;
         std::string extra;
         if (!(row >> item.name >> item.alias >> item.kind >> item.single >> item.distinctFiles >> item.homonymFiles >>
-              item.proposal) || (row >> extra)) return {};
+              item.proposal) ||
+            (row >> extra))
+        {
+            return {};
+        }
         result.push_back(std::move(item));
     }
     return result;
@@ -4050,17 +4927,27 @@ AliasObservation observeAlias(const CppInteropSession& session, const std::strin
 {
     AliasObservation result;
     const auto aliases = session.typeAliasesSnapshot();
-    if (!aliases) return result;
+    if (!aliases)
+    {
+        return result;
+    }
     for (const auto& item : *aliases)
     {
-        if (item.qualifiedName != alias) continue;
+        if (item.qualifiedName != alias)
+        {
+            continue;
+        }
         result.found = true;
         result.usr = item.clangUsr;
         result.canonical = item.underlyingType.canonicalSpelling;
         if (const auto record = nativesharp::frontend::cppAliasRecordType(item.underlyingType))
+        {
             result.recordUsr = record->clangUsr;
+        }
         if (const auto enumeration = nativesharp::frontend::cppAliasEnumType(item.underlyingType))
+        {
             result.enumUsr = enumeration->clangUsr;
+        }
         break;
     }
     return result;
@@ -4083,7 +4970,10 @@ bool currentAliasRule(const AliasObservation& left, const AliasObservation& righ
 bool fileScopeTypedefUsr(std::string_view usr, std::string_view name)
 {
     const std::string tail = "@T@" + std::string(name);
-    if (!usr.starts_with("c:") || usr.size() <= 2 + tail.size() || !usr.ends_with(tail)) return false;
+    if (!usr.starts_with("c:") || usr.size() <= 2 + tail.size() || !usr.ends_with(tail))
+    {
+        return false;
+    }
     const auto file = usr.substr(2, usr.size() - 2 - tail.size());
     return !file.empty() && file.find('@') == std::string_view::npos;
 }
@@ -4094,23 +4984,29 @@ bool fileScopeTypedefUsr(std::string_view usr, std::string_view name)
 //     segmento de archivo, y USR compatibles (ausentes o iguales) del record o enum referido.
 bool proposedAliasRule(const AliasObservation& left, const AliasObservation& right, const std::string& name)
 {
-    const auto compatible = [](const auto& a, const auto& b) { return !a || !b || a == b; };
+    const auto compatible = [](const auto& a, const auto& b)
+    {
+        return !a || !b || a == b;
+    };
     const bool known = left.usr && !left.usr->empty() && right.usr && !right.usr->empty();
     const bool sameIdentity = !known || *left.usr == *right.usr ||
-        (fileScopeTypedefUsr(*left.usr, name) && fileScopeTypedefUsr(*right.usr, name));
+                              (fileScopeTypedefUsr(*left.usr, name) && fileScopeTypedefUsr(*right.usr, name));
     return left.canonical == right.canonical && sameIdentity && compatible(left.recordUsr, right.recordUsr) &&
-        compatible(left.enumUsr, right.enumUsr);
+           compatible(left.enumUsr, right.enumUsr);
 }
 
 // EN: Opens the two headers of one pair and returns both observations of `alias`.
 // ES: Abre los dos encabezados de un par y devuelve ambas observaciones de `alias`.
-std::optional<std::pair<AliasObservation, AliasObservation>> observePair(
-    CppClangSessionFactory& factory, const std::string& resource, const std::filesystem::path& directory,
-    const std::string& driver, const std::string& first, const std::string& second, const std::string& alias)
+std::optional<std::pair<AliasObservation, AliasObservation>>
+observePair(CppClangSessionFactory& factory, const std::string& resource, const std::filesystem::path& directory,
+            const std::string& driver, const std::string& first, const std::string& second, const std::string& alias)
 {
     auto left = openSession(factory, headerOptions(resource, directory, driver, first));
     auto right = openSession(factory, headerOptions(resource, directory, driver, second));
-    if (!left || !right) return std::nullopt;
+    if (!left || !right)
+    {
+        return std::nullopt;
+    }
     auto result = std::pair{observeAlias(*left, alias), observeAlias(*right, alias)};
     left->close();
     right->close();
@@ -4121,9 +5017,12 @@ std::optional<std::pair<AliasObservation, AliasObservation>> observePair(
 // ES: Una línea de evidencia para una observación.
 std::string describe(const AliasObservation& value)
 {
-    if (!value.found) return "<no alias>";
-    return value.usr.value_or("<no usr>") + " '" + value.canonical + "' record=" +
-        value.recordUsr.value_or("-") + " enum=" + value.enumUsr.value_or("-");
+    if (!value.found)
+    {
+        return "<no alias>";
+    }
+    return value.usr.value_or("<no usr>") + " '" + value.canonical + "' record=" + value.recordUsr.value_or("-") +
+           " enum=" + value.enumUsr.value_or("-");
 }
 
 // EN: Checks one row. Rows whose alias column is '-' or starts with '-' have no typedef of that
@@ -4146,7 +5045,10 @@ bool checkTypedefCase(CppClangSessionFactory& factory, const std::string& resour
     }
     const auto xy = observePair(factory, resource, directory, driver, row.name + "/x.h", row.name + "/y.h", alias);
     const auto pq = observePair(factory, resource, directory, driver, row.name + "/p/t.h", row.name + "/q/t.h", alias);
-    if (!expect(xy && pq, "typedef case " + row.name + " sessions open")) return false;
+    if (!expect(xy && pq, "typedef case " + row.name + " sessions open"))
+    {
+        return false;
+    }
     const bool currentXy = currentAliasRule(xy->first, xy->second);
     const bool currentPq = currentAliasRule(pq->first, pq->second);
     const bool proposedXy = proposedAliasRule(xy->first, xy->second, alias);
@@ -4156,7 +5058,10 @@ bool checkTypedefCase(CppClangSessionFactory& factory, const std::string& resour
               << describe(pq->second) << "\n  current XY=" << (currentXy ? "accept" : "reject")
               << " PQ=" << (currentPq ? "accept" : "reject") << "; proposed XY=" << (proposedXy ? "accept" : "reject")
               << " PQ=" << (proposedPq ? "accept" : "reject") << '\n';
-    if (observeOnly) return true;
+    if (observeOnly)
+    {
+        return true;
+    }
     bool ok = expect(xy->first.found && xy->second.found && pq->first.found && pq->second.found,
                      row.name + ": every header declares the typedef");
     ok &= expect(proposedXy == (row.distinctFiles != "alias"), row.name + ": active rule matches XY outcome");
@@ -4183,12 +5088,16 @@ bool checkTypedefFileForms(CppClangSessionFactory& factory, const std::string& r
     const auto forms = directory / "formas";
     std::filesystem::create_directories(forms);
     const bool written = writeText(forms / "plain.h", "typedef int CTdForm;\n") &&
-        writeText(forms / "at@sign.h", "typedef int CTdForm;\n") &&
-        writeText(forms / "with space.h", "typedef int CTdForm;\n") &&
-        writeText(forms / "macros.h", "#define CTD_TYPEDEF(name, type) typedef type name;\n") &&
-        writeText(forms / "macro-x.h", "#include \"macros.h\"\nCTD_TYPEDEF(CTdMacro, int)\n") &&
-        writeText(forms / "macro-y.h", "#include \"macros.h\"\nCTD_TYPEDEF(CTdMacro, long long)\n");
-    if (!expect(written, "typedef form headers are written")) return false;
+                         writeText(forms / "at@sign.h", "typedef int CTdForm;\n") &&
+                         writeText(forms / "with space.h", "typedef int CTdForm;\n") &&
+                         writeText(forms / "macros.h", "#define CTD_TYPEDEF(name, type) typedef type name;\n") &&
+                         writeText(forms / "macro-x.h", "#include \"macros.h\"\nCTD_TYPEDEF(CTdMacro, int)\n") &&
+                         writeText(forms / "macro-y.h", "#include \"macros.h\"\nCTD_TYPEDEF(CTdMacro, long long)\n");
+    if (!expect(written, "typedef form headers are written"))
+    {
+        return false;
+    }
+
     struct Pair
     {
         std::string first;
@@ -4197,6 +5106,7 @@ bool checkTypedefFileForms(CppClangSessionFactory& factory, const std::string& r
         std::string secondUsr;
         bool proposedAccepts;
     };
+
     const std::vector<Pair> pairs = {
         {"formas/plain.h", "formas/at@sign.h", "CTdForm", "c:at@sign.h@T@CTdForm", false},
         {"formas/plain.h", "formas/with space.h", "CTdForm", "c:with space.h@T@CTdForm", true},
@@ -4205,10 +5115,14 @@ bool checkTypedefFileForms(CppClangSessionFactory& factory, const std::string& r
     for (const auto& pair : pairs)
     {
         const auto observed = observePair(factory, resource, directory, driver, pair.first, pair.second, pair.alias);
-        if (!expect(observed.has_value(), "typedef form sessions open: " + pair.second)) return false;
-        std::cout << "TYPEDEF FORM " << pair.first << " + " << pair.second << "\n  first  "
-                  << describe(observed->first) << "\n  second " << describe(observed->second) << "\n  current="
-                  << (currentAliasRule(observed->first, observed->second) ? "accept" : "reject") << " proposed="
+        if (!expect(observed.has_value(), "typedef form sessions open: " + pair.second))
+        {
+            return false;
+        }
+        std::cout << "TYPEDEF FORM " << pair.first << " + " << pair.second << "\n  first  " << describe(observed->first)
+                  << "\n  second " << describe(observed->second)
+                  << "\n  current=" << (currentAliasRule(observed->first, observed->second) ? "accept" : "reject")
+                  << " proposed="
                   << (proposedAliasRule(observed->first, observed->second, pair.alias) ? "accept" : "reject") << '\n';
         ok &= expect(observed->second.usr == std::optional<std::string>(pair.secondUsr),
                      "typedef USR keeps the expansion file name verbatim: " + pair.secondUsr);
@@ -4233,7 +5147,10 @@ int runTypedefMatrix(const std::filesystem::path& directory, const std::string& 
     CppClangSessionFactory factory;
     bool ok = true;
     const auto absolute = std::filesystem::absolute(directory);
-    for (const auto& row : cases) ok &= checkTypedefCase(factory, resource, absolute, driver, row);
+    for (const auto& row : cases)
+    {
+        ok &= checkTypedefCase(factory, resource, absolute, driver, row);
+    }
     ok &= checkTypedefFileForms(factory, resource, absolute, driver);
     std::cout << (ok ? "Typedef identity matrix passed\n" : "Typedef identity matrix failed\n");
     return ok ? 0 : 1;
@@ -4256,15 +5173,24 @@ int inspectTemplateAlias(char** argv)
     LibraryMetadata metadata;
     std::string error;
     if (!codec.read(argv[2], metadata, error) || !codec.verifyCurrentCompiler(metadata, error))
-    { std::cerr << "metadata read: " << error << '\n'; return 1; }
+    {
+        std::cerr << "metadata read: " << error << '\n';
+        return 1;
+    }
     std::vector<CppCRecordSnapshot> records;
     std::vector<CppCEnumSnapshot> enums;
     metadata_detail::CDependencyCatalog dependencies;
-    const bool found = metadata_detail::decodeCTypeCatalogAndDependencies(metadata.cppCRecordCatalog,
-            records, enums, dependencies, error) &&
-        std::any_of(dependencies.aliases.begin(), dependencies.aliases.end(),
-            [&](const auto& alias) { return alias.declaration.name == argv[3]; });
-    if (!found) std::cerr << "template alias inspection: " << error << '\n';
+    const bool found = metadata_detail::decodeCTypeCatalogAndDependencies(metadata.cppCRecordCatalog, records, enums,
+                                                                          dependencies, error) &&
+                       std::any_of(dependencies.aliases.begin(), dependencies.aliases.end(),
+                                   [&](const auto& alias)
+                                   {
+                                       return alias.declaration.name == argv[3];
+                                   });
+    if (!found)
+    {
+        std::cerr << "template alias inspection: " << error << '\n';
+    }
     return expect(found, "real NSMETA carries the requested C template alias") ? 0 : 1;
 }
 
@@ -4274,15 +5200,24 @@ int inspectTemplateFunction(char** argv)
     LibraryMetadata metadata;
     std::string error;
     if (!codec.read(argv[2], metadata, error) || !codec.verifyCurrentCompiler(metadata, error))
-    { std::cerr << "metadata read: " << error << '\n'; return 1; }
+    {
+        std::cerr << "metadata read: " << error << '\n';
+        return 1;
+    }
     std::vector<CppCRecordSnapshot> records;
     std::vector<CppCEnumSnapshot> enums;
     metadata_detail::CDependencyCatalog dependencies;
-    const bool found = metadata_detail::decodeCTypeCatalogAndDependencies(metadata.cppCRecordCatalog,
-            records, enums, dependencies, error) &&
-        std::any_of(dependencies.functions.begin(), dependencies.functions.end(),
-            [&](const auto& function) { return function.declaration.name == argv[3] && function.linkSymbol == argv[3]; });
-    if (!found) std::cerr << "template function inspection: " << error << '\n';
+    const bool found = metadata_detail::decodeCTypeCatalogAndDependencies(metadata.cppCRecordCatalog, records, enums,
+                                                                          dependencies, error) &&
+                       std::any_of(dependencies.functions.begin(), dependencies.functions.end(),
+                                   [&](const auto& function)
+                                   {
+                                       return function.declaration.name == argv[3] && function.linkSymbol == argv[3];
+                                   });
+    if (!found)
+    {
+        std::cerr << "template function inspection: " << error << '\n';
+    }
     return expect(found, "real NSMETA carries the requested C template function") ? 0 : 1;
 }
 
@@ -4292,15 +5227,24 @@ int inspectTemplateGlobal(char** argv)
     LibraryMetadata metadata;
     std::string error;
     if (!codec.read(argv[2], metadata, error) || !codec.verifyCurrentCompiler(metadata, error))
-    { std::cerr << "metadata read: " << error << '\n'; return 1; }
+    {
+        std::cerr << "metadata read: " << error << '\n';
+        return 1;
+    }
     std::vector<CppCRecordSnapshot> records;
     std::vector<CppCEnumSnapshot> enums;
     metadata_detail::CDependencyCatalog dependencies;
-    const bool found = metadata_detail::decodeCTypeCatalogAndDependencies(metadata.cppCRecordCatalog,
-            records, enums, dependencies, error) &&
-        std::any_of(dependencies.globals.begin(), dependencies.globals.end(),
-            [&](const auto& global) { return global.declaration.name == argv[3] && global.linkSymbol == argv[3]; });
-    if (!found) std::cerr << "template global inspection: " << error << '\n';
+    const bool found = metadata_detail::decodeCTypeCatalogAndDependencies(metadata.cppCRecordCatalog, records, enums,
+                                                                          dependencies, error) &&
+                       std::any_of(dependencies.globals.begin(), dependencies.globals.end(),
+                                   [&](const auto& global)
+                                   {
+                                       return global.declaration.name == argv[3] && global.linkSymbol == argv[3];
+                                   });
+    if (!found)
+    {
+        std::cerr << "template global inspection: " << error << '\n';
+    }
     return expect(found, "real NSMETA carries the requested C template global") ? 0 : 1;
 }
 
@@ -4310,15 +5254,24 @@ int inspectTemplateEnumerator(char** argv)
     LibraryMetadata metadata;
     std::string error;
     if (!codec.read(argv[2], metadata, error) || !codec.verifyCurrentCompiler(metadata, error))
-    { std::cerr << "metadata read: " << error << '\n'; return 1; }
+    {
+        std::cerr << "metadata read: " << error << '\n';
+        return 1;
+    }
     std::vector<CppCRecordSnapshot> records;
     std::vector<CppCEnumSnapshot> enums;
     metadata_detail::CDependencyCatalog dependencies;
-    if (!metadata_detail::decodeCTypeCatalogAndDependencies(metadata.cppCRecordCatalog,
-            records, enums, dependencies, error))
-    { std::cerr << "catalogue read: " << error << '\n'; return 1; }
+    if (!metadata_detail::decodeCTypeCatalogAndDependencies(metadata.cppCRecordCatalog, records, enums, dependencies,
+                                                            error))
+    {
+        std::cerr << "catalogue read: " << error << '\n';
+        return 1;
+    }
     const bool found = std::any_of(dependencies.enumerators.begin(), dependencies.enumerators.end(),
-        [&](const auto& value) { return value.name == argv[3]; });
+                                   [&](const auto& value)
+                                   {
+                                       return value.name == argv[3];
+                                   });
     return expect(found, "real NSMETA carries the requested C template enumerator") ? 0 : 1;
 }
 
@@ -4330,20 +5283,26 @@ int inspectCConstants(char** argv)
     LibraryMetadata metadata;
     std::string error;
     const bool read = codec.read(argv[2], metadata, error) && codec.verifyCurrentCompiler(metadata, error);
-    if (!expect(read, "producer NSMETA reads and verifies: " + error)) return 1;
+    if (!expect(read, "producer NSMETA reads and verifies: " + error))
+    {
+        return 1;
+    }
     std::vector<CppCRecordSnapshot> records;
     std::vector<CppCEnumSnapshot> enums;
     if (!metadata.cppCRecordCatalog.empty())
     {
         const bool decoded =
             metadata_detail::decodeCTypeCatalogByContent(metadata.cppCRecordCatalog, records, enums, error);
-        if (!expect(decoded, "producer C catalogue decodes: " + error)) return 1;
+        if (!expect(decoded, "producer C catalogue decodes: " + error))
+        {
+            return 1;
+        }
     }
     bool ok = true;
     for (const auto& state : metadata.namespaceStates)
     {
-        std::cout << "PUBLISHED state '" << state.namespaceName << '.' << state.name << "' type="
-                  << state.declaredTypeKey << '\n';
+        std::cout << "PUBLISHED state '" << state.namespaceName << '.' << state.name
+                  << "' type=" << state.declaredTypeKey << '\n';
         ok &= expect(!state.namespaceName.empty(), "no namespace state without a namespace: " + state.name);
         ok &= expect(forbidden == "-" || state.name != forbidden,
                      "C enum constant is not published as a namespace state: " + state.name);
@@ -4355,7 +5314,10 @@ int inspectCConstants(char** argv)
         for (const auto& item : enumeration.declaration.enumerators)
         {
             names += ' ' + item.name + '=' + item.decimalValue;
-            if (item.name == required) found = true;
+            if (item.name == required)
+            {
+                found = true;
+            }
         }
         std::cout << "CATALOGUE enum " << enumeration.identityKey << ':' << names << '\n';
     }
@@ -4381,9 +5343,18 @@ enum class CatalogueLayout
 
 [[maybe_unused]] CatalogueLayout proposedCatalogueLayout(std::uint16_t minor)
 {
-    if (minor < 42) return CatalogueLayout::None;
-    if (minor == 42) return CatalogueLayout::Legacy;
-    if (minor <= 45) return CatalogueLayout::Envelope;
+    if (minor < 42)
+    {
+        return CatalogueLayout::None;
+    }
+    if (minor == 42)
+    {
+        return CatalogueLayout::Legacy;
+    }
+    if (minor <= 45)
+    {
+        return CatalogueLayout::Envelope;
+    }
     return CatalogueLayout::Unknown;
 }
 
@@ -4393,9 +5364,18 @@ enum class CatalogueLayout
 //     LibraryMetadataVerification.cpp: 1.43 solo la versión 1, 1.44 hasta la 2, 1.45 de la 1 a la 4.
 [[maybe_unused]] bool envelopeVersionAllowed(std::uint16_t minor, std::uint32_t version)
 {
-    if (minor == 43) return version == 1;
-    if (minor == 44) return version >= 1 && version <= 2;
-    if (minor == 45) return version >= 1 && version <= 4;
+    if (minor == 43)
+    {
+        return version == 1;
+    }
+    if (minor == 44)
+    {
+        return version >= 1 && version <= 2;
+    }
+    if (minor == 45)
+    {
+        return version >= 1 && version <= 4;
+    }
     return false;
 }
 
@@ -4403,9 +5383,12 @@ enum class CatalogueLayout
 // ES: Lee el u32 little-endian al inicio de `bytes`; 0 si hay menos de cuatro bytes.
 std::uint32_t leadingWord(std::span<const std::uint8_t> bytes)
 {
-    if (bytes.size() < 4) return 0;
+    if (bytes.size() < 4)
+    {
+        return 0;
+    }
     return static_cast<std::uint32_t>(bytes[0]) | (static_cast<std::uint32_t>(bytes[1]) << 8) |
-        (static_cast<std::uint32_t>(bytes[2]) << 16) | (static_cast<std::uint32_t>(bytes[3]) << 24);
+           (static_cast<std::uint32_t>(bytes[2]) << 16) | (static_cast<std::uint32_t>(bytes[3]) << 24);
 }
 
 // EN: Proposed decoding: the declared minor selects the decoder, and an envelope version the minor
@@ -4414,11 +5397,14 @@ std::uint32_t leadingWord(std::span<const std::uint8_t> bytes)
 //     de envoltura que el minor no puede representar. Deja las salidas sin cambios si falla, como
 //     el codec.
 [[maybe_unused]] bool proposedCatalogueDecode(std::uint16_t minor, std::span<const std::uint8_t> bytes,
-                             std::vector<CppCRecordSnapshot>& records, std::vector<CppCEnumSnapshot>& enums,
-                             std::string& error)
+                                              std::vector<CppCRecordSnapshot>& records,
+                                              std::vector<CppCEnumSnapshot>& enums, std::string& error)
 {
     const auto layout = proposedCatalogueLayout(minor);
-    if (layout == CatalogueLayout::Legacy) return metadata_detail::decodeCTypeCatalog(bytes, records, enums, error);
+    if (layout == CatalogueLayout::Legacy)
+    {
+        return metadata_detail::decodeCTypeCatalog(bytes, records, enums, error);
+    }
     if (layout != CatalogueLayout::Envelope)
     {
         error = "no C catalogue layout for NSMETA 1." + std::to_string(minor);
@@ -4427,7 +5413,7 @@ std::uint32_t leadingWord(std::span<const std::uint8_t> bytes)
     if (!envelopeVersionAllowed(minor, leadingWord(bytes)))
     {
         error = "envelope version " + std::to_string(leadingWord(bytes)) + " is not valid in NSMETA 1." +
-            std::to_string(minor);
+                std::to_string(minor);
         return false;
     }
     return metadata_detail::decodeCTypeCatalogWithProvenance(bytes, records, enums, error);
@@ -4441,7 +5427,10 @@ std::string hexText(std::span<const std::uint8_t> bytes)
     std::string text;
     for (std::size_t i = 0; i < bytes.size(); ++i)
     {
-        if (i != 0) text += ' ';
+        if (i != 0)
+        {
+            text += ' ';
+        }
         text += digits[bytes[i] >> 4];
         text += digits[bytes[i] & 15];
     }
@@ -4455,18 +5444,27 @@ std::string hexText(std::span<const std::uint8_t> bytes)
 std::optional<std::vector<std::uint8_t>> readHexFixture(const std::filesystem::path& path)
 {
     std::ifstream input(path);
-    if (!input) return std::nullopt;
+    if (!input)
+    {
+        return std::nullopt;
+    }
     std::vector<std::uint8_t> bytes;
     std::string line;
     while (std::getline(input, line))
     {
-        if (!line.empty() && line.front() == '#') continue;
+        if (!line.empty() && line.front() == '#')
+        {
+            continue;
+        }
         std::istringstream tokens(line);
         std::string token;
         while (tokens >> token)
         {
             if (token.size() != 2 || !std::isxdigit(static_cast<unsigned char>(token[0])) ||
-                !std::isxdigit(static_cast<unsigned char>(token[1]))) return std::nullopt;
+                !std::isxdigit(static_cast<unsigned char>(token[1])))
+            {
+                return std::nullopt;
+            }
             bytes.push_back(static_cast<std::uint8_t>(std::stoul(token, nullptr, 16)));
         }
     }
@@ -4486,7 +5484,9 @@ bool checkLegacyEnumOnlyFixture(const std::filesystem::path& directory)
     std::vector<std::uint8_t> encoded;
     std::string error;
     if (!expect(metadata_detail::encodeCTypeCatalog({}, enums, encoded, error), "synthetic legacy catalogue encodes"))
+    {
         return false;
+    }
     const auto fixture = readHexFixture(directory / "legacy-enum-only.hex");
     if (!fixture || *fixture != encoded)
     {
@@ -4525,7 +5525,10 @@ bool checkCatalogueVersions(const std::filesystem::path& nsmeta, const std::file
     LibraryMetadata metadata;
     std::vector<CppCRecordSnapshot> records;
     std::vector<CppCEnumSnapshot> enums;
-    if (!readProducerCatalogue(nsmeta, metadata, records, enums)) return false;
+    if (!readProducerCatalogue(nsmeta, metadata, records, enums))
+    {
+        return false;
+    }
     const auto stem = nsmeta.stem().string();
     const auto version = leadingWord(metadata.cppCRecordCatalog);
     std::cout << "PRODUCER " << stem << ": envelope=" << version << " records=" << records.size()
@@ -4535,13 +5538,13 @@ bool checkCatalogueVersions(const std::filesystem::path& nsmeta, const std::file
     // ES: El escritor usa el contrato vigente (T08-D24): envoltura 7 o una envoltura con procedencia, que el
     //     lector distingue por contenido y decodifica en los mismos records y enums.
     bool ok = expect(version == 7 || metadata_detail::isCTypeCatalogWithProvenance(metadata.cppCRecordCatalog),
-        stem + " uses the current catalogue contract (T08-D24)");
+                     stem + " uses the current catalogue contract (T08-D24)");
     std::vector<CppCRecordSnapshot> decodedRecords;
     std::vector<CppCEnumSnapshot> decodedEnums;
     std::string error;
-    ok &= expect(metadata_detail::decodeCTypeCatalogByContent(metadata.cppCRecordCatalog, decodedRecords,
-                     decodedEnums, error) && decodedRecords.size() == records.size() &&
-                     decodedEnums.size() == enums.size(),
+    ok &= expect(
+        metadata_detail::decodeCTypeCatalogByContent(metadata.cppCRecordCatalog, decodedRecords, decodedEnums, error) &&
+            decodedRecords.size() == records.size() && decodedEnums.size() == enums.size(),
         stem + " catalogue decodes by content (" + error + ")");
     static_cast<void>(directory);
     return ok;
@@ -4559,16 +5562,22 @@ int runCatalogueVersionControls(int argc, char** argv)
     const auto variants = directory / "variantes";
     std::filesystem::create_directories(variants);
     bool ok = checkLegacyEnumOnlyFixture(directory);
-    for (int i = 3; i < argc; ++i) ok &= checkCatalogueVersions(argv[i], variants);
+    for (int i = 3; i < argc; ++i)
+    {
+        ok &= checkCatalogueVersions(argv[i], variants);
+    }
     std::cout << (ok ? "C catalogue version controls passed\n" : "C catalogue version controls failed\n");
     return ok ? 0 : 1;
 }
 
-}
+} // namespace
 
 int main(int argc, char** argv)
 {
-    if (argc == 7 && std::string_view(argv[1]) == "--verify-restored-c-usr") return verifyRestoredUsrs(argv);
+    if (argc == 7 && std::string_view(argv[1]) == "--verify-restored-c-usr")
+    {
+        return verifyRestoredUsrs(argv);
+    }
     if (argc == 6 && std::string_view(argv[1]) == "--verify-driver-restored-c-usr")
     {
         return verifyDriverRestoredUsrs(argv);
@@ -4577,11 +5586,26 @@ int main(int argc, char** argv)
     {
         return runTypedefMatrix(argv[2], argv[3], argv[4]);
     }
-    if (argc == 5 && std::string_view(argv[1]) == "--inspect-c-constants") return inspectCConstants(argv);
-    if (argc == 4 && std::string_view(argv[1]) == "--inspect-template-alias") return inspectTemplateAlias(argv);
-    if (argc == 4 && std::string_view(argv[1]) == "--inspect-template-function") return inspectTemplateFunction(argv);
-    if (argc == 4 && std::string_view(argv[1]) == "--inspect-template-global") return inspectTemplateGlobal(argv);
-    if (argc == 4 && std::string_view(argv[1]) == "--inspect-template-enumerator") return inspectTemplateEnumerator(argv);
+    if (argc == 5 && std::string_view(argv[1]) == "--inspect-c-constants")
+    {
+        return inspectCConstants(argv);
+    }
+    if (argc == 4 && std::string_view(argv[1]) == "--inspect-template-alias")
+    {
+        return inspectTemplateAlias(argv);
+    }
+    if (argc == 4 && std::string_view(argv[1]) == "--inspect-template-function")
+    {
+        return inspectTemplateFunction(argv);
+    }
+    if (argc == 4 && std::string_view(argv[1]) == "--inspect-template-global")
+    {
+        return inspectTemplateGlobal(argv);
+    }
+    if (argc == 4 && std::string_view(argv[1]) == "--inspect-template-enumerator")
+    {
+        return inspectTemplateEnumerator(argv);
+    }
     if (argc >= 3 && std::string_view(argv[1]) == "--catalogue-version-controls")
     {
         return runCatalogueVersionControls(argc, argv);

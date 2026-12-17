@@ -46,4 +46,4 @@ struct ProjectDescriptor final
     //     literalmente; se toman directo en lugar de recorrer el directorio, que puede ser cualquiera.
     bool implicitProject = false;
 };
-}
+} // namespace nativesharp::compilation

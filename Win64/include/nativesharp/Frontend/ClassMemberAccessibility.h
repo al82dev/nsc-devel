@@ -9,4 +9,4 @@ enum class ClassMemberAccessibility
     Internal,
     Public
 };
-}
+} // namespace nativesharp::frontend

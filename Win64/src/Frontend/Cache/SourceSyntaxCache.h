@@ -21,12 +21,12 @@ class SourceSyntaxCache final
 public:
     // Below this size a normal parse is cheaper than a pair of disk reads.
     static constexpr std::size_t minimumTokens = 1024;
-    void initialize(const std::filesystem::path& root, std::size_t unitCount,
-        const compilation::ProjectGraph& graph, const compilation::ProjectLoadOptions& options,
-        std::span<const std::shared_ptr<const parser::KnownTypeNameSet>> names, bool cppRanges);
+    void initialize(const std::filesystem::path& root, std::size_t unitCount, const compilation::ProjectGraph& graph,
+                    const compilation::ProjectLoadOptions& options,
+                    std::span<const std::shared_ptr<const parser::KnownTypeNameSet>> names, bool cppRanges);
     bool identify(std::size_t index, const ProjectSyntaxUnit& unit, const source::SourceFile& source);
     bool restore(std::size_t index, const ProjectSyntaxUnit& unit, const source::SourceFile& source,
-        std::unique_ptr<ast::AstArena>& arena, ast::AstNode*& tree);
+                 std::unique_ptr<ast::AstArena>& arena, ast::AstNode*& tree);
     void publish(std::size_t index, const ProjectSyntaxUnit& unit) const;
     void finish(const std::function<void(std::string_view)>& report) const;
 
@@ -38,9 +38,10 @@ private:
         std::string key;
         bool restored = false;
     };
+
     TemplateParseCache cache_;
     std::string membershipKey_;
     std::vector<std::string> contexts_;
     std::vector<Entry> entries_;
 };
-}
+} // namespace nativesharp::frontend::internal

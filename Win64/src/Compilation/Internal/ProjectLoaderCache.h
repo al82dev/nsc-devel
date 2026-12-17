@@ -19,4 +19,4 @@ public:
     std::unordered_map<std::string, std::string> descriptorBytes;
     ProjectLoaderStatistics statistics;
 };
-}
+} // namespace nativesharp::compilation

@@ -13,4 +13,4 @@ struct PrecompiledSnapshotSection final
     std::string model;
     std::string payload;
 };
-}
+} // namespace nativesharp::compilation

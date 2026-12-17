@@ -20,8 +20,7 @@ class LanguageService::Implementation final
 public:
     using StoredDocument = language_service::StoredDocument;
 
-    static std::optional<std::pair<std::string, std::filesystem::path>> documentKey(
-        const std::filesystem::path& path);
+    static std::optional<std::pair<std::string, std::filesystem::path>> documentKey(const std::filesystem::path& path);
 
     std::uint64_t documentRevision = 0;
     mutable std::mutex mutex;
@@ -30,4 +29,4 @@ public:
     std::unordered_map<std::string, AnalysisSnapshot> lastProjectSnapshots;
     std::atomic_uint64_t nextGeneration = 1;
 };
-}
+} // namespace nativesharp::language_service

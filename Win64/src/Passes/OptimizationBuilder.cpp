@@ -12,7 +12,9 @@
 
 namespace nativesharp::passes
 {
-OptimizationBuilder::OptimizationBuilder(OptimizationArena& arena) : arena_(arena) {}
+OptimizationBuilder::OptimizationBuilder(OptimizationArena& arena) : arena_(arena)
+{
+}
 
 OptimizationModule* OptimizationBuilder::build(const ssa::SsaModule* source)
 {
@@ -34,11 +36,12 @@ OptimizationModule* OptimizationBuilder::build(const ssa::SsaModule* source)
     return arena_.makeModule(source, output);
 }
 
-const std::string& OptimizationBuilder::error() const noexcept { return error_; }
+const std::string& OptimizationBuilder::error() const noexcept
+{
+    return error_;
+}
 
-bool OptimizationBuilder::cloneModule(
-    const mir::MirModule* source,
-    mir::MirModule* output)
+bool OptimizationBuilder::cloneModule(const mir::MirModule* source, mir::MirModule* output)
 {
     if (source == nullptr || output == nullptr)
     {
@@ -69,9 +72,7 @@ bool OptimizationBuilder::cloneModule(
     return true;
 }
 
-bool OptimizationBuilder::cloneFunction(
-    const mir::MirFunction* source,
-    mir::MirModule* output)
+bool OptimizationBuilder::cloneFunction(const mir::MirFunction* source, mir::MirModule* output)
 {
     if (source == nullptr || source->symbol() == nullptr || output == nullptr)
     {
@@ -93,9 +94,7 @@ bool OptimizationBuilder::cloneFunction(
     return cloneDefinedFunction(source, copy);
 }
 
-bool OptimizationBuilder::cloneDefinedFunction(
-    const mir::MirFunction* source,
-    mir::MirFunction* output)
+bool OptimizationBuilder::cloneDefinedFunction(const mir::MirFunction* source, mir::MirFunction* output)
 {
     for (sema::Symbol* local : source->locals())
     {
@@ -157,9 +156,7 @@ bool OptimizationBuilder::cloneDefinedFunction(
     return true;
 }
 
-bool OptimizationBuilder::cloneInstruction(
-    const mir::MirInstruction* source,
-    mir::MirInstruction* output)
+bool OptimizationBuilder::cloneInstruction(const mir::MirInstruction* source, mir::MirInstruction* output)
 {
     if (source->result() != nullptr)
     {
@@ -237,4 +234,4 @@ bool OptimizationBuilder::fail(std::string message)
     error_ = std::move(message);
     return false;
 }
-}
+} // namespace nativesharp::passes

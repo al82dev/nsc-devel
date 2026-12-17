@@ -11,4 +11,4 @@ struct TextRange final
 
     friend constexpr bool operator==(TextRange, TextRange) noexcept = default;
 };
-}
+} // namespace nativesharp::language_service

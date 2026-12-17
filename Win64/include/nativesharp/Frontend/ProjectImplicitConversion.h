@@ -28,4 +28,4 @@ struct ProjectImplicitConversion final
 
     bool exists() const noexcept;
 };
-}
+} // namespace nativesharp::frontend

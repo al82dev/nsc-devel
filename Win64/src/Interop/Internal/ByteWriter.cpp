@@ -51,4 +51,4 @@ std::vector<std::uint8_t> ByteWriter::takeBytes() noexcept
 {
     return std::move(bytes_);
 }
-}
+} // namespace nativesharp::interop

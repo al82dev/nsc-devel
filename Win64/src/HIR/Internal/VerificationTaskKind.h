@@ -10,4 +10,4 @@ enum class VerificationTaskKind
     ReturnType,
     CallArgument
 };
-}
+} // namespace nativesharp::hir::internal

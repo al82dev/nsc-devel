@@ -11,4 +11,4 @@ struct ArrayLayout
     std::uint64_t stride;
     std::uint64_t count;
 };
-}
+} // namespace nativesharp::target

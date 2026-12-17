@@ -27,4 +27,4 @@ void ProjectGraphDumper::dump(const ProjectGraph& graph, std::ostream& output) c
         output << "      library-references: " << project.libraryReferences().size() << '\n';
     }
 }
-}
+} // namespace nativesharp::compilation

@@ -49,4 +49,4 @@ struct MethodOptionalCarrierBinding final
     std::size_t hasValueMemberOrdinal = 0;
     std::size_t uncheckedValueMemberOrdinal = 0;
 };
-}
+} // namespace nativesharp::frontend

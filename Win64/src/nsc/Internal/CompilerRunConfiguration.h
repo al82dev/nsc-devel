@@ -23,4 +23,4 @@ struct CompilerRunConfiguration final
     //     (--error-log).
     bool automaticErrorLog = false;
 };
-}
+} // namespace nsc_internal

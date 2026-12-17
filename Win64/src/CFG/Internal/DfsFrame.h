@@ -14,4 +14,4 @@ struct DfsFrame
     CfgNode* node;
     std::size_t nextEdge;
 };
-}
+} // namespace nativesharp::cfg::internal

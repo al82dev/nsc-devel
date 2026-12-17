@@ -18,4 +18,4 @@ struct GraphLoadState final
     std::vector<std::string> moduleStack;
     std::vector<Project> orderedProjects;
 };
-}
+} // namespace nativesharp::compilation::detail

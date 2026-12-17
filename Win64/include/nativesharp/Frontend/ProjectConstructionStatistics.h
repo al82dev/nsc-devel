@@ -13,4 +13,4 @@ struct ProjectConstructionStatistics final
     std::size_t unsupportedContextNodesVisited = 0;
     std::size_t bodyAstNodesRescanned = 0;
 };
-}
+} // namespace nativesharp::frontend

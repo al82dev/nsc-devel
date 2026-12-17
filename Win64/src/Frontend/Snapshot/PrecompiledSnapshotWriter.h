@@ -48,4 +48,4 @@ private:
     std::string bytes_;
     bool failed_ = false;
 };
-}
+} // namespace nativesharp::frontend

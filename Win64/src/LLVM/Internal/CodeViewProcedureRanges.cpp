@@ -45,7 +45,7 @@ FunctionKey functionKey(std::int32_t sectionNumber, std::uint32_t offset)
 bool isProcedure(std::uint16_t kind)
 {
     return kind == kLocalProcedure || kind == kGlobalProcedure || kind == kLocalProcedureId ||
-        kind == kGlobalProcedureId;
+           kind == kGlobalProcedureId;
 }
 
 bool isRealLine(std::uint32_t line)
@@ -62,16 +62,16 @@ bool isSection(const CoffSection& section, const std::string& name)
 // funcion es la principal; las de los funclets empiezan en otro lugar.
 // EN: Prologue and end of the main body of each function according to .pdata. The first entry that starts at
 // the function is the main one; funclet entries start elsewhere.
-void collectRuntimeFunctions(
-    const CoffObjectFile& object,
-    std::map<FunctionKey, std::uint32_t>& prologSizes,
-    std::map<FunctionKey, std::uint32_t>& bodySizes)
+void collectRuntimeFunctions(const CoffObjectFile& object, std::map<FunctionKey, std::uint32_t>& prologSizes,
+                             std::map<FunctionKey, std::uint32_t>& bodySizes)
 {
     for (const CoffSection& section : object.sections())
     {
-        if (!isSection(section, ".pdata")) continue;
-        for (std::uint32_t entry = 0; entry + kRuntimeFunctionSize <= section.dataSize;
-             entry += kRuntimeFunctionSize)
+        if (!isSection(section, ".pdata"))
+        {
+            continue;
+        }
+        for (std::uint32_t entry = 0; entry + kRuntimeFunctionSize <= section.dataSize; entry += kRuntimeFunctionSize)
         {
             std::int32_t beginSection = 0;
             std::uint32_t beginOffset = 0;
@@ -83,11 +83,19 @@ void collectRuntimeFunctions(
                 !object.relocationTarget(section, entry + 4, endSection, endOffset) ||
                 !object.relocationTarget(section, entry + 8, unwindSection, unwindOffset) ||
                 endSection != beginSection || endOffset < beginOffset)
+            {
                 continue;
+            }
             const CoffSection& unwind = object.sections()[static_cast<std::size_t>(unwindSection) - 1];
-            if (unwindOffset > unwind.dataSize || unwind.dataSize - unwindOffset < 4) continue;
+            if (unwindOffset > unwind.dataSize || unwind.dataSize - unwindOffset < 4)
+            {
+                continue;
+            }
             const std::uint8_t* info = object.data(static_cast<std::size_t>(unwind.dataOffset) + unwindOffset, 4);
-            if (info == nullptr) continue;
+            if (info == nullptr)
+            {
+                continue;
+            }
             const FunctionKey key = functionKey(beginSection, beginOffset);
             prologSizes.emplace(key, info[1]);
             bodySizes.emplace(key, endOffset - beginOffset);
@@ -95,19 +103,17 @@ void collectRuntimeFunctions(
     }
 }
 
-void collectLineBlocks(
-    const CoffObjectFile& object,
-    const CoffSection& section,
-    std::uint32_t body,
-    std::uint32_t length,
-    std::map<FunctionKey, std::vector<LineEntry>>& lines)
+void collectLineBlocks(const CoffObjectFile& object, const CoffSection& section, std::uint32_t body,
+                       std::uint32_t length, std::map<FunctionKey, std::vector<LineEntry>>& lines)
 {
     std::int32_t functionSection = 0;
     std::uint32_t functionOffset = 0;
     std::uint16_t flags = 0;
     if (length < 12 || !object.relocationTarget(section, body, functionSection, functionOffset) ||
         !object.readU16(static_cast<std::size_t>(section.dataOffset) + body + 6, flags))
+    {
         return;
+    }
     std::vector<LineEntry>& entries = lines[functionKey(functionSection, functionOffset)];
     std::uint32_t block = body + 12;
     while (block + 12 <= body + length)
@@ -117,14 +123,18 @@ void collectLineBlocks(
         const std::size_t blockStart = static_cast<std::size_t>(section.dataOffset) + block;
         if (!object.readU32(blockStart + 4, lineCount) || !object.readU32(blockStart + 8, blockSize) ||
             blockSize < 12 || block + blockSize > body + length)
+        {
             return;
+        }
         for (std::uint32_t index = 0; index < lineCount && 12 + (index + 1) * 8 <= blockSize; ++index)
         {
             std::uint32_t offset = 0;
             std::uint32_t lineFlags = 0;
             if (!object.readU32(blockStart + 12 + index * 8, offset) ||
                 !object.readU32(blockStart + 16 + index * 8, lineFlags))
+            {
                 return;
+            }
             entries.emplace_back(offset, lineFlags & kLineNumberMask);
         }
         block += blockSize;
@@ -144,9 +154,11 @@ std::vector<Subsection> subsections(const CoffObjectFile& object, std::uint32_t 
     {
         const CoffSection& section = object.sections()[index];
         std::uint32_t signature = 0;
-        if (!isSection(section, ".debug$S") || section.dataSize < 4 ||
-            !object.readU32(section.dataOffset, signature) || signature != kCodeViewSignature)
+        if (!isSection(section, ".debug$S") || section.dataSize < 4 || !object.readU32(section.dataOffset, signature) ||
+            signature != kCodeViewSignature)
+        {
             continue;
+        }
         std::uint32_t position = 4;
         while (position + 8 <= section.dataSize)
         {
@@ -155,8 +167,13 @@ std::vector<Subsection> subsections(const CoffObjectFile& object, std::uint32_t 
             const std::size_t header = static_cast<std::size_t>(section.dataOffset) + position;
             if (!object.readU32(header, kind) || !object.readU32(header + 4, length) ||
                 length > section.dataSize - position - 8)
+            {
                 break;
-            if (kind == wanted) found.emplace_back(index, position + 8, length);
+            }
+            if (kind == wanted)
+            {
+                found.emplace_back(index, position + 8, length);
+            }
             position += 8 + length;
             position = (position + 3U) & ~3U;
         }
@@ -171,7 +188,10 @@ std::uint32_t firstBodyLineOffset(std::vector<LineEntry> entries, std::uint32_t 
     std::uint32_t openingLine = 0;
     for (const LineEntry& entry : entries)
     {
-        if (!isRealLine(entry.second) || entry.first >= bodySize) continue;
+        if (!isRealLine(entry.second) || entry.first >= bodySize)
+        {
+            continue;
+        }
         if (openingLine == 0)
         {
             openingLine = entry.second;
@@ -190,14 +210,10 @@ std::uint32_t firstBodyLineOffset(std::vector<LineEntry> entries, std::uint32_t 
 // verdadero si escribio. Un registro cuya funcion no se resuelve o no se decodifica queda como estaba.
 // EN: Computes and writes DbgStart and DbgEnd of the procedure record at `record` of `section`. Returns true
 // when it wrote. A record whose function does not resolve or does not decode stays as it was.
-bool patchProcedure(
-    CoffObjectFile& object,
-    std::size_t sectionIndex,
-    std::uint32_t record,
-    const X64InstructionWalker& walker,
-    const std::map<FunctionKey, std::uint32_t>& prologSizes,
-    const std::map<FunctionKey, std::uint32_t>& bodySizes,
-    const std::map<FunctionKey, std::vector<LineEntry>>& lines)
+bool patchProcedure(CoffObjectFile& object, std::size_t sectionIndex, std::uint32_t record,
+                    const X64InstructionWalker& walker, const std::map<FunctionKey, std::uint32_t>& prologSizes,
+                    const std::map<FunctionKey, std::uint32_t>& bodySizes,
+                    const std::map<FunctionKey, std::vector<LineEntry>>& lines)
 {
     const CoffSection& section = object.sections()[sectionIndex];
     const std::size_t start = static_cast<std::size_t>(section.dataOffset) + record;
@@ -206,42 +222,56 @@ bool patchProcedure(
     std::uint32_t functionOffset = 0;
     if (!object.readU32(start + kProcedureCodeSize, codeSize) || codeSize == 0 ||
         !object.relocationTarget(section, record + kProcedureCodeOffset, functionSection, functionOffset))
+    {
         return false;
+    }
     const CoffSection& code = object.sections()[static_cast<std::size_t>(functionSection) - 1];
-    if (functionOffset > code.dataSize || code.dataSize - functionOffset < codeSize) return false;
+    if (functionOffset > code.dataSize || code.dataSize - functionOffset < codeSize)
+    {
+        return false;
+    }
     const FunctionKey key = functionKey(functionSection, functionOffset);
     std::uint32_t bodySize = codeSize;
     const auto body = bodySizes.find(key);
-    if (body != bodySizes.end() && body->second != 0 && body->second <= codeSize) bodySize = body->second;
+    if (body != bodySizes.end() && body->second != 0 && body->second <= codeSize)
+    {
+        bodySize = body->second;
+    }
     const std::uint8_t* bytes = object.data(static_cast<std::size_t>(code.dataOffset) + functionOffset, bodySize);
     std::size_t epilogue = 0;
-    if (bytes == nullptr || !walker.lastEpilogueStart(bytes, bodySize, epilogue)) return false;
+    if (bytes == nullptr || !walker.lastEpilogueStart(bytes, bodySize, epilogue))
+    {
+        return false;
+    }
 
     std::uint32_t debugStart = 0;
     const auto prolog = prologSizes.find(key);
-    if (prolog != prologSizes.end()) debugStart = prolog->second;
+    if (prolog != prologSizes.end())
+    {
+        debugStart = prolog->second;
+    }
     const auto functionLines = lines.find(key);
     if (functionLines != lines.end())
     {
         bool found = false;
         const std::uint32_t firstBodyLine = firstBodyLineOffset(functionLines->second, bodySize, found);
-        if (found) debugStart = std::max(debugStart, firstBodyLine);
+        if (found)
+        {
+            debugStart = std::max(debugStart, firstBodyLine);
+        }
     }
     const std::uint32_t debugEnd = static_cast<std::uint32_t>(epilogue);
     debugStart = std::min(debugStart, debugEnd);
     return object.writeU32(start + kProcedureDebugStart, debugStart) &&
-        object.writeU32(start + kProcedureDebugEnd, debugEnd);
+           object.writeU32(start + kProcedureDebugEnd, debugEnd);
 }
 
 // ES: Recorre los registros de una subseccion de simbolos y corrige cada procedimiento.
 // EN: Walks the records of a symbols subsection and patches every procedure.
-bool patchSymbols(
-    CoffObjectFile& object,
-    const Subsection& subsection,
-    const X64InstructionWalker& walker,
-    const std::map<FunctionKey, std::uint32_t>& prologSizes,
-    const std::map<FunctionKey, std::uint32_t>& bodySizes,
-    const std::map<FunctionKey, std::vector<LineEntry>>& lines)
+bool patchSymbols(CoffObjectFile& object, const Subsection& subsection, const X64InstructionWalker& walker,
+                  const std::map<FunctionKey, std::uint32_t>& prologSizes,
+                  const std::map<FunctionKey, std::uint32_t>& bodySizes,
+                  const std::map<FunctionKey, std::vector<LineEntry>>& lines)
 {
     const std::size_t sectionIndex = std::get<0>(subsection);
     const std::uint32_t body = std::get<1>(subsection);
@@ -255,23 +285,36 @@ bool patchSymbols(
         std::uint16_t recordKind = 0;
         if (!object.readU16(start, recordLength) || !object.readU16(start + 2, recordKind) ||
             record + 2U + recordLength > body + length)
+        {
             break;
+        }
         if (isProcedure(recordKind) && recordLength >= kProcedureMinimumLength &&
             patchProcedure(object, sectionIndex, record, walker, prologSizes, bodySizes, lines))
+        {
             changed = true;
+        }
         record += 2U + recordLength;
     }
     return changed;
 }
-}
+} // namespace
 
 bool CodeViewProcedureRanges::apply(const std::filesystem::path& objectPath, std::string& error)
 {
     CoffObjectFile object;
-    if (!object.load(objectPath, error)) return false;
-    if (!object.isAmd64()) return true;
+    if (!object.load(objectPath, error))
+    {
+        return false;
+    }
+    if (!object.isAmd64())
+    {
+        return true;
+    }
     const std::vector<Subsection> symbolSubsections = subsections(object, kSymbolsSubsection);
-    if (symbolSubsections.empty()) return true;
+    if (symbolSubsections.empty())
+    {
+        return true;
+    }
     X64InstructionWalker walker;
     if (!walker.ready())
     {
@@ -290,9 +333,15 @@ bool CodeViewProcedureRanges::apply(const std::filesystem::path& objectPath, std
     bool changed = false;
     for (const Subsection& subsection : symbolSubsections)
     {
-        if (patchSymbols(object, subsection, walker, prologSizes, bodySizes, lines)) changed = true;
+        if (patchSymbols(object, subsection, walker, prologSizes, bodySizes, lines))
+        {
+            changed = true;
+        }
     }
-    if (!changed) return true;
+    if (!changed)
+    {
+        return true;
+    }
     return object.save(objectPath, error);
 }
-}
+} // namespace nativesharp::llvm_backend

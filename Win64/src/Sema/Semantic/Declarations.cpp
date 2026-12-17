@@ -25,37 +25,35 @@ using semantic_analyzer::isNegativeConstant;
 using semantic_analyzer::maskForWidth;
 using semantic_analyzer::signedFromBits;
 using semantic_analyzer::underlyingBinaryOperator;
-}
+} // namespace
 
 void SemanticAnalyzer::analyzeGlobal(ast::AstNode* node)
 {
     switch (node->kind())
     {
-        case ast::AstNodeKind::ClassDeclaration:
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidType,
-                "class declarations and instance-method semantics are handled by the Stage 34 project pipeline; "
-                "the single-file procedural semantic pipeline does not lower classes");
-            break;
-        case ast::AstNodeKind::StructDeclaration:
-            analyzeStruct(node);
-            break;
-        case ast::AstNodeKind::EnumDeclaration:
-            analyzeEnum(node);
-            break;
-        case ast::AstNodeKind::ExternCDeclaration:
-            analyzeExternC(node);
-            break;
-        case ast::AstNodeKind::FunctionDeclaration:
-            analyzeFunction(node, false);
-            break;
-        case ast::AstNodeKind::GlobalVariableDeclaration:
-            analyzeGlobalVariable(node);
-            break;
-        default:
-            report(node->range(), diagnostics::DiagnosticId::ExpectedDeclaration, "invalid global declaration node");
-            break;
+    case ast::AstNodeKind::ClassDeclaration:
+        report(node->range(), diagnostics::DiagnosticId::InvalidType,
+               "class declarations and instance-method semantics are handled by the Stage 34 project pipeline; "
+               "the single-file procedural semantic pipeline does not lower classes");
+        break;
+    case ast::AstNodeKind::StructDeclaration:
+        analyzeStruct(node);
+        break;
+    case ast::AstNodeKind::EnumDeclaration:
+        analyzeEnum(node);
+        break;
+    case ast::AstNodeKind::ExternCDeclaration:
+        analyzeExternC(node);
+        break;
+    case ast::AstNodeKind::FunctionDeclaration:
+        analyzeFunction(node, false);
+        break;
+    case ast::AstNodeKind::GlobalVariableDeclaration:
+        analyzeGlobalVariable(node);
+        break;
+    default:
+        report(node->range(), diagnostics::DiagnosticId::ExpectedDeclaration, "invalid global declaration node");
+        break;
     }
 }
 
@@ -64,10 +62,8 @@ void SemanticAnalyzer::analyzeStruct(ast::AstNode* node)
     Symbol* structSymbol = globalScope_->lookupLocal(node->text());
     if (structSymbol != nullptr && structSymbol->declaration() != node)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::DuplicateSymbol,
-            "global name '" + node->text() + "' is already declared");
+        report(node->range(), diagnostics::DiagnosticId::DuplicateSymbol,
+               "global name '" + node->text() + "' is already declared");
         reportPreviousDeclaration(structSymbol);
         return;
     }
@@ -88,28 +84,21 @@ void SemanticAnalyzer::analyzeStruct(ast::AstNode* node)
     assignStructFieldLayout(structSymbol, fieldTypes);
 }
 
-std::vector<Type*> SemanticAnalyzer::analyzeStructFields(
-    ast::AstNode* node,
-    Symbol* structSymbol)
+std::vector<Type*> SemanticAnalyzer::analyzeStructFields(ast::AstNode* node, Symbol* structSymbol)
 {
     std::vector<Type*> fieldTypes;
     for (ast::AstNode* fieldNode : node->children())
     {
         if (Symbol* previousField = structSymbol->findMember(fieldNode->text()))
         {
-            report(
-                fieldNode->range(),
-                diagnostics::DiagnosticId::DuplicateSymbol,
-                "duplicate field '" + fieldNode->text() + "' in struct '" + node->text() + "'");
+            report(fieldNode->range(), diagnostics::DiagnosticId::DuplicateSymbol,
+                   "duplicate field '" + fieldNode->text() + "' in struct '" + node->text() + "'");
             reportPreviousDeclaration(previousField);
             continue;
         }
 
-        const bool functionType =
-            fieldNode->typeSyntax() != nullptr && fieldNode->typeSyntax()->isFunction();
-        Type* fieldType = functionType
-            ? types_.builtin(TypeKind::Error)
-            : resolveType(fieldNode->typeSyntax());
+        const bool functionType = fieldNode->typeSyntax() != nullptr && fieldNode->typeSyntax()->isFunction();
+        Type* fieldType = functionType ? types_.builtin(TypeKind::Error) : resolveType(fieldNode->typeSyntax());
         if (fieldType == nullptr)
         {
             fieldType = types_.builtin(TypeKind::Error);
@@ -118,10 +107,8 @@ std::vector<Type*> SemanticAnalyzer::analyzeStructFields(
         bool valid = true;
         if (functionType)
         {
-            report(
-                fieldNode->range(),
-                diagnostics::DiagnosticId::InvalidType,
-                "struct field cannot have function type");
+            report(fieldNode->range(), diagnostics::DiagnosticId::InvalidType,
+                   "struct field cannot have function type");
             valid = false;
         }
         else if (fieldType->kind() == TypeKind::Void)
@@ -131,10 +118,8 @@ std::vector<Type*> SemanticAnalyzer::analyzeStructFields(
         }
         else if (!fieldType->isComplete())
         {
-            report(
-                fieldNode->range(),
-                diagnostics::DiagnosticId::IncompleteType,
-                "struct field requires a complete type; direct self-containment is not allowed");
+            report(fieldNode->range(), diagnostics::DiagnosticId::IncompleteType,
+                   "struct field requires a complete type; direct self-containment is not allowed");
             valid = false;
         }
 
@@ -145,9 +130,7 @@ std::vector<Type*> SemanticAnalyzer::analyzeStructFields(
     return fieldTypes;
 }
 
-void SemanticAnalyzer::assignStructFieldLayout(
-    Symbol* structSymbol,
-    const std::vector<Type*>& fieldTypes)
+void SemanticAnalyzer::assignStructFieldLayout(Symbol* structSymbol, const std::vector<Type*>& fieldTypes)
 {
     std::vector<target::TypeLayout> physicalFields;
     physicalFields.reserve(fieldTypes.size());
@@ -180,10 +163,8 @@ void SemanticAnalyzer::analyzeEnum(ast::AstNode* node)
 {
     if (globalScope_->lookupLocal(node->text()) != nullptr)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::DuplicateSymbol,
-            "global name '" + node->text() + "' is already declared");
+        report(node->range(), diagnostics::DiagnosticId::DuplicateSymbol,
+               "global name '" + node->text() + "' is already declared");
         reportPreviousDeclaration(globalScope_->lookupLocal(node->text()));
         return;
     }
@@ -204,11 +185,9 @@ void SemanticAnalyzer::analyzeEnum(ast::AstNode* node)
     // el rechazo, que es corto, cierto, y dice adonde ir.
     if (node->typeSyntax() != nullptr)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidEnumInitializer,
-            "a declared enum underlying type is only supported by the project pipeline; "
-            "in the single-file pipeline an enum is always a signed 32-bit integer");
+        report(node->range(), diagnostics::DiagnosticId::InvalidEnumInitializer,
+               "a declared enum underlying type is only supported by the project pipeline; "
+               "in the single-file pipeline an enum is always a signed 32-bit integer");
         return;
     }
 
@@ -231,17 +210,15 @@ void SemanticAnalyzer::analyzeEnumMembers(ast::AstNode* node, Symbol* enumSymbol
     {
         if (Symbol* previousMember = enumSymbol->findMember(memberNode->text()))
         {
-            report(
-                memberNode->range(),
-                diagnostics::DiagnosticId::DuplicateSymbol,
-                "duplicate enum member '" + memberNode->text() + "'");
+            report(memberNode->range(), diagnostics::DiagnosticId::DuplicateSymbol,
+                   "duplicate enum member '" + memberNode->text() + "'");
             reportPreviousDeclaration(previousMember);
             continue;
         }
 
         std::int64_t value = nextValue;
-        bool valueValid = value >= std::numeric_limits<std::int32_t>::min() &&
-            value <= std::numeric_limits<std::int32_t>::max();
+        bool valueValid =
+            value >= std::numeric_limits<std::int32_t>::min() && value <= std::numeric_limits<std::int32_t>::max();
         if (memberNode->first() != nullptr)
         {
             ExpressionInfo initializer = analyzeExpression(memberNode->first());
@@ -252,19 +229,15 @@ void SemanticAnalyzer::analyzeEnumMembers(ast::AstNode* node, Symbol* enumSymbol
             }
             else if (!initializer.isConstant || constant == std::nullopt || !isInteger(initializer.type))
             {
-                report(
-                    memberNode->range(),
-                    diagnostics::DiagnosticId::InvalidEnumInitializer,
-                    "enum initializer must be an integer constant expression");
+                report(memberNode->range(), diagnostics::DiagnosticId::InvalidEnumInitializer,
+                       "enum initializer must be an integer constant expression");
                 valueValid = false;
             }
             else if (*constant < std::numeric_limits<std::int32_t>::min() ||
                      *constant > std::numeric_limits<std::int32_t>::max())
             {
-                report(
-                    memberNode->range(),
-                    diagnostics::DiagnosticId::InvalidEnumInitializer,
-                    "enum value must be representable as NativeSharp int");
+                report(memberNode->range(), diagnostics::DiagnosticId::InvalidEnumInitializer,
+                       "enum value must be representable as NativeSharp int");
                 valueValid = false;
             }
             else
@@ -275,24 +248,18 @@ void SemanticAnalyzer::analyzeEnumMembers(ast::AstNode* node, Symbol* enumSymbol
         }
         else if (!valueValid)
         {
-            report(
-                memberNode->range(),
-                diagnostics::DiagnosticId::InvalidEnumInitializer,
-                "auto-incremented enum value is not representable as NativeSharp int");
+            report(memberNode->range(), diagnostics::DiagnosticId::InvalidEnumInitializer,
+                   "auto-incremented enum value is not representable as NativeSharp int");
         }
 
-        Symbol* member = createSymbol(
-            SymbolKind::EnumMember, memberNode, enumSymbol->type(), false);
+        Symbol* member = createSymbol(SymbolKind::EnumMember, memberNode, enumSymbol->type(), false);
         member->setEnumValue(value);
         member->setConstantValue(ConstantValue::signedInteger(value));
         enumSymbol->addMember(member);
 
         // Inside the enum initializer scope, previous members behave as their underlying int constants.
-        Symbol* initializerSymbol = new Symbol(
-            SymbolKind::EnumMember,
-            memberNode->text(),
-            types_.builtin(TypeKind::Int),
-            memberNode);
+        Symbol* initializerSymbol =
+            new Symbol(SymbolKind::EnumMember, memberNode->text(), types_.builtin(TypeKind::Int), memberNode);
         initializerSymbol->setEnumValue(value);
         initializerSymbol->setConstantValue(ConstantValue::signedInteger(value));
         ownedSymbols_.push_back(initializerSymbol);
@@ -339,7 +306,10 @@ void SemanticAnalyzer::analyzeFunction(ast::AstNode* node, bool externC)
 
     Type* functionType = types_.functionType(returnType, parameterTypes);
     Symbol* functionSymbol = declareFunctionSymbol(node, functionType, externC);
-    if (functionSymbol == nullptr) return;
+    if (functionSymbol == nullptr)
+    {
+        return;
+    }
 
     if (node->first() == nullptr)
     {
@@ -348,10 +318,8 @@ void SemanticAnalyzer::analyzeFunction(ast::AstNode* node, bool externC)
 
     if (externC)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidType,
-            "extern C functions cannot have a body in NativeSharp");
+        report(node->range(), diagnostics::DiagnosticId::InvalidType,
+               "extern C functions cannot have a body in NativeSharp");
         return;
     }
 
@@ -371,25 +339,19 @@ std::vector<Type*> SemanticAnalyzer::resolveFunctionParameterTypes(ast::AstNode*
         }
         if (parameterType->kind() == TypeKind::Void || parameterType->kind() == TypeKind::Array)
         {
-            report(
-                parameter->range(),
-                diagnostics::DiagnosticId::InvalidType,
-                "parameter must be a non-void scalar, enum, struct or pointer type");
+            report(parameter->range(), diagnostics::DiagnosticId::InvalidType,
+                   "parameter must be a non-void scalar, enum, struct or pointer type");
         }
         else if (!parameterType->isComplete())
         {
-            report(parameter->range(), diagnostics::DiagnosticId::IncompleteType,
-                "parameter type must be complete");
+            report(parameter->range(), diagnostics::DiagnosticId::IncompleteType, "parameter type must be complete");
         }
         parameterTypes.push_back(parameterType);
     }
     return parameterTypes;
 }
 
-Symbol* SemanticAnalyzer::declareFunctionSymbol(
-    ast::AstNode* node,
-    Type* functionType,
-    bool externC)
+Symbol* SemanticAnalyzer::declareFunctionSymbol(ast::AstNode* node, Type* functionType, bool externC)
 {
     Symbol* existing = globalScope_->lookupLocal(node->text());
     if (existing == nullptr)
@@ -399,13 +361,11 @@ Symbol* SemanticAnalyzer::declareFunctionSymbol(
         globalScope_->declare(functionSymbol);
         return functionSymbol;
     }
-    if (existing->kind() != SymbolKind::Function ||
-        existing->type() != functionType || existing->isExternC() != externC)
+    if (existing->kind() != SymbolKind::Function || existing->type() != functionType ||
+        existing->isExternC() != externC)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::ConflictingFunctionDeclaration,
-            "conflicting declaration of function '" + node->text() + "'");
+        report(node->range(), diagnostics::DiagnosticId::ConflictingFunctionDeclaration,
+               "conflicting declaration of function '" + node->text() + "'");
         reportPreviousDeclaration(existing);
         return nullptr;
     }
@@ -413,19 +373,14 @@ Symbol* SemanticAnalyzer::declareFunctionSymbol(
     return existing;
 }
 
-void SemanticAnalyzer::analyzeFunctionBody(
-    ast::AstNode* node,
-    Type* returnType,
-    const std::vector<Type*>& parameterTypes,
-    Symbol* functionSymbol,
-    bool externC)
+void SemanticAnalyzer::analyzeFunctionBody(ast::AstNode* node, Type* returnType,
+                                           const std::vector<Type*>& parameterTypes, Symbol* functionSymbol,
+                                           bool externC)
 {
     if (functionSymbol->isDefined())
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::DuplicateFunctionDefinition,
-            "function '" + node->text() + "' already has a definition");
+        report(node->range(), diagnostics::DiagnosticId::DuplicateFunctionDefinition,
+               "function '" + node->text() + "' already has a definition");
         reportPreviousDeclaration(functionSymbol);
         return;
     }
@@ -435,10 +390,8 @@ void SemanticAnalyzer::analyzeFunctionBody(
     {
         if (externC || returnType->kind() != TypeKind::Int || !parameterTypes.empty())
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidMainSignature,
-                "NativeSharp Main must have signature int Main() and NativeSharp linkage");
+            report(node->range(), diagnostics::DiagnosticId::InvalidMainSignature,
+                   "NativeSharp Main must have signature int Main() and NativeSharp linkage");
         }
     }
 
@@ -452,10 +405,8 @@ void SemanticAnalyzer::analyzeFunctionBody(
         ast::AstNode* parameterNode = node->children()[index];
         if (Symbol* previousParameter = currentScope_->lookupLocal(parameterNode->text()))
         {
-            report(
-                parameterNode->range(),
-                diagnostics::DiagnosticId::DuplicateSymbol,
-                "duplicate parameter name '" + parameterNode->text() + "'");
+            report(parameterNode->range(), diagnostics::DiagnosticId::DuplicateSymbol,
+                   "duplicate parameter name '" + parameterNode->text() + "'");
             reportPreviousDeclaration(previousParameter);
             continue;
         }
@@ -467,10 +418,8 @@ void SemanticAnalyzer::analyzeFunctionBody(
 
     if (returnType->kind() != TypeKind::Void && !statementPreventsFallthrough(node->first()))
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::NotAllPathsReturn,
-            "not all reachable control paths return a value from function '" + node->text() + "'");
+        report(node->range(), diagnostics::DiagnosticId::NotAllPathsReturn,
+               "not all reachable control paths return a value from function '" + node->text() + "'");
     }
 
     currentScope_ = previousScope;
@@ -496,11 +445,9 @@ void SemanticAnalyzer::analyzeGlobalVariable(ast::AstNode* node)
         initializerConvertible = canImplicitlyConvert(initializer, type);
         if (!initializerConvertible)
         {
-            report(
-                node->first()->range(),
-                diagnostics::DiagnosticId::InvalidConversion,
-                "cannot implicitly convert initializer of type '" + initializer.type->displayName() +
-                    "' to global type '" + type->displayName() + "'");
+            report(node->first()->range(), diagnostics::DiagnosticId::InvalidConversion,
+                   "cannot implicitly convert initializer of type '" + initializer.type->displayName() +
+                       "' to global type '" + type->displayName() + "'");
         }
         else
         {
@@ -509,19 +456,15 @@ void SemanticAnalyzer::analyzeGlobalVariable(ast::AstNode* node)
 
         if (!node->flag() && !initializer.isConstant)
         {
-            report(
-                node->first()->range(),
-                diagnostics::DiagnosticId::GlobalRequiresConstant,
-                "global initializer must be a static constant expression");
+            report(node->first()->range(), diagnostics::DiagnosticId::GlobalRequiresConstant,
+                   "global initializer must be a static constant expression");
         }
     }
 
     if (node->flag() && (!hasInitializer || !initializer.isConstant))
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::ConstRequiresConstant,
-            "const global requires a constant initializer");
+        report(node->range(), diagnostics::DiagnosticId::ConstRequiresConstant,
+               "const global requires a constant initializer");
     }
 
     Symbol* symbol = createSymbol(SymbolKind::GlobalVariable, node, type, true);
@@ -533,5 +476,4 @@ void SemanticAnalyzer::analyzeGlobalVariable(ast::AstNode* node)
     declareInCurrent(symbol, node->range());
 }
 
-
-}
+} // namespace nativesharp::sema

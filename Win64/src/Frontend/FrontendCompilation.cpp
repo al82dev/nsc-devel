@@ -15,8 +15,7 @@
 
 namespace nativesharp::frontend
 {
-FrontendCompilation::FrontendCompilation()
-    : dataLayout_(target::TargetDataLayout::WindowsX64())
+FrontendCompilation::FrontendCompilation() : dataLayout_(target::TargetDataLayout::WindowsX64())
 {
 }
 
@@ -25,18 +24,15 @@ FrontendCompilation::~FrontendCompilation()
     delete semanticAnalyzer_;
 }
 
-bool FrontendCompilation::compileFile(
-    const std::filesystem::path& path,
-    std::string& loadError,
-    bool requireMain)
+bool FrontendCompilation::compileFile(const std::filesystem::path& path, std::string& loadError, bool requireMain)
 {
     std::optional<std::string> buffer = source::SourceManager::readFileBuffer(path, loadError);
     if (!buffer.has_value())
     {
         return false;
     }
-    ComptimeResult comptime = ComptimeEngine({}, {},
-        ComptimeExecutionContext{path.parent_path(), true, {}}).execute(*buffer);
+    ComptimeResult comptime =
+        ComptimeEngine({}, {}, ComptimeExecutionContext{path.parent_path(), true, {}}).execute(*buffer);
     if (!comptime.success)
     {
         loadError = comptime.error;
@@ -45,70 +41,142 @@ bool FrontendCompilation::compileFile(
     const FileId fileId = sourceManager_.addBuffer(path, std::move(comptime.source));
     for (const ComptimeAuthoredDiagnostic& diagnostic : comptime.authoredDiagnostics)
     {
-        const auto severity = diagnostic.severity == ComptimeDiagnosticSeverity::Error
-            ? diagnostics::DiagnosticSeverity::Error
-            : diagnostic.severity == ComptimeDiagnosticSeverity::Warning
-                ? diagnostics::DiagnosticSeverity::Warning : diagnostics::DiagnosticSeverity::Note;
-        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, severity,
+        const auto severity =
+            diagnostic.severity == ComptimeDiagnosticSeverity::Error     ? diagnostics::DiagnosticSeverity::Error
+            : diagnostic.severity == ComptimeDiagnosticSeverity::Warning ? diagnostics::DiagnosticSeverity::Warning
+                                                                         : diagnostics::DiagnosticSeverity::Note;
+        diagnostics_.report(
+            diagnostics::DiagnosticId::ExpectedDeclaration, severity,
             SourceRange(SourceLocation(fileId, static_cast<std::uint32_t>(diagnostic.offset)),
-                SourceLocation(fileId, static_cast<std::uint32_t>(diagnostic.offset + diagnostic.length))),
+                        SourceLocation(fileId, static_cast<std::uint32_t>(diagnostic.offset + diagnostic.length))),
             "[" + diagnostic.code + "] " + diagnostic.message);
     }
     return run(fileId, requireMain);
 }
 
-bool FrontendCompilation::compileBuffer(
-    std::filesystem::path path,
-    std::string buffer,
-    bool requireMain)
+bool FrontendCompilation::compileBuffer(std::filesystem::path path, std::string buffer, bool requireMain)
 {
-    ComptimeResult comptime = ComptimeEngine({}, {},
-        ComptimeExecutionContext{path.parent_path(), true, {}}).execute(buffer);
-    if (!comptime.success) return false;
+    ComptimeResult comptime =
+        ComptimeEngine({}, {}, ComptimeExecutionContext{path.parent_path(), true, {}}).execute(buffer);
+    if (!comptime.success)
+    {
+        return false;
+    }
     const FileId fileId = sourceManager_.addBuffer(std::move(path), std::move(comptime.source));
     for (const ComptimeAuthoredDiagnostic& diagnostic : comptime.authoredDiagnostics)
     {
-        const auto severity = diagnostic.severity == ComptimeDiagnosticSeverity::Error
-            ? diagnostics::DiagnosticSeverity::Error
-            : diagnostic.severity == ComptimeDiagnosticSeverity::Warning
-                ? diagnostics::DiagnosticSeverity::Warning : diagnostics::DiagnosticSeverity::Note;
-        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, severity,
+        const auto severity =
+            diagnostic.severity == ComptimeDiagnosticSeverity::Error     ? diagnostics::DiagnosticSeverity::Error
+            : diagnostic.severity == ComptimeDiagnosticSeverity::Warning ? diagnostics::DiagnosticSeverity::Warning
+                                                                         : diagnostics::DiagnosticSeverity::Note;
+        diagnostics_.report(
+            diagnostics::DiagnosticId::ExpectedDeclaration, severity,
             SourceRange(SourceLocation(fileId, static_cast<std::uint32_t>(diagnostic.offset)),
-                SourceLocation(fileId, static_cast<std::uint32_t>(diagnostic.offset + diagnostic.length))),
+                        SourceLocation(fileId, static_cast<std::uint32_t>(diagnostic.offset + diagnostic.length))),
             "[" + diagnostic.code + "] " + diagnostic.message);
     }
     return run(fileId, requireMain);
 }
 
-const source::SourceManager& FrontendCompilation::sourceManager() const noexcept { return sourceManager_; }
-diagnostics::DiagnosticEngine& FrontendCompilation::diagnostics() noexcept { return diagnostics_; }
-const diagnostics::DiagnosticEngine& FrontendCompilation::diagnostics() const noexcept { return diagnostics_; }
-const std::vector<lexer::Token>& FrontendCompilation::tokens() const noexcept { return tokens_; }
-ast::AstNode* FrontendCompilation::syntaxTree() const noexcept { return syntaxTree_; }
-const sema::SemanticAnalyzer* FrontendCompilation::semanticAnalyzer() const noexcept { return semanticAnalyzer_; }
-const hir::HirNode* FrontendCompilation::hirRoot() const noexcept { return hirRoot_; }
-const std::string& FrontendCompilation::hirError() const noexcept { return hirError_; }
-const mir::MirModule* FrontendCompilation::mirModule() const noexcept { return mirModule_; }
-const std::string& FrontendCompilation::mirError() const noexcept { return mirError_; }
-const cfg::CfgModule* FrontendCompilation::cfgModule() const noexcept { return cfgModule_; }
-const std::string& FrontendCompilation::cfgError() const noexcept { return cfgError_; }
-const dominance::DominanceModule* FrontendCompilation::dominanceModule() const noexcept { return dominanceModule_; }
-const std::string& FrontendCompilation::dominanceError() const noexcept { return dominanceError_; }
-const ssa::SsaModule* FrontendCompilation::ssaModule() const noexcept { return ssaModule_; }
-const std::string& FrontendCompilation::ssaError() const noexcept { return ssaError_; }
+const source::SourceManager& FrontendCompilation::sourceManager() const noexcept
+{
+    return sourceManager_;
+}
+
+diagnostics::DiagnosticEngine& FrontendCompilation::diagnostics() noexcept
+{
+    return diagnostics_;
+}
+
+const diagnostics::DiagnosticEngine& FrontendCompilation::diagnostics() const noexcept
+{
+    return diagnostics_;
+}
+
+const std::vector<lexer::Token>& FrontendCompilation::tokens() const noexcept
+{
+    return tokens_;
+}
+
+ast::AstNode* FrontendCompilation::syntaxTree() const noexcept
+{
+    return syntaxTree_;
+}
+
+const sema::SemanticAnalyzer* FrontendCompilation::semanticAnalyzer() const noexcept
+{
+    return semanticAnalyzer_;
+}
+
+const hir::HirNode* FrontendCompilation::hirRoot() const noexcept
+{
+    return hirRoot_;
+}
+
+const std::string& FrontendCompilation::hirError() const noexcept
+{
+    return hirError_;
+}
+
+const mir::MirModule* FrontendCompilation::mirModule() const noexcept
+{
+    return mirModule_;
+}
+
+const std::string& FrontendCompilation::mirError() const noexcept
+{
+    return mirError_;
+}
+
+const cfg::CfgModule* FrontendCompilation::cfgModule() const noexcept
+{
+    return cfgModule_;
+}
+
+const std::string& FrontendCompilation::cfgError() const noexcept
+{
+    return cfgError_;
+}
+
+const dominance::DominanceModule* FrontendCompilation::dominanceModule() const noexcept
+{
+    return dominanceModule_;
+}
+
+const std::string& FrontendCompilation::dominanceError() const noexcept
+{
+    return dominanceError_;
+}
+
+const ssa::SsaModule* FrontendCompilation::ssaModule() const noexcept
+{
+    return ssaModule_;
+}
+
+const std::string& FrontendCompilation::ssaError() const noexcept
+{
+    return ssaError_;
+}
+
 const passes::OptimizationModule* FrontendCompilation::optimizationModule() const noexcept
 {
     return optimizationModule_;
 }
+
 const std::string& FrontendCompilation::optimizationError() const noexcept
 {
     return optimizationError_;
 }
+
 const std::vector<StageBoundary>& FrontendCompilation::verifiedStageBoundaries() const noexcept
 {
     return verifiedStageBoundaries_;
 }
-FileId FrontendCompilation::primaryFileId() const noexcept { return primaryFileId_; }
+
+FileId FrontendCompilation::primaryFileId() const noexcept
+{
+    return primaryFileId_;
+}
 
 bool FrontendCompilation::buildHirMirAndCfg(StageBoundaryVerifier& boundaryVerifier)
 {
@@ -156,8 +224,7 @@ bool FrontendCompilation::buildHirMirAndCfg(StageBoundaryVerifier& boundaryVerif
     return true;
 }
 
-bool FrontendCompilation::buildDominanceSsaAndOptimization(
-    StageBoundaryVerifier& boundaryVerifier)
+bool FrontendCompilation::buildDominanceSsaAndOptimization(StageBoundaryVerifier& boundaryVerifier)
 {
     dominance::DominanceBuilder dominanceBuilder(dominanceArena_);
     dominanceModule_ = dominanceBuilder.build(cfgModule_);
@@ -246,7 +313,10 @@ bool FrontendCompilation::run(FileId fileId, bool requireMain)
         return false;
     }
 
-    if (!buildHirMirAndCfg(boundaryVerifier)) return false;
+    if (!buildHirMirAndCfg(boundaryVerifier))
+    {
+        return false;
+    }
     return buildDominanceSsaAndOptimization(boundaryVerifier);
 }
-}
+} // namespace nativesharp::frontend

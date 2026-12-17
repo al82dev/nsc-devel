@@ -14,4 +14,4 @@ struct CachePruneTelemetry final
     std::size_t evictedEntries = 0;
     std::uintmax_t evictedBytes = 0;
 };
-}
+} // namespace nativesharp::llvm_backend

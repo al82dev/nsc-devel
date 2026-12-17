@@ -10,4 +10,4 @@ enum class ProjectOopYieldItemMode
     Reference,
     MutableReference
 };
-}
+} // namespace nativesharp::frontend

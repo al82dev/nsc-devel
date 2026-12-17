@@ -16,4 +16,4 @@ struct LibraryMetadataTraitImpl final
     std::string traitTypeKey;
     std::vector<LibraryMetadataMember> methods;
 };
-}
+} // namespace nativesharp::interop

@@ -10,4 +10,4 @@ enum LLVMComdatSelectionKind
     LLVMNoDeduplicateComdatSelectionKind = 3,
     LLVMSameSizeComdatSelectionKind = 4
 };
-}
+} // namespace nativesharp::llvm_api

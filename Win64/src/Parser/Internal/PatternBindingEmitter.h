@@ -9,12 +9,8 @@ namespace nativesharp::parser
 class Parser::PatternBindingEmitter final
 {
 public:
-    PatternBindingEmitter(
-        Parser& parser,
-        const Pattern& root,
-        PatternExpressionFactory source,
-        ast::AstNode* destination,
-        std::string_view temporaryPrefix);
+    PatternBindingEmitter(Parser& parser, const Pattern& root, PatternExpressionFactory source,
+                          ast::AstNode* destination, std::string_view temporaryPrefix);
 
     void run();
 
@@ -102,62 +98,25 @@ private:
     };
 
     void schedule(Work work);
-    void scheduleEmit(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        ast::AstNode* destination);
+    void scheduleEmit(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* destination);
     void dispatch(Work work);
-    std::size_t addSource(
-        std::size_t parent,
-        SourceKind kind,
-        SourceRange range,
-        SourceRange containerRange = {},
-        std::string text = {},
-        std::size_t value = 0,
-        std::size_t extent = 0);
+    std::size_t addSource(std::size_t parent, SourceKind kind, SourceRange range, SourceRange containerRange = {},
+                          std::string text = {}, std::size_t value = 0, std::size_t extent = 0);
     ast::AstNode* evaluateSource(std::size_t sourcePlan);
-    void dispatchSourceWork(
-        SourceWork work,
-        std::vector<SourceWork>& pending,
-        std::vector<ast::AstNode*>& values);
-    void finishFromEndSource(
-        const SourceWork& work,
-        std::vector<ast::AstNode*>& values);
-    void finishRestSource(
-        const SourceWork& work,
-        std::vector<ast::AstNode*>& values);
+    void dispatchSourceWork(SourceWork work, std::vector<SourceWork>& pending, std::vector<ast::AstNode*>& values);
+    void finishFromEndSource(const SourceWork& work, std::vector<ast::AstNode*>& values);
+    void finishRestSource(const SourceWork& work, std::vector<ast::AstNode*>& values);
     PatternExpressionFactory makeSourceFactory(std::size_t sourcePlan);
     void emit(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* destination);
-    void emitSingle(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        ast::AstNode* destination);
-    void emitTuple(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        ast::AstNode* destination);
-    void startPositional(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        ast::AstNode* destination);
+    void emitSingle(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* destination);
+    void emitTuple(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* destination);
+    void startPositional(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* destination);
     void continuePositional(std::size_t state);
     void finishPositionalChild(std::size_t state, std::size_t sourcePlan);
-    void emitStruct(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        ast::AstNode* destination);
-    void emitList(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        ast::AstNode* destination);
-    void emitVariant(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        ast::AstNode* destination);
-    void startOr(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        ast::AstNode* destination);
+    void emitStruct(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* destination);
+    void emitList(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* destination);
+    void emitVariant(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* destination);
+    void startOr(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* destination);
     void continueOrBinding(std::size_t state);
     void continueOrAlternative(std::size_t state);
     void finishOrAlternative(std::size_t state);
@@ -173,4 +132,4 @@ private:
     std::deque<PositionalState> positionalStates_;
     std::deque<OrState> orStates_;
 };
-}
+} // namespace nativesharp::parser

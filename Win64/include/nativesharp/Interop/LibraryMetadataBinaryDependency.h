@@ -14,4 +14,4 @@ struct LibraryMetadataBinaryDependency final
     std::string runtimeFileName;
     std::array<std::uint8_t, 32> abiFingerprint{};
 };
-}
+} // namespace nativesharp::interop

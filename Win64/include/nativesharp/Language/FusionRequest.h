@@ -15,4 +15,4 @@ struct FusionRequest final
     bool fusedPreservesShortCircuit = true;
     bool fusedEvaluatesEachSourceAtMostOnce = true;
 };
-}
+} // namespace nativesharp::language

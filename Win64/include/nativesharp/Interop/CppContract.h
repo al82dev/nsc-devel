@@ -34,4 +34,4 @@ struct CppContract
     // The release function of an owned result. / La funcion de liberacion de un resultado con dueno.
     std::string release;
 };
-}
+} // namespace nativesharp::interop

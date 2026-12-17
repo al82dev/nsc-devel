@@ -7,4 +7,4 @@ enum class WindowsX64AggregateReturn
     DirectInteger,
     IndirectSRet
 };
-}
+} // namespace nativesharp::language

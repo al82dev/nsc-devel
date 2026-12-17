@@ -2,5 +2,9 @@
 
 namespace nativesharp::language
 {
-enum class TraversalCategory { SinglePass, MultiPass };
-}
+enum class TraversalCategory
+{
+    SinglePass,
+    MultiPass
+};
+} // namespace nativesharp::language

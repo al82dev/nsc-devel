@@ -8,11 +8,8 @@
 
 namespace nativesharp::frontend
 {
-void ProjectConstructionModelDumper::dump(
-    const ProjectConstructionModel& model,
-    const ProjectMemberModel& members,
-    const ProjectNameLookup& names,
-    std::ostream& output) const
+void ProjectConstructionModelDumper::dump(const ProjectConstructionModel& model, const ProjectMemberModel& members,
+                                          const ProjectNameLookup& names, std::ostream& output) const
 {
     output << "project-constructions\n";
     for (std::size_t ordinal = 0; ordinal < model.constructorInitializerBindings().size(); ++ordinal)
@@ -33,14 +30,14 @@ void ProjectConstructionModelDumper::dump(
         else if (binding.selectedConstructorMemberOrdinal.has_value() &&
                  *binding.selectedConstructorMemberOrdinal < members.members().size())
         {
-            output << "    selected="
-                   << members.members()[*binding.selectedConstructorMemberOrdinal].signatureKey << '\n';
+            output << "    selected=" << members.members()[*binding.selectedConstructorMemberOrdinal].signatureKey
+                   << '\n';
         }
         if (binding.selectedEntryConstructorMemberOrdinal.has_value() &&
             *binding.selectedEntryConstructorMemberOrdinal < members.members().size())
         {
-            output << "    entry="
-                   << members.members()[*binding.selectedEntryConstructorMemberOrdinal].signatureKey << '\n';
+            output << "    entry=" << members.members()[*binding.selectedEntryConstructorMemberOrdinal].signatureKey
+                   << '\n';
         }
     }
     for (std::size_t ordinal = 0; ordinal < model.constructions().size(); ++ordinal)
@@ -68,8 +65,8 @@ void ProjectConstructionModelDumper::dump(
                    << " viable=" << (candidate.viable ? "true" : "false");
             for (const ProjectImplicitConversion& conversion : candidate.conversions)
             {
-                output << " conversion=" << projectConversionKindName(conversion.kind)
-                       << '(' << conversion.sourceTypeKey << "->" << conversion.targetTypeKey << ')';
+                output << " conversion=" << projectConversionKindName(conversion.kind) << '('
+                       << conversion.sourceTypeKey << "->" << conversion.targetTypeKey << ')';
             }
             output << '\n';
         }
@@ -80,8 +77,8 @@ void ProjectConstructionModelDumper::dump(
         else if (binding.selectedConstructorMemberOrdinal.has_value() &&
                  *binding.selectedConstructorMemberOrdinal < members.members().size())
         {
-            output << "    selected="
-                   << members.members()[*binding.selectedConstructorMemberOrdinal].signatureKey << '\n';
+            output << "    selected=" << members.members()[*binding.selectedConstructorMemberOrdinal].signatureKey
+                   << '\n';
         }
         if (binding.targetTypeOrdinal < names.namedTypes().size())
         {
@@ -89,4 +86,4 @@ void ProjectConstructionModelDumper::dump(
         }
     }
 }
-}
+} // namespace nativesharp::frontend

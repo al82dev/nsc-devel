@@ -14,4 +14,4 @@ struct TryStatementFrameState final
     std::size_t exceptionHandlerDepth = 0U;
     bool handlerActive = false;
 };
-}
+} // namespace nativesharp::frontend::internal

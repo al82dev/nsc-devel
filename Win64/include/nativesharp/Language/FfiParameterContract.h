@@ -15,4 +15,4 @@ struct FfiParameterContract final
     bool callback = false;
     bool callbackMayEscape = false;
 };
-}
+} // namespace nativesharp::language

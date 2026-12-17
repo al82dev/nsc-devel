@@ -11,8 +11,8 @@ struct AccessorContract final
 {
     bool isIndexer = false;
     std::string name;
-    const interop::LibraryMetadataMember *getter = nullptr;
-    const interop::LibraryMetadataMember *setter = nullptr;
-    std::vector<const interop::LibraryMetadataMember *> declarationOrder;
+    const interop::LibraryMetadataMember* getter = nullptr;
+    const interop::LibraryMetadataMember* setter = nullptr;
+    std::vector<const interop::LibraryMetadataMember*> declarationOrder;
 };
 } // namespace nativesharp::driver

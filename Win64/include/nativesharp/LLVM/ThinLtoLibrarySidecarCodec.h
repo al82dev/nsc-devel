@@ -35,4 +35,4 @@ public:
     ///     demasiado grande o esta corrupto, tiene otra firma o version, o le sobran bytes.
     static bool read(const std::filesystem::path& path, ThinLtoLibrarySidecar& sidecar, std::string& error);
 };
-}
+} // namespace nativesharp::llvm_backend

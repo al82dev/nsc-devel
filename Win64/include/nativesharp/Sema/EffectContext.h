@@ -12,12 +12,18 @@ constexpr std::string_view effectName(Effect effect) noexcept
 {
     switch (effect)
     {
-        case Effect::Unsafe: return "unsafe";
-        case Effect::Throws: return "throws";
-        case Effect::Async: return "async";
-        case Effect::Comptime: return "comptime";
-        case Effect::NoHeap: return "noheap";
-        case Effect::Generator: return "generator";
+    case Effect::Unsafe:
+        return "unsafe";
+    case Effect::Throws:
+        return "throws";
+    case Effect::Async:
+        return "async";
+    case Effect::Comptime:
+        return "comptime";
+    case Effect::NoHeap:
+        return "noheap";
+    case Effect::Generator:
+        return "generator";
     }
     return "unknown";
 }
@@ -30,10 +36,10 @@ constexpr bool effectParticipatesInFunctionType(Effect effect) noexcept
 class EffectContext final
 {
 public:
-    explicit constexpr EffectContext(
-        EffectSet local = {},
-        const EffectContext* parent = nullptr) noexcept
-        : local_(local), parent_(parent) {}
+    explicit constexpr EffectContext(EffectSet local = {}, const EffectContext* parent = nullptr) noexcept
+        : local_(local), parent_(parent)
+    {
+    }
 
     constexpr bool allows(Effect effect) const noexcept
     {
@@ -45,10 +51,13 @@ public:
         return allows(effect) ? std::nullopt : std::optional<Effect>(effect);
     }
 
-    constexpr EffectSet localEffects() const noexcept { return local_; }
+    constexpr EffectSet localEffects() const noexcept
+    {
+        return local_;
+    }
 
 private:
     EffectSet local_;
     const EffectContext* parent_ = nullptr;
 };
-}
+} // namespace nativesharp::sema

@@ -14,39 +14,21 @@ class ProjectCompilation;
 // ES: Lado productor de los puntos 3.6-3.13 del plan: las secciones por tipo de la unidad de API
 //     capturada, escritas solo para tipos con todas sus partes en esa unidad (punto 3.5). Cada
 //     captura falla (sin sección) si la referencia tiene diagnósticos o le falta su modelo.
-bool captureInheritanceSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error);
+bool captureInheritanceSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                                std::string& payload, std::string& error);
 
-bool captureInterfaceSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error);
+bool captureInterfaceSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                              std::string& payload, std::string& error);
 
-bool captureDispatchSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error);
+bool captureDispatchSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                             std::string& payload, std::string& error);
 
-bool captureDestructionSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error);
+bool captureDestructionSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                                std::string& payload, std::string& error);
 
-bool captureConstructionSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error);
+bool captureConstructionSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                                 std::string& payload, std::string& error);
 
-bool captureLayoutSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error);
-}
+bool captureLayoutSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                           std::string& payload, std::string& error);
+} // namespace nativesharp::frontend

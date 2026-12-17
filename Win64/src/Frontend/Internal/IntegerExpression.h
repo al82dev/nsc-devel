@@ -18,15 +18,15 @@ bool identifierByte(char value) noexcept;
 class IntegerExpression final
 {
 public:
-    IntegerExpression(
-        std::string_view text,
-        std::size_t maximumSteps,
-        std::size_t maximumNesting,
-        std::size_t& steps,
-        const std::function<bool()>& cancellationRequested);
+    IntegerExpression(std::string_view text, std::size_t maximumSteps, std::size_t maximumNesting, std::size_t& steps,
+                      const std::function<bool()>& cancellationRequested);
 
     std::optional<std::int64_t> evaluate(std::string& error);
-    std::size_t maximumObservedNesting() const noexcept { return maximumObservedNesting_; }
+
+    std::size_t maximumObservedNesting() const noexcept
+    {
+        return maximumObservedNesting_;
+    }
 
 private:
     bool tick(std::string& error);
@@ -60,4 +60,4 @@ private:
     std::size_t maximumObservedNesting_ = 0;
     const std::function<bool()>& cancellationRequested_;
 };
-}
+} // namespace nativesharp::frontend::internal

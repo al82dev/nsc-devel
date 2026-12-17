@@ -10,4 +10,4 @@ enum class SyntaxUnitOrigin
     Source,
     PrecompiledMetadata
 };
-}
+} // namespace nativesharp::frontend

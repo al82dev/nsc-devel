@@ -22,10 +22,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -39,31 +36,26 @@ nativesharp::ExitCode runDriver(
 void writeProject(const std::filesystem::path& root, std::string_view program)
 {
     writeFile(root / "ReferenceIndexers.nsproj",
-        "<Project><PropertyGroup><Name>ReferenceIndexersItem314</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>ReferenceIndexersItem314</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", program);
 }
 
-void expectReject(
-    nativesharp::tests::TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view program,
-    std::string_view diagnostic)
+void expectReject(nativesharp::tests::TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                  std::string_view program, std::string_view diagnostic)
 {
     const auto caseRoot = root / std::string(name);
     writeProject(caseRoot, program);
     const std::string project = (caseRoot / "ReferenceIndexers.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     tests.expect(runDriver(arguments, output, error) != nativesharp::ExitCode::Success,
-        std::string(name) + " is rejected");
+                 std::string(name) + " is rejected");
     tests.expect(error.find(diagnostic) != std::string::npos,
-        std::string(name) + " reports the ref-indexer contract (" + error + ")");
+                 std::string(name) + " reports the ref-indexer contract (" + error + ")");
 }
-}
+} // namespace
 
 int main()
 {
@@ -129,21 +121,19 @@ public class Program
     std::string output;
     std::string error;
 
-    const std::array<std::string_view, 3> membersArguments = {
-        "--dump-project-members", project, "-O0"};
+    const std::array<std::string_view, 3> membersArguments = {"--dump-project-members", project, "-O0"};
     const bool members = runDriver(membersArguments, output, error) == ExitCode::Success;
     tests.expect(members, "ref indexers build semantic members (" + error + ")");
     if (members)
     {
         tests.expect(output.find("get_Item") != std::string::npos &&
-                output.find("ref-return=true") != std::string::npos,
-            "the synthesized indexer getter carries the ref-return mode");
+                         output.find("ref-return=true") != std::string::npos,
+                     "the synthesized indexer getter carries the ref-return mode");
         tests.expect(output.find("set_Item") == std::string::npos,
-            "a ref indexer remains get-only without a synthesized setter");
+                     "a ref indexer remains get-only without a synthesized setter");
     }
 
-    const std::array<std::string_view, 3> hirArguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> hirArguments = {"--dump-project-oop-hir", project, "-O0"};
     output.clear();
     error.clear();
     const bool hir = runDriver(hirArguments, output, error) == ExitCode::Success;
@@ -151,21 +141,19 @@ public class Program
     if (hir)
     {
         tests.expect(output.find("reference-result=true") != std::string::npos,
-            "indexer calls preserve returned-address identity in HIR");
+                     "indexer calls preserve returned-address identity in HIR");
         tests.expect(output.find("compound-store") != std::string::npos,
-            "compound assignment uses the returned address instead of a setter pair");
+                     "compound assignment uses the returned address instead of a setter pair");
     }
 
-    const std::array<std::string_view, 3> mirArguments = {
-        "--dump-project-oop-mir", project, "-O0"};
+    const std::array<std::string_view, 3> mirArguments = {"--dump-project-oop-mir", project, "-O0"};
     output.clear();
     error.clear();
     const bool mir = runDriver(mirArguments, output, error) == ExitCode::Success;
     tests.expect(mir && output.find("reference-result=true") != std::string::npos,
-        "MIR transports the ref-indexer result contract (" + error + ")");
+                 "MIR transports the ref-indexer result contract (" + error + ")");
 
-    const std::array<std::string_view, 3> llvmArguments = {
-        "--dump-project-oop-llvm", project, "-O0"};
+    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", project, "-O0"};
     output.clear();
     error.clear();
     const bool llvm = runDriver(llvmArguments, output, error) == ExitCode::Success;
@@ -173,14 +161,13 @@ public class Program
     if (llvm)
     {
         writeFile(validRoot / "ReferenceIndexers.ll", output);
-        tests.expect(output.find("define ptr") != std::string::npos &&
-                output.find("store i32") != std::string::npos,
-            "LLVM returns pointer addresses and stores through them");
+        tests.expect(output.find("define ptr") != std::string::npos && output.find("store i32") != std::string::npos,
+                     "LLVM returns pointer addresses and stores through them");
     }
 
     const std::string executable = (validRoot / "ReferenceIndexers.exe").string();
-    const std::array<std::string_view, 5> executableArguments = {
-        "-O0", "--emit-project-oop-exe", project, "-o", executable};
+    const std::array<std::string_view, 5> executableArguments = {"-O0", "--emit-project-oop-exe", project, "-o",
+                                                                 executable};
     output.clear();
     error.clear();
     const bool emitted = runDriver(executableArguments, output, error) == ExitCode::Success;
@@ -189,7 +176,7 @@ public class Program
     {
         const std::string command = "\"" + executable + "\"";
         tests.expect(std::system(command.c_str()) == 0,
-            "direct, virtual, and interface ref indexers mutate selected storage");
+                     "direct, virtual, and interface ref indexers mutate selected storage");
     }
 
     expectReject(tests, root, "setter", R"NS(
@@ -203,7 +190,8 @@ public class Cell
     }
 }
 public class Program { public static int Main() { return 0; } }
-)NS", "get-only and cannot declare a setter");
+)NS",
+                 "get-only and cannot declare a setter");
 
     expectReject(tests, root, "ordinary_getter_address", R"NS(
 public class Cell
@@ -219,7 +207,8 @@ public class Program
         return alias;
     }
 }
-)NS", "must be a mutable addressable storage location");
+)NS",
+                 "must be a mutable addressable storage location");
 
     expectReject(tests, root, "interface_mode_mismatch", R"NS(
 public interface ICell { ref int this[int index] { get; } }
@@ -228,12 +217,13 @@ public class Cell : ICell
     public int this[int index] { get { return index; } }
 }
 public class Program { public static int Main() { return 0; } }
-)NS", "does not implement interface method");
+)NS",
+                 "does not implement interface method");
 
     const auto producer = root / "producer";
     writeFile(producer / "IndexProducer.nsproj",
-        "<Project><PropertyGroup><Name>IndexProducer</Name><OutputType>StaticLibrary</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>IndexProducer</Name><OutputType>StaticLibrary</OutputType>"
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(producer / "Cell.ns", R"NS(
 namespace CrossIndex
 {
@@ -246,12 +236,12 @@ namespace CrossIndex
 )NS");
     const std::string producerProject = (producer / "IndexProducer.nsproj").string();
     const std::string producerLibrary = (producer / "IndexProducer.lib").string();
-    const std::array<std::string_view, 5> producerArguments = {
-        "-O0", "--emit-project-oop-lib", producerProject, "-o", producerLibrary};
+    const std::array<std::string_view, 5> producerArguments = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                               producerLibrary};
     output.clear();
     error.clear();
     tests.expect(runDriver(producerArguments, output, error) == ExitCode::Success,
-        "a public ref indexer emits a static library and metadata (" + error + ")");
+                 "a public ref indexer emits a static library and metadata (" + error + ")");
 
     nativesharp::interop::LibraryMetadata metadata;
     nativesharp::interop::LibraryMetadataCodec codec;
@@ -264,18 +254,18 @@ namespace CrossIndex
         for (const auto& member : metadata.members)
         {
             getterBit = getterBit || (member.name == "get_Item" &&
-                (member.flags & nativesharp::interop::kMetadataMemberReferenceReturn) != 0U);
+                                      (member.flags & nativesharp::interop::kMetadataMemberReferenceReturn) != 0U);
         }
     }
-    tests.expect(metadataRead && getterBit,
-        "NSMETA marks the public ref-indexer getter (" + metadataError + ")");
+    tests.expect(metadataRead && getterBit, "NSMETA marks the public ref-indexer getter (" + metadataError + ")");
 
     const auto consumer = root / "consumer";
-    writeFile(consumer / "IndexConsumer.nsproj",
-        "<Project><PropertyGroup><Name>IndexConsumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + (producer / "IndexProducer.lib").generic_string() +
-        "\" Metadata=\"" + metadataPath.generic_string() + "\" /></ItemGroup></Project>");
+    writeFile(consumer / "IndexConsumer.nsproj", "<Project><PropertyGroup><Name>IndexConsumer</Name></PropertyGroup>"
+                                                 "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+                                                 "<LibraryReference Include=\"" +
+                                                     (producer / "IndexProducer.lib").generic_string() +
+                                                     "\" Metadata=\"" + metadataPath.generic_string() +
+                                                     "\" /></ItemGroup></Project>");
     writeFile(consumer / "Main.ns", R"NS(
 using CrossIndex;
 public class Program
@@ -290,18 +280,16 @@ public class Program
 )NS");
     const std::string consumerProject = (consumer / "IndexConsumer.nsproj").string();
     const std::string consumerExecutable = (consumer / "IndexConsumer.exe").string();
-    const std::array<std::string_view, 5> consumerArguments = {
-        "-O0", "--emit-project-oop-exe", consumerProject, "-o", consumerExecutable};
+    const std::array<std::string_view, 5> consumerArguments = {"-O0", "--emit-project-oop-exe", consumerProject, "-o",
+                                                               consumerExecutable};
     output.clear();
     error.clear();
     const bool consumerEmitted = runDriver(consumerArguments, output, error) == ExitCode::Success;
-    tests.expect(consumerEmitted,
-        "LibraryReference reconstructs the get-only ref indexer (" + error + ")");
+    tests.expect(consumerEmitted, "LibraryReference reconstructs the get-only ref indexer (" + error + ")");
     if (consumerEmitted)
     {
         const std::string command = "\"" + consumerExecutable + "\"";
-        tests.expect(std::system(command.c_str()) == 0,
-            "a precompiled ref indexer preserves its returned-address ABI");
+        tests.expect(std::system(command.c_str()) == 0, "a precompiled ref indexer preserves its returned-address ABI");
     }
 
     return tests.resultKeeping(root);

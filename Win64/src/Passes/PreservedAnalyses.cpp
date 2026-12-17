@@ -2,9 +2,7 @@
 
 namespace nativesharp::passes
 {
-PreservedAnalyses::PreservedAnalyses(bool cfg, bool dominance) noexcept
-    : cfg_(cfg),
-      dominance_(dominance)
+PreservedAnalyses::PreservedAnalyses(bool cfg, bool dominance) noexcept : cfg_(cfg), dominance_(dominance)
 {
 }
 
@@ -27,11 +25,11 @@ bool PreservedAnalyses::preserves(AnalysisKind kind) const noexcept
 {
     switch (kind)
     {
-        case AnalysisKind::Cfg:
-            return cfg_;
-        case AnalysisKind::Dominance:
-            return dominance_;
+    case AnalysisKind::Cfg:
+        return cfg_;
+    case AnalysisKind::Dominance:
+        return dominance_;
     }
     return false;
 }
-}
+} // namespace nativesharp::passes

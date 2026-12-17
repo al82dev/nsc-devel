@@ -40,21 +40,17 @@
 
 namespace nativesharp::frontend
 {
-void ProjectMemberModel::completeThisMemberAccess(
-    const ast::AstNode* node,
-    std::size_t typeOrdinal,
-    std::size_t methodMemberOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectMemberModel::completeThisMemberAccess(const ast::AstNode* node, std::size_t typeOrdinal,
+                                                  std::size_t methodMemberOrdinal,
+                                                  diagnostics::DiagnosticEngine& diagnostics)
 {
-    const std::span<const std::size_t> directCandidates =
-        findMembers(typeOrdinal, node->text());
+    const std::span<const std::size_t> directCandidates = findMembers(typeOrdinal, node->text());
     std::vector<std::size_t> candidates(directCandidates.begin(), directCandidates.end());
     if (candidates.empty())
     {
         for (const std::size_t ordinal : findMembers(typeOrdinal, "get_" + node->text()))
         {
-            if (ordinal < members_.size() && members_[ordinal].isPropertyAccessor &&
-                members_[ordinal].isGetter)
+            if (ordinal < members_.size() && members_[ordinal].isPropertyAccessor && members_[ordinal].isGetter)
             {
                 candidates.push_back(ordinal);
             }
@@ -66,53 +62,38 @@ void ProjectMemberModel::completeThisMemberAccess(
         const NamedTypeDeclaration& type = nameLookup_->namedTypes()[typeOrdinal];
         mayHaveInheritedMember = type.syntax != nullptr && !type.syntax->typeSyntaxes().empty();
         for (const NamedTypeDeclarationPart& part : type.parts)
-            mayHaveInheritedMember = mayHaveInheritedMember ||
-                (part.syntax != nullptr && !part.syntax->typeSyntaxes().empty());
+        {
+            mayHaveInheritedMember =
+                mayHaveInheritedMember || (part.syntax != nullptr && !part.syntax->typeSyntaxes().empty());
+        }
     }
     // The member model is built before inheritance. A direct miss on a type
     // with bases is not proof of an unknown member; the body analyzer checks
     // the inherited candidates and their accessibility once those exist.
     if (candidates.empty() && !mayHaveInheritedMember)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::UnknownMember,
-            diagnostics::DiagnosticSeverity::Error,
-            node->range(),
-            "class has no instance member named '" + node->text() + "'");
+        diagnostics.report(diagnostics::DiagnosticId::UnknownMember, diagnostics::DiagnosticSeverity::Error,
+                           node->range(), "class has no instance member named '" + node->text() + "'");
     }
-    bodyBindings_.push_back(MemberBodyBinding{
-        MemberBodyBindingKind::ThisMemberAccess,
-        node,
-        typeOrdinal,
-        methodMemberOrdinal,
-        node->text(),
-        std::move(candidates)});
+    bodyBindings_.push_back(MemberBodyBinding{MemberBodyBindingKind::ThisMemberAccess, node, typeOrdinal,
+                                              methodMemberOrdinal, node->text(), std::move(candidates)});
 }
 
-void ProjectMemberModel::recordThisReference(
-    const ast::AstNode* node,
-    std::size_t typeOrdinal,
-    std::size_t methodMemberOrdinal)
+void ProjectMemberModel::recordThisReference(const ast::AstNode* node, std::size_t typeOrdinal,
+                                             std::size_t methodMemberOrdinal)
 {
-    bodyBindings_.push_back(MemberBodyBinding{
-        MemberBodyBindingKind::ThisReference,
-        node,
-        typeOrdinal,
-        methodMemberOrdinal,
-        {},
-        {}});
+    bodyBindings_.push_back(
+        MemberBodyBinding{MemberBodyBindingKind::ThisReference, node, typeOrdinal, methodMemberOrdinal, {}, {}});
 }
 
 bool ProjectMemberModel::isDirectThisMemberAccess(const ast::AstNode* node) noexcept
 {
-    return node->kind() == ast::AstNodeKind::MemberExpression &&
-        node->first() != nullptr &&
-        node->first()->kind() == ast::AstNodeKind::ThisExpression;
+    return node->kind() == ast::AstNodeKind::MemberExpression && node->first() != nullptr &&
+           node->first()->kind() == ast::AstNodeKind::ThisExpression;
 }
 
-bool ProjectMemberModel::rejectThisPointerMemberAccess(
-    const ast::AstNode* node,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectMemberModel::rejectThisPointerMemberAccess(const ast::AstNode* node,
+                                                       diagnostics::DiagnosticEngine& diagnostics)
 {
     // IDs 80/83. `this->x`. Este rechazo estaba escrito contra PointerMemberExpression, el nodo
     // propio que el parser construia para `->` antes de que `p->x` pasara a construirse como
@@ -123,29 +104,20 @@ bool ProjectMemberModel::rejectThisPointerMemberAccess(
     // generico: no dice "no es un puntero", dice QUE ESCRIBIR en su lugar. Lo unico que cambia es
     // la forma que se reconoce: un acceso a miembro sobre el `*` SINTETIZADO que el parser marca
     // (auxiliaryText "arrow"), sobre `this`.
-    if (node->kind() != ast::AstNodeKind::MemberExpression ||
-        node->first() == nullptr ||
-        node->first()->kind() != ast::AstNodeKind::UnaryExpression ||
-        node->first()->auxiliaryText() != "arrow" ||
-        node->first()->first() == nullptr ||
-        node->first()->first()->kind() != ast::AstNodeKind::ThisExpression)
+    if (node->kind() != ast::AstNodeKind::MemberExpression || node->first() == nullptr ||
+        node->first()->kind() != ast::AstNodeKind::UnaryExpression || node->first()->auxiliaryText() != "arrow" ||
+        node->first()->first() == nullptr || node->first()->first()->kind() != ast::AstNodeKind::ThisExpression)
     {
         return false;
     }
 
-    diagnostics.report(
-        diagnostics::DiagnosticId::InvalidMemberAccess,
-        diagnostics::DiagnosticSeverity::Error,
-        node->range(),
-        "'this' is a class reference; use '.' rather than '->' for member lookup");
+    diagnostics.report(diagnostics::DiagnosticId::InvalidMemberAccess, diagnostics::DiagnosticSeverity::Error,
+                       node->range(), "'this' is a class reference; use '.' rather than '->' for member lookup");
     return true;
 }
 
-void ProjectMemberModel::scanMethodBody(
-    const ast::AstNode* node,
-    std::size_t typeOrdinal,
-    std::size_t methodMemberOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectMemberModel::scanMethodBody(const ast::AstNode* node, std::size_t typeOrdinal,
+                                        std::size_t methodMemberOrdinal, diagnostics::DiagnosticEngine& diagnostics)
 {
     using internal::WorkItem;
     using internal::WorkKind;
@@ -156,7 +128,10 @@ void ProjectMemberModel::scanMethodBody(
         const WorkItem item = work.back();
         work.pop_back();
         node = item.node;
-        if (node == nullptr) continue;
+        if (node == nullptr)
+        {
+            continue;
+        }
 
         if (item.kind == WorkKind::CompleteThisMember)
         {
@@ -185,16 +160,17 @@ void ProjectMemberModel::scanMethodBody(
 
         const std::span<ast::AstNode* const> children = node->children();
         for (auto iterator = children.rbegin(); iterator != children.rend(); ++iterator)
+        {
             work.push_back(WorkItem{WorkKind::Visit, *iterator});
+        }
         work.push_back(WorkItem{WorkKind::Visit, node->third()});
         work.push_back(WorkItem{WorkKind::Visit, node->second()});
         work.push_back(WorkItem{WorkKind::Visit, node->first()});
     }
 }
 
-void ProjectMemberModel::scanInvalidThisContexts(
-    const ast::AstNode* node,
-    diagnostics::DiagnosticEngine& diagnostics) const
+void ProjectMemberModel::scanInvalidThisContexts(const ast::AstNode* node,
+                                                 diagnostics::DiagnosticEngine& diagnostics) const
 {
     std::vector<const ast::AstNode*> work;
     work.push_back(node);
@@ -202,7 +178,10 @@ void ProjectMemberModel::scanInvalidThisContexts(
     {
         node = work.back();
         work.pop_back();
-        if (node == nullptr) continue;
+        if (node == nullptr)
+        {
+            continue;
+        }
 
         if (node->kind() == ast::AstNodeKind::MethodDeclaration ||
             node->kind() == ast::AstNodeKind::ConstructorDeclaration ||
@@ -213,55 +192,45 @@ void ProjectMemberModel::scanInvalidThisContexts(
 
         if (node->kind() == ast::AstNodeKind::ThisExpression)
         {
-            diagnostics.report(
-                diagnostics::DiagnosticId::InvalidMemberAccess,
-                diagnostics::DiagnosticSeverity::Error,
-                node->range(),
-                "'this' is available only inside an instance method");
+            diagnostics.report(diagnostics::DiagnosticId::InvalidMemberAccess, diagnostics::DiagnosticSeverity::Error,
+                               node->range(), "'this' is available only inside an instance method");
             continue;
         }
 
         const std::span<ast::AstNode* const> children = node->children();
         for (auto iterator = children.rbegin(); iterator != children.rend(); ++iterator)
+        {
             work.push_back(*iterator);
+        }
         work.push_back(node->third());
         work.push_back(node->second());
         work.push_back(node->first());
     }
 }
 
-void ProjectMemberModel::reportDuplicate(
-    const ClassMemberSymbol& current,
-    const ClassMemberSymbol& previous,
-    diagnostics::DiagnosticEngine& diagnostics,
-    std::string message) const
+void ProjectMemberModel::reportDuplicate(const ClassMemberSymbol& current, const ClassMemberSymbol& previous,
+                                         diagnostics::DiagnosticEngine& diagnostics, std::string message) const
 {
-    diagnostics.report(
-        diagnostics::DiagnosticId::DuplicateSymbol,
-        diagnostics::DiagnosticSeverity::Error,
-        current.range,
-        std::move(message));
-    diagnostics.report(
-        diagnostics::DiagnosticId::PreviousDeclaration,
-        diagnostics::DiagnosticSeverity::Note,
-        previous.range,
-        "previous member declaration is here");
+    diagnostics.report(diagnostics::DiagnosticId::DuplicateSymbol, diagnostics::DiagnosticSeverity::Error,
+                       current.range, std::move(message));
+    diagnostics.report(diagnostics::DiagnosticId::PreviousDeclaration, diagnostics::DiagnosticSeverity::Note,
+                       previous.range, "previous member declaration is here");
 }
 
 const char* classMemberKindName(ClassMemberKind kind) noexcept
 {
     switch (kind)
     {
-        case ClassMemberKind::Field:
-            return "field";
-        case ClassMemberKind::Event:
-            return "event";
-        case ClassMemberKind::Method:
-            return "method";
-        case ClassMemberKind::Constructor:
-            return "constructor";
-        case ClassMemberKind::Destructor:
-            return "destructor";
+    case ClassMemberKind::Field:
+        return "field";
+    case ClassMemberKind::Event:
+        return "event";
+    case ClassMemberKind::Method:
+        return "method";
+    case ClassMemberKind::Constructor:
+        return "constructor";
+    case ClassMemberKind::Destructor:
+        return "destructor";
     }
     return "field";
 }
@@ -270,14 +239,14 @@ const char* classMemberAccessibilityName(ClassMemberAccessibility accessibility)
 {
     switch (accessibility)
     {
-        case ClassMemberAccessibility::Private:
-            return "private";
-        case ClassMemberAccessibility::Protected:
-            return "protected";
-        case ClassMemberAccessibility::Internal:
-            return "internal";
-        case ClassMemberAccessibility::Public:
-            return "public";
+    case ClassMemberAccessibility::Private:
+        return "private";
+    case ClassMemberAccessibility::Protected:
+        return "protected";
+    case ClassMemberAccessibility::Internal:
+        return "internal";
+    case ClassMemberAccessibility::Public:
+        return "public";
     }
     return "private";
 }
@@ -286,11 +255,11 @@ const char* memberBodyBindingKindName(MemberBodyBindingKind kind) noexcept
 {
     switch (kind)
     {
-        case MemberBodyBindingKind::ThisReference:
-            return "this";
-        case MemberBodyBindingKind::ThisMemberAccess:
-            return "this-member";
+    case MemberBodyBindingKind::ThisReference:
+        return "this";
+    case MemberBodyBindingKind::ThisMemberAccess:
+        return "this-member";
     }
     return "this";
 }
-}
+} // namespace nativesharp::frontend

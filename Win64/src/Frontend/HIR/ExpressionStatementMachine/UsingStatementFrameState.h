@@ -10,4 +10,4 @@ struct UsingStatementFrameState final
     std::unique_ptr<ProjectOopHirNode> node;
     std::size_t cleanupOrdinal = 0U;
 };
-}
+} // namespace nativesharp::frontend::internal

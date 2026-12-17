@@ -11,4 +11,4 @@ enum LLVMModuleFlagBehavior
     LLVMModuleFlagBehaviorAppend = 4,
     LLVMModuleFlagBehaviorAppendUnique = 5,
 };
-}
+} // namespace nativesharp::llvm_api

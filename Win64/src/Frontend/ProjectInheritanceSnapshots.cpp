@@ -13,7 +13,7 @@ namespace
 {
 constexpr std::string_view kInheritanceSection = "inheritance";
 constexpr std::string_view kNoBase = "";
-}
+} // namespace
 
 // EN: Section format: u64 count, then per class its identity key and its base identity key (empty
 //     for a class without base). A section that does not read whole installs nothing.
@@ -25,7 +25,10 @@ void ProjectInheritanceModel::setPrecompiledSnapshots(std::span<const Precompile
     for (const PrecompiledSnapshotUnit& snapshot : snapshots)
     {
         const std::string* const payload = precompiledSnapshotSection(snapshot, kInheritanceSection);
-        if (payload == nullptr) continue;
+        if (payload == nullptr)
+        {
+            continue;
+        }
         PrecompiledSnapshotReader reader(*payload, snapshot.index);
         std::unordered_map<std::string, std::string> bases;
         const std::uint64_t count = reader.u64();
@@ -34,7 +37,10 @@ void ProjectInheritanceModel::setPrecompiledSnapshots(std::span<const Precompile
             std::string type = reader.typeKey();
             bases.emplace(std::move(type), reader.typeKey());
         }
-        if (reader.failed() || !reader.atEnd()) continue;
+        if (reader.failed() || !reader.atEnd())
+        {
+            continue;
+        }
         snapshotBases_.merge(bases);
     }
 }
@@ -52,11 +58,14 @@ void ProjectInheritanceModel::setPrecompiledSnapshotCaptureFile(FileId fileId) n
 void ProjectInheritanceModel::captureSnapshotBase(const ClassInheritanceInfo& info)
 {
     const NamedTypeDeclaration& type = nameLookup_->namedTypes()[info.typeOrdinal];
-    if (!snapshotCaptureFile_.has_value() || !typePartsInFile(type, *snapshotCaptureFile_)) return;
-    capturedBases_.emplace_back(
-        type.identity.key(),
-        info.baseTypeOrdinal.has_value() ? nameLookup_->namedTypes()[*info.baseTypeOrdinal].identity.key()
-                                         : std::string(kNoBase));
+    if (!snapshotCaptureFile_.has_value() || !typePartsInFile(type, *snapshotCaptureFile_))
+    {
+        return;
+    }
+    capturedBases_.emplace_back(type.identity.key(),
+                                info.baseTypeOrdinal.has_value()
+                                    ? nameLookup_->namedTypes()[*info.baseTypeOrdinal].identity.key()
+                                    : std::string(kNoBase));
 }
 
 bool ProjectInheritanceModel::writePrecompiledSnapshotInheritance(std::string& payload, std::string& error) const
@@ -89,18 +98,30 @@ bool ProjectInheritanceModel::writePrecompiledSnapshotInheritance(std::string& p
 bool ProjectInheritanceModel::installSnapshotBase(ClassInheritanceInfo& info)
 {
     const NamedTypeDeclaration& type = nameLookup_->namedTypes()[info.typeOrdinal];
-    if (snapshotOwningType(type, precompiledSnapshots_) == nullptr) return false;
+    if (snapshotOwningType(type, precompiledSnapshots_) == nullptr)
+    {
+        return false;
+    }
     const auto found = snapshotBases_.find(type.identity.key());
-    if (found == snapshotBases_.end()) return false;
+    if (found == snapshotBases_.end())
+    {
+        return false;
+    }
     std::optional<std::size_t> base;
     if (found->second != kNoBase)
     {
         base = nameLookup_->typeOrdinalForIdentity(found->second);
-        if (!base.has_value()) return false;
+        if (!base.has_value())
+        {
+            return false;
+        }
     }
     info.baseTypeOrdinal = base;
-    if (base.has_value()) info.baseTypeKey = typeKeyForOrdinal(*base);
+    if (base.has_value())
+    {
+        info.baseTypeKey = typeKeyForOrdinal(*base);
+    }
     ++installedSnapshotClasses_;
     return true;
 }
-}
+} // namespace nativesharp::frontend

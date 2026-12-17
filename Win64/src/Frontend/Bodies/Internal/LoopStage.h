@@ -7,4 +7,4 @@ enum class ProjectMethodBodyModel::LoopStage
     Start,
     AfterBody
 };
-}
+} // namespace nativesharp::frontend

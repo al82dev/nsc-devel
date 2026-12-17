@@ -19,7 +19,7 @@ void expect(bool condition, std::string_view message)
         ++failures;
     }
 }
-}
+} // namespace
 
 int main()
 {
@@ -41,15 +41,16 @@ int main()
 
     nativesharp::frontend::ProjectCompilation compilation;
     bool providerCalled = false;
-    compilation.setSourceBufferProvider([&](const std::filesystem::path& path)
-        -> std::optional<std::string> {
-        if (path.filename() == "Main.ns")
+    compilation.setSourceBufferProvider(
+        [&](const std::filesystem::path& path) -> std::optional<std::string>
         {
-            providerCalled = true;
-            return std::string{"\"unterminated overlay"};
-        }
-        return std::nullopt;
-    });
+            if (path.filename() == "Main.ns")
+            {
+                providerCalled = true;
+                return std::string{"\"unterminated overlay"};
+            }
+            return std::nullopt;
+        });
     const std::filesystem::path project = source.parent_path() / "Hello.nsproj";
     const bool compiled = compilation.compileProjectSyntax(project, error);
     expect(providerCalled, "project compilation consults the in-memory provider");

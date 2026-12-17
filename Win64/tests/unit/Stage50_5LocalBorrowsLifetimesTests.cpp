@@ -28,47 +28,36 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup>"
-            "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
 bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view text)
 {
-    return std::ranges::any_of(
-        compilation.diagnostics().diagnostics(),
-        [text](const auto& diagnostic)
-        {
-            return diagnostic.message().find(text) != std::string::npos;
-        });
+    return std::ranges::any_of(compilation.diagnostics().diagnostics(),
+                               [text](const auto& diagnostic)
+                               {
+                                   return diagnostic.message().find(text) != std::string::npos;
+                               });
 }
 
-void expectInvalid(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view caseName,
-    std::string_view source,
-    std::string_view diagnostic)
+void expectInvalid(TestContext& tests, const std::filesystem::path& root, std::string_view caseName,
+                   std::string_view source, std::string_view diagnostic)
 {
     const std::filesystem::path directory = root / std::string(caseName);
     writeProject(directory, caseName, source);
 
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / (std::string(caseName) + ".nsproj"), error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / (std::string(caseName) + ".nsproj"), error);
     tests.expect(!ok, std::string(caseName) + " is rejected by Stage 50.5 lexical borrow semantics");
-    tests.expect(
-        hasDiagnosticText(compilation, diagnostic),
-        std::string(caseName) + " reports the expected Stage 50.5 diagnostic");
+    tests.expect(hasDiagnosticText(compilation, diagnostic),
+                 std::string(caseName) + " reports the expected Stage 50.5 diagnostic");
 }
 
 std::string resourcePrefix()
@@ -151,12 +140,10 @@ void testPositiveLocalBorrows(TestContext& tests, const std::filesystem::path& r
 
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / "Stage50_5Positive.nsproj", error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / "Stage50_5Positive.nsproj", error);
     tests.expect(ok, "Stage 50.5 local-borrow sample binds successfully");
     tests.expect(error.empty(), "Stage 50.5 positive sample has no loader/internal error");
-    tests.expect(compilation.methodBodyModel() != nullptr,
-        "Stage 50.5 exposes the method-body lifetime model");
+    tests.expect(compilation.methodBodyModel() != nullptr, "Stage 50.5 exposes the method-body lifetime model");
     if (!ok || compilation.methodBodyModel() == nullptr || compilation.memberModel() == nullptr ||
         compilation.nameLookup() == nullptr)
     {
@@ -165,68 +152,77 @@ void testPositiveLocalBorrows(TestContext& tests, const std::filesystem::path& r
 
     const auto& body = *compilation.methodBodyModel();
     const auto localBorrows = body.localBorrowBindings();
-    tests.expect(localBorrows.size() == 5,
-        "five persistent local borrows are tracked explicitly");
-    tests.expect(std::ranges::count_if(localBorrows, [](const auto& borrow)
-        {
-            return borrow.sourceKind == MethodLocalBorrowSourceKind::OwnerLocal;
-        }) == 2,
-        "owner-local to borrowed-local creation is represented, including a nested lexical borrow");
-    tests.expect(std::ranges::count_if(localBorrows, [](const auto& borrow)
-        {
-            return borrow.sourceKind == MethodLocalBorrowSourceKind::OwnedParameter;
-        }) == 1,
-        "owned-parameter to borrowed-local creation is represented");
-    tests.expect(std::ranges::count_if(localBorrows, [](const auto& borrow)
-        {
-            return borrow.sourceKind == MethodLocalBorrowSourceKind::BorrowedParameter;
-        }) == 1,
-        "borrowed-parameter to borrowed-local creation is represented");
-    tests.expect(std::ranges::count_if(localBorrows, [](const auto& borrow)
-        {
-            return borrow.sourceKind == MethodLocalBorrowSourceKind::BorrowedLocal;
-        }) == 1,
-        "nested borrowed-local forwarding is represented");
-    tests.expect(std::ranges::all_of(localBorrows, [](const auto& borrow)
-        {
-            return borrow.state == MethodBorrowState::Valid;
-        }),
-        "all accepted Stage 50.5 local borrows finish semantic binding as valid");
-    tests.expect(std::ranges::all_of(localBorrows, [&](const auto& borrow)
-        {
-            const auto& scopes = body.scopes();
-            if (borrow.creationScopeOrdinal >= scopes.size() ||
-                borrow.maximumValidScopeOrdinal >= scopes.size()) return false;
-            return scopes[borrow.creationScopeOrdinal].depth >=
-                scopes[borrow.maximumValidScopeOrdinal].depth;
-        }),
-        "borrow creation regions never exceed their maximum owner lifetime region");
+    tests.expect(localBorrows.size() == 5, "five persistent local borrows are tracked explicitly");
+    tests.expect(std::ranges::count_if(localBorrows,
+                                       [](const auto& borrow)
+                                       {
+                                           return borrow.sourceKind == MethodLocalBorrowSourceKind::OwnerLocal;
+                                       }) == 2,
+                 "owner-local to borrowed-local creation is represented, including a nested lexical borrow");
+    tests.expect(std::ranges::count_if(localBorrows,
+                                       [](const auto& borrow)
+                                       {
+                                           return borrow.sourceKind == MethodLocalBorrowSourceKind::OwnedParameter;
+                                       }) == 1,
+                 "owned-parameter to borrowed-local creation is represented");
+    tests.expect(std::ranges::count_if(localBorrows,
+                                       [](const auto& borrow)
+                                       {
+                                           return borrow.sourceKind == MethodLocalBorrowSourceKind::BorrowedParameter;
+                                       }) == 1,
+                 "borrowed-parameter to borrowed-local creation is represented");
+    tests.expect(std::ranges::count_if(localBorrows,
+                                       [](const auto& borrow)
+                                       {
+                                           return borrow.sourceKind == MethodLocalBorrowSourceKind::BorrowedLocal;
+                                       }) == 1,
+                 "nested borrowed-local forwarding is represented");
+    tests.expect(std::ranges::all_of(localBorrows,
+                                     [](const auto& borrow)
+                                     {
+                                         return borrow.state == MethodBorrowState::Valid;
+                                     }),
+                 "all accepted Stage 50.5 local borrows finish semantic binding as valid");
+    tests.expect(std::ranges::all_of(localBorrows,
+                                     [&](const auto& borrow)
+                                     {
+                                         const auto& scopes = body.scopes();
+                                         if (borrow.creationScopeOrdinal >= scopes.size() ||
+                                             borrow.maximumValidScopeOrdinal >= scopes.size())
+                                         {
+                                             return false;
+                                         }
+                                         return scopes[borrow.creationScopeOrdinal].depth >=
+                                                scopes[borrow.maximumValidScopeOrdinal].depth;
+                                     }),
+                 "borrow creation regions never exceed their maximum owner lifetime region");
 
     const auto& locals = body.locals();
-    tests.expect(std::ranges::count_if(locals, [](const auto& local)
-        {
-            return local.ownership == OwnershipKind::Borrowed &&
-                local.localBorrowBindingOrdinal.has_value();
-        }) == 5,
-        "borrowed locals link back to their lifetime bindings");
+    tests.expect(std::ranges::count_if(locals,
+                                       [](const auto& local)
+                                       {
+                                           return local.ownership == OwnershipKind::Borrowed &&
+                                                  local.localBorrowBindingOrdinal.has_value();
+                                       }) == 5,
+                 "borrowed locals link back to their lifetime bindings");
 
-    tests.expect(std::ranges::any_of(body.borrowBindings(), [](const auto& borrow)
-        {
-            return nativesharp::frontend::methodBorrowKindName(borrow.kind) ==
-                std::string_view("borrowed-local-to-borrowed-parameter");
-        }),
-        "borrowed locals can be passed to borrowed parameters without losing provenance");
+    tests.expect(std::ranges::any_of(body.borrowBindings(),
+                                     [](const auto& borrow)
+                                     {
+                                         return nativesharp::frontend::methodBorrowKindName(borrow.kind) ==
+                                                std::string_view("borrowed-local-to-borrowed-parameter");
+                                     }),
+                 "borrowed locals can be passed to borrowed parameters without losing provenance");
 
     std::ostringstream dump;
-    nativesharp::frontend::ProjectMethodBodyModelDumper{}.dump(
-        body, *compilation.memberModel(), *compilation.nameLookup(), dump);
+    nativesharp::frontend::ProjectMethodBodyModelDumper{}.dump(body, *compilation.memberModel(),
+                                                               *compilation.nameLookup(), dump);
     const std::string text = dump.str();
     tests.expect(text.find("local-borrow-bindings=5") != std::string::npos,
-        "method-body dump freezes the five lexical borrow bindings");
+                 "method-body dump freezes the five lexical borrow bindings");
     tests.expect(text.find("source-kind=borrowed-local") != std::string::npos &&
-            text.find("state=valid") != std::string::npos &&
-            text.find("max-scope=") != std::string::npos,
-        "method-body dump exposes source, state, and maximum lifetime region");
+                     text.find("state=valid") != std::string::npos && text.find("max-scope=") != std::string::npos,
+                 "method-body dump exposes source, state, and maximum lifetime region");
 }
 
 void testNegativeLocalBorrows(TestContext& tests, const std::filesystem::path& root)
@@ -244,7 +240,8 @@ class Api
         Consume(move(owner));
     }
 }
-)NS", "cannot move owner 'owner' while a borrowed local is alive");
+)NS",
+                  "cannot move owner 'owner' while a borrowed local is alive");
 
     expectInvalid(tests, root, "MoveOwnedParameterWhileBorrowed", prefix + R"NS(
 class Api
@@ -256,7 +253,8 @@ class Api
         Consume(move(owner));
     }
 }
-)NS", "cannot move owned parameter 'owner' while a borrowed local is alive");
+)NS",
+                  "cannot move owned parameter 'owner' while a borrowed local is alive");
 
     expectInvalid(tests, root, "PartialFieldMoveWhileOwnerBorrowed", prefix + R"NS(
 class Holder
@@ -273,7 +271,8 @@ class Api
         raii Resource extracted = move(owner.slot);
     }
 }
-)NS", "cannot partially move from owner 'owner' while a borrowed local is alive");
+)NS",
+                  "cannot partially move from owner 'owner' while a borrowed local is alive");
 
     expectInvalid(tests, root, "PartialFieldMoveFromBorrowedOwnedParameter", prefix + R"NS(
 class Holder
@@ -289,7 +288,8 @@ class Api
         return move(owner.slot);
     }
 }
-)NS", "cannot partially move from owned parameter 'owner' while a borrowed local is alive");
+)NS",
+                  "cannot partially move from owned parameter 'owner' while a borrowed local is alive");
 
     expectInvalid(tests, root, "PartialElementMoveWhileOwnerBorrowed", prefix + R"NS(
 class Holder
@@ -310,7 +310,8 @@ class Api
         raii Resource extracted = move(owner.items[0]);
     }
 }
-)NS", "cannot partially move from owner 'owner' while a borrowed local is alive");
+)NS",
+                  "cannot partially move from owner 'owner' while a borrowed local is alive");
 
     expectInvalid(tests, root, "BorrowAfterOwnerMove", prefix + R"NS(
 class Api
@@ -323,7 +324,8 @@ class Api
         borrowed Resource view = owner;
     }
 }
-)NS", "use of moved-from RAII local 'owner'");
+)NS",
+                  "use of moved-from RAII local 'owner'");
 
     expectInvalid(tests, root, "BorrowUnqualifiedParameter", prefix + R"NS(
 class Api
@@ -333,7 +335,8 @@ class Api
         borrowed Resource view = input;
     }
 }
-)NS", "borrowed local source parameter 'input' must be declared owned or borrowed");
+)NS",
+                  "borrowed local source parameter 'input' must be declared owned or borrowed");
 
     expectInvalid(tests, root, "BorrowTemporary", prefix + R"NS(
 class Api
@@ -343,7 +346,8 @@ class Api
         borrowed Resource view = new Resource(1);
     }
 }
-)NS", "borrowed local requires a direct live owner or borrowed identifier source");
+)NS",
+                  "borrowed local requires a direct live owner or borrowed identifier source");
 
     expectInvalid(tests, root, "BorrowedLocalToOwned", prefix + R"NS(
 class Api
@@ -356,9 +360,10 @@ class Api
         Consume(view);
     }
 }
-)NS", "cannot convert borrowed value 'view' to owned parameter");
+)NS",
+                  "cannot convert borrowed value 'view' to owned parameter");
 }
-}
+} // namespace
 
 int main()
 {

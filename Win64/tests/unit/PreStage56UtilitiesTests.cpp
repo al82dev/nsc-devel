@@ -59,10 +59,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool commandAvailable(std::string_view command)
@@ -77,9 +76,18 @@ bool commandAvailable(std::string_view command)
 // Same fallback order as every other Stage 52/53/54/55 real-execution test file in this repo.
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
@@ -90,19 +98,17 @@ std::string wineCommand()
 // directory at the moment Wine starts it is not cosmetic -- without the `cd`, everything would be
 // created inside whatever directory `std::system` happened to inherit (typically the test
 // binary's own build directory), leaking state across separate runs of this same test.
-bool runUnderWine(
-    const std::string& wine,
-    const std::filesystem::path& workingDirectory,
-    const std::filesystem::path& exePath,
-    const std::filesystem::path& logPath,
-    int& exitCode,
-    bool& crashed)
+bool runUnderWine(const std::string& wine, const std::filesystem::path& workingDirectory,
+                  const std::filesystem::path& exePath, const std::filesystem::path& logPath, int& exitCode,
+                  bool& crashed)
 {
-    const std::string command = "cd " + workingDirectory.string() +
-        " && WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
+    const std::string command = "cd " + workingDirectory.string() + " && WINEDEBUG=-all " + wine + " " +
+                                exePath.string() + " >" + logPath.string() + " 2>&1";
     const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -112,8 +118,7 @@ bool runUnderWine(
     std::ostringstream logText;
     logText << logStream.rdbuf();
     const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
+    crashed = log.find("page fault") != std::string::npos || log.find("Unhandled exception") != std::string::npos;
     return true;
 }
 
@@ -175,31 +180,37 @@ class Program
     std::string error;
     const bool ok = mir.compileProjectOopMir(directory / "PreStage56Core.nsproj", error);
     tests.expect(ok && error.empty(), "Pre-Stage-56 core-operation fixture reaches OOP MIR");
-    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(), "Pre-Stage-56 core-operation fixture lowers to LLVM");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "Pre-Stage-56 core-operation fixture LLVM verifies clean");
 
     const std::string llvm = module->text();
     tests.expect(llvm.find("call void @__nativesharp_thread_sleep") != std::string::npos,
-        "SleepRaw(int) lowers to a direct call to __nativesharp_thread_sleep");
+                 "SleepRaw(int) lowers to a direct call to __nativesharp_thread_sleep");
     tests.expect(llvm.find("call i1 @__nativesharp_file_copy") != std::string::npos,
-        "CopyRaw(string,string,bool) lowers to a direct call to __nativesharp_file_copy");
+                 "CopyRaw(string,string,bool) lowers to a direct call to __nativesharp_file_copy");
     // FileMoveRaw and DirectoryMoveRaw share the SAME runtime hook -- both call sites must emit a
     // call to the identical symbol, __nativesharp_move_file (see buildMoveFile's header comment).
     const std::size_t firstMoveCall = llvm.find("call i1 @__nativesharp_move_file");
     tests.expect(firstMoveCall != std::string::npos,
-        "File.MoveRaw(string,string) lowers to a direct call to __nativesharp_move_file");
+                 "File.MoveRaw(string,string) lowers to a direct call to __nativesharp_move_file");
     const std::size_t secondMoveCall = firstMoveCall == std::string::npos
-        ? std::string::npos
-        : llvm.find("call i1 @__nativesharp_move_file", firstMoveCall + 1);
+                                           ? std::string::npos
+                                           : llvm.find("call i1 @__nativesharp_move_file", firstMoveCall + 1);
     tests.expect(secondMoveCall != std::string::npos,
-        "Directory.MoveRaw(string,string) ALSO lowers to a direct call to __nativesharp_move_file "
-        "(a second, distinct call site to the same shared symbol)");
+                 "Directory.MoveRaw(string,string) ALSO lowers to a direct call to __nativesharp_move_file "
+                 "(a second, distinct call site to the same shared symbol)");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -209,45 +220,56 @@ class Program
 
 void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
 {
-    const std::filesystem::path project = std::filesystem::path(NSC_SOURCE_DIR) /
-        "examples/project_prestage56_utilidades/PreStage56Utilidades.nsproj";
+    const std::filesystem::path project =
+        std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_prestage56_utilidades/PreStage56Utilidades.nsproj";
     tests.expect(std::filesystem::exists(project),
-        "packaged Pre-Stage-56 utilities example project exists in the source tree");
-    if (!std::filesystem::exists(project)) return;
+                 "packaged Pre-Stage-56 utilities example project exists in the source tree");
+    if (!std::filesystem::exists(project))
+    {
+        return;
+    }
 
     std::string error;
     ProjectCompilation bodies;
     tests.expect(bodies.compileProjectMethodBodies(project, error),
-        "packaged Pre-Stage-56 example passes method-body ownership analysis");
+                 "packaged Pre-Stage-56 example passes method-body ownership analysis");
     tests.expect(error.empty(), "packaged Pre-Stage-56 method-body analysis has no loader error");
 
     error.clear();
     ProjectCompilation mir;
     tests.expect(mir.compileProjectOopMir(project, error), "packaged Pre-Stage-56 example lowers to OOP MIR");
     tests.expect(error.empty(), "packaged Pre-Stage-56 MIR lowering has no loader/lowering error");
-    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(),
-        "packaged Pre-Stage-56 example lowers to LLVM (Thread/File/Directory/Random/NumericLimits/"
-        "ScopedLock/MathUtil)");
-    if (module == nullptr) return;
+                 "packaged Pre-Stage-56 example lowers to LLVM (Thread/File/Directory/Random/NumericLimits/"
+                 "ScopedLock/MathUtil)");
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "packaged Pre-Stage-56 example LLVM verifies clean");
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(
         nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError);
-    tests.expect(target != nullptr && targetError.empty(),
-        "Pre-Stage-56 example obtains Windows x64 target machine");
-    if (target == nullptr) return;
+    tests.expect(target != nullptr && targetError.empty(), "Pre-Stage-56 example obtains Windows x64 target machine");
+    if (target == nullptr)
+    {
+        return;
+    }
     tests.expect(target->configureModuleForTarget(*module, targetError),
-        "Pre-Stage-56 example applies Windows x64 data layout");
+                 "Pre-Stage-56 example applies Windows x64 data layout");
 
     const auto object = root / "nativesharp_prestage56_example.obj";
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Pre-Stage-56 example emits Windows x64 COFF");
+                 "Pre-Stage-56 example emits Windows x64 COFF");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "Pre-Stage-56 example object passes structural COFF verification");
     tests.expect(verifier.info().machine == 0x8664, "Pre-Stage-56 example object machine is AMD64 / 0x8664");
@@ -255,14 +277,13 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     const auto exePath = root / "PreStage56Utilidades.exe";
     const std::string projectText = project.string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode driverResult = driver.run(args, out, err);
     tests.expect(driverResult == ExitCode::Success,
-        "Pre-Stage-56 example: Driver emits a real Windows x64 PE executable");
+                 "Pre-Stage-56 example: Driver emits a real Windows x64 PE executable");
     tests.expect(err.str().empty(), "Pre-Stage-56 example: no Driver diagnostics (" + err.str() + ")");
     tests.expect(std::filesystem::is_regular_file(exePath), "Pre-Stage-56 example: .exe file exists on disk");
 
@@ -270,7 +291,7 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     if (wine.empty())
     {
         tests.expect(true, "Wine not available in this environment -- Pre-Stage-56 real-execution "
-            "check skipped, all structural checks above still ran");
+                           "check skipped, all structural checks above still ran");
         return;
     }
     // File.Copy/Move/Directory.Move write into the CURRENT WORKING DIRECTORY (relative paths, same
@@ -282,23 +303,21 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     std::filesystem::create_directories(workingDirectory, workingDirectoryError);
     const auto runExePath = workingDirectory / exePath.filename();
     std::error_code copyError;
-    std::filesystem::copy_file(
-        exePath, runExePath, std::filesystem::copy_options::overwrite_existing, copyError);
+    std::filesystem::copy_file(exePath, runExePath, std::filesystem::copy_options::overwrite_existing, copyError);
     tests.expect(!copyError, "Pre-Stage-56 example: executable copied into a clean working directory");
 
     int exitCode = 0;
     bool crashed = false;
-    const bool ran = runUnderWine(
-        wine, workingDirectory, runExePath, workingDirectory / "PreStage56Utilidades.log", exitCode, crashed);
+    const bool ran = runUnderWine(wine, workingDirectory, runExePath, workingDirectory / "PreStage56Utilidades.log",
+                                  exitCode, crashed);
     tests.expect(ran, "Wine could be invoked on the Pre-Stage-56 utilities executable");
     tests.expect(!crashed, "Pre-Stage-56 utilities executable does not crash under real execution");
-    tests.expect(exitCode == 0,
-        "Pre-Stage-56 utilities executable returns exit code 0 (every Thread.Sleep/File.Copy/"
-        "File.Move/Directory.Move/Random/NumericLimits/ScopedLock/MathUtil runtime check in "
-        "Main.ns passed; a nonzero code identifies exactly which check failed -- see "
-        "examples/project_prestage56_utilidades/Main.ns for the numbering)");
+    tests.expect(exitCode == 0, "Pre-Stage-56 utilities executable returns exit code 0 (every Thread.Sleep/File.Copy/"
+                                "File.Move/Directory.Move/Random/NumericLimits/ScopedLock/MathUtil runtime check in "
+                                "Main.ns passed; a nonzero code identifies exactly which check failed -- see "
+                                "examples/project_prestage56_utilidades/Main.ns for the numbering)");
 }
-}
+} // namespace
 
 int main()
 {

@@ -33,4 +33,4 @@ private:
     std::size_t maximumIterations_ = 8;
     std::string error_;
 };
-}
+} // namespace nativesharp::passes

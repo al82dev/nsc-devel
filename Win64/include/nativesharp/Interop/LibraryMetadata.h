@@ -116,9 +116,7 @@ inline constexpr std::uint32_t kMetadataLanguageStaticConstructors = 1U << 0U;
 inline constexpr std::uint32_t kMetadataLanguageStaticLocals = 1U << 1U;
 inline constexpr std::uint32_t kMetadataLanguageConditionDeclarations = 1U << 2U;
 inline constexpr std::uint32_t kMetadataLanguageFeatureMask =
-    kMetadataLanguageStaticConstructors |
-    kMetadataLanguageStaticLocals |
-    kMetadataLanguageConditionDeclarations;
+    kMetadataLanguageStaticConstructors | kMetadataLanguageStaticLocals | kMetadataLanguageConditionDeclarations;
 
 // NSMETA. These bits belong to LibraryMetadataType::flags. A record is still physically a
 // struct; the flags publish only its compile-time member-generation policy. They therefore do not
@@ -143,8 +141,7 @@ inline constexpr std::uint16_t kMetadataTypeOpaqueResult = 1U << 14U;
 // every instance field to be Copy before the producer may publish it.
 inline constexpr std::uint16_t kMetadataTypeCopy = 1U << 15U;
 inline constexpr std::uint16_t kMetadataTypeRecordDeriveMask =
-    kMetadataTypeDeriveEquality | kMetadataTypeDeriveHash |
-    kMetadataTypeDerivePrint | kMetadataTypeDeriveClone;
+    kMetadataTypeDeriveEquality | kMetadataTypeDeriveHash | kMetadataTypeDerivePrint | kMetadataTypeDeriveClone;
 
 // Bits 21-22 of LibraryMetadataMember::flags carry the four-valued inlining contract. Keeping
 // this layout public prevents the producer, source materializer, and host tooling from growing
@@ -249,9 +246,8 @@ inline constexpr std::uint16_t kMetadataGenericRequiresDrop = 1U << 5U;
 inline constexpr std::uint16_t kMetadataGenericRequiresUnmanaged = 1U << 6U;
 inline constexpr std::uint16_t kMetadataGenericRequiresNotNull = 1U << 7U;
 inline constexpr std::uint16_t kMetadataGenericConstraintMask =
-    kMetadataGenericRequiresClass | kMetadataGenericRequiresValueType |
-    kMetadataGenericRequiresDefaultConstructor | kMetadataGenericRequiresCopy |
-    kMetadataGenericRequiresMove | kMetadataGenericRequiresDrop |
+    kMetadataGenericRequiresClass | kMetadataGenericRequiresValueType | kMetadataGenericRequiresDefaultConstructor |
+    kMetadataGenericRequiresCopy | kMetadataGenericRequiresMove | kMetadataGenericRequiresDrop |
     kMetadataGenericRequiresUnmanaged | kMetadataGenericRequiresNotNull;
 
 struct LibraryMetadata final
@@ -319,6 +315,6 @@ struct LibraryMetadata final
 // or reusing bits.
 bool verifyLibraryMetadataInvariants(const LibraryMetadata& metadata, std::string& error) noexcept;
 
-}
+} // namespace nativesharp::interop
 
 #include "nativesharp/Interop/LibraryMetadataCodec.h"

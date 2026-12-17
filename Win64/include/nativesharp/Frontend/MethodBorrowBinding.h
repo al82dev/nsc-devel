@@ -52,4 +52,4 @@ struct MethodBorrowBinding final
     std::optional<std::size_t> targetParameterOrdinal;
     std::string typeKey;
 };
-}
+} // namespace nativesharp::frontend

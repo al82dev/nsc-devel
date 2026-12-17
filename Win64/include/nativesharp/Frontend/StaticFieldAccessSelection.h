@@ -6,7 +6,7 @@ namespace nativesharp::ast
 {
 class AstNode;
 class TypeSyntax;
-}
+} // namespace nativesharp::ast
 
 namespace nativesharp::frontend
 {
@@ -21,4 +21,4 @@ struct StaticFieldAccessSelection final
     // Optional structural projection allocated in the owning syntax-unit arena.
     const ast::TypeSyntax* projectedTypeSyntax = nullptr;
 };
-}
+} // namespace nativesharp::frontend

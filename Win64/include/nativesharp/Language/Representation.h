@@ -2,5 +2,10 @@
 
 namespace nativesharp::language
 {
-enum class Representation { Native, C, Transparent };
-}
+enum class Representation
+{
+    Native,
+    C,
+    Transparent
+};
+} // namespace nativesharp::language

@@ -27,4 +27,4 @@ private:
     std::vector<std::string> segments_;
     std::string validationError_;
 };
-}
+} // namespace nativesharp::compilation

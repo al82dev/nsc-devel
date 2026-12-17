@@ -13,4 +13,4 @@ struct StructLayout
     std::uint64_t alignment;
     std::vector<StructFieldLayout> fields;
 };
-}
+} // namespace nativesharp::target

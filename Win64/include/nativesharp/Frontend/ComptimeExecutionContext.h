@@ -11,4 +11,4 @@ struct ComptimeExecutionContext final
     bool hermetic = true;
     std::function<bool()> cancellationRequested;
 };
-}
+} // namespace nativesharp::frontend

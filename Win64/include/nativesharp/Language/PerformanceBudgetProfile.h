@@ -17,4 +17,4 @@ struct PerformanceBudgetProfile final
     std::string referenceHardware;
     std::size_t minimumSamples = 5;
 };
-}
+} // namespace nativesharp::language

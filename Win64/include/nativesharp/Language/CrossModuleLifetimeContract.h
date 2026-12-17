@@ -22,4 +22,4 @@ struct CrossModuleLifetimeContract final
     std::string deallocateThunk;
     ModuleUnloadPolicy unloadPolicy = ModuleUnloadPolicy::RejectWhileObjectsLive;
 };
-}
+} // namespace nativesharp::language

@@ -47,11 +47,8 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 ///     (and NativeSharp.Core.Collections.Generic when `collections` is set).
 /// ES: Escribe `directory/<name>.nsproj`, que compila todo .ns y referencia NativeSharp.Core
 ///     (y NativeSharp.Core.Collections.Generic cuando `collections` esta activo).
-std::filesystem::path writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    bool collections = false,
-    bool unwindPanics = false)
+std::filesystem::path writeProject(const std::filesystem::path& directory, std::string_view name,
+                                   bool collections = false, bool unwindPanics = false)
 {
     const std::filesystem::path lib = std::filesystem::path(NSC_SOURCE_DIR) / "lib";
     const std::filesystem::path core = lib / "NativeSharp.Core/NativeSharp.Core.nsproj";
@@ -59,13 +56,15 @@ std::filesystem::path writeProject(
         lib / "NativeSharp.Core.Collections.Generic/NativeSharp.Core.Collections.Generic.nsproj";
     std::string references = "<ProjectReference Include=\"" + core.generic_string() + "\" />";
     if (collections)
+    {
         references += "<ProjectReference Include=\"" + generic.generic_string() + "\" />";
+    }
     const std::filesystem::path project = directory / (std::string(name) + ".nsproj");
-    writeFile(project,
-        "<Project><PropertyGroup><Name>" + std::string(name) + "</Name>" +
-            (unwindPanics ? "<PanicProfile>unwind-native</PanicProfile>" : "") +
-            "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup>"
-            "<ItemGroup>" + references + "</ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>" + std::string(name) + "</Name>" +
+                           (unwindPanics ? "<PanicProfile>unwind-native</PanicProfile>" : "") +
+                           "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup>"
+                           "<ItemGroup>" +
+                           references + "</ItemGroup></Project>");
     return project;
 }
 
@@ -73,11 +72,8 @@ std::filesystem::path writeProject(
 ///     the driver's output and error streams.
 /// ES: Compila `project` en `executable` con `level`; devuelve el codigo de salida y `diagnostic`
 ///     recibe la salida y el error del driver.
-ExitCode compile(
-    const std::filesystem::path& project,
-    const std::filesystem::path& executable,
-    std::string_view level,
-    std::string& diagnostic)
+ExitCode compile(const std::filesystem::path& project, const std::filesystem::path& executable, std::string_view level,
+                 std::string& diagnostic)
 {
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
@@ -93,13 +89,8 @@ ExitCode compile(
 
 /// EN: `source` must compile at -O0 and -O2 and both programs must exit with `expected`.
 /// ES: `source` debe compilar en -O0 y -O2 y ambos programas deben salir con `expected`.
-void expectRun(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    int expected,
-    bool collections = false)
+void expectRun(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view source,
+               int expected, bool collections = false)
 {
     const std::filesystem::path directory = root / std::string(name);
     const std::filesystem::path project = writeProject(directory, name, collections);
@@ -113,11 +104,14 @@ void expectRun(
         const ExitCode code = compile(project, executable, level, diagnostic);
         const std::string label = std::string(name) + " [" + std::string(level) + "]";
         tests.expect(code == ExitCode::Success, label + ": compiles: " + diagnostic);
-        if (code != ExitCode::Success) continue;
+        if (code != ExitCode::Success)
+        {
+            continue;
+        }
         const std::string command = "\"\"" + executable.string() + "\"\"";
         const int observed = std::system(command.c_str());
         tests.expect(observed == expected,
-            label + ": exits " + std::to_string(expected) + ", observed " + std::to_string(observed));
+                     label + ": exits " + std::to_string(expected) + ", observed " + std::to_string(observed));
     }
 }
 
@@ -125,14 +119,8 @@ void expectRun(
 ///     selects the unwind-native panic profile, so a panic runs the active cleanups.
 /// ES: Como expectRun, y la salida estandar del programa debe ser `output`. `unwindPanics` elige
 ///     el perfil de panic unwind-native, para que un panic corra los cleanups activos.
-void expectRunOutput(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    int expected,
-    std::string_view output,
-    bool unwindPanics)
+void expectRunOutput(TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                     std::string_view source, int expected, std::string_view output, bool unwindPanics)
 {
     const std::filesystem::path directory = root / std::string(name);
     const std::filesystem::path project = writeProject(directory, name, false, unwindPanics);
@@ -147,15 +135,17 @@ void expectRunOutput(
         const ExitCode code = compile(project, executable, level, diagnostic);
         const std::string label = std::string(name) + " [" + std::string(level) + "]";
         tests.expect(code == ExitCode::Success, label + ": compiles: " + diagnostic);
-        if (code != ExitCode::Success) continue;
-        const std::string command =
-            "\"\"" + executable.string() + "\" > \"" + captured.string() + "\"\"";
+        if (code != ExitCode::Success)
+        {
+            continue;
+        }
+        const std::string command = "\"\"" + executable.string() + "\" > \"" + captured.string() + "\"\"";
         const int observed = std::system(command.c_str());
         std::ifstream stream(captured, std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-        tests.expect(observed == expected && text == output,
-            label + ": exits " + std::to_string(expected) + " printing '" + std::string(output) +
-                "', observed " + std::to_string(observed) + " printing '" + text + "'");
+        tests.expect(observed == expected && text == output, label + ": exits " + std::to_string(expected) +
+                                                                 " printing '" + std::string(output) + "', observed " +
+                                                                 std::to_string(observed) + " printing '" + text + "'");
     }
 }
 
@@ -163,13 +153,8 @@ void expectRunOutput(
 ///     NativeSharp.Core.Collections.Generic reference.
 /// ES: `source` debe rechazarse y el diagnostico debe contener `fragment`. `collections` agrega la
 ///     referencia a NativeSharp.Core.Collections.Generic.
-void expectReject(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view fragment,
-    bool collections = false)
+void expectReject(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view source,
+                  std::string_view fragment, bool collections = false)
 {
     const std::filesystem::path directory = root / std::string(name);
     const std::filesystem::path project = writeProject(directory, name, collections);
@@ -177,7 +162,7 @@ void expectReject(
     std::string diagnostic;
     const ExitCode code = compile(project, directory / (std::string(name) + ".exe"), "-O0", diagnostic);
     tests.expect(code != ExitCode::Success && diagnostic.find(fragment) != std::string::npos,
-        std::string(name) + ": is rejected with \"" + std::string(fragment) + "\": " + diagnostic);
+                 std::string(name) + ": is rejected with \"" + std::string(fragment) + "\": " + diagnostic);
 }
 
 /// EN: C-08. `new (alloc) T` asks IAllocator.Allocate for sizeof(T) and alignof(T): an align(32)
@@ -262,7 +247,8 @@ class Program
         return 0;
     }
 }
-)ns", 0);
+)ns",
+              0);
 }
 
 /// EN: C-07. NativeSharp.Core publishes IDisposable: `using` compiles against the library without
@@ -299,9 +285,10 @@ class Program
         return Handle.Disposed;
     }
 }
-)ns", 2);
+)ns",
+              2);
 }
-}
+} // namespace
 
 /// EN: C-01. A `new` that still reaches no owner is a compile error: assignment after declaration,
 ///     a discarded expression, and a throw operand that is a borrow or a raii owner without move.
@@ -312,19 +299,22 @@ void testLostOwnershipRejected(TestContext& tests, const std::filesystem::path& 
 {
     const std::string_view box = "class Box { public int V; }\n";
     const std::string lost = "reaches no owner";
-    expectReject(tests, root, "C01Assigned", std::string(box) +
-        "class Program { public static int Main() { Box b = null; b = new Box(); return 0; } }\n",
-        lost);
-    expectReject(tests, root, "C01Discarded", std::string(box) +
-        "class Program { public static int Main() { new Box(); return 0; } }\n", lost);
+    expectReject(tests, root, "C01Assigned",
+                 std::string(box) +
+                     "class Program { public static int Main() { Box b = null; b = new Box(); return 0; } }\n",
+                 lost);
+    expectReject(tests, root, "C01Discarded",
+                 std::string(box) + "class Program { public static int Main() { new Box(); return 0; } }\n", lost);
     const std::string_view boom = "using NativeSharp.Core;\nclass Boom : Exception { }\n";
     const std::string thrown = "throw hands the exception object";
-    expectReject(tests, root, "C01ThrowRaii", std::string(boom) +
-        "class Program { public static int Main() { raii Boom b = new Boom(); throw b; } }\n",
-        thrown);
-    expectReject(tests, root, "C01ThrowBorrow", std::string(boom) +
-        "class Program { public static void Fail(Boom given) { throw given; }\n"
-        "public static int Main() { return 0; } }\n", thrown);
+    expectReject(tests, root, "C01ThrowRaii",
+                 std::string(boom) +
+                     "class Program { public static int Main() { raii Boom b = new Boom(); throw b; } }\n",
+                 thrown);
+    expectReject(tests, root, "C01ThrowBorrow",
+                 std::string(boom) + "class Program { public static void Fail(Boom given) { throw given; }\n"
+                                     "public static int Main() { return 0; } }\n",
+                 thrown);
 }
 
 /// EN: Freeze item 141. A direct `new` initializer makes an unqualified lexical local an
@@ -354,7 +344,8 @@ class Program
         return value * 10 + Box.Drops;
     }
 }
-)ns", 41);
+)ns",
+              41);
     expectRun(tests, root, "C01InferredVarLocal", prelude + R"ns(
 class Program
 {
@@ -365,7 +356,8 @@ class Program
         return value * 10 + Box.Drops;
     }
 }
-)ns", 51);
+)ns",
+              51);
     expectReject(tests, root, "C01InferredAlias", prelude + R"ns(
 class Program
 {
@@ -376,7 +368,8 @@ class Program
         return alias.V;
     }
 }
-)ns", "cannot be copied into a non-owning local");
+)ns",
+                 "cannot be copied into a non-owning local");
     expectReject(tests, root, "C01InferredCapture", prelude + R"ns(
 delegate int Getter();
 class Program
@@ -388,7 +381,8 @@ class Program
         return getter();
     }
 }
-)ns", "cannot be captured by a lambda without an explicit move capture");
+)ns",
+                 "cannot be captured by a lambda without an explicit move capture");
     expectReject(tests, root, "C01InferredReturnWithoutMove", prelude + R"ns(
 class Program
 {
@@ -399,7 +393,8 @@ class Program
     }
     public static int Main() { return 0; }
 }
-)ns", "requires return move(owner)");
+)ns",
+                 "requires return move(owner)");
     expectRun(tests, root, "C01InferredReturnMove", prelude + R"ns(
 class Program
 {
@@ -415,7 +410,8 @@ class Program
         return value * 10 + Box.Drops;
     }
 }
-)ns", 61);
+)ns",
+              61);
     expectRun(tests, root, "C01InferredAsyncFrame", prelude + R"ns(
 class Program
 {
@@ -431,7 +427,8 @@ class Program
         return value * 10 + Box.Drops;
     }
 }
-)ns", 21);
+)ns",
+              21);
     expectRun(tests, root, "C01InferredGeneratorFrame", prelude + R"ns(
 class Program
 {
@@ -448,7 +445,8 @@ class Program
         return total * 10 + Box.Drops;
     }
 }
-)ns", 71);
+)ns",
+              71);
 }
 
 /// EN: A bare type in the lexical parent namespace wins over an imported generic template with
@@ -485,7 +483,8 @@ class Program
         return (int)api.Read();
     }
 }
-)ns", 7);
+)ns",
+              7);
 }
 
 /// EN: C-01. Every owning form compiles and destroys its object exactly once: raii and owned
@@ -551,7 +550,8 @@ class Program
         return sum;
     }
 }
-)ns", 3 + 5 + 1 + 4 + 6);
+)ns",
+              3 + 5 + 1 + 4 + 6);
 }
 
 /// EN: C-01. The catch owns the exception it handles and destroys it once: on normal completion,
@@ -643,7 +643,8 @@ class Program
         return 0;
     }
 }
-)ns", 0);
+)ns",
+              0);
 }
 
 /// EN: DEC-10. The caught exception belongs to its catch for the whole handler and is destroyed when
@@ -681,7 +682,8 @@ class Program
         return destroyed * 100 + holder.Saved.Code;
     }
 }
-)ns", "belongs to its catch until the handler ends");
+)ns",
+                 "belongs to its catch until the handler ends");
     expectReject(tests, root, "DEC10CatchStoredInOuterLocal", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -701,7 +703,8 @@ class Program
         return outer.Code;
     }
 }
-)ns", "belongs to its catch until the handler ends");
+)ns",
+                 "belongs to its catch until the handler ends");
     expectReject(tests, root, "DEC10CatchReturned", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -721,7 +724,8 @@ class Program
     }
     public static int Main() { return Catch().Code; }
 }
-)ns", "cannot be returned");
+)ns",
+                 "cannot be returned");
     expectReject(tests, root, "DEC10CatchStoredInStatic", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -741,7 +745,8 @@ class Program
         return Last.Code;
     }
 }
-)ns", "belongs to its catch until the handler ends");
+)ns",
+                 "belongs to its catch until the handler ends");
     expectReject(tests, root, "DEC10CatchAliasStored", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -762,7 +767,8 @@ class Program
         return holder.Saved.Code;
     }
 }
-)ns", "the caught exception in 'alias'");
+)ns",
+                 "the caught exception in 'alias'");
     expectReject(tests, root, "DEC10CatchRethrowAfterMove", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -785,7 +791,8 @@ class Program
     }
     public static int Main() { return 0; }
 }
-)ns", "was moved out of its catch");
+)ns",
+                 "was moved out of its catch");
     expectReject(tests, root, "DEC10CatchUseAfterMove", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -808,7 +815,8 @@ class Program
         return 0;
     }
 }
-)ns", "use of moved-from caught exception 'problem'");
+)ns",
+                 "use of moved-from caught exception 'problem'");
     expectRun(tests, root, "DEC10CatchMovedToOwnedField", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -838,7 +846,8 @@ class Program
         return during * 100 + Boom.Destroyed * 10 + code;
     }
 }
-)ns", 17);
+)ns",
+              17);
     expectRun(tests, root, "DEC10CatchMovedToLocal", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -865,7 +874,8 @@ class Program
         return Boom.Destroyed * 1000 + inside;
     }
 }
-)ns", 1107);
+)ns",
+              1107);
     expectRun(tests, root, "DEC10CatchReturnedByMove", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -889,7 +899,8 @@ class Program
         return Boom.Destroyed * 100 + b.Code;
     }
 }
-)ns", 7);
+)ns",
+              7);
     expectRun(tests, root, "DEC10CatchMovedOnOnePath", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -923,7 +934,8 @@ class Program
         return first * 1000 + Boom.Destroyed * 100 + a + b;
     }
 }
-)ns", 1207);
+)ns",
+              1207);
     expectRun(tests, root, "DEC10CatchAliasInHandler", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -948,7 +960,8 @@ class Program
         return Boom.Destroyed * 100 + r;
     }
 }
-)ns", 107);
+)ns",
+              107);
     expectRun(tests, root, "DEC10CatchAliasDeclaredInHandler", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -968,7 +981,8 @@ class Program
         return Boom.Destroyed * 100 + sum;
     }
 }
-)ns", 120);
+)ns",
+              120);
     expectRun(tests, root, "DEC10CatchThrownByMove", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -992,7 +1006,8 @@ class Program
         return Boom.Destroyed;
     }
 }
-)ns", 1);
+)ns",
+              1);
 }
 
 /// EN: C-02. A synchronous await polls its future once, so a producer that can suspend is a
@@ -1003,18 +1018,23 @@ class Program
 ///     un future de origen desconocido (un local reasignado).
 void testSynchronousAwaitRejected(TestContext& tests, const std::filesystem::path& root)
 {
-    const std::string_view producer =
-        "    public static async int Producer() { yield; return 5; }\n";
+    const std::string_view producer = "    public static async int Producer() { yield; return 5; }\n";
     const std::string suspends = "synchronous await of a producer that can suspend";
-    expectReject(tests, root, "C02Direct", "class Program\n{\n" + std::string(producer) +
-        "    public static int Main() { return await Producer(); }\n}\n", suspends);
-    expectReject(tests, root, "C02Transitive", "class Program\n{\n" + std::string(producer) +
-        "    public static async int Middle() { int value = await Producer(); return value + 1; }\n"
-        "    public static int Main() { return await Middle(); }\n}\n", suspends);
-    expectReject(tests, root, "C02UnknownOrigin", "class Program\n{\n" + std::string(producer) +
-        "    public static async int Quick() { return 1; }\n"
-        "    public static int Main()\n    {\n        Future<int> later = Quick();\n"
-        "        later = Producer();\n        return await later;\n    }\n}\n", suspends);
+    expectReject(tests, root, "C02Direct",
+                 "class Program\n{\n" + std::string(producer) +
+                     "    public static int Main() { return await Producer(); }\n}\n",
+                 suspends);
+    expectReject(tests, root, "C02Transitive",
+                 "class Program\n{\n" + std::string(producer) +
+                     "    public static async int Middle() { int value = await Producer(); return value + 1; }\n"
+                     "    public static int Main() { return await Middle(); }\n}\n",
+                 suspends);
+    expectReject(tests, root, "C02UnknownOrigin",
+                 "class Program\n{\n" + std::string(producer) +
+                     "    public static async int Quick() { return 1; }\n"
+                     "    public static int Main()\n    {\n        Future<int> later = Quick();\n"
+                     "        later = Producer();\n        return await later;\n    }\n}\n",
+                 suspends);
     // EN: D-04: whether a producer suspends does not depend on which synchronous caller is checked
     //     first. `First` opens B before `Main` opens A; A and B await each other and B awaits P, so
     //     `Main` is rejected too.
@@ -1030,7 +1050,8 @@ class Program
     public static int First() { return await B(1); }
     public static int Main() { return await A(3); }
 }
-)ns", "declare 'Main' async");
+)ns",
+                 "declare 'Main' async");
 }
 
 /// EN: C-02. A synchronous await of producers that complete without suspending still works,
@@ -1058,7 +1079,8 @@ class Program
         return first * 10 + second;
     }
 }
-)ns", 56);
+)ns",
+              56);
     // EN: D-04: an unknown origin (a parameter) and a local whose every assignment comes from a
     //     producer that does not suspend are accepted and run.
     // ES: D-04: un origen desconocido (un parametro) y un local cuyas asignaciones vienen todas de un
@@ -1070,7 +1092,8 @@ class Program
     public static int Use(Future<int> f) { return await f; }
     public static int Main() { return Use(Make()); }
 }
-)ns", 4);
+)ns",
+              4);
     expectRun(tests, root, "D04FutureReassigned", R"ns(
 class Program
 {
@@ -1082,7 +1105,8 @@ class Program
         return await f;
     }
 }
-)ns", 9);
+)ns",
+              9);
     // EN: DEC-04: an unknown origin that is still pending after the single poll panics (exit 142,
     //     LlvmTrapReason::Panic); it is not iterated to completion.
     // ES: DEC-04: un origen desconocido que sigue pendiente despues del unico poll entra en panico
@@ -1094,7 +1118,8 @@ class Program
     public static int Use(Future<int> f) { return await f; }
     public static int Main() { return Use(Producer()); }
 }
-)ns", 142);
+)ns",
+              142);
 }
 
 /// EN: C-02. `static async int Main()` is an entry point and drives a suspending producer to
@@ -1137,7 +1162,8 @@ class Program
         return value * 100 + Hits * 10 + counter - 41;
     }
 }
-)ns", 510);
+)ns",
+              510);
 }
 
 /// EN: C-02. A resumed poll continues where it suspended: code before the suspension does not run
@@ -1170,7 +1196,8 @@ class Program
         return Hits * 100 + v;
     }
 }
-)ns", 112);
+)ns",
+              112);
     expectRun(tests, root, "C02ResumeParameterLoop", R"ns(
 class Program
 {
@@ -1189,7 +1216,8 @@ class Program
         return await Rep(3);
     }
 }
-)ns", 33);
+)ns",
+              33);
     expectRun(tests, root, "C02ResumeNested", R"ns(
 class Program
 {
@@ -1211,7 +1239,8 @@ class Program
         return total;
     }
 }
-)ns", 18);
+)ns",
+              18);
     expectRun(tests, root, "C02ResumeLoopAwait", R"ns(
 class Program
 {
@@ -1234,7 +1263,8 @@ class Program
         return await Sum();
     }
 }
-)ns", 6);
+)ns",
+              6);
 }
 
 /// EN: Freeze D-01. A resumed poll re-enters the statement around the await that suspended;
@@ -1263,7 +1293,8 @@ class Program
         return Hits * 100 + x;
     }
 }
-)ns", 106);
+)ns",
+              106);
     expectRun(tests, root, "D01TwoAwaits", R"ns(
 class Program
 {
@@ -1286,7 +1317,8 @@ class Program
         return Hits * 100 + v;
     }
 }
-)ns", 113);
+)ns",
+              113);
     expectRun(tests, root, "D01Condition", R"ns(
 class Program
 {
@@ -1304,7 +1336,8 @@ class Program
         return Hits * 100 + r;
     }
 }
-)ns", 107);
+)ns",
+              107);
     expectRun(tests, root, "D01StoreIndex", R"ns(
 class Program
 {
@@ -1324,7 +1357,8 @@ class Program
         return r;
     }
 }
-)ns", 150);
+)ns",
+              150);
     expectRun(tests, root, "D01Loop", R"ns(
 class Program
 {
@@ -1345,7 +1379,8 @@ class Program
         return Hits * 100 + total;
     }
 }
-)ns", 306);
+)ns",
+              306);
     expectRun(tests, root, "D01ForCondition", R"ns(
 class Program
 {
@@ -1366,7 +1401,8 @@ class Program
         return Hits * 10 + total;
     }
 }
-)ns", 33);
+)ns",
+              33);
     expectRun(tests, root, "D01DoWhileCondition", R"ns(
 class Program
 {
@@ -1388,7 +1424,8 @@ class Program
         return Hits * 10 + n;
     }
 }
-)ns", 33);
+)ns",
+              33);
     expectRun(tests, root, "D01Arguments", R"ns(
 class Program
 {
@@ -1406,7 +1443,8 @@ class Program
         return Hits * 100 + v;
     }
 }
-)ns", 207);
+)ns",
+              207);
     expectRun(tests, root, "D01Conditional", R"ns(
 class Program
 {
@@ -1424,7 +1462,8 @@ class Program
         return Hits * 100 + v;
     }
 }
-)ns", 206);
+)ns",
+              206);
     expectRun(tests, root, "D01StructOperand", R"ns(
 struct Pair
 {
@@ -1454,7 +1493,8 @@ class Program
         return Hits * 100 + v;
     }
 }
-)ns", 108);
+)ns",
+              108);
     expectRun(tests, root, "D01FieldTarget", R"ns(
 class Holder
 {
@@ -1476,7 +1516,8 @@ class Program
         return Hits * 100 + h.X;
     }
 }
-)ns", 107);
+)ns",
+              107);
 }
 
 /// EN: C-02. A local of a coroutine lives in its frame: a raii local is destroyed once after the
@@ -1507,7 +1548,8 @@ class Program
         return Box.Drops * 100 + result;
     }
 }
-)ns", 142);
+)ns",
+              142);
     expectRun(tests, root, "C02FrameBorrow", R"ns(
 class Box { public int Value; public Box() { Value = 10; } }
 class Program
@@ -1525,7 +1567,8 @@ class Program
         return await Read();
     }
 }
-)ns", 10);
+)ns",
+              10);
 }
 
 /// EN: C-02. A generator resumes after its yield: the prefix runs once and a yield inside a loop
@@ -1553,7 +1596,8 @@ class Program
         return sum * 1000 + Log;
     }
 }
-)ns", 12111);
+)ns",
+              12111);
     expectRun(tests, root, "C02GeneratorLoop", R"ns(
 class Program
 {
@@ -1573,7 +1617,8 @@ class Program
         return sum * 10 + Log;
     }
 }
-)ns", 1231);
+)ns",
+              1231);
 }
 
 /// EN: C-02. An abandoned generator runs the finally blocks and destructions active at its yield
@@ -1602,7 +1647,8 @@ class Program
         return sum * 10 + Fin;
     }
 }
-)ns", 61);
+)ns",
+              61);
     expectRun(tests, root, "C02GeneratorNotStarted", R"ns(
 class Program
 {
@@ -1619,7 +1665,8 @@ class Program
         return Fin + 5;
     }
 }
-)ns", 5);
+)ns",
+              5);
     expectRun(tests, root, "C02GeneratorNatural", R"ns(
 class Program
 {
@@ -1639,7 +1686,8 @@ class Program
         return sum * 10 + Fin;
     }
 }
-)ns", 61);
+)ns",
+              61);
     expectRun(tests, root, "C02GeneratorRaii", R"ns(
 class Res
 {
@@ -1664,7 +1712,8 @@ class Program
         return seen * 100 + after * 10 + Res.Drops;
     }
 }
-)ns", 412);
+)ns",
+              412);
     expectRun(tests, root, "C02GeneratorYieldBreak", R"ns(
 class Program
 {
@@ -1685,7 +1734,8 @@ class Program
         return sum * 10 + Fin;
     }
 }
-)ns", 11);
+)ns",
+              11);
 }
 
 /// EN: Runs the driver on `arguments`; `text` gets its output and error streams.
@@ -1751,8 +1801,8 @@ class Program
 )ns");
     const std::string sourceText = source.string();
     const std::string projectText = project.string();
-    const std::array<std::pair<std::string_view, std::string_view>, 2> dumps = {{
-        {"--dump-mir", "--dump-project-oop-mir"}, {"--dump-llvm", "--dump-project-oop-llvm"}}};
+    const std::array<std::pair<std::string_view, std::string_view>, 2> dumps = {
+        {{"--dump-mir", "--dump-project-oop-mir"}, {"--dump-llvm", "--dump-project-oop-llvm"}}};
     for (const auto& [fileAction, projectAction] : dumps)
     {
         std::string fileOutput;
@@ -1761,28 +1811,28 @@ class Program
         const std::array<std::string_view, 2> projectArguments = {projectAction, projectText};
         const ExitCode fileCode = runDriver(fileArguments, fileOutput);
         const ExitCode projectCode = runDriver(projectArguments, projectOutput);
-        tests.expect(fileCode == ExitCode::Success && projectCode == ExitCode::Success &&
-                fileOutput == projectOutput,
-            std::string(fileAction) + " of the file equals " + std::string(projectAction) +
-                " of the project: " + fileOutput.substr(0, 400));
+        tests.expect(fileCode == ExitCode::Success && projectCode == ExitCode::Success && fileOutput == projectOutput,
+                     std::string(fileAction) + " of the file equals " + std::string(projectAction) +
+                         " of the project: " + fileOutput.substr(0, 400));
     }
     const std::array<std::string_view, 2> levels = {"-O0", "-O2"};
     for (const std::string_view level : levels)
     {
-        const std::filesystem::path executable =
-            directory / ("file" + std::string(level.substr(1)) + ".exe");
+        const std::filesystem::path executable = directory / ("file" + std::string(level.substr(1)) + ".exe");
         const std::string executableText = executable.string();
-        const std::array<std::string_view, 5> arguments = {
-            level, "--emit-exe", sourceText, "-o", executableText};
+        const std::array<std::string_view, 5> arguments = {level, "--emit-exe", sourceText, "-o", executableText};
         std::string diagnostic;
         const ExitCode code = runDriver(arguments, diagnostic);
         tests.expect(code == ExitCode::Success,
-            "C05FileMode [" + std::string(level) + "]: the file compiles: " + diagnostic);
-        if (code != ExitCode::Success) continue;
+                     "C05FileMode [" + std::string(level) + "]: the file compiles: " + diagnostic);
+        if (code != ExitCode::Success)
+        {
+            continue;
+        }
         const std::string command = "\"\"" + executableText + "\"\"";
         const int observed = std::system(command.c_str());
         tests.expect(observed == 14,
-            "C05FileMode [" + std::string(level) + "]: exits 14, observed " + std::to_string(observed));
+                     "C05FileMode [" + std::string(level) + "]: exits 14, observed " + std::to_string(observed));
     }
 }
 
@@ -1819,7 +1869,8 @@ class Program
         return after + counter + doubled;
     }
 }
-)ns", 28);
+)ns",
+              28);
     expectRun(tests, root, "C05CaptureAcrossYield", R"ns(
 delegate int Transform(int value);
 
@@ -1845,7 +1896,8 @@ class Program
         return sum % 251;
     }
 }
-)ns", 128);
+)ns",
+              128);
 }
 
 /// EN: C-05 (found while porting the file-mode cases). A method that can fall off its end without
@@ -1872,7 +1924,8 @@ class Program
         return Pick(true);
     }
 }
-)ns", "not all reachable control paths return a value from function 'Pick'");
+)ns",
+                 "not all reachable control paths return a value from function 'Pick'");
     expectRun(tests, root, "C05EveryPathReturns", R"ns(
 variant Decision { Value(int), Stop }
 
@@ -1917,7 +1970,8 @@ class Program
         return Pick(Decision.Value(39)) + Sign(5) + Hits + later;
     }
 }
-)ns", 42);
+)ns",
+              42);
 }
 
 /// EN: C-05 (found while porting the file-mode cases). An `extern C` import outside a class and a
@@ -1938,7 +1992,8 @@ class Program
         return 0;
     }
 }
-)ns", "an 'extern C' import outside a class is not supported in NativeSharp");
+)ns",
+                 "an 'extern C' import outside a class is not supported in NativeSharp");
     expectReject(tests, root, "C05GlobalVariable", R"ns(
 int Counter;
 
@@ -1949,7 +2004,8 @@ class Program
         return 0;
     }
 }
-)ns", "a variable outside every namespace is not supported in NativeSharp");
+)ns",
+                 "a variable outside every namespace is not supported in NativeSharp");
 }
 
 /// EN: C-11. A struct with a destructor or owned fields, used as a local, is destroyed exactly
@@ -1990,7 +2046,8 @@ class Program
         return Counter.Drops * 10 + r;
     }
 }
-)ns", 217);
+)ns",
+              217);
     expectRun(tests, root, "C11EarlyReturn", std::string(kGuardPrelude) + R"ns(
 class Program
 {
@@ -2010,7 +2067,8 @@ class Program
         return Counter.Drops * 10 + a + b;
     }
 }
-)ns", 6763);
+)ns",
+              6763);
     expectRun(tests, root, "C11Exception", std::string(kGuardPrelude) + R"ns(
 class Boom : Exception { public Boom() { } }
 class Program
@@ -2028,7 +2086,8 @@ class Program
         return 99;
     }
 }
-)ns", 5);
+)ns",
+              5);
     expectRun(tests, root, "C11ConditionalMove", R"ns(
 class Widget
 {
@@ -2057,7 +2116,8 @@ class Program
         return Widget.Drops;
     }
 }
-)ns", 56);
+)ns",
+              56);
 }
 
 /// EN: C-11 (found while probing). A struct with a destructor used to be copied silently, so a
@@ -2091,7 +2151,8 @@ class Program
         return seen * 100 + Counter.Drops;
     }
 }
-)ns", 1212);
+)ns",
+              1212);
     expectReject(tests, root, "C11CopyRejected", std::string(kGuardPrelude) + R"ns(
 class Program
 {
@@ -2103,7 +2164,8 @@ class Program
         return y.Id;
     }
 }
-)ns", "cannot be copied into local 'y'; use move(source)");
+)ns",
+                 "cannot be copied into local 'y'; use move(source)");
 }
 
 /// EN: C-11. A struct enumerator with a destructor is accepted by `foreach` and destroyed once on
@@ -2163,7 +2225,8 @@ class Program
         return all * 1000 + some * 100 + first * 10 + Counter.Drops;
     }
 }
-)ns", 15323);
+)ns",
+              15323);
 }
 
 /// EN: C-11 (found while probing). A struct field with a destructor is destroyed with its object,
@@ -2190,7 +2253,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 8);
+)ns",
+              8);
     expectRun(tests, root, "C11Temporaries", std::string(kGuardPrelude) + R"ns(
 class Widget
 {
@@ -2219,7 +2283,8 @@ class Program
         return Counter.Drops + a + b + c + d - 12;
     }
 }
-)ns", 123456);
+)ns",
+              123456);
 }
 
 void testValueArrayElements(TestContext& tests, const std::filesystem::path& root)
@@ -2237,7 +2302,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 21);
+)ns",
+              21);
     expectRun(tests, root, "C12Delete", std::string(kGuardPrelude) + R"ns(
 class Program
 {
@@ -2250,7 +2316,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 21);
+)ns",
+              21);
     expectRun(tests, root, "C12OwnedField", std::string(kGuardPrelude) + R"ns(
 class Widget
 {
@@ -2274,7 +2341,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 21);
+)ns",
+              21);
     // EN: Freeze DEC-11: the first stores into the never-written slots and the moved-out slot
     //     destroy nothing; this was 10302 while those zero values were destroyed too.
     // ES: Congelamiento DEC-11: los primeros stores en slots nunca escritos y el slot movido no
@@ -2301,7 +2369,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 132);
+)ns",
+              132);
 }
 
 /// EN: Freeze DEC-11. An array of structs with a destructor keeps one live bit per element. The
@@ -2336,7 +2405,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 23);
+)ns",
+              23);
     expectRun(tests, root, "DEC11Rectangular", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -2357,7 +2427,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 1);
+)ns",
+              1);
     expectRun(tests, root, "DEC11WholeStore", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -2381,7 +2452,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 28);
+)ns",
+              28);
     expectRun(tests, root, "DEC11Move", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -2404,7 +2476,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 32);
+)ns",
+              32);
     expectRun(tests, root, "DEC11Revive", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -2430,7 +2503,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 236);
+)ns",
+              236);
     expectRun(tests, root, "DEC11OwnedDelete", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -2454,7 +2528,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 32);
+)ns",
+              32);
     expectRun(tests, root, "DEC11OwnedField", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -2482,7 +2557,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 23);
+)ns",
+              23);
     expectRun(tests, root, "DEC11DeadRead", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -2500,7 +2576,8 @@ class Program
         return a[1].Id;
     }
 }
-)ns", 146);
+)ns",
+              146);
     expectRun(tests, root, "DEC11MoveDead", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -2518,7 +2595,8 @@ class Program
         return 7;
     }
 }
-)ns", 146);
+)ns",
+              146);
     expectRun(tests, root, "DEC11Initializer", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -2545,7 +2623,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 32);
+)ns",
+              32);
     expectRun(tests, root, "DEC11DoubleDelete", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -2570,7 +2649,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 2);
+)ns",
+              2);
     expectRun(tests, root, "DEC11DeadReceiver", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -2588,7 +2668,8 @@ class Program
         return a[0].GetId() * 10 + a[1].GetId();
     }
 }
-)ns", 146);
+)ns",
+              146);
     expectRun(tests, root, "DEC11ListReverse", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -2618,7 +2699,8 @@ class Program
         return Counter.Drops * 100 + Counter.Sum;
     }
 }
-)ns", 306, true);
+)ns",
+              306, true);
     expectRun(tests, root, "DEC11ListAdd", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -2646,7 +2728,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 42, true);
+)ns",
+              42, true);
     expectRun(tests, root, "DEC11AwaitFieldStore", R"ns(
 class Counter { public static int Drops; public static int Hits; }
 struct Guard
@@ -2674,7 +2757,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 1506);
+)ns",
+              1506);
     expectRun(tests, root, "DEC11AwaitWholeStore", R"ns(
 class Counter { public static int Drops; public static int Hits; }
 struct Guard
@@ -2704,7 +2788,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 1506);
+)ns",
+              1506);
 }
 
 // EN: List<T> of a struct with a destructor drops each live element exactly once, also across
@@ -2717,8 +2802,8 @@ class Program
 //     cero del slot muerto tambien se destruia).
 void testValueListElements(TestContext& tests, const std::filesystem::path& root)
 {
-    const std::string prelude = "using NativeSharp.Core.Collections.Generic;" +
-        std::string(kGuardPrelude) +
+    const std::string prelude =
+        "using NativeSharp.Core.Collections.Generic;" + std::string(kGuardPrelude) +
         "class Factory { public static Guard Make(int id) { Guard g; g.Id = id; return move(g); } }\n";
     expectRun(tests, root, "C12ListGrow", prelude + R"ns(
 class Program
@@ -2733,7 +2818,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 12345, true);
+)ns",
+              12345, true);
     expectRun(tests, root, "C12ListRemove", prelude + R"ns(
 class Program
 {
@@ -2751,7 +2837,8 @@ class Program
         return afterRemove * 1000 + Counter.Drops;
     }
 }
-)ns", 2213, true);
+)ns",
+              2213, true);
     // EN: LinkedList<T> keeps each value in an `owned T[]` slot of one element; the removed value
     //     belongs to the caller and every remaining value is dropped once by Clear().
     //     Since P-1, RemoveFirst declares `throws InvalidOperationException`, so the call sits in a
@@ -2779,7 +2866,8 @@ class Program
         return before * 1000 + Counter.Drops;
     }
 }
-)ns", 1123, true);
+)ns",
+              1123, true);
 }
 
 /// EN: P1 (DEC-12). A member of a generic class or struct may constrain its type's parameter
@@ -2811,48 +2899,54 @@ class Box<T>
 void testMemberCopyConstraintLibrary(TestContext& tests, const std::filesystem::path& root)
 {
     const std::filesystem::path producer = root / "P1Library" / "Api";
-    writeFile(producer / "CopyApi.nsproj",
-        "<Project><PropertyGroup><Name>CopyApi</Name>"
-        "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
-    writeFile(producer / "Main.ns", "namespace CopyApi\n{\npublic " +
-        std::string(kCopyBoxPrelude).substr(1) + "}\n");
+    writeFile(producer / "CopyApi.nsproj", "<Project><PropertyGroup><Name>CopyApi</Name>"
+                                           "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
+                                           "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(producer / "Main.ns", "namespace CopyApi\n{\npublic " + std::string(kCopyBoxPrelude).substr(1) + "}\n");
     const std::string projectText = (producer / "CopyApi.nsproj").string();
     const std::string libraryText = (producer / "CopyApi.lib").string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-lib", projectText, "-O0", "-o", libraryText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-lib", projectText, "-O0", "-o", libraryText};
     std::string diagnostic;
     const ExitCode built = runDriver(arguments, diagnostic);
     tests.expect(built == ExitCode::Success, "P1Library: the library compiles: " + diagnostic);
-    if (built != ExitCode::Success) return;
+    if (built != ExitCode::Success)
+    {
+        return;
+    }
     const std::filesystem::path core =
         std::filesystem::path(NSC_SOURCE_DIR) / "lib/NativeSharp.Core/NativeSharp.Core.nsproj";
     const std::string reference = "<ProjectReference Include=\"" + core.generic_string() + "\" />" +
-        "<LibraryReference Include=\"" + std::filesystem::path(libraryText).generic_string() + "\" />";
-    const std::array<std::pair<std::string_view, std::string_view>, 2> consumers = {{
-        {"Accepted", "raii Box<int> b = new Box<int>(); b.Put(12); return b.Copy() + b.Count();"},
-        {"Rejected", "raii Box<Guard> b = new Box<Guard>(); Guard g; g.Id = 1; b.Put(move(g)); "
-            "Guard h = b.Copy(); return h.Id;"}}};
+                                  "<LibraryReference Include=\"" + std::filesystem::path(libraryText).generic_string() +
+                                  "\" />";
+    const std::array<std::pair<std::string_view, std::string_view>, 2> consumers = {
+        {{"Accepted", "raii Box<int> b = new Box<int>(); b.Put(12); return b.Copy() + b.Count();"},
+         {"Rejected", "raii Box<Guard> b = new Box<Guard>(); Guard g; g.Id = 1; b.Put(move(g)); "
+                      "Guard h = b.Copy(); return h.Id;"}}};
     for (const auto& [name, body] : consumers)
     {
         const std::filesystem::path directory = root / "P1Library" / std::string(name);
         const std::filesystem::path project = directory / "Consumer.nsproj";
-        writeFile(project,
-            "<Project><PropertyGroup><Name>Consumer</Name></PropertyGroup><ItemGroup>"
-            "<Compile Include=\"**/*.ns\" />" + reference + "</ItemGroup></Project>");
+        writeFile(project, "<Project><PropertyGroup><Name>Consumer</Name></PropertyGroup><ItemGroup>"
+                           "<Compile Include=\"**/*.ns\" />" +
+                               reference + "</ItemGroup></Project>");
         writeFile(directory / "Main.ns", "using CopyApi;" + std::string(kGuardPrelude) +
-            "class Program { public static int Main() { " + std::string(body) + " } }\n");
+                                             "class Program { public static int Main() { " + std::string(body) +
+                                             " } }\n");
         const std::filesystem::path executable = directory / "Consumer.exe";
         const ExitCode code = compile(project, executable, "-O0", diagnostic);
         if (name == "Rejected")
         {
-            tests.expect(code != ExitCode::Success && diagnostic.find(
-                "of 'Box.Copy' requires copyable storage ('where T : copy')") != std::string::npos,
-                "P1Library: a move-only argument is rejected through NSMETA: " + diagnostic);
+            tests.expect(code != ExitCode::Success &&
+                             diagnostic.find("of 'Box.Copy' requires copyable storage ('where T : copy')") !=
+                                 std::string::npos,
+                         "P1Library: a move-only argument is rejected through NSMETA: " + diagnostic);
             continue;
         }
         tests.expect(code == ExitCode::Success, "P1Library: the consumer compiles: " + diagnostic);
-        if (code != ExitCode::Success) continue;
+        if (code != ExitCode::Success)
+        {
+            continue;
+        }
         const int observed = std::system(("\"\"" + executable.string() + "\"\"").c_str());
         tests.expect(observed == 13, "P1Library: exits 13, observed " + std::to_string(observed));
     }
@@ -2874,7 +2968,8 @@ class Program
         return numbers.Copy() + cell.Copy();
     }
 }
-)ns", 34);
+)ns",
+              34);
     expectRun(tests, root, "P1MemberUnused", prelude + R"ns(
 class Program
 {
@@ -2887,7 +2982,8 @@ class Program
         return guards.Count();
     }
 }
-)ns", 1);
+)ns",
+              1);
     expectReject(tests, root, "P1MemberCopyRejected", prelude + R"ns(
 class Program
 {
@@ -2901,15 +2997,18 @@ class Program
         return h.Id;
     }
 }
-)ns", "generic parameter 'T' of 'Box.Copy' requires copyable storage ('where T : copy')");
+)ns",
+                 "generic parameter 'T' of 'Box.Copy' requires copyable storage ('where T : copy')");
     expectReject(tests, root, "P1MemberUnknownParameter", R"ns(
 class Box<T> { public int Value() where U : copy { return 1; } }
 class Program { public static int Main() { return 0; } }
-)ns", "'U' is not a generic or lifetime parameter of this declaration");
+)ns",
+                 "'U' is not a generic or lifetime parameter of this declaration");
     expectReject(tests, root, "P1MemberNonGeneric", R"ns(
 class Plain { public int Value() where T : copy { return 1; } }
 class Program { public static int Main() { return 0; } }
-)ns", "'T' is not a generic or lifetime parameter of this declaration");
+)ns",
+                 "'T' is not a generic or lifetime parameter of this declaration");
     testMemberCopyConstraintLibrary(tests, root);
 }
 
@@ -2954,7 +3053,8 @@ class Program
         return a.Kind() * 1000 + b.Kind() * 100 + e.Kind() * 10 + cell.Kind;
     }
 }
-)ns", 1234);
+)ns",
+              1234);
     expectReject(tests, root, "P1ConstructorRejected", prelude + R"ns(
 class Program
 {
@@ -2965,14 +3065,17 @@ class Program
         return a.Kind();
     }
 }
-)ns", "generic parameter 'T' of 'Holder constructor' requires copyable storage ('where T : copy')");
+)ns",
+                 "generic parameter 'T' of 'Holder constructor' requires copyable storage ('where T : copy')");
     expectReject(tests, root, "P1StructConstructorRejected", prelude + R"ns(
 class Program { public static int Main() { Cell<Guard> c = new Cell<Guard>(5); return c.Kind; } }
-)ns", "generic parameter 'T' of 'Cell constructor' requires copyable storage ('where T : copy')");
+)ns",
+                 "generic parameter 'T' of 'Cell constructor' requires copyable storage ('where T : copy')");
     expectReject(tests, root, "P1ConstructorNonGeneric", R"ns(
 class Plain { public Plain() where T : copy { } }
 class Program { public static int Main() { return 0; } }
-)ns", "'T' is not a generic or lifetime parameter of this declaration");
+)ns",
+                 "'T' is not a generic or lifetime parameter of this declaration");
 }
 
 /// EN: P2 (DEC-12). Every collection API that hands an element to a by-value delegate
@@ -3038,7 +3141,8 @@ class Program
         return list * 1000000 + afterList * 100000 + sumList * 1000 + array * 10 + Counter.Drops;
     }
 }
-)ns", 11306024, true);
+)ns",
+              11306024, true);
     expectRun(tests, root, "P2ListInQueries", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -3073,7 +3177,8 @@ class Program
         return r * 10000 + afterRemove * 100 + Counter.Drops;
     }
 }
-)ns", 131124813, true);
+)ns",
+              131124813, true);
     expectRun(tests, root, "P2PriorityQueueInComparison", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -3107,7 +3212,8 @@ class Program
         return r * 1000 + Counter.Drops;
     }
 }
-)ns", 1020123, true);
+)ns",
+              1020123, true);
     expectRun(tests, root, "P2SetsAndDictionaryIn", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -3135,7 +3241,8 @@ class Program
         return r * 1000000 + sum * 100000 + order * 100 + removed * 10 + dr * 3 + d.Count() + sd.Count() * 0;
     }
 }
-)ns", 2432117, true);
+)ns",
+              2432117, true);
     expectReject(tests, root, "P2ByValueComparisonRejected", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -3158,7 +3265,8 @@ class Program
         return 0;
     }
 }
-)ns", "generic parameter 'T' of 'List.Sort' requires copyable storage ('where T : copy')", true);
+)ns",
+                 "generic parameter 'T' of 'List.Sort' requires copyable storage ('where T : copy')", true);
     expectReject(tests, root, "P2ByValueConstructorRejected", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -3181,7 +3289,7 @@ class Program
     }
 }
 )ns",
-        "generic parameter 'TPriority' of 'PriorityQueue constructor' requires copyable storage", true);
+                 "generic parameter 'TPriority' of 'PriorityQueue constructor' requires copyable storage", true);
 }
 
 /// EN: P3 (DEC-12). `ref readonly T` on a method, property or indexer returns an alias that may be
@@ -3214,7 +3322,8 @@ class Program
         return a * 1000 + c.Get() * 100 + c[0] * 10 + c.Value - 9;
     }
 }
-)ns", 7990);
+)ns",
+              7990);
     expectRun(tests, root, "P3RefReadonlyInterface", R"ns(
 interface IGet { ref readonly int Get(); }
 class Cell : IGet
@@ -3232,7 +3341,8 @@ class Program
         return g.Get();
     }
 }
-)ns", 3);
+)ns",
+              3);
     expectRun(tests, root, "P3RefReadonlyForeach", R"ns(
 class Bag
 {
@@ -3255,7 +3365,8 @@ class Program
         return sum;
     }
 }
-)ns", 123123);
+)ns",
+              123123);
     expectReject(tests, root, "P3RefReadonlyAssign", R"ns(
 class Cell
 {
@@ -3271,7 +3382,8 @@ class Program
         return 0;
     }
 }
-)ns", "left side of assignment is not assignable");
+)ns",
+                 "left side of assignment is not assignable");
     expectReject(tests, root, "P3RefReadonlyRefLocal", R"ns(
 class Cell
 {
@@ -3287,7 +3399,8 @@ class Program
         return x;
     }
 }
-)ns", "reference-local initializer must be a mutable addressable storage location");
+)ns",
+                 "reference-local initializer must be a mutable addressable storage location");
     expectReject(tests, root, "P3RefReadonlyMutatingCall", R"ns(
 struct S
 {
@@ -3308,7 +3421,8 @@ class Program
         return 0;
     }
 }
-)ns", "readonly receiver cannot invoke mutating struct member 'Bump'");
+)ns",
+                 "readonly receiver cannot invoke mutating struct member 'Bump'");
     expectReject(tests, root, "P3RefReadonlyFieldWrite", R"ns(
 struct S { public int A; }
 class Holder
@@ -3325,7 +3439,8 @@ class Program
         return 0;
     }
 }
-)ns", "left side of assignment is not assignable");
+)ns",
+                 "left side of assignment is not assignable");
     expectReject(tests, root, "P3RefReadonlyPropertyWrite", R"ns(
 class Table
 {
@@ -3341,7 +3456,8 @@ class Program
         return 0;
     }
 }
-)ns", "left side of assignment is not assignable");
+)ns",
+                 "left side of assignment is not assignable");
     expectReject(tests, root, "P3RefReadonlyInterfaceMode", R"ns(
 interface IGet { ref readonly int Get(); }
 class Cell : IGet
@@ -3350,11 +3466,13 @@ class Cell : IGet
     public ref int Get() { return ref v; }
 }
 class Program { public static int Main() { return 0; } }
-)ns", "does not implement interface method 'Get()'");
+)ns",
+                 "does not implement interface method 'Get()'");
     expectReject(tests, root, "P3RefReadonlyOnField", R"ns(
 struct S { public ref readonly int F; }
 class Program { public static int Main() { return 0; } }
-)ns", "'ref readonly' is valid only on the return of a method, property or indexer");
+)ns",
+                 "'ref readonly' is valid only on the return of a method, property or indexer");
     expectReject(tests, root, "P3RefReadonlyForeachRefMut", R"ns(
 class Bag
 {
@@ -3376,7 +3494,8 @@ class Program
         return sum;
     }
 }
-)ns", "reference-local initializer must be a mutable addressable storage location");
+)ns",
+                 "reference-local initializer must be a mutable addressable storage location");
 }
 
 /// EN: P3. An `in` parameter accepts a readonly place: another `in` parameter, a `ref readonly`
@@ -3396,7 +3515,8 @@ class Program
         return A(in v);
     }
 }
-)ns", 5);
+)ns",
+              5);
     expectRun(tests, root, "P3InFromRefReadonly", R"ns(
 class Cell
 {
@@ -3416,7 +3536,8 @@ class Program
         return a * 1000 + c.Get() * 10 + Use(in c.Get()) % 10;
     }
 }
-)ns", 7098);
+)ns",
+              7098);
 }
 
 /// EN: P3. `return ref field[i]` of an array or pointer field returns with the receiver lifetime.
@@ -3439,7 +3560,8 @@ class Program
         return t[2] * 100 + t[1] * 10 + t.First;
     }
 }
-)ns", 654);
+)ns",
+              654);
     expectRun(tests, root, "P3RefFieldElementCurrent", R"ns(
 class Bag
 {
@@ -3467,7 +3589,8 @@ class Program
         return sum;
     }
 }
-)ns", 123);
+)ns",
+              123);
 }
 
 /// EN: P3. A struct returned by `ref` and used as a receiver or field target reaches the storage.
@@ -3489,7 +3612,8 @@ class Holder
     public ref int V() { return ref v; }
 }
 class Program { public static int Main() { raii Holder h = new Holder(); h.GetMut().Bump(); return h.GetMut().A; } }
-)ns", 1);
+)ns",
+              1);
     expectRun(tests, root, "P3RefReceiverField", R"ns(
 struct S
 {
@@ -3504,7 +3628,8 @@ class Holder
     public ref int V() { return ref v; }
 }
 class Program { public static int Main() { raii Holder h = new Holder(); h.GetMut().A = 5; return h.GetMut().A; } }
-)ns", 5);
+)ns",
+              5);
     expectRun(tests, root, "P3RefReceiverMixed", R"ns(
 struct S
 {
@@ -3528,7 +3653,8 @@ class Program
         return h.Get().Read() * 10 + h.Get().A;
     }
 }
-)ns", 22);
+)ns",
+              22);
 }
 
 /// EN: P3. A precompiled library with public `ref` and `ref readonly` members is consumable; the
@@ -3538,10 +3664,9 @@ class Program
 void testRefReturnLibrary(TestContext& tests, const std::filesystem::path& root)
 {
     const std::filesystem::path producer = root / "P3RefLibrary" / "Api";
-    writeFile(producer / "RefApi.nsproj",
-        "<Project><PropertyGroup><Name>RefApi</Name>"
-        "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(producer / "RefApi.nsproj", "<Project><PropertyGroup><Name>RefApi</Name>"
+                                          "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
+                                          "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(producer / "Main.ns", R"ns(
 namespace RApi
 {
@@ -3556,16 +3681,17 @@ namespace RApi
 )ns");
     const std::string projectText = (producer / "RefApi.nsproj").string();
     const std::string libraryText = (producer / "RefApi.lib").string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-lib", projectText, "-O0", "-o", libraryText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-lib", projectText, "-O0", "-o", libraryText};
     std::string diagnostic;
     const ExitCode built = runDriver(arguments, diagnostic);
     tests.expect(built == ExitCode::Success, "P3RefLibrary: the library compiles: " + diagnostic);
-    if (built != ExitCode::Success) return;
-    const std::string reference = "<LibraryReference Include=\"" +
-        std::filesystem::path(libraryText).generic_string() + "\" />";
-    const std::array<std::pair<std::string_view, std::string_view>, 2> consumers = {{
-        {"Use", R"ns(
+    if (built != ExitCode::Success)
+    {
+        return;
+    }
+    const std::string reference =
+        "<LibraryReference Include=\"" + std::filesystem::path(libraryText).generic_string() + "\" />";
+    const std::array<std::pair<std::string_view, std::string_view>, 2> consumers = {{{"Use", R"ns(
 using RApi;
 class Program
 {
@@ -3576,7 +3702,7 @@ class Program
     }
 }
 )ns"},
-        {"Bad", R"ns(
+                                                                                     {"Bad", R"ns(
 using RApi;
 class Program
 {
@@ -3593,21 +3719,24 @@ class Program
     {
         const std::filesystem::path directory = root / "P3RefLibrary" / std::string(name);
         const std::filesystem::path project = directory / "Consumer.nsproj";
-        writeFile(project,
-            "<Project><PropertyGroup><Name>Consumer</Name></PropertyGroup>"
-            "<ItemGroup><Compile Include=\"**/*.ns\" />" + reference + "</ItemGroup></Project>");
+        writeFile(project, "<Project><PropertyGroup><Name>Consumer</Name></PropertyGroup>"
+                           "<ItemGroup><Compile Include=\"**/*.ns\" />" +
+                               reference + "</ItemGroup></Project>");
         writeFile(directory / "Main.ns", source);
         const std::filesystem::path executable = directory / "Consumer.exe";
         const ExitCode code = compile(project, executable, "-O0", diagnostic);
         if (name == "Bad")
         {
             tests.expect(code != ExitCode::Success &&
-                    diagnostic.find("left side of assignment is not assignable") != std::string::npos,
-                "P3RefLibrary: writes through precompiled ref readonly are rejected: " + diagnostic);
+                             diagnostic.find("left side of assignment is not assignable") != std::string::npos,
+                         "P3RefLibrary: writes through precompiled ref readonly are rejected: " + diagnostic);
             continue;
         }
         tests.expect(code == ExitCode::Success, "P3RefLibrary: the consumer compiles: " + diagnostic);
-        if (code != ExitCode::Success) continue;
+        if (code != ExitCode::Success)
+        {
+            continue;
+        }
         const int observed = std::system(("\"\"" + executable.string() + "\"\"").c_str());
         tests.expect(observed == 66, "P3RefLibrary: exits 66, observed " + std::to_string(observed));
     }
@@ -3622,10 +3751,9 @@ class Program
 void testGenericConstructorDemandLibrary(TestContext& tests, const std::filesystem::path& root)
 {
     const std::filesystem::path producer = root / "F130aLibrary" / "Api";
-    writeFile(producer / "LApi.nsproj",
-        "<Project><PropertyGroup><Name>LApi</Name>"
-        "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(producer / "LApi.nsproj", "<Project><PropertyGroup><Name>LApi</Name>"
+                                        "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
+                                        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(producer / "Main.ns", R"ns(
 namespace LApi
 {
@@ -3651,16 +3779,17 @@ namespace LApi
 )ns");
     const std::string projectText = (producer / "LApi.nsproj").string();
     const std::string libraryText = (producer / "LApi.lib").string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-lib", projectText, "-O0", "-o", libraryText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-lib", projectText, "-O0", "-o", libraryText};
     std::string diagnostic;
     const ExitCode built = runDriver(arguments, diagnostic);
     tests.expect(built == ExitCode::Success, "F130aLibrary: the library compiles: " + diagnostic);
-    if (built != ExitCode::Success) return;
-    const std::string reference = "<LibraryReference Include=\"" +
-        std::filesystem::path(libraryText).generic_string() + "\" />";
-    const std::array<std::pair<std::string_view, std::string_view>, 2> consumers = {{
-        {"Use", R"ns(
+    if (built != ExitCode::Success)
+    {
+        return;
+    }
+    const std::string reference =
+        "<LibraryReference Include=\"" + std::filesystem::path(libraryText).generic_string() + "\" />";
+    const std::array<std::pair<std::string_view, std::string_view>, 2> consumers = {{{"Use", R"ns(
 using LApi;
 class Box { public int V; }
 class Program
@@ -3674,7 +3803,7 @@ class Program
     }
 }
 )ns"},
-        {"Bad", R"ns(
+                                                                                     {"Bad", R"ns(
 using LApi;
 class Box { public int V; }
 class Program
@@ -3690,21 +3819,24 @@ class Program
     {
         const std::filesystem::path directory = root / "F130aLibrary" / std::string(name);
         const std::filesystem::path project = directory / "Consumer.nsproj";
-        writeFile(project,
-            "<Project><PropertyGroup><Name>Consumer</Name></PropertyGroup>"
-            "<ItemGroup><Compile Include=\"**/*.ns\" />" + reference + "</ItemGroup></Project>");
+        writeFile(project, "<Project><PropertyGroup><Name>Consumer</Name></PropertyGroup>"
+                           "<ItemGroup><Compile Include=\"**/*.ns\" />" +
+                               reference + "</ItemGroup></Project>");
         writeFile(directory / "Main.ns", source);
         const std::filesystem::path executable = directory / "Consumer.exe";
         const ExitCode code = compile(project, executable, "-O0", diagnostic);
         if (name == "Bad")
         {
             tests.expect(code != ExitCode::Success &&
-                    diagnostic.find("exactly matches delegate signature") != std::string::npos,
-                "F130aLibrary: the chosen invalid constructor is rejected in the consumer: " + diagnostic);
+                             diagnostic.find("exactly matches delegate signature") != std::string::npos,
+                         "F130aLibrary: the chosen invalid constructor is rejected in the consumer: " + diagnostic);
             continue;
         }
         tests.expect(code == ExitCode::Success, "F130aLibrary: the consumer compiles: " + diagnostic);
-        if (code != ExitCode::Success) continue;
+        if (code != ExitCode::Success)
+        {
+            continue;
+        }
         const int observed = std::system(("\"\"" + executable.string() + "\"\"").c_str());
         tests.expect(observed == 3100, "F130aLibrary: exits 3100, observed " + std::to_string(observed));
     }
@@ -3785,18 +3917,17 @@ class Program
 /// EN: Item 139. Writes a one-file static library project named `name` under `producer` and builds it at -O0.
 /// ES: Elemento 139. Escribe bajo `producer` un proyecto de biblioteca estatica de un archivo llamado `name` y lo
 ///     compila en -O0.
-ExitCode buildItem139Library(
-    const std::filesystem::path& producer, const std::string& name, std::string_view source, std::string& diagnostic)
+ExitCode buildItem139Library(const std::filesystem::path& producer, const std::string& name, std::string_view source,
+                             std::string& diagnostic)
 {
-    writeFile(producer / (name + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + name + "</Name>"
-        "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(producer / (name + ".nsproj"), "<Project><PropertyGroup><Name>" + name +
+                                                 "</Name>"
+                                                 "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
+                                                 "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(producer / "Main.ns", source);
     const std::string projectText = (producer / (name + ".nsproj")).string();
     const std::string libraryText = (producer / (name + ".lib")).string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-lib", projectText, "-O0", "-o", libraryText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-lib", projectText, "-O0", "-o", libraryText};
     return runDriver(arguments, diagnostic);
 }
 
@@ -3814,26 +3945,31 @@ ExitCode buildItem139Library(
 void testPublishedSpecializationConstructors(TestContext& tests, const std::filesystem::path& root)
 {
     std::string diagnostic;
-    const ExitCode invalid = buildItem139Library(
-        root / "F139Library" / "Bad", "LBad", kInvalidPublishedSpecializationLibrary, diagnostic);
-    tests.expect(invalid != ExitCode::Success &&
-            diagnostic.find("exactly matches delegate signature") != std::string::npos,
+    const ExitCode invalid =
+        buildItem139Library(root / "F139Library" / "Bad", "LBad", kInvalidPublishedSpecializationLibrary, diagnostic);
+    tests.expect(
+        invalid != ExitCode::Success && diagnostic.find("exactly matches delegate signature") != std::string::npos,
         "F139Library: the invalid public constructor of a published specialization is rejected: " + diagnostic);
     const std::filesystem::path producer = root / "F139Library" / "Api";
     const ExitCode built = buildItem139Library(producer, "LApi", kPublishedSpecializationLibrary, diagnostic);
     tests.expect(built == ExitCode::Success, "F139Library: the library compiles: " + diagnostic);
-    if (built != ExitCode::Success) return;
+    if (built != ExitCode::Success)
+    {
+        return;
+    }
     const std::filesystem::path directory = root / "F139Library" / "Use";
     const std::filesystem::path project = directory / "Consumer.nsproj";
-    writeFile(project,
-        "<Project><PropertyGroup><Name>Consumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /><LibraryReference Include=\"" +
-        (producer / "LApi.lib").generic_string() + "\" /></ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>Consumer</Name></PropertyGroup>"
+                       "<ItemGroup><Compile Include=\"**/*.ns\" /><LibraryReference Include=\"" +
+                           (producer / "LApi.lib").generic_string() + "\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", kPublishedSpecializationConsumer);
     const std::filesystem::path executable = directory / "Consumer.exe";
     const ExitCode code = compile(project, executable, "-O0", diagnostic);
     tests.expect(code == ExitCode::Success, "F139Library: the consumer compiles: " + diagnostic);
-    if (code != ExitCode::Success) return;
+    if (code != ExitCode::Success)
+    {
+        return;
+    }
     const int observed = std::system(("\"\"" + executable.string() + "\"\"").c_str());
     tests.expect(observed == 314971, "F139Library: exits 314971, observed " + std::to_string(observed));
 }
@@ -3881,18 +4017,23 @@ void testReferenceReturnPropertyLibrary(TestContext& tests, const std::filesyste
     const std::filesystem::path producer = root / "F140Library" / "Api";
     const ExitCode built = buildItem139Library(producer, "LRef", kReferencePropertyLibrary, diagnostic);
     tests.expect(built == ExitCode::Success, "F140Library: the library compiles: " + diagnostic);
-    if (built != ExitCode::Success) return;
+    if (built != ExitCode::Success)
+    {
+        return;
+    }
     const std::filesystem::path directory = root / "F140Library" / "Use";
     const std::filesystem::path project = directory / "Consumer.nsproj";
-    writeFile(project,
-        "<Project><PropertyGroup><Name>Consumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /><LibraryReference Include=\"" +
-        (producer / "LRef.lib").generic_string() + "\" /></ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>Consumer</Name></PropertyGroup>"
+                       "<ItemGroup><Compile Include=\"**/*.ns\" /><LibraryReference Include=\"" +
+                           (producer / "LRef.lib").generic_string() + "\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", kReferencePropertyConsumer);
     const std::filesystem::path executable = directory / "Consumer.exe";
     const ExitCode code = compile(project, executable, "-O0", diagnostic);
     tests.expect(code == ExitCode::Success, "F140Library: the consumer compiles: " + diagnostic);
-    if (code != ExitCode::Success) return;
+    if (code != ExitCode::Success)
+    {
+        return;
+    }
     const int observed = std::system(("\"\"" + executable.string() + "\"\"").c_str());
     tests.expect(observed == 499, "F140Library: exits 499, observed " + std::to_string(observed));
 }
@@ -3921,7 +4062,8 @@ class Program
         return a.First * 10 + b.First;
     }
 }
-)ns", 35);
+)ns",
+              35);
     expectRun(tests, root, "P3GenericCopyMoveOnly", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -3947,7 +4089,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 7207);
+)ns",
+              7207);
     expectRun(tests, root, "P3SortedListMoveOnlyKey", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -3984,7 +4127,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 123120413, true);
+)ns",
+              123120413, true);
     expectReject(tests, root, "P3GenericCopyRejected", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -4004,7 +4148,8 @@ class Program
         return b.Second;
     }
 }
-)ns", "cannot be copied into local 'b'");
+)ns",
+                 "cannot be copied into local 'b'");
     expectReject(tests, root, "P3NonGenericCopyField", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -4015,7 +4160,8 @@ struct Guard
 class Make { public static Guard G(int id) { Guard g; g.Id = id; return move(g); } }
 copy struct Bad { public Guard G; }
 class Program { public static int Main() { return 0; } }
-)ns", "contains non-Copy field 'G'");
+)ns",
+                 "contains non-Copy field 'G'");
 }
 
 /// EN: Freeze DEC-12. Returning a field, an element or another place of a move-only type by value
@@ -4042,7 +4188,8 @@ class Holder
     public Guard Get() { return Field; }
 }
 class Program { public static int Main() { raii Holder h = new Holder(); return h.Get().Id; } }
-)ns", "cannot be copied into the return value");
+)ns",
+                 "cannot be copied into the return value");
     expectReject(tests, root, "P3ElementReturnCopy", guard + R"ns(
 class Holder<T>
 {
@@ -4054,7 +4201,8 @@ class Program
 {
     public static int Main() { raii Holder<Guard> h = new Holder<Guard>(); return h.Get(0).Id; }
 }
-)ns", "cannot be copied into the return value");
+)ns",
+                 "cannot be copied into the return value");
     expectRun(tests, root, "P3PlaceReturnByRef", guard + R"ns(
 class Holder
 {
@@ -4067,7 +4215,8 @@ class Program
     private static int Run() { raii Holder h = new Holder(); return h.Get(0).Id; }
     public static int Main() { int r = Run(); return r * 10 + Counter.Drops; }
 }
-)ns", 77);
+)ns",
+              77);
 }
 
 /// EN: Freeze P3. An indexer or property accessor of a generic type may restrict the type's
@@ -4109,7 +4258,8 @@ class Program
         return b[0] * 10 + b[1];
     }
 }
-)ns", 45);
+)ns",
+              45);
     expectRun(tests, root, "P3IndexerWhereSetMoveOnly", box + R"ns(
 class Program
 {
@@ -4122,7 +4272,8 @@ class Program
     }
     public static int Main() { int r = Run(); return r * 100 + Counter.Drops; }
 }
-)ns", 878);
+)ns",
+              878);
     expectReject(tests, root, "P3IndexerWhereGetMoveOnly", box + R"ns(
 class Program
 {
@@ -4133,7 +4284,8 @@ class Program
         return b[0].Id;
     }
 }
-)ns", "'Box.get_Item' requires copyable storage ('where T : copy')");
+)ns",
+                 "'Box.get_Item' requires copyable storage ('where T : copy')");
     expectReject(tests, root, "P3PropertyWhereGetMoveOnly", R"ns(
 struct Guard
 {
@@ -4160,7 +4312,8 @@ class Program
         return h.Value.Id;
     }
 }
-)ns", "'Holder.get_Value' requires copyable storage ('where T : copy')");
+)ns",
+                 "'Holder.get_Value' requires copyable storage ('where T : copy')");
 }
 
 /// EN: Freeze P3. A `ref` local of a move-only type aliases its place: binding it is not a copy
@@ -4192,7 +4345,8 @@ class Program
     }
     public static int Main() { int r = Run(); return r * 100 + Counter.Drops; }
 }
-)ns", 601);
+)ns",
+              601);
 }
 
 /// EN: Freeze P3 (library). Reference access without copies for any T: List/Span/Stack/Queue/
@@ -4245,7 +4399,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 779002, true);
+)ns",
+              779002, true);
     expectRun(tests, root, "P3ListCopyableUnchanged", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4285,7 +4440,8 @@ class Program
         return r * 1000 + Counter.Drops;
     }
 }
-)ns", 151584034, true);
+)ns",
+              151584034, true);
     expectRun(tests, root, "P3PeekByReference", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4332,7 +4488,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 4513404, true);
+)ns",
+              4513404, true);
     expectRun(tests, root, "P3SortedSetMoveOnly", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4372,7 +4529,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 1311105, true);
+)ns",
+              1311105, true);
 }
 
 /// EN: Freeze P3 (library), continued: SortedList, LinkedList and Span references, RefAt out of
@@ -4422,7 +4580,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 6711108, true);
+)ns",
+              6711108, true);
     expectRun(tests, root, "P3LinkedListReferences", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4461,7 +4620,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 3113204, true);
+)ns",
+              3113204, true);
     expectRun(tests, root, "P3SpanRefAt", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4503,7 +4663,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 5267602, true);
+)ns",
+              5267602, true);
     expectRun(tests, root, "P3RefAtOutOfRange", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4533,7 +4694,8 @@ class Program
         return r * 1000 + Counter.Drops;
     }
 }
-)ns", 142, true);
+)ns",
+              142, true);
     expectReject(tests, root, "P3ListGetMoveOnly", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4552,9 +4714,9 @@ class Program
         return list[0].Id;
     }
 }
-)ns", "'List.get_Item' requires copyable storage ('where T : copy')", true);
+)ns",
+                 "'List.get_Item' requires copyable storage ('where T : copy')", true);
 }
-
 
 /// EN: Freeze P4. A span made from an array keeps the array and its first index, so the array's
 ///     liveness map applies through the span, its slices, AsReadOnly, the implicit array view and
@@ -4594,7 +4756,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 146, true);
+)ns",
+              146, true);
     expectRun(tests, root, "P4SpanLiveRead", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4622,7 +4785,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 1001, true);
+)ns",
+              1001, true);
     expectRun(tests, root, "P4SpanPutRevives", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4652,7 +4816,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 6102, true);
+)ns",
+              6102, true);
     expectRun(tests, root, "P4SliceKeepsMap", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4681,7 +4846,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 146, true);
+)ns",
+              146, true);
     expectRun(tests, root, "P4AsReadOnlyKeepsMap", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4710,7 +4876,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 146, true);
+)ns",
+              146, true);
     expectRun(tests, root, "P4ForeachDeadSlot", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4739,7 +4906,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 146, true);
+)ns",
+              146, true);
     expectRun(tests, root, "P4ForeachLiveSlots", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4769,7 +4937,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 3502, true);
+)ns",
+              3502, true);
     expectRun(tests, root, "P4ImplicitViewKeepsMap", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4799,7 +4968,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 146, true);
+)ns",
+              146, true);
     expectRun(tests, root, "P4IntSpanUnchanged", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4840,7 +5010,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 67868100, true);
+)ns",
+              67868100, true);
     expectRun(tests, root, "P4RawSpanUnchanged", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4871,7 +5042,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 59900, true);
+)ns",
+              59900, true);
     expectRun(tests, root, "P4PackAndUtf8Unchanged", R"ns(
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
@@ -4904,7 +5076,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 630800, true);
+)ns",
+              630800, true);
 }
 
 /// EN: Freeze P10. A non-owned parameter of an exception type is a loan from the caller (it may
@@ -4938,7 +5111,8 @@ class Program
         return Boom.Destroyed;
     }
 }
-)ns", "is a loan from the caller");
+)ns",
+                 "is a loan from the caller");
     expectReject(tests, root, "P10LoanStoredInStatic", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -4960,7 +5134,8 @@ class Program
         return Boom.Destroyed;
     }
 }
-)ns", "is a loan from the caller");
+)ns",
+                 "is a loan from the caller");
     expectReject(tests, root, "P10LoanStoredInElement", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -4982,7 +5157,8 @@ class Program
         return Boom.Destroyed;
     }
 }
-)ns", "is a loan from the caller");
+)ns",
+                 "is a loan from the caller");
     expectReject(tests, root, "P10LoanReturned", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -5005,7 +5181,8 @@ class Program
         return Boom.Destroyed;
     }
 }
-)ns", "cannot be returned");
+)ns",
+                 "cannot be returned");
     expectReject(tests, root, "P10LoanAliasStored", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -5027,7 +5204,8 @@ class Program
         return Boom.Destroyed;
     }
 }
-)ns", "the exception in 'alias' is a loan");
+)ns",
+                 "the exception in 'alias' is a loan");
     expectReject(tests, root, "P10LoanCaptured", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -5050,7 +5228,8 @@ class Program
         return Boom.Destroyed;
     }
 }
-)ns", "cannot be captured by a lambda");
+)ns",
+                 "cannot be captured by a lambda");
     expectReject(tests, root, "P10BaseExceptionLoan", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -5078,7 +5257,8 @@ class Program
         return Boom.Destroyed;
     }
 }
-)ns", "is a loan from the caller");
+)ns",
+                 "is a loan from the caller");
     expectRun(tests, root, "P10LoanReadAndPassed", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -5101,7 +5281,8 @@ class Program
         return r * 10 + Boom.Destroyed;
     }
 }
-)ns", 141);
+)ns",
+              141);
     expectRun(tests, root, "P10OwnedTransfer", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -5127,7 +5308,8 @@ class Program
         return r * 10 + Boom.Destroyed;
     }
 }
-)ns", 701);
+)ns",
+              701);
     expectRun(tests, root, "P10LoanLocal", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -5149,7 +5331,8 @@ class Program
         return r * 10 + Boom.Destroyed;
     }
 }
-)ns", 71);
+)ns",
+              71);
 }
 
 /// EN: Freeze P10. The catch variable receives the caught exception: a lambda may not capture it
@@ -5181,7 +5364,8 @@ class Program
         return Boom.Destroyed;
     }
 }
-)ns", "cannot be captured by a lambda; move it into an owner first");
+)ns",
+                 "cannot be captured by a lambda; move it into an owner first");
     expectRun(tests, root, "P10LambdaInHandler", R"ns(
 using NativeSharp.Core;
 class Boom : Exception
@@ -5205,7 +5389,8 @@ class Program
         return r * 10 + Boom.Destroyed;
     }
 }
-)ns", 121);
+)ns",
+              121);
 }
 
 /// EN: Freeze P6 (DEC-09). IAllocator keeps only the C-08 signature. A class that still implements a
@@ -5231,8 +5416,8 @@ class Program
     }
 }
 )ns",
-        "implements a replaced IAllocator signature (C-08); "
-        "implement 'byte* Allocate(long bytes, int alignment)'");
+                 "implements a replaced IAllocator signature (C-08); "
+                 "implement 'byte* Allocate(long bytes, int alignment)'");
     expectReject(tests, root, "P6OldDeallocate", R"ns(
 using NativeSharp.Core;
 class MixedArena : IAllocator
@@ -5249,7 +5434,8 @@ class Program
         return 0;
     }
 }
-)ns", "implement 'void Deallocate(byte* ptr, long bytes, int alignment)'");
+)ns",
+                 "implement 'void Deallocate(byte* ptr, long bytes, int alignment)'");
     expectRun(tests, root, "P6NewAllocator", R"ns(
 using NativeSharp.Core;
 class NewArena : IAllocator
@@ -5266,7 +5452,8 @@ class Program
         return 3;
     }
 }
-)ns", 3);
+)ns",
+              3);
 }
 
 /// EN: Freeze P8. Object ABI 3 marks the array and span layout of DEC-11 and P4. A library with object ABI 2 is
@@ -5316,7 +5503,8 @@ class Program
         return d[1] + d[2] + d[3];
     }
 }
-)ns", 41, true);
+)ns",
+              41, true);
 }
 
 constexpr std::string_view kErrorPrelude = R"ns(
@@ -5343,7 +5531,7 @@ class Program
     public static int Main() { return Fail(false); }
 }
 )ns",
-        "which is neither caught here nor declared");
+                 "which is neither caught here nor declared");
     expectReject(tests, root, "C13New", std::string(kErrorPrelude) + R"ns(
 class Thing
 {
@@ -5354,7 +5542,7 @@ class Program
     public static int Main() { raii Thing t = new Thing(false); return 2; }
 }
 )ns",
-        "which is neither caught here nor declared");
+                 "which is neither caught here nor declared");
     expectReject(tests, root, "C13This", std::string(kErrorPrelude) + R"ns(
 class Thing
 {
@@ -5366,7 +5554,7 @@ class Program
     public static int Main() { raii Thing t = new Thing(); return 3; }
 }
 )ns",
-        "which is neither caught here nor declared");
+                 "which is neither caught here nor declared");
     expectReject(tests, root, "C13Base", std::string(kErrorPrelude) + R"ns(
 class Base
 {
@@ -5381,7 +5569,7 @@ class Program
     public static int Main() { raii Derived d = new Derived(); return 4; }
 }
 )ns",
-        "which is neither caught here nor declared");
+                 "which is neither caught here nor declared");
     expectReject(tests, root, "C13Wrong", std::string(kErrorPrelude) + R"ns(
 class Program
 {
@@ -5390,7 +5578,7 @@ class Program
     public static int Main() { try { return Caller(); } catch (OtherError e) { return 9; } }
 }
 )ns",
-        "which is neither caught here nor declared");
+                 "which is neither caught here nor declared");
     expectReject(tests, root, "C13Delegate", std::string(kErrorPrelude) + R"ns(
 class Program
 {
@@ -5398,7 +5586,7 @@ class Program
     public static int Main() { Work m = Fail; return m(false); }
 }
 )ns",
-        "which is neither caught here nor declared");
+                 "which is neither caught here nor declared");
     expectReject(tests, root, "C13LambdaReject", std::string(kErrorPrelude) + R"ns(
 class Program
 {
@@ -5414,7 +5602,7 @@ class Program
     }
 }
 )ns",
-        "which is neither caught here nor declared");
+                 "which is neither caught here nor declared");
     expectReject(tests, root, "C13Filtered", std::string(kErrorPrelude) + R"ns(
 class Program
 {
@@ -5426,7 +5614,7 @@ class Program
     }
 }
 )ns",
-        "which is neither caught here nor declared");
+                 "which is neither caught here nor declared");
     expectReject(tests, root, "C13CatchBody", std::string(kErrorPrelude) + R"ns(
 class Program
 {
@@ -5438,7 +5626,7 @@ class Program
     }
 }
 )ns",
-        "which is neither caught here nor declared");
+                 "which is neither caught here nor declared");
     expectReject(tests, root, "C13AwaitUncaught", std::string(kErrorPrelude) + R"ns(
 class Program
 {
@@ -5446,7 +5634,7 @@ class Program
     public static async int Main() { return await Load(false); }
 }
 )ns",
-        "which is neither caught here nor declared");
+                 "which is neither caught here nor declared");
     expectReject(tests, root, "C13PropGet", std::string(kErrorPrelude) + R"ns(
 class Source
 {
@@ -5457,7 +5645,7 @@ class Program
     public static int Main() { owned Source source = new Source(); return source.Value; }
 }
 )ns",
-        "which is neither caught here nor declared");
+                 "which is neither caught here nor declared");
     expectReject(tests, root, "C13IndexSet", std::string(kErrorPrelude) + R"ns(
 class Source
 {
@@ -5472,7 +5660,7 @@ class Program
     public static int Main() { owned Source source = new Source(); source[0] = 1; return 4; }
 }
 )ns",
-        "which is neither caught here nor declared");
+                 "which is neither caught here nor declared");
 }
 
 // EN: An async body catches its own throws and the errors of the futures it awaits inside a try,
@@ -5492,7 +5680,8 @@ class Program
     }
     public static int Main() { return await Outer(); }
 }
-)ns", 10);
+)ns",
+              10);
     expectRun(tests, root, "C13AsyncAwaitCaught", std::string(kErrorPrelude) + R"ns(
 class Source
 {
@@ -5510,7 +5699,8 @@ class Program
         return total;
     }
 }
-)ns", 13);
+)ns",
+              13);
     expectRun(tests, root, "C13AsyncSuspendedError", std::string(kErrorPrelude) + R"ns(
 class Counter { public static int Drops; }
 class Guard
@@ -5535,7 +5725,8 @@ class Program
     }
     public static async int Main() { int r = await Outer(); return r * 100 + Counter.Drops; }
 }
-)ns", 1107);
+)ns",
+              1107);
     expectRun(tests, root, "C13Accepted", std::string(kErrorPrelude) + R"ns(
 class Thing
 {
@@ -5563,7 +5754,8 @@ class Program
         return total;
     }
 }
-)ns", 11111);
+)ns",
+              11111);
     expectRun(tests, root, "C13Lambda", std::string(kErrorPrelude) + R"ns(
 class Program
 {
@@ -5580,7 +5772,8 @@ class Program
         return total;
     }
 }
-)ns", 1011);
+)ns",
+              1011);
 }
 
 constexpr std::string_view kBoxPrelude = R"ns(
@@ -5608,7 +5801,8 @@ class Program
     private static async int Take(owned Box b) { return b.Id; }
     public static int Main() { Take(new Box(4)); return Counter.Drops; }
 }
-)ns", 4);
+)ns",
+              4);
     expectRun(tests, root, "C14Scope", std::string(kBoxPrelude) + R"ns(
 class Program
 {
@@ -5621,7 +5815,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 3);
+)ns",
+              3);
     expectRun(tests, root, "C14Overwrite", std::string(kBoxPrelude) + R"ns(
 class Program
 {
@@ -5634,14 +5829,16 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 212);
+)ns",
+              212);
     expectRun(tests, root, "C14Await", std::string(kBoxPrelude) + R"ns(
 class Program
 {
     private static async int Take(owned Box b) { return b.Id; }
     public static int Main() { int r = await Take(new Box(5)); return r * 100 + Counter.Drops; }
 }
-)ns", 505);
+)ns",
+              505);
     expectRun(tests, root, "C14MovedFuture", std::string(kBoxPrelude) + R"ns(
 class Program
 {
@@ -5655,7 +5852,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 808);
+)ns",
+              808);
     expectRun(tests, root, "C14UnusedFutureParameter", std::string(kBoxPrelude) + R"ns(
 class Program
 {
@@ -5667,7 +5865,8 @@ class Program
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 308);
+)ns",
+              308);
     expectRun(tests, root, "C14Hold", std::string(kBoxPrelude) + R"ns(
 class Program
 {
@@ -5682,7 +5881,8 @@ class Program
         return (r + t) * 100 + Counter.Drops;
     }
 }
-)ns", 1009);
+)ns",
+              1009);
     expectRun(tests, root, "C14Spawn", std::string(kBoxPrelude) + R"ns(
 struct InlineExecutor : IExecutor
 {
@@ -5705,7 +5905,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 7);
+)ns",
+              7);
 }
 
 void testFutureMoveOnly(TestContext& tests, const std::filesystem::path& root)
@@ -5722,7 +5923,7 @@ class Program
     }
 }
 )ns",
-        "cannot be copied into local 'g'");
+                 "cannot be copied into local 'g'");
     expectReject(tests, root, "C14DoubleAwait", std::string(kBoxPrelude) + R"ns(
 class Program
 {
@@ -5736,7 +5937,7 @@ class Program
     }
 }
 )ns",
-        "use of moved-from move-only local 'f'");
+                 "use of moved-from move-only local 'f'");
 }
 
 constexpr std::string_view kFutureFieldPrelude = R"ns(
@@ -5769,7 +5970,8 @@ void testFutureFields(TestContext& tests, const std::filesystem::path& root)
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 707);
+)ns",
+              707);
     expectRun(tests, root, "F113FieldDropped", prelude + "class Program\n{\n" + take + R"ns(
     public static int Main()
     {
@@ -5780,7 +5982,8 @@ void testFutureFields(TestContext& tests, const std::filesystem::path& root)
         return Counter.Drops;
     }
 }
-)ns", 4);
+)ns",
+              4);
     expectRun(tests, root, "F113FieldOverwrite", prelude + "class Program\n{\n" + take + R"ns(
     public static int Main()
     {
@@ -5794,7 +5997,8 @@ void testFutureFields(TestContext& tests, const std::filesystem::path& root)
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 212);
+)ns",
+              212);
     expectRun(tests, root, "F113AsyncAwaitField", prelude + "class Program\n{\n" + take + R"ns(
     private static async int Outer(Holder h) { int v = await h.Pending; return v + 1; }
     public static int Main()
@@ -5808,7 +6012,8 @@ void testFutureFields(TestContext& tests, const std::filesystem::path& root)
         return r * 100 + Counter.Drops;
     }
 }
-)ns", 605);
+)ns",
+              605);
     expectRun(tests, root, "F113EmptyField", std::string(kFutureFieldPrelude) + R"ns(
 class Program
 {
@@ -5818,14 +6023,16 @@ class Program
         return await h.Pending;
     }
 }
-)ns", 135);
+)ns",
+              135);
     expectReject(tests, root, "F113StructField", R"ns(
 struct Slot { public Future<int> Pending; }
 class Program
 {
     public static int Main() { Slot s = new Slot(); return 0; }
 }
-)ns", "field type has no resolved named-type layout");
+)ns",
+                 "field type has no resolved named-type layout");
 }
 
 // EN: Plan item 114. The LLVM dump and verification actions lower a destructible struct as the emission does:
@@ -5859,10 +6066,9 @@ class Program
         const ExitCode code = driver.run(arguments, output, error);
         const std::string label = "F114ValueDropVerify " + std::string(action);
         tests.expect(code == ExitCode::Success, label + ": succeeds: " + output.str() + error.str());
-        const std::string_view expected = action == "--dump-project-oop-llvm"
-            ? "__nsc_drop_value_" : "LLVM optimization verification: ok";
-        tests.expect(output.str().find(expected) != std::string::npos,
-            label + ": prints " + std::string(expected));
+        const std::string_view expected =
+            action == "--dump-project-oop-llvm" ? "__nsc_drop_value_" : "LLVM optimization verification: ok";
+        tests.expect(output.str().find(expected) != std::string::npos, label + ": prints " + std::string(expected));
     }
 }
 
@@ -5898,7 +6104,8 @@ class Program
         return r + Calls;
     }
 }
-)ns", 151);
+)ns",
+              151);
     expectRun(tests, root, "F116NestedOwned", std::string(kNestedAwaitPrelude) + R"ns(
 class Program
 {
@@ -5910,7 +6117,8 @@ class Program
         return r * 10 + Box.Freed;
     }
 }
-)ns", 241);
+)ns",
+              241);
     expectRun(tests, root, "F116InnerOnlySuspends", std::string(kNestedAwaitPrelude) + R"ns(
 class Program
 {
@@ -5918,7 +6126,8 @@ class Program
     public static async int F(int x) { return x * 10; }
     public static async int Main() { return await F(await G()); }
 }
-)ns", 40);
+)ns",
+              40);
 }
 
 // EN: Plan item 117. A `loop` expression whose body suspends compiles in a coroutine: its result slot is in the
@@ -5939,7 +6148,8 @@ class Program
         return v * 10 + Calls;
     }
 }
-)ns", 41);
+)ns",
+              41);
     expectRun(tests, root, "F117AwaitThenBreak", std::string(kNestedAwaitPrelude) + R"ns(
 class Program
 {
@@ -5951,7 +6161,8 @@ class Program
         return v * 10 + Calls;
     }
 }
-)ns", 41);
+)ns",
+              41);
     expectRun(tests, root, "F117RaiiInBody", std::string(kNestedAwaitPrelude) + R"ns(
 class Program
 {
@@ -5966,7 +6177,8 @@ class Program
         return v * 10 + Box.Freed;
     }
 }
-)ns", 501);
+)ns",
+              501);
 }
 
 constexpr std::string_view kMatchReplayProgram = R"ns(
@@ -5995,7 +6207,8 @@ void testMatchAwaitReplay(TestContext& tests, const std::filesystem::path& root)
         return v * 1000 + Calls;
     }
 }
-)ns", 4101);
+)ns",
+              4101);
     expectRun(tests, root, "F117MatchGoverning", std::string(kMatchReplayProgram) + R"ns(
     public static async int Main()
     {
@@ -6003,7 +6216,8 @@ void testMatchAwaitReplay(TestContext& tests, const std::filesystem::path& root)
         return v * 100000 + Calls;
     }
 }
-)ns", 401001);
+)ns",
+              401001);
     expectRun(tests, root, "F117MatchGuard", std::string(kMatchReplayProgram) + R"ns(
     public static async int Main()
     {
@@ -6012,7 +6226,8 @@ void testMatchAwaitReplay(TestContext& tests, const std::filesystem::path& root)
         return v * 100000 + Calls;
     }
 }
-)ns", 410001);
+)ns",
+              410001);
 }
 
 constexpr std::string_view kLoopReplayProgram = R"ns(
@@ -6047,7 +6262,8 @@ void testLoopOperandResume(TestContext& tests, const std::filesystem::path& root
         return v * 1000 + Calls;
     }
 }
-)ns", 4101);
+)ns",
+              4101);
     expectRun(tests, root, "F117LoopIterations", std::string(kLoopReplayProgram) + R"ns(
     public static async int Main()
     {
@@ -6056,7 +6272,8 @@ void testLoopOperandResume(TestContext& tests, const std::filesystem::path& root
         return v * 1000 + Calls;
     }
 }
-)ns", 8102);
+)ns",
+              8102);
     expectRun(tests, root, "F117LoopRaii", std::string(kLoopReplayProgram) + R"ns(
     public static async int Main()
     {
@@ -6064,7 +6281,8 @@ void testLoopOperandResume(TestContext& tests, const std::filesystem::path& root
         return v * 10000 + Calls * 10 + Box.Freed;
     }
 }
-)ns", 71011);
+)ns",
+              71011);
     expectRun(tests, root, "F117LoopYield", R"ns(
 class Program
 {
@@ -6083,7 +6301,8 @@ class Program
         return total * 1000 + Calls;
     }
 }
-)ns", 14100);
+)ns",
+              14100);
     expectRun(tests, root, "F117LoopElement", std::string(kLoopReplayProgram) + R"ns(
     public static async int Main()
     {
@@ -6093,7 +6312,8 @@ class Program
         return values[1] * 10 + Calls;
     }
 }
-)ns", 41);
+)ns",
+              41);
 }
 
 constexpr std::string_view kParameterBoxPrelude = R"ns(
@@ -6119,38 +6339,50 @@ void testNewToOrdinaryParameterRejected(TestContext& tests, const std::filesyste
 {
     const std::string box(kParameterBoxPrelude);
     const std::string lost = "reaches no owner through the parameter 'b' of";
-    expectReject(tests, root, "F115Static", box + "class Program\n{\n"
-        "    public static int Use(Box b) { return b.V; }\n"
-        "    public static int Main() { return Use(new Box(3)); }\n}\n", lost);
-    expectReject(tests, root, "F115Escape", box + "class Program\n{\n"
-        "    public static Box Kept;\n"
-        "    public static int Keep(Box b) { Kept = b; return b.V; }\n"
-        "    public static int Main() { int v = Keep(new Box(3)); return Kept.V + v; }\n}\n", lost);
-    expectReject(tests, root, "F115SecondArgument", box + "class Program\n{\n"
-        "    public static int Use(int a, Box b) { return a + b.V; }\n"
-        "    public static int Main() { return Use(1, new Box(3)); }\n}\n", lost);
-    expectReject(tests, root, "F115Instance", box + "class Sink { public int Use(Box b) { return b.V; } }\n"
-        "class Program\n{\n"
-        "    public static int Main() { raii Sink s = new Sink(); return s.Use(new Box(3)); }\n}\n", lost);
-    expectReject(tests, root, "F115Virtual", box +
-        "class Sink { public virtual int Use(Box b) { return b.V; } }\nclass Program\n{\n"
-        "    public static int Main() { raii Sink s = new Sink(); return s.Use(new Box(3)); }\n}\n", lost);
-    expectReject(tests, root, "F115Delegate", box + "delegate int Work(Box b);\nclass Program\n{\n"
-        "    public static int Use(Box b) { return b.V; }\n"
-        "    public static int Main() { Work w = Use; return w(new Box(3)); }\n}\n",
-        "reaches no owner through the parameter 'b' of delegate 'Work'");
-    expectReject(tests, root, "F115Constructor", box +
-        "class Node { public Box Item; public Node(Box item) { Item = item; } }\nclass Program\n{\n"
-        "    public static int Main() { raii Node n = new Node(new Box(3)); return n.Item.V; }\n}\n",
-        "reaches no owner through the parameter 'item' of 'Node'");
-    expectReject(tests, root, "F115BaseInitializer", box +
-        "class Base { public int V; public Base(Box b) { V = b.V; } }\n"
-        "class Derived : Base { public Derived() : base(new Box(3)) { } }\nclass Program\n{\n"
-        "    public static int Main() { raii Derived d = new Derived(); return d.V; }\n}\n", lost);
-    expectReject(tests, root, "F115Borrowed", box + "class Program\n{\n"
-        "    public static int Use(borrowed Box b) { return b.V; }\n"
-        "    public static int Main() { return Use(new Box(3)); }\n}\n",
-        "borrowed parameter 'b' requires a checked owner or borrowed source");
+    expectReject(tests, root, "F115Static",
+                 box + "class Program\n{\n"
+                       "    public static int Use(Box b) { return b.V; }\n"
+                       "    public static int Main() { return Use(new Box(3)); }\n}\n",
+                 lost);
+    expectReject(tests, root, "F115Escape",
+                 box + "class Program\n{\n"
+                       "    public static Box Kept;\n"
+                       "    public static int Keep(Box b) { Kept = b; return b.V; }\n"
+                       "    public static int Main() { int v = Keep(new Box(3)); return Kept.V + v; }\n}\n",
+                 lost);
+    expectReject(tests, root, "F115SecondArgument",
+                 box + "class Program\n{\n"
+                       "    public static int Use(int a, Box b) { return a + b.V; }\n"
+                       "    public static int Main() { return Use(1, new Box(3)); }\n}\n",
+                 lost);
+    expectReject(tests, root, "F115Instance",
+                 box + "class Sink { public int Use(Box b) { return b.V; } }\n"
+                       "class Program\n{\n"
+                       "    public static int Main() { raii Sink s = new Sink(); return s.Use(new Box(3)); }\n}\n",
+                 lost);
+    expectReject(tests, root, "F115Virtual",
+                 box + "class Sink { public virtual int Use(Box b) { return b.V; } }\nclass Program\n{\n"
+                       "    public static int Main() { raii Sink s = new Sink(); return s.Use(new Box(3)); }\n}\n",
+                 lost);
+    expectReject(tests, root, "F115Delegate",
+                 box + "delegate int Work(Box b);\nclass Program\n{\n"
+                       "    public static int Use(Box b) { return b.V; }\n"
+                       "    public static int Main() { Work w = Use; return w(new Box(3)); }\n}\n",
+                 "reaches no owner through the parameter 'b' of delegate 'Work'");
+    expectReject(tests, root, "F115Constructor",
+                 box + "class Node { public Box Item; public Node(Box item) { Item = item; } }\nclass Program\n{\n"
+                       "    public static int Main() { raii Node n = new Node(new Box(3)); return n.Item.V; }\n}\n",
+                 "reaches no owner through the parameter 'item' of 'Node'");
+    expectReject(tests, root, "F115BaseInitializer",
+                 box + "class Base { public int V; public Base(Box b) { V = b.V; } }\n"
+                       "class Derived : Base { public Derived() : base(new Box(3)) { } }\nclass Program\n{\n"
+                       "    public static int Main() { raii Derived d = new Derived(); return d.V; }\n}\n",
+                 lost);
+    expectReject(tests, root, "F115Borrowed",
+                 box + "class Program\n{\n"
+                       "    public static int Use(borrowed Box b) { return b.V; }\n"
+                       "    public static int Main() { return Use(new Box(3)); }\n}\n",
+                 "borrowed parameter 'b' requires a checked owner or borrowed source");
 }
 
 /// EN: C-01, item 115. The owning alternatives compile and destroy the object exactly once: an
@@ -6164,34 +6396,44 @@ void testNewToOrdinaryParameterRejected(TestContext& tests, const std::filesyste
 void testNewToOwnedParameterAccepted(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string box(kParameterBoxPrelude);
-    expectRun(tests, root, "F115OwnedParameter", box + "class Program\n{\n"
-        "    public static int Take(owned Box b) { return b.V; }\n"
-        "    public static int Main() { int v = Take(new Box(3)); return v * 10 + Box.Freed; }\n}\n", 31);
-    expectRun(tests, root, "F115OwnedDelegate", box + "delegate int Take(owned Box b);\nclass Program\n{\n"
-        "    public static int T(owned Box b) { return b.V; }\n"
-        "    public static int Main() { Take t = T; int v = t(new Box(3)); return v * 10 + Box.Freed; }\n}\n",
-        31);
-    expectRun(tests, root, "F115OwnedField", box +
-        "class Node { public owned Box Item; public Node(owned Box item) { Item = move(item); } }\n"
-        "class Program\n{\n    public static int Main()\n    {\n        int v = 0;\n"
-        "        { raii Node n = new Node(new Box(3)); v = n.Item.V; }\n"
-        "        return v * 10 + Box.Freed;\n    }\n}\n", 31);
-    expectRun(tests, root, "F115OwnedBaseField", box +
-        "class Base { public owned Box Item; public Base(owned Box b) { Item = move(b); } }\n"
-        "class Derived : Base { public Derived() : base(new Box(3)) { } }\n"
-        "class Program\n{\n    public static int Main()\n    {\n        int v = 0;\n"
-        "        { raii Derived d = new Derived(); v = d.Item.V; }\n"
-        "        return v * 10 + Box.Freed;\n    }\n}\n", 31);
-    expectRun(tests, root, "F115LentOrdinary", box + "class Program\n{\n"
-        "    public static int Use(Box b) { return b.V; }\n"
-        "    public static int Main()\n    {\n        int v = 0;\n"
-        "        { raii Box b = new Box(3); v = Use(b); }\n"
-        "        return v * 10 + Box.Freed;\n    }\n}\n", 31);
-    expectRun(tests, root, "F115LentBorrowed", box + "class Program\n{\n"
-        "    public static int Use(borrowed Box b) { return b.V; }\n"
-        "    public static int Main()\n    {\n        int v = 0;\n"
-        "        { raii Box b = new Box(3); v = Use(b); }\n"
-        "        return v * 10 + Box.Freed;\n    }\n}\n", 31);
+    expectRun(tests, root, "F115OwnedParameter",
+              box + "class Program\n{\n"
+                    "    public static int Take(owned Box b) { return b.V; }\n"
+                    "    public static int Main() { int v = Take(new Box(3)); return v * 10 + Box.Freed; }\n}\n",
+              31);
+    expectRun(tests, root, "F115OwnedDelegate",
+              box +
+                  "delegate int Take(owned Box b);\nclass Program\n{\n"
+                  "    public static int T(owned Box b) { return b.V; }\n"
+                  "    public static int Main() { Take t = T; int v = t(new Box(3)); return v * 10 + Box.Freed; }\n}\n",
+              31);
+    expectRun(tests, root, "F115OwnedField",
+              box + "class Node { public owned Box Item; public Node(owned Box item) { Item = move(item); } }\n"
+                    "class Program\n{\n    public static int Main()\n    {\n        int v = 0;\n"
+                    "        { raii Node n = new Node(new Box(3)); v = n.Item.V; }\n"
+                    "        return v * 10 + Box.Freed;\n    }\n}\n",
+              31);
+    expectRun(tests, root, "F115OwnedBaseField",
+              box + "class Base { public owned Box Item; public Base(owned Box b) { Item = move(b); } }\n"
+                    "class Derived : Base { public Derived() : base(new Box(3)) { } }\n"
+                    "class Program\n{\n    public static int Main()\n    {\n        int v = 0;\n"
+                    "        { raii Derived d = new Derived(); v = d.Item.V; }\n"
+                    "        return v * 10 + Box.Freed;\n    }\n}\n",
+              31);
+    expectRun(tests, root, "F115LentOrdinary",
+              box + "class Program\n{\n"
+                    "    public static int Use(Box b) { return b.V; }\n"
+                    "    public static int Main()\n    {\n        int v = 0;\n"
+                    "        { raii Box b = new Box(3); v = Use(b); }\n"
+                    "        return v * 10 + Box.Freed;\n    }\n}\n",
+              31);
+    expectRun(tests, root, "F115LentBorrowed",
+              box + "class Program\n{\n"
+                    "    public static int Use(borrowed Box b) { return b.V; }\n"
+                    "    public static int Main()\n    {\n        int v = 0;\n"
+                    "        { raii Box b = new Box(3); v = Use(b); }\n"
+                    "        return v * 10 + Box.Freed;\n    }\n}\n",
+              31);
 }
 
 /// EN: C-01, item 115a. `return new T()` from a callable whose return type is not owned reaches no owner and
@@ -6201,15 +6443,18 @@ void testNewToOwnedParameterAccepted(TestContext& tests, const std::filesystem::
 void testNewToNonOwnedReturn(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string box(kParameterBoxPrelude);
-    expectReject(tests, root, "F115aReturn", box + "class Program\n{\n"
-        "    public static Box Make() { return new Box(3); }\n"
-        "    public static int Main() { return 0; }\n}\n",
-        "reaches no owner through the return of 'Make', whose return type is not owned");
-    expectRun(tests, root, "F115aOwnedReturn", box + "class Program\n{\n"
-        "    public static owned Box Make() { return new Box(3); }\n"
-        "    public static int Main()\n    {\n        int v = 0;\n"
-        "        { raii Box b = Make(); v = b.V; }\n"
-        "        return v * 10 + Box.Freed;\n    }\n}\n", 31);
+    expectReject(tests, root, "F115aReturn",
+                 box + "class Program\n{\n"
+                       "    public static Box Make() { return new Box(3); }\n"
+                       "    public static int Main() { return 0; }\n}\n",
+                 "reaches no owner through the return of 'Make', whose return type is not owned");
+    expectRun(tests, root, "F115aOwnedReturn",
+              box + "class Program\n{\n"
+                    "    public static owned Box Make() { return new Box(3); }\n"
+                    "    public static int Main()\n    {\n        int v = 0;\n"
+                    "        { raii Box b = Make(); v = b.V; }\n"
+                    "        return v * 10 + Box.Freed;\n    }\n}\n",
+              31);
 }
 
 /// EN: C-01, item 115b. `new T()` as the initializer of an instance field that is not owned reaches no owner
@@ -6219,14 +6464,17 @@ void testNewToNonOwnedReturn(TestContext& tests, const std::filesystem::path& ro
 void testNewToNonOwnedField(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string box(kParameterBoxPrelude);
-    expectReject(tests, root, "F115bField", box + "class Holder { public Box Item = new Box(3); }\n"
-        "class Program\n{\n"
-        "    public static int Main() { raii Holder h = new Holder(); return h.Item.V; }\n}\n",
-        "reaches no owner through the field 'Item', which is not owned");
-    expectRun(tests, root, "F115bOwnedField", box + "class Holder { public owned Box Item = new Box(3); }\n"
-        "class Program\n{\n    public static int Main()\n    {\n        int v = 0;\n"
-        "        { raii Holder h = new Holder(); v = h.Item.V; }\n"
-        "        return v * 10 + Box.Freed;\n    }\n}\n", 31);
+    expectReject(tests, root, "F115bField",
+                 box + "class Holder { public Box Item = new Box(3); }\n"
+                       "class Program\n{\n"
+                       "    public static int Main() { raii Holder h = new Holder(); return h.Item.V; }\n}\n",
+                 "reaches no owner through the field 'Item', which is not owned");
+    expectRun(tests, root, "F115bOwnedField",
+              box + "class Holder { public owned Box Item = new Box(3); }\n"
+                    "class Program\n{\n    public static int Main()\n    {\n        int v = 0;\n"
+                    "        { raii Holder h = new Holder(); v = h.Item.V; }\n"
+                    "        return v * 10 + Box.Freed;\n    }\n}\n",
+              31);
 }
 
 constexpr std::string_view kTransferPrelude = R"ns(
@@ -6268,30 +6516,40 @@ void testOwnedArgumentTransfer(TestContext& tests, const std::filesystem::path& 
     const std::string caught = "        catch (Boom b) { }\n        return Box.Made * 10 + Box.Freed;\n    }\n}\n";
     const std::string opening = "    public static int Main()\n    {\n        try { ";
     expectRun(tests, root, "F118New", program + opening + "Take(new Box(1), Fail()); }\n" + caught, 11);
-    expectRun(tests, root, "F118Move", program + opening +
-        "raii Box a = new Box(1); Take(move(a), Fail()); }\n" + caught, 11);
+    expectRun(tests, root, "F118Move",
+              program + opening + "raii Box a = new Box(1); Take(move(a), Fail()); }\n" + caught, 11);
     expectRun(tests, root, "F118Return", program + opening + "Take(Make(), Fail()); }\n" + caught, 11);
-    expectRun(tests, root, "F118TwoOwned", program + opening + "Take2(new Box(1), new Box(2), Fail()); }\n" +
-        caught, 22);
-    expectRun(tests, root, "F118Delegate", std::string(kTransferPrelude) +
-        "delegate int Work(owned Box b, int x);\n" + std::string(kTransferProgram) + opening +
-        "Work w = Take; w(new Box(1), Fail()); }\n" + caught, 11);
-    expectRun(tests, root, "F118Constructor", std::string(kTransferPrelude) +
-        "class Holder { public owned Box Item; public Holder(owned Box b, int x) { Item = move(b); } }\n" +
-        std::string(kTransferProgram) + opening + "raii Holder h = new Holder(new Box(1), Fail()); }\n" + caught, 11);
-    expectRun(tests, root, "F118Base", std::string(kTransferPrelude) +
-        "class Base { public owned Box Item; public Base(owned Box b, int x) { Item = move(b); } }\n"
-        "class Derived : Base { public Derived() throws Boom : base(new Box(1), Program.Fail()) { } }\n" +
-        std::string(kTransferProgram) + opening + "raii Derived d = new Derived(); }\n" + caught, 11);
-    expectRun(tests, root, "F118AfterAwait", program +
-        "    public static async int G() { yield; return 4; }\n"
-        "    public static int FailWith(int x) throws Boom { throw new Boom(\"x\"); }\n"
-        "    public static async int Main()\n    {\n        try { int r = Take(new Box(1), FailWith(await G())); }\n" +
-        caught, 11);
-    expectRun(tests, root, "F118Completes", program +
-        "    public static async int G() { yield; return 4; }\n"
-        "    public static async int Main()\n    {\n        int r = Take(new Box(1), await G());\n"
-        "        return r * 100 + Box.Made * 10 + Box.Freed;\n    }\n}\n", 511);
+    expectRun(tests, root, "F118TwoOwned", program + opening + "Take2(new Box(1), new Box(2), Fail()); }\n" + caught,
+              22);
+    expectRun(tests, root, "F118Delegate",
+              std::string(kTransferPrelude) + "delegate int Work(owned Box b, int x);\n" +
+                  std::string(kTransferProgram) + opening + "Work w = Take; w(new Box(1), Fail()); }\n" + caught,
+              11);
+    expectRun(tests, root, "F118Constructor",
+              std::string(kTransferPrelude) +
+                  "class Holder { public owned Box Item; public Holder(owned Box b, int x) { Item = move(b); } }\n" +
+                  std::string(kTransferProgram) + opening + "raii Holder h = new Holder(new Box(1), Fail()); }\n" +
+                  caught,
+              11);
+    expectRun(tests, root, "F118Base",
+              std::string(kTransferPrelude) +
+                  "class Base { public owned Box Item; public Base(owned Box b, int x) { Item = move(b); } }\n"
+                  "class Derived : Base { public Derived() throws Boom : base(new Box(1), Program.Fail()) { } }\n" +
+                  std::string(kTransferProgram) + opening + "raii Derived d = new Derived(); }\n" + caught,
+              11);
+    expectRun(tests, root, "F118AfterAwait",
+              program +
+                  "    public static async int G() { yield; return 4; }\n"
+                  "    public static int FailWith(int x) throws Boom { throw new Boom(\"x\"); }\n"
+                  "    public static async int Main()\n    {\n        try { int r = Take(new Box(1), FailWith(await "
+                  "G())); }\n" +
+                  caught,
+              11);
+    expectRun(tests, root, "F118Completes",
+              program + "    public static async int G() { yield; return 4; }\n"
+                        "    public static async int Main()\n    {\n        int r = Take(new Box(1), await G());\n"
+                        "        return r * 100 + Box.Made * 10 + Box.Freed;\n    }\n}\n",
+              511);
 }
 
 /// EN: Item 121. `delete p` of an owned class parameter consumes it: the object is destroyed once, also
@@ -6305,29 +6563,43 @@ void testOwnedArgumentTransfer(TestContext& tests, const std::filesystem::path& 
 void testDeleteOwnedParameter(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string prelude(kTransferPrelude);
-    expectRun(tests, root, "F121Delete", prelude + "class Program\n{\n"
-        "    private static void Eat(owned Box b) { delete b; }\n"
-        "    private static bool EatIf(owned Box b, bool now) { if (now) { delete b; return false; } return true; }\n"
-        "    public static int Main()\n    {\n"
-        "        Eat(new Box(1));\n        EatIf(new Box(2), true);\n        EatIf(new Box(3), false);\n"
-        "        return Box.Made * 10 + Box.Freed;\n    }\n}\n", 33);
-    expectReject(tests, root, "F121DeleteThenRead", prelude + "class Program\n{\n"
-        "    private static int Eat(owned Box b) { delete b; return b.V; }\n"
-        "    public static int Main() { return Eat(new Box(1)); }\n}\n", "'b'");
-    expectReject(tests, root, "F121DeleteTwice", prelude + "class Program\n{\n"
-        "    private static void Eat(owned Box b) { delete b; delete b; }\n"
-        "    public static int Main() { Eat(new Box(1)); return 0; }\n}\n", "'b'");
+    expectRun(tests, root, "F121Delete",
+              prelude +
+                  "class Program\n{\n"
+                  "    private static void Eat(owned Box b) { delete b; }\n"
+                  "    private static bool EatIf(owned Box b, bool now) { if (now) { delete b; return false; } return "
+                  "true; }\n"
+                  "    public static int Main()\n    {\n"
+                  "        Eat(new Box(1));\n        EatIf(new Box(2), true);\n        EatIf(new Box(3), false);\n"
+                  "        return Box.Made * 10 + Box.Freed;\n    }\n}\n",
+              33);
+    expectReject(tests, root, "F121DeleteThenRead",
+                 prelude + "class Program\n{\n"
+                           "    private static int Eat(owned Box b) { delete b; return b.V; }\n"
+                           "    public static int Main() { return Eat(new Box(1)); }\n}\n",
+                 "'b'");
+    expectReject(tests, root, "F121DeleteTwice",
+                 prelude + "class Program\n{\n"
+                           "    private static void Eat(owned Box b) { delete b; delete b; }\n"
+                           "    public static int Main() { Eat(new Box(1)); return 0; }\n}\n",
+                 "'b'");
     const std::string collections = "using NativeSharp.Core.Collections.Generic;\n" + prelude;
-    expectRun(tests, root, "F121DictionaryTryAdd", collections + "class Program\n{\n"
-        "    public static int Main()\n    {\n        int added = 0;\n        {\n"
-        "            raii Dictionary<int, Box> d = new Dictionary<int, Box>();\n"
-        "            d.AddOrUpdate(1, new Box(1));\n            if (d.TryAdd(1, new Box(2))) added = 1;\n"
-        "        }\n        return added * 100 + Box.Made * 10 + Box.Freed;\n    }\n}\n", 22, true);
-    expectRun(tests, root, "F121SortedListTryAdd", collections + "class Program\n{\n"
-        "    public static int Main()\n    {\n        int added = 0;\n        {\n"
-        "            raii SortedList<int, Box> s = new SortedList<int, Box>();\n"
-        "            s.AddOrUpdate(1, new Box(1));\n            if (s.TryAdd(1, new Box(2))) added = 1;\n"
-        "        }\n        return added * 100 + Box.Made * 10 + Box.Freed;\n    }\n}\n", 22, true);
+    expectRun(tests, root, "F121DictionaryTryAdd",
+              collections +
+                  "class Program\n{\n"
+                  "    public static int Main()\n    {\n        int added = 0;\n        {\n"
+                  "            raii Dictionary<int, Box> d = new Dictionary<int, Box>();\n"
+                  "            d.AddOrUpdate(1, new Box(1));\n            if (d.TryAdd(1, new Box(2))) added = 1;\n"
+                  "        }\n        return added * 100 + Box.Made * 10 + Box.Freed;\n    }\n}\n",
+              22, true);
+    expectRun(tests, root, "F121SortedListTryAdd",
+              collections +
+                  "class Program\n{\n"
+                  "    public static int Main()\n    {\n        int added = 0;\n        {\n"
+                  "            raii SortedList<int, Box> s = new SortedList<int, Box>();\n"
+                  "            s.AddOrUpdate(1, new Box(1));\n            if (s.TryAdd(1, new Box(2))) added = 1;\n"
+                  "        }\n        return added * 100 + Box.Made * 10 + Box.Freed;\n    }\n}\n",
+              22, true);
 }
 
 /// EN: Item 130 (F2). A local `T[]` declared without owned/raii stores references it does not own:
@@ -6344,28 +6616,44 @@ void testPlainArrayDelete(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string collections = "using NativeSharp.Core.Collections.Generic;\n" + std::string(kTransferPrelude);
     const std::string tail = "        }\n        return v * 100 + Box.Made * 10 + Box.Freed;\n    }\n}\n";
-    expectRun(tests, root, "F130TryGetValueArray", collections + "class Program\n{\n"
-        "    public static int Main()\n    {\n        int v = 0;\n        {\n"
-        "            raii Dictionary<int, Box> d = new Dictionary<int, Box>();\n"
-        "            d.AddOrUpdate(1, new Box(4));\n"
-        "            Box[] r = new Box[1];\n            if (d.TryGetValue(1, r)) delete[] r;\n"
-        "            v = d[1].V;\n" + tail, 411, true);
-    expectRun(tests, root, "F130TryPeekArray", collections + "class Program\n{\n"
-        "    public static int Main()\n    {\n        int v = 0;\n        {\n"
-        "            raii PriorityQueue<Box, int> q = new PriorityQueue<Box, int>();\n"
-        "            q.Enqueue(new Box(5), 1);\n            Box[] r = new Box[1];\n            int[] p = new int[1];\n"
-        "            if (q.TryPeek(r, p)) delete[] r;\n            delete[] p;\n"
-        "            try { v = q.Peek().V; } catch (InvalidOperationException e) { v = 9; }\n" + tail, 511, true);
-    expectRun(tests, root, "F130OwnedArrayDestroys", std::string(kTransferPrelude) + "class Program\n{\n"
-        "    public static int Main()\n    {\n        int v = 0;\n        {\n"
-        "            owned Box[] r = new Box[1];\n            raii Box b = new Box(6);\n"
-        "            r[0] = move(b);\n            v = r[0].V;\n            delete[] r;\n" + tail, 611);
-    expectRun(tests, root, "F130StructArrayDrops", std::string(kTransferPrelude) +
-        "struct Guard\n{\n    public int Id;\n    ~Guard() { Box.Freed = Box.Freed + 1; }\n}\n"
-        "class Program\n{\n    public static int Main()\n    {\n        int v = 0;\n        {\n"
-        "            Guard[] a = new Guard[2];\n            Guard g;\n            g.Id = 7;\n"
-        "            Box.Made = Box.Made + 1;\n            a[0] = move(g);\n            v = a[0].Id;\n"
-        "            delete[] a;\n" + tail, 711);
+    expectRun(tests, root, "F130TryGetValueArray",
+              collections +
+                  "class Program\n{\n"
+                  "    public static int Main()\n    {\n        int v = 0;\n        {\n"
+                  "            raii Dictionary<int, Box> d = new Dictionary<int, Box>();\n"
+                  "            d.AddOrUpdate(1, new Box(4));\n"
+                  "            Box[] r = new Box[1];\n            if (d.TryGetValue(1, r)) delete[] r;\n"
+                  "            v = d[1].V;\n" +
+                  tail,
+              411, true);
+    expectRun(tests, root, "F130TryPeekArray",
+              collections +
+                  "class Program\n{\n"
+                  "    public static int Main()\n    {\n        int v = 0;\n        {\n"
+                  "            raii PriorityQueue<Box, int> q = new PriorityQueue<Box, int>();\n"
+                  "            q.Enqueue(new Box(5), 1);\n            Box[] r = new Box[1];\n            int[] p = new "
+                  "int[1];\n"
+                  "            if (q.TryPeek(r, p)) delete[] r;\n            delete[] p;\n"
+                  "            try { v = q.Peek().V; } catch (InvalidOperationException e) { v = 9; }\n" +
+                  tail,
+              511, true);
+    expectRun(tests, root, "F130OwnedArrayDestroys",
+              std::string(kTransferPrelude) +
+                  "class Program\n{\n"
+                  "    public static int Main()\n    {\n        int v = 0;\n        {\n"
+                  "            owned Box[] r = new Box[1];\n            raii Box b = new Box(6);\n"
+                  "            r[0] = move(b);\n            v = r[0].V;\n            delete[] r;\n" +
+                  tail,
+              611);
+    expectRun(tests, root, "F130StructArrayDrops",
+              std::string(kTransferPrelude) +
+                  "struct Guard\n{\n    public int Id;\n    ~Guard() { Box.Freed = Box.Freed + 1; }\n}\n"
+                  "class Program\n{\n    public static int Main()\n    {\n        int v = 0;\n        {\n"
+                  "            Guard[] a = new Guard[2];\n            Guard g;\n            g.Id = 7;\n"
+                  "            Box.Made = Box.Made + 1;\n            a[0] = move(g);\n            v = a[0].Id;\n"
+                  "            delete[] a;\n" +
+                  tail,
+              711);
 }
 
 constexpr std::string_view kGenericMovePrelude = R"ns(
@@ -6407,27 +6695,43 @@ void testGenericMoveReferenceCopy(TestContext& tests, const std::filesystem::pat
     const std::string tail = "        }\n        return r * 100 + Box.Made * 10 + Box.Freed;\n    }\n}\n";
     const std::string opening =
         "class Program\n{\n    public static int Main()\n    {\n        int r = 0;\n        {\n";
-    expectRun(tests, root, "F130SortedSetClass", prelude + opening +
-        "            InComparison<Box> byValue = (in Box a, in Box b) => a.V - b.V;\n"
-        "            raii SortedSet<Box> s = new SortedSet<Box>(byValue);\n"
-        "            s.Add(new Box(1));\n            s.Add(new Box(2));\n            raii Box probe = new Box(2);\n"
-        "            if (s.Contains(probe)) r = r + 10;\n            if (s.Remove(probe)) r = r + 1;\n"
-        "            r = r * 10 + s.Count();\n" + tail, 11133, true);
-    expectRun(tests, root, "F130SortedSetStruct", prelude + opening +
-        "            raii SortedSet<Guard> s = new SortedSet<Guard>();\n"
-        "            s.Add(Make.G(1));\n            s.Add(Make.G(2));\n"
-        "            if (s.Contains(Make.G(2))) r = r + 10;\n            if (s.Remove(Make.G(2))) r = r + 1;\n"
-        "            r = r * 10 + s.Count();\n" + tail, 11144, true);
-    expectReject(tests, root, "F130GenericMoveToOwned", prelude +
-        "class Shelf<T>\n{\n    public void Keep(T value) { Take(move(value)); }\n"
-        "    private void Take(owned T item) { }\n}\n" + opening +
-        "            raii Shelf<Box> shelf = new Shelf<Box>();\n            raii Box b = new Box(1);\n"
-        "            shelf.Keep(b);\n" + tail, "owned parameter", true);
-    expectReject(tests, root, "F130TemplateClassMove", prelude +
-        "class Wrap<T>\n{\n    public int Use(Box b) { return Peek(move(b)); }\n"
-        "    private int Peek(Box x) { return x.V; }\n}\n" + opening +
-        "            raii Wrap<int> w = new Wrap<int>();\n            raii Box b = new Box(1);\n"
-        "            r = w.Use(b);\n" + tail, "move(...) source must be a RAII local or owned parameter", true);
+    expectRun(
+        tests, root, "F130SortedSetClass",
+        prelude + opening +
+            "            InComparison<Box> byValue = (in Box a, in Box b) => a.V - b.V;\n"
+            "            raii SortedSet<Box> s = new SortedSet<Box>(byValue);\n"
+            "            s.Add(new Box(1));\n            s.Add(new Box(2));\n            raii Box probe = new Box(2);\n"
+            "            if (s.Contains(probe)) r = r + 10;\n            if (s.Remove(probe)) r = r + 1;\n"
+            "            r = r * 10 + s.Count();\n" +
+            tail,
+        11133, true);
+    expectRun(
+        tests, root, "F130SortedSetStruct",
+        prelude + opening +
+            "            raii SortedSet<Guard> s = new SortedSet<Guard>();\n"
+            "            s.Add(Make.G(1));\n            s.Add(Make.G(2));\n"
+            "            if (s.Contains(Make.G(2))) r = r + 10;\n            if (s.Remove(Make.G(2))) r = r + 1;\n"
+            "            r = r * 10 + s.Count();\n" +
+            tail,
+        11144, true);
+    expectReject(tests, root, "F130GenericMoveToOwned",
+                 prelude +
+                     "class Shelf<T>\n{\n    public void Keep(T value) { Take(move(value)); }\n"
+                     "    private void Take(owned T item) { }\n}\n" +
+                     opening +
+                     "            raii Shelf<Box> shelf = new Shelf<Box>();\n            raii Box b = new Box(1);\n"
+                     "            shelf.Keep(b);\n" +
+                     tail,
+                 "owned parameter", true);
+    expectReject(tests, root, "F130TemplateClassMove",
+                 prelude +
+                     "class Wrap<T>\n{\n    public int Use(Box b) { return Peek(move(b)); }\n"
+                     "    private int Peek(Box x) { return x.V; }\n}\n" +
+                     opening +
+                     "            raii Wrap<int> w = new Wrap<int>();\n            raii Box b = new Box(1);\n"
+                     "            r = w.Use(b);\n" +
+                     tail,
+                 "move(...) source must be a RAII local or owned parameter", true);
 }
 
 constexpr std::string_view kImportPrelude = R"ns(
@@ -6487,18 +6791,27 @@ void testImportedCArgumentTrivial(TestContext& tests, const std::filesystem::pat
 {
     const std::string prelude(kImportPrelude);
     const std::string opening = "class Program\n{\n    public static int Main()\n    {\n";
-    expectRun(tests, root, "F130bTrivialStruct", prelude + opening +
-        "        Code c;\n        c.V = 7;\n        Native.SetLastError(c);\n"
-        "        return Native.GetLastError();\n    }\n}\n", 7);
-    expectRun(tests, root, "F130bPointerToGuard", prelude + opening +
-        "        Guard g;\n        g.V = 3;\n        int length = NativePointer.lstrlenA(&g);\n"
-        "        return length * 10 + g.V;\n    }\n}\n", 13);
-    expectReject(tests, root, "F130bGuardByValue", prelude + opening +
-        "        Guard g;\n        g.V = 3;\n        NativeGuard.Sleep(move(g));\n"
-        "        return 0;\n    }\n}\n", "native code cannot run its destructor");
-    expectReject(tests, root, "F130bOwnedFieldByValue", prelude + opening +
-        "        Holder h;\n        h.V = 1;\n        h.B = new Box(1);\n        NativeHolder.SetErrorMode(move(h));\n"
-        "        return 0;\n    }\n}\n", "release its owned fields");
+    expectRun(tests, root, "F130bTrivialStruct",
+              prelude + opening +
+                  "        Code c;\n        c.V = 7;\n        Native.SetLastError(c);\n"
+                  "        return Native.GetLastError();\n    }\n}\n",
+              7);
+    expectRun(tests, root, "F130bPointerToGuard",
+              prelude + opening +
+                  "        Guard g;\n        g.V = 3;\n        int length = NativePointer.lstrlenA(&g);\n"
+                  "        return length * 10 + g.V;\n    }\n}\n",
+              13);
+    expectReject(tests, root, "F130bGuardByValue",
+                 prelude + opening +
+                     "        Guard g;\n        g.V = 3;\n        NativeGuard.Sleep(move(g));\n"
+                     "        return 0;\n    }\n}\n",
+                 "native code cannot run its destructor");
+    expectReject(tests, root, "F130bOwnedFieldByValue",
+                 prelude + opening +
+                     "        Holder h;\n        h.V = 1;\n        h.B = new Box(1);\n        "
+                     "NativeHolder.SetErrorMode(move(h));\n"
+                     "        return 0;\n    }\n}\n",
+                 "release its owned fields");
 }
 
 constexpr std::string_view kTemporaryReceiverPrelude = R"ns(
@@ -6526,22 +6839,27 @@ void testReceiverTemporariesUntilFullExpression(TestContext& tests, const std::f
 {
     const std::string prelude(kTemporaryReceiverPrelude);
     const std::string opening = "    public static int Main()\n    {\n";
-    expectRun(tests, root, "F131aBorrowedRead", prelude + opening +
-        "        int n = Make(1).Name.Length + Make(2).Name.Length;\n"
-        "        return n * 100 + Log.Value;\n    }\n}\n", 621);
-    expectRun(tests, root, "F131aNewOwnerChain", prelude + opening +
-        "        int v = Make(3).Next().Id;\n        return v * 100 + Log.Value;\n    }\n}\n", 443);
-    expectRun(tests, root, "F131aFieldStore", prelude + opening +
-        "        Make(9).Id = 12;\n        return Log.Value;\n    }\n}\n", 12);
-    expectReject(tests, root, "F131aStoredBorrow", prelude + opening +
-        "        string s = Make(3).Name;\n        return s.Length;\n    }\n}\n",
-        "destroyed at the end of the full expression");
-    expectReject(tests, root, "F131aAssignedBorrow", prelude + opening +
-        "        string s = \"\";\n        s = Make(3).Name;\n        return s.Length;\n    }\n}\n",
-        "destroyed at the end of the full expression");
-    expectReject(tests, root, "F131aReturnedBorrow", prelude +
-        "    private static string Read() { return Make(3).Name; }\n" + opening +
-        "        return Read().Length;\n    }\n}\n", "destroyed at the end of the full expression");
+    expectRun(tests, root, "F131aBorrowedRead",
+              prelude + opening +
+                  "        int n = Make(1).Name.Length + Make(2).Name.Length;\n"
+                  "        return n * 100 + Log.Value;\n    }\n}\n",
+              621);
+    expectRun(tests, root, "F131aNewOwnerChain",
+              prelude + opening + "        int v = Make(3).Next().Id;\n        return v * 100 + Log.Value;\n    }\n}\n",
+              443);
+    expectRun(tests, root, "F131aFieldStore",
+              prelude + opening + "        Make(9).Id = 12;\n        return Log.Value;\n    }\n}\n", 12);
+    expectReject(tests, root, "F131aStoredBorrow",
+                 prelude + opening + "        string s = Make(3).Name;\n        return s.Length;\n    }\n}\n",
+                 "destroyed at the end of the full expression");
+    expectReject(tests, root, "F131aAssignedBorrow",
+                 prelude + opening +
+                     "        string s = \"\";\n        s = Make(3).Name;\n        return s.Length;\n    }\n}\n",
+                 "destroyed at the end of the full expression");
+    expectReject(tests, root, "F131aReturnedBorrow",
+                 prelude + "    private static string Read() { return Make(3).Name; }\n" + opening +
+                     "        return Read().Length;\n    }\n}\n",
+                 "destroyed at the end of the full expression");
 }
 
 /// EN: Item 131b. `(new Box(5)).Get()` calls a method on an object that no owner holds; it is rejected with
@@ -6555,11 +6873,14 @@ void testNewCallReceiver(TestContext& tests, const std::filesystem::path& root)
         "class Box\n{\n    public int Id;\n    public Box(int id) { Id = id; }\n"
         "    public int Get() { return Id; }\n    ~Box() { Log.Value = Log.Value * 10 + Id; }\n}\n"
         "class Program\n{\n    public static int Main()\n    {\n";
-    expectReject(tests, root, "F131bNewReceiver", prelude +
-        "        int v = (new Box(5)).Get();\n        return v;\n    }\n}\n", "through the receiver of 'Get'");
-    expectRun(tests, root, "F131bOwnerReceiver", prelude +
-        "        int v = 0;\n        {\n            raii Box b = new Box(5);\n            v = b.Get();\n"
-        "        }\n        return v * 10 + Log.Value;\n    }\n}\n", 55);
+    expectReject(tests, root, "F131bNewReceiver",
+                 prelude + "        int v = (new Box(5)).Get();\n        return v;\n    }\n}\n",
+                 "through the receiver of 'Get'");
+    expectRun(tests, root, "F131bOwnerReceiver",
+              prelude +
+                  "        int v = 0;\n        {\n            raii Box b = new Box(5);\n            v = b.Get();\n"
+                  "        }\n        return v * 10 + Log.Value;\n    }\n}\n",
+              55);
 }
 
 constexpr std::string_view kTemporaryProvenancePrelude = R"ns(
@@ -6593,44 +6914,74 @@ void testTemporaryProvenance(TestContext& tests, const std::filesystem::path& ro
     const std::string opening = "    public static int Main()\n    {\n";
     const std::string closing = "    }\n}\n";
     const std::string rejected = "destroyed at the end of the full expression";
-    expectRun(tests, root, "F135CondPlain", prelude + opening +
-        "        bool c = true;\n        int n = (c ? Make(3).Name : Make(4).Name).Length;\n"
-        "        return n * 100 + Log.Value;\n" + closing, 303);
-    expectRun(tests, root, "F135CondUntaken", prelude + opening +
-        "        bool c = false;\n        int n = (c ? Make(3).Name : \"xy\").Length;\n"
-        "        return n * 100 + Log.Value;\n" + closing, 200);
-    expectRun(tests, root, "F135CoalesceUntaken", prelude + opening +
-        "        string t = \"ab\";\n        int n = (t ?? Make(9).Name).Length;\n"
-        "        return n * 100 + Log.Value;\n" + closing, 200);
-    expectRun(tests, root, "F135GetterAndMethod", prelude + opening +
-        "        int n = Make(5).Title.Length + Make(6).GetName().Length + Id(Make(7).Name).Length;\n"
-        "        return n * 1000 + Log.Value;\n" + closing, 9765);
-    expectRun(tests, root, "F135NewObject", prelude + opening +
-        "        int v = (new Box(5)).Id + (new Box(8)).Name.Length;\n"
-        "        return v * 100 + Log.Value;\n" + closing, 885);
-    expectRun(tests, root, "F135NewOwnerAndValue", prelude + opening +
-        "        raii string s = Make(2).Name + \"!\";\n        int v = Make(4).Id;\n"
-        "        return s.Length * 1000 + v * 100 + Log.Value;\n" + closing, 4424);
-    expectRun(tests, root, "F135Loop", prelude + opening +
-        "        int total = 0;\n        for (int i = 0; i < 3; i++)\n        {\n"
-        "            total = total + (i == 1 ? Make(i).Name : \"xy\").Length;\n        }\n"
-        "        return total * 100 + Log.Value;\n" + closing, 701);
-    expectReject(tests, root, "F135CondStored", prelude + opening +
-        "        bool c = true;\n        string s = c ? Make(3).Name : \"x\";\n        return s.Length;\n" +
-        closing, rejected);
-    expectReject(tests, root, "F135CoalesceStored", prelude + opening +
-        "        string s = Make(1).Name ?? \"x\";\n        return s.Length;\n" + closing, rejected);
-    expectReject(tests, root, "F135GetterStored", prelude + opening +
-        "        string s = Make(5).Title;\n        return s.Length;\n" + closing, rejected);
-    expectReject(tests, root, "F135MethodStored", prelude + opening +
-        "        string s = Make(6).GetName();\n        return s.Length;\n" + closing, rejected);
-    expectReject(tests, root, "F135ArgumentStored", prelude + opening +
-        "        string s = Id(Make(7).Name);\n        return s.Length;\n" + closing, rejected);
-    expectReject(tests, root, "F135NewStored", prelude + opening +
-        "        string s = (new Box(5)).Name;\n        return s.Length;\n" + closing, rejected);
-    expectReject(tests, root, "F135CondReturned", prelude +
-        "    private static string R(bool c) { return c ? Make(1).Name : \"x\"; }\n" + opening +
-        "        return R(true).Length;\n" + closing, rejected);
+    expectRun(tests, root, "F135CondPlain",
+              prelude + opening +
+                  "        bool c = true;\n        int n = (c ? Make(3).Name : Make(4).Name).Length;\n"
+                  "        return n * 100 + Log.Value;\n" +
+                  closing,
+              303);
+    expectRun(tests, root, "F135CondUntaken",
+              prelude + opening +
+                  "        bool c = false;\n        int n = (c ? Make(3).Name : \"xy\").Length;\n"
+                  "        return n * 100 + Log.Value;\n" +
+                  closing,
+              200);
+    expectRun(tests, root, "F135CoalesceUntaken",
+              prelude + opening +
+                  "        string t = \"ab\";\n        int n = (t ?? Make(9).Name).Length;\n"
+                  "        return n * 100 + Log.Value;\n" +
+                  closing,
+              200);
+    expectRun(tests, root, "F135GetterAndMethod",
+              prelude + opening +
+                  "        int n = Make(5).Title.Length + Make(6).GetName().Length + Id(Make(7).Name).Length;\n"
+                  "        return n * 1000 + Log.Value;\n" +
+                  closing,
+              9765);
+    expectRun(tests, root, "F135NewObject",
+              prelude + opening +
+                  "        int v = (new Box(5)).Id + (new Box(8)).Name.Length;\n"
+                  "        return v * 100 + Log.Value;\n" +
+                  closing,
+              885);
+    expectRun(tests, root, "F135NewOwnerAndValue",
+              prelude + opening +
+                  "        raii string s = Make(2).Name + \"!\";\n        int v = Make(4).Id;\n"
+                  "        return s.Length * 1000 + v * 100 + Log.Value;\n" +
+                  closing,
+              4424);
+    expectRun(tests, root, "F135Loop",
+              prelude + opening +
+                  "        int total = 0;\n        for (int i = 0; i < 3; i++)\n        {\n"
+                  "            total = total + (i == 1 ? Make(i).Name : \"xy\").Length;\n        }\n"
+                  "        return total * 100 + Log.Value;\n" +
+                  closing,
+              701);
+    expectReject(
+        tests, root, "F135CondStored",
+        prelude + opening +
+            "        bool c = true;\n        string s = c ? Make(3).Name : \"x\";\n        return s.Length;\n" +
+            closing,
+        rejected);
+    expectReject(tests, root, "F135CoalesceStored",
+                 prelude + opening + "        string s = Make(1).Name ?? \"x\";\n        return s.Length;\n" + closing,
+                 rejected);
+    expectReject(tests, root, "F135GetterStored",
+                 prelude + opening + "        string s = Make(5).Title;\n        return s.Length;\n" + closing,
+                 rejected);
+    expectReject(tests, root, "F135MethodStored",
+                 prelude + opening + "        string s = Make(6).GetName();\n        return s.Length;\n" + closing,
+                 rejected);
+    expectReject(tests, root, "F135ArgumentStored",
+                 prelude + opening + "        string s = Id(Make(7).Name);\n        return s.Length;\n" + closing,
+                 rejected);
+    expectReject(tests, root, "F135NewStored",
+                 prelude + opening + "        string s = (new Box(5)).Name;\n        return s.Length;\n" + closing,
+                 rejected);
+    expectReject(tests, root, "F135CondReturned",
+                 prelude + "    private static string R(bool c) { return c ? Make(1).Name : \"x\"; }\n" + opening +
+                     "        return R(true).Length;\n" + closing,
+                 rejected);
 }
 
 constexpr std::string_view kLentArgumentPrelude = R"ns(
@@ -6667,28 +7018,34 @@ void testLentArgumentTemporaries(TestContext& tests, const std::filesystem::path
     const std::string opening = "    public static int Main()\n    {\n";
     const std::string closing = "    }\n}\n";
     const std::string rejected = "destroyed at the end of the full expression";
-    expectReject(tests, root, "F135aStringStored", prelude + opening +
-        "        string s = Id(MakeText());\n        return s.Length;\n" + closing, rejected);
-    expectRun(tests, root, "F135aStringRead", prelude + opening +
-        "        int n = Id(MakeText()).Length + Id(MakeText()).Length;\n        return n;\n" + closing, 6);
-    expectReject(tests, root, "F135aNestedStored", prelude + opening +
-        "        string s = Id(Id(MakeText()));\n        return s.Length;\n" + closing, rejected);
-    expectRun(tests, root, "F135aNestedRead", prelude + opening +
-        "        int n = Id(Id(MakeText())).Length;\n        return n;\n" + closing, 3);
-    expectReject(tests, root, "F135aDelegateStored", prelude + opening +
-        "        TextFn f = Id;\n        string s = f(MakeText());\n        return s.Length;\n" + closing,
-        rejected);
-    expectRun(tests, root, "F135aOwnedReturn", prelude + opening +
-        "        raii string c = Copy(MakeText());\n        return c.Length;\n" + closing, 4);
-    expectRun(tests, root, "F135aPlainValue", prelude + opening +
-        "        int n = Len(MakeText());\n        return n;\n" + closing, 3);
-    expectReject(tests, root, "F135aClassReceiverStored", prelude + opening +
-        "        Box b = Make(4).Self();\n        return b.Id;\n" + closing, rejected);
-    expectRun(tests, root, "F135aClassReceiverRead", prelude + opening +
-        "        int v = Make(4).Self().Id;\n        return v * 10 + Log.Value;\n" + closing, 44);
-    expectReject(tests, root, "F135aClassArgument", prelude + opening +
-        "        Box b = Plain(Make(4));\n        return b.Id;\n" + closing,
-        "ownership-transfer argument requires an owned parameter");
+    expectReject(tests, root, "F135aStringStored",
+                 prelude + opening + "        string s = Id(MakeText());\n        return s.Length;\n" + closing,
+                 rejected);
+    expectRun(tests, root, "F135aStringRead",
+              prelude + opening +
+                  "        int n = Id(MakeText()).Length + Id(MakeText()).Length;\n        return n;\n" + closing,
+              6);
+    expectReject(tests, root, "F135aNestedStored",
+                 prelude + opening + "        string s = Id(Id(MakeText()));\n        return s.Length;\n" + closing,
+                 rejected);
+    expectRun(tests, root, "F135aNestedRead",
+              prelude + opening + "        int n = Id(Id(MakeText())).Length;\n        return n;\n" + closing, 3);
+    expectReject(tests, root, "F135aDelegateStored",
+                 prelude + opening +
+                     "        TextFn f = Id;\n        string s = f(MakeText());\n        return s.Length;\n" + closing,
+                 rejected);
+    expectRun(tests, root, "F135aOwnedReturn",
+              prelude + opening + "        raii string c = Copy(MakeText());\n        return c.Length;\n" + closing, 4);
+    expectRun(tests, root, "F135aPlainValue",
+              prelude + opening + "        int n = Len(MakeText());\n        return n;\n" + closing, 3);
+    expectReject(tests, root, "F135aClassReceiverStored",
+                 prelude + opening + "        Box b = Make(4).Self();\n        return b.Id;\n" + closing, rejected);
+    expectRun(tests, root, "F135aClassReceiverRead",
+              prelude + opening + "        int v = Make(4).Self().Id;\n        return v * 10 + Log.Value;\n" + closing,
+              44);
+    expectReject(tests, root, "F135aClassArgument",
+                 prelude + opening + "        Box b = Plain(Make(4));\n        return b.Id;\n" + closing,
+                 "ownership-transfer argument requires an owned parameter");
 }
 
 constexpr std::string_view kKnownLifePrelude = R"ns(
@@ -6718,25 +7075,34 @@ void testKnownLifeSourcesKeepTheirChecks(TestContext& tests, const std::filesyst
     const std::string prelude(kKnownLifePrelude);
     const std::string opening = "    public static int Main()\n    {\n";
     const std::string closing = "    }\n}\n";
-    expectReject(tests, root, "F136ScopeFieldStore", prelude + opening +
-        "        raii Holder h = new Holder();\n        scope Box b = new Box(1);\n        h.B = b;\n"
-        "        return 0;\n" + closing, "cannot be stored in a field or static");
-    expectReject(tests, root, "F136ScopeReturn", prelude +
-        "    private static Box Get() { scope Box b = new Box(1); return b; }\n" + opening +
-        "        return Get().Id;\n" + closing, "lives in the current frame and cannot be returned");
-    expectRun(tests, root, "F136ScopeValueReturn", prelude +
-        "    private static int Get() { scope Box b = new Box(4); return b.Id; }\n" + opening +
-        "        int v = Get();\n        return v * 10 + Log.Value;\n" + closing, 44);
-    expectReject(tests, root, "F136OwnerReturnWithoutMove", prelude +
-        "    private static owned Box Make() { raii Box b = new Box(1); return b; }\n" + opening +
-        "        raii Box x = Make();\n        return x.Id;\n" + closing, "requires return move(owner)");
-    expectReject(tests, root, "F136OwnerCopiedToLocal", prelude + opening +
-        "        raii Box b = new Box(1);\n        Box a = b;\n        return a.Id;\n" + closing,
-        "cannot be copied into a non-owning local");
-    expectReject(tests, root, "F136PinnedAcrossSuspension", prelude +
-        "    public static async int Run()\n    {\n        pin raii Box b = new Box(1);\n        yield;\n"
-        "        return b.Id;\n    }\n" + opening + "        return 0;\n" + closing,
-        "cannot hold a pinned local across a suspension");
+    expectReject(tests, root, "F136ScopeFieldStore",
+                 prelude + opening +
+                     "        raii Holder h = new Holder();\n        scope Box b = new Box(1);\n        h.B = b;\n"
+                     "        return 0;\n" +
+                     closing,
+                 "cannot be stored in a field or static");
+    expectReject(tests, root, "F136ScopeReturn",
+                 prelude + "    private static Box Get() { scope Box b = new Box(1); return b; }\n" + opening +
+                     "        return Get().Id;\n" + closing,
+                 "lives in the current frame and cannot be returned");
+    expectRun(tests, root, "F136ScopeValueReturn",
+              prelude + "    private static int Get() { scope Box b = new Box(4); return b.Id; }\n" + opening +
+                  "        int v = Get();\n        return v * 10 + Log.Value;\n" + closing,
+              44);
+    expectReject(tests, root, "F136OwnerReturnWithoutMove",
+                 prelude + "    private static owned Box Make() { raii Box b = new Box(1); return b; }\n" + opening +
+                     "        raii Box x = Make();\n        return x.Id;\n" + closing,
+                 "requires return move(owner)");
+    expectReject(tests, root, "F136OwnerCopiedToLocal",
+                 prelude + opening + "        raii Box b = new Box(1);\n        Box a = b;\n        return a.Id;\n" +
+                     closing,
+                 "cannot be copied into a non-owning local");
+    expectReject(tests, root, "F136PinnedAcrossSuspension",
+                 prelude +
+                     "    public static async int Run()\n    {\n        pin raii Box b = new Box(1);\n        yield;\n"
+                     "        return b.Id;\n    }\n" +
+                     opening + "        return 0;\n" + closing,
+                 "cannot hold a pinned local across a suspension");
 }
 
 constexpr std::string_view kConstructorDemandPrelude = R"ns(
@@ -6792,26 +7158,40 @@ void testGenericConstructorDemand(TestContext& tests, const std::filesystem::pat
     const std::string prelude(kConstructorDemandPrelude);
     const std::string opening = "class Program\n{\n    public static int Main()\n    {\n";
     const std::string mismatch = "no method in the method group exactly matches delegate signature";
-    expectRun(tests, root, "F130aUnusedInvalidConstructor", prelude + opening +
-        "        raii Keeper<Box> k = new Keeper<Box>(3);\n        return k.Size;\n    }\n}\n", 3, true);
-    expectReject(tests, root, "F130aChosenInvalidConstructor", prelude + opening +
-        "        raii Keeper<Box> k = new Keeper<Box>();\n        return k.Size;\n    }\n}\n", mismatch, true);
-    expectRun(tests, root, "F130aChain", prelude + opening +
-        "        raii Chain<Box> c = new Chain<Box>(4);\n        return c.Seen;\n    }\n}\n", 523, true);
-    expectReject(tests, root, "F130aChainReachesInvalid", prelude + opening +
-        "        raii Chain<Box> c = new Chain<Box>();\n        return c.Seen;\n    }\n}\n", mismatch, true);
-    expectRun(tests, root, "F130aDictionaryClassKey", prelude + opening +
-        "        int r = 0;\n        {\n            HashFunc<Box> hash = (Box b) => b.V;\n"
-        "            raii Dictionary<Box, int> d = new Dictionary<Box, int>(hash);\n"
-        "            try { d.Add(new Box(1), 10); d.Add(new Box(2), 20); } catch (ArgumentException e) { r = 9; }\n"
-        "            r = r * 10 + d.Count();\n        }\n        return r * 10 + Box.Freed;\n    }\n}\n", 22, true);
-    expectRun(tests, root, "F130aHashSetClassKey", prelude + opening +
-        "        int r = 0;\n        {\n            HashFunc<Box> hash = (Box b) => b.V;\n"
-        "            raii HashSet<Box> s = new HashSet<Box>(hash);\n"
-        "            s.Add(new Box(1));\n            s.Add(new Box(2));\n            s.Add(new Box(3));\n"
-        "            r = s.Count();\n        }\n        return r * 10 + Box.Freed;\n    }\n}\n", 33, true);
-    expectReject(tests, root, "F130aDictionaryDefaultClassKey", prelude + opening +
-        "        raii Dictionary<Box, int> d = new Dictionary<Box, int>();\n        return d.Count();\n    }\n}\n",
+    expectRun(tests, root, "F130aUnusedInvalidConstructor",
+              prelude + opening +
+                  "        raii Keeper<Box> k = new Keeper<Box>(3);\n        return k.Size;\n    }\n}\n",
+              3, true);
+    expectReject(tests, root, "F130aChosenInvalidConstructor",
+                 prelude + opening +
+                     "        raii Keeper<Box> k = new Keeper<Box>();\n        return k.Size;\n    }\n}\n",
+                 mismatch, true);
+    expectRun(tests, root, "F130aChain",
+              prelude + opening + "        raii Chain<Box> c = new Chain<Box>(4);\n        return c.Seen;\n    }\n}\n",
+              523, true);
+    expectReject(tests, root, "F130aChainReachesInvalid",
+                 prelude + opening +
+                     "        raii Chain<Box> c = new Chain<Box>();\n        return c.Seen;\n    }\n}\n",
+                 mismatch, true);
+    expectRun(
+        tests, root, "F130aDictionaryClassKey",
+        prelude + opening +
+            "        int r = 0;\n        {\n            HashFunc<Box> hash = (Box b) => b.V;\n"
+            "            raii Dictionary<Box, int> d = new Dictionary<Box, int>(hash);\n"
+            "            try { d.Add(new Box(1), 10); d.Add(new Box(2), 20); } catch (ArgumentException e) { r = 9; }\n"
+            "            r = r * 10 + d.Count();\n        }\n        return r * 10 + Box.Freed;\n    }\n}\n",
+        22, true);
+    expectRun(tests, root, "F130aHashSetClassKey",
+              prelude + opening +
+                  "        int r = 0;\n        {\n            HashFunc<Box> hash = (Box b) => b.V;\n"
+                  "            raii HashSet<Box> s = new HashSet<Box>(hash);\n"
+                  "            s.Add(new Box(1));\n            s.Add(new Box(2));\n            s.Add(new Box(3));\n"
+                  "            r = s.Count();\n        }\n        return r * 10 + Box.Freed;\n    }\n}\n",
+              33, true);
+    expectReject(
+        tests, root, "F130aDictionaryDefaultClassKey",
+        prelude + opening +
+            "        raii Dictionary<Box, int> d = new Dictionary<Box, int>();\n        return d.Count();\n    }\n}\n",
         mismatch, true);
 }
 
@@ -6868,7 +7248,7 @@ class Program
     }
 }
 )ns",
-        13, "d3d1|d2d1|d2d3d1", false);
+                    13, "d3d1|d2d1|d2d3d1", false);
     expectRunOutput(tests, root, "C16Shapes", std::string(kPrintPrelude) + R"ns(
 class Program
 {
@@ -6914,7 +7294,7 @@ class Program
     }
 }
 )ns",
-        0, "d1d2|sd5|d5|kg7|g7", false);
+                    0, "d1d2|sd5|d5|kg7|g7", false);
     expectRunOutput(tests, root, "C16Panic", std::string(kPrintPrelude) + R"ns(
 class Program
 {
@@ -6934,7 +7314,7 @@ class Program
     }
 }
 )ns",
-        142, "d2d1", true);
+                    142, "d2d1", true);
     expectRunOutput(tests, root, "C16PanicCond", std::string(kPrintPrelude) + R"ns(
 class Program
 {
@@ -6959,7 +7339,7 @@ class Program
     }
 }
 )ns",
-        142, "g3d1", true);
+                    142, "g3d1", true);
     expectRunOutput(tests, root, "C16PanicAsync", std::string(kPrintPrelude) + R"ns(
 class Program
 {
@@ -6974,7 +7354,7 @@ class Program
     public static async int Main() { return await Work(); }
 }
 )ns",
-        142, "d2d1", true);
+                    142, "d2d1", true);
     expectRunOutput(tests, root, "C16AsyncGenPanic", std::string(kPrintPrelude) + R"ns(
 class Program
 {
@@ -6995,7 +7375,7 @@ class Program
     }
 }
 )ns",
-        142, "d2d1", true);
+                    142, "d2d1", true);
 }
 
 constexpr std::string_view kAsyncErrorPrelude = R"ns(
@@ -7048,7 +7428,8 @@ class Program
         return r * 100 + Counter.Log;
     }
 }
-)ns", 43721);
+)ns",
+              43721);
     expectRun(tests, root, "C17First", std::string(kAsyncErrorPrelude) + R"ns(
 class Program
 {
@@ -7067,7 +7448,8 @@ class Program
         return r * 10 + Counter.Log;
     }
 }
-)ns", 53);
+)ns",
+              53);
     expectRun(tests, root, "C17After", std::string(kAsyncErrorPrelude) + R"ns(
 class Program
 {
@@ -7089,7 +7471,8 @@ class Program
         return r * 1000 + (h3 ? 100 : 0) + Counter.Log;
     }
 }
-)ns", 2001);
+)ns",
+              2001);
     expectRun(tests, root, "C17Finally", std::string(kAsyncErrorPrelude) + R"ns(
 class Program
 {
@@ -7113,7 +7496,8 @@ class Program
         return r * 1000 + Counter.Log;
     }
 }
-)ns", 6281);
+)ns",
+              6281);
     expectRun(tests, root, "C17Chain", std::string(kAsyncErrorPrelude) + R"ns(
 class Program
 {
@@ -7139,7 +7523,8 @@ class Program
         return r * 10 + Counter.Log;
     }
 }
-)ns", 91);
+)ns",
+              91);
     expectRun(tests, root, "C17AsyncMain", std::string(kAsyncErrorPrelude) + R"ns(
 class Program
 {
@@ -7166,7 +7551,8 @@ class Program
         return r * 100 + Counter.Log;
     }
 }
-)ns", 43721);
+)ns",
+              43721);
     expectRun(tests, root, "C17SyncDrop", std::string(kAsyncErrorPrelude) + R"ns(
 class Program
 {
@@ -7191,7 +7577,8 @@ class Program
         return r * 100 + Counter.Log;
     }
 }
-)ns", 415);
+)ns",
+              415);
     expectRun(tests, root, "C17AsyncDrop", std::string(kAsyncErrorPrelude) + R"ns(
 class Program
 {
@@ -7216,7 +7603,8 @@ class Program
         return r * 100 + Counter.Log;
     }
 }
-)ns", 415);
+)ns",
+              415);
     expectRun(tests, root, "C17AsyncAwaitDrop", std::string(kAsyncErrorPrelude) + R"ns(
 class Program
 {
@@ -7234,7 +7622,8 @@ class Program
         return r * 100 + Counter.Log;
     }
 }
-)ns", 405);
+)ns",
+              405);
 }
 
 // EN: C-17 (finding). The async-generator poll replayed its body from the top on every
@@ -7280,7 +7669,7 @@ class Program
     }
 }
 )ns",
-        1100, "sc1|m|ed1||", false);
+                    1100, "sc1|m|ed1||", false);
     // EN: A lambda may capture a local of an async generator; its cell lives in the frame.
     // ES: Una lambda puede capturar un local de un generador async; su celda vive en el frame.
     expectRun(tests, root, "C17Capture", R"ns(
@@ -7309,7 +7698,8 @@ class Program
         return sum % 251;
     }
 }
-)ns", 128);
+)ns",
+              128);
     expectRun(tests, root, "C17DropParked", R"ns(
 
 public class Log { public static int FinallyCount; public static int DropCount; }
@@ -7335,7 +7725,8 @@ class Program
         return r * 100 + Log.FinallyCount * 10 + Log.DropCount;
     }
 }
-)ns", 111);
+)ns",
+              111);
     expectRun(tests, root, "C17CancelFresh", R"ns(
 
 public class Log { public static int FinallyCount; public static int DropCount; }
@@ -7357,7 +7748,8 @@ class Program
         return (h1 ? 100 : 0) + Log.FinallyCount * 10 + Log.DropCount;
     }
 }
-)ns", 0);
+)ns",
+              0);
     expectRun(tests, root, "C17Cancel1", R"ns(
 
 public class Log { public static int FinallyCount; public static int DropCount; }
@@ -7380,7 +7772,8 @@ class Program
         return (!h2 && Log.FinallyCount == 1 && Log.DropCount == 1) ? 0 : 1;
     }
 }
-)ns", 0);
+)ns",
+              0);
     expectRun(tests, root, "C17Cancel2", R"ns(
 
 public class Log { public static int FinallyCount; public static int DropCount; }
@@ -7404,16 +7797,14 @@ class Program
         return (h1 && h2 && !h3 && Log.FinallyCount == 1 && Log.DropCount == 1) ? 0 : 1;
     }
 }
-)ns", 0);
+)ns",
+              0);
 }
 
 /// EN: `source` must compile; the program is not run (its imports may not exist on this machine).
 /// ES: `source` debe compilar; el programa no se ejecuta (sus imports pueden no existir aqui).
-void expectCompiles(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source)
+void expectCompiles(TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                    std::string_view source)
 {
     const std::filesystem::path directory = root / std::string(name);
     const std::filesystem::path project = writeProject(directory, name);
@@ -7439,7 +7830,8 @@ class Program
     private static int Fail(bool f) { if (f) { throw new MyError(); } return 1; }
     public static int Main() { return Fail(false); }
 }
-)ns", "throw of");
+)ns",
+                 "throw of");
     expectReject(tests, root, "P1ThrowAsync", R"ns(
 using NativeSharp.Core;
 class MyError : Exception { }
@@ -7448,7 +7840,8 @@ class Program
     private static async int Fail(bool f) { yield; if (f) { throw new MyError(); } return 1; }
     public static async int Main() { return await Fail(false); }
 }
-)ns", "throw of");
+)ns",
+                 "throw of");
     expectReject(tests, root, "P1Rethrow", R"ns(
 using NativeSharp.Core;
 class MyError : Exception { }
@@ -7462,7 +7855,8 @@ class Program
     }
     public static int Main() { return Wrap(false); }
 }
-)ns", "throw of");
+)ns",
+                 "throw of");
     expectRun(tests, root, "P1Handled", R"ns(
 using NativeSharp.Core;
 class MyError : Exception { }
@@ -7484,7 +7878,8 @@ class Program
         return r;
     }
 }
-)ns", 789);
+)ns",
+              789);
 }
 
 // EN: Freeze (owned arrays). An `owned T[]` local is an owner like `raii T[]`: it is released
@@ -7522,7 +7917,8 @@ class Program
         return a * 100 + Counter.Drops;
     }
 }
-)ns", 1243);
+)ns",
+              1243);
     expectRun(tests, root, "P3OwnedArrayField", R"ns(
 class Counter { public static int Drops; }
 struct Val { public int Id; ~Val() { Counter.Drops = Counter.Drops * 10 + Id; } }
@@ -7541,7 +7937,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 65);
+)ns",
+              65);
     // EN: The manual model of ~List(): each element is deleted by hand and `delete[]` frees the block
     //     and clears the field; every element is dropped once and the block is freed once.
     // ES: El modelo manual de ~List(): cada elemento se borra a mano y `delete[]` libera el bloque y
@@ -7565,7 +7962,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 56);
+)ns",
+              56);
     // EN: DEC-06: `delete[]` of a local `owned T[]` consumes it: the elements and the block are
     //     released once, on the deleting path or by the lexical cleanup on the others (also when an
     //     exception leaves the scope), and a later read or a second delete is a use of a moved value.
@@ -7587,7 +7985,8 @@ class Program
         return r;
     }
 }
-)ns", 42);
+)ns",
+              42);
     expectRun(tests, root, "DEC06OwnedArrayDeleteBranch", R"ns(
 class Counter { public static int Drops; }
 struct Guard
@@ -7617,7 +8016,8 @@ class Program
         return Counter.Drops * 10 + a + b;
     }
 }
-)ns", 63);
+)ns",
+              63);
     expectRun(tests, root, "DEC06OwnedArrayDeleteUnwind", R"ns(
 using NativeSharp.Core;
 class Counter { public static int Drops; }
@@ -7651,7 +8051,8 @@ class Program
         return afterEarly * 10 + Counter.Drops;
     }
 }
-)ns", 36);
+)ns",
+              36);
     expectReject(tests, root, "DEC06OwnedArrayUseAfterDelete", R"ns(
 class Program
 {
@@ -7662,7 +8063,8 @@ class Program
         return values[0];
     }
 }
-)ns", "use of moved-from RAII local 'values'");
+)ns",
+                 "use of moved-from RAII local 'values'");
     expectReject(tests, root, "DEC06OwnedArrayDeleteTwice", R"ns(
 class Program
 {
@@ -7674,7 +8076,8 @@ class Program
         return 0;
     }
 }
-)ns", "use of moved-from RAII local 'values'");
+)ns",
+                 "use of moved-from RAII local 'values'");
     expectReject(tests, root, "DEC06OwnedArrayDeleteBorrowed", R"ns(
 class Program
 {
@@ -7686,7 +8089,8 @@ class Program
         return first;
     }
 }
-)ns", "while a borrowed local is alive");
+)ns",
+                 "while a borrowed local is alive");
     expectReject(tests, root, "DEC06RaiiArrayDelete", R"ns(
 class Program
 {
@@ -7697,7 +8101,8 @@ class Program
         return 0;
     }
 }
-)ns", "explicit delete of a RAII local is forbidden");
+)ns",
+                 "explicit delete of a RAII local is forbidden");
     // EN: `delete[]` of an owned array field of plain elements, in a plain and in a generic class,
     //     clears the field, so the destruction entry does not free the buffer a second time.
     // ES: `delete[]` de un campo de arreglo owned de elementos simples, en una clase normal y en una
@@ -7722,7 +8127,8 @@ class Program
         return r;
     }
 }
-)ns", 42);
+)ns",
+              42);
     expectRun(tests, root, "P3OwnedArrayFieldGeneric", R"ns(
 class Counter { public static int Drops; }
 struct Guard { public int Id; ~Guard() { Counter.Drops = Counter.Drops * 10 + Id; } }
@@ -7765,7 +8171,8 @@ class Program
         return Counter.Drops;
     }
 }
-)ns", 21);
+)ns",
+              21);
 }
 
 // EN: Freeze (receiver temporaries). `Make().Field` whose result is plain data (here a struct
@@ -7795,35 +8202,33 @@ class Program
         return (i1.A + i1.B + i2.A) * 100 + Counter.Drops;
     }
 }
-)ns", 678);
+)ns",
+              678);
 }
 
 /// EN: Freeze DEC-13. Compiles `source` with --validate-system-imports and checks the outcome:
 ///     success when `fragment` is empty, otherwise a failure whose diagnostic contains `fragment`.
 /// ES: Congelamiento DEC-13. Compila `source` con --validate-system-imports y comprueba el
 ///     resultado: exito si `fragment` esta vacio; si no, un fallo cuyo diagnostico contiene `fragment`.
-void expectSystemImportValidation(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view fragment)
+void expectSystemImportValidation(TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                                  std::string_view source, std::string_view fragment)
 {
     const std::filesystem::path directory = root / std::string(name);
     const std::filesystem::path project = writeProject(directory, name);
     writeFile(directory / "Main.ns", source);
     const std::string projectText = project.string();
     const std::string executableText = (directory / (std::string(name) + ".exe")).string();
-    const std::array<std::string_view, 7> arguments = {"-O0", "--no-artifact-cache",
-        "--validate-system-imports", "--emit-project-oop-exe", projectText, "-o", executableText};
+    const std::array<std::string_view, 7> arguments = {
+        "-O0", "--no-artifact-cache", "--validate-system-imports", "--emit-project-oop-exe", projectText,
+        "-o",  executableText};
     Driver driver;
     std::ostringstream output;
     std::ostringstream error;
     const ExitCode code = driver.run(arguments, output, error);
     const std::string diagnostic = output.str() + error.str();
     const bool accepted = fragment.empty()
-        ? code == ExitCode::Success
-        : code != ExitCode::Success && diagnostic.find(fragment) != std::string::npos;
+                              ? code == ExitCode::Success
+                              : code != ExitCode::Success && diagnostic.find(fragment) != std::string::npos;
     tests.expect(accepted, std::string(name) + ": --validate-system-imports outcome: " + diagnostic);
 }
 
@@ -7850,8 +8255,8 @@ class Program
 }
 )ns";
     expectCompiles(tests, root, "P5DllCalled", missingSymbol);
-    expectSystemImportValidation(
-        tests, root, "P5DllCalledValidated", missingSymbol, "is not exported by 'kernel32.dll'");
+    expectSystemImportValidation(tests, root, "P5DllCalledValidated", missingSymbol,
+                                 "is not exported by 'kernel32.dll'");
     expectSystemImportValidation(tests, root, "P5DllMissingValidated", R"ns(
 class Native
 {
@@ -7864,7 +8269,8 @@ class Program
 {
     public static int Main() { return Native.Anything(3); }
 }
-)ns", "");
+)ns",
+                                 "");
     expectCompiles(tests, root, "P5DllMissing", R"ns(
 class Native
 {

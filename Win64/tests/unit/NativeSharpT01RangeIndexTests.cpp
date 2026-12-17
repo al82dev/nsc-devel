@@ -13,8 +13,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -24,23 +24,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -51,28 +44,23 @@ ExitCode runDriver(
     return result;
 }
 
-bool rejected(
-    const std::filesystem::path& directory,
-    std::string_view source,
-    std::string& diagnostic)
+bool rejected(const std::filesystem::path& directory, std::string_view source, std::string& diagnostic)
 {
     writeProject(directory, "Rejected", source);
     const std::string project = (directory / "Rejected.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--check-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--check-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
     return result != ExitCode::Success;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t01_range_index";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t01_range_index";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
@@ -144,43 +132,35 @@ namespace RangeIndex
 
     const std::string positiveProject = (positive / "RangeIndex.nsproj").string();
     const std::string executable = (positive / "RangeIndex.exe").string();
-    const std::array<std::string_view, 5> emitArguments = {
-        "--emit-project-oop-exe", positiveProject, "-O0", "-o", executable};
+    const std::array<std::string_view, 5> emitArguments = {"--emit-project-oop-exe", positiveProject, "-O0", "-o",
+                                                           executable};
     std::string output;
     std::string error;
     const ExitCode emitted = runDriver(emitArguments, output, error);
-    tests.expect(
-        emitted == ExitCode::Success,
-        "O0 compiles half-open/open/from-end ranges through the static Length/Slice protocol (" +
-            error + output + ")");
+    tests.expect(emitted == ExitCode::Success,
+                 "O0 compiles half-open/open/from-end ranges through the static Length/Slice protocol (" + error +
+                     output + ")");
     if (emitted == ExitCode::Success)
     {
-        tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
-            "range slicing, array ^n and mixed rectangular ^n execute with one receiver evaluation");
+        tests.expect(std::system(("\"" + executable + "\"").c_str()) == 42,
+                     "range slicing, array ^n and mixed rectangular ^n execute with one receiver evaluation");
     }
 
-    const std::array<std::string_view, 3> hirArguments = {
-        "--dump-project-oop-hir", positiveProject, "-O0"};
+    const std::array<std::string_view, 3> hirArguments = {"--dump-project-oop-hir", positiveProject, "-O0"};
     output.clear();
     error.clear();
-    tests.expect(
-        runDriver(hirArguments, output, error) == ExitCode::Success &&
-            output.find("range-slice") != std::string::npos,
-        "HIR exposes range-slice as one compound protocol operation (" + error + output + ")");
+    tests.expect(runDriver(hirArguments, output, error) == ExitCode::Success &&
+                     output.find("range-slice") != std::string::npos,
+                 "HIR exposes range-slice as one compound protocol operation (" + error + output + ")");
 
-    const std::array<std::string_view, 3> llvmArguments = {
-        "--dump-project-oop-llvm", positiveProject, "-O0"};
+    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", positiveProject, "-O0"};
     output.clear();
     error.clear();
     tests.expect(
         runDriver(llvmArguments, output, error) == ExitCode::Success &&
-            output.find("range.length") != std::string::npos &&
-            output.find("range.count") != std::string::npos &&
-            output.find("range.slice") != std::string::npos &&
-            output.find("range.index.fromend") != std::string::npos,
-        "LLVM O0 publishes one Length result, half-open count, bounds guard and per-dimension ^n (" +
-            error + ")");
+            output.find("range.length") != std::string::npos && output.find("range.count") != std::string::npos &&
+            output.find("range.slice") != std::string::npos && output.find("range.index.fromend") != std::string::npos,
+        "LLVM O0 publishes one Length result, half-open count, bounds guard and per-dimension ^n (" + error + ")");
 
     const std::filesystem::path proven = root / "proven";
     writeProject(proven, "ProvenRange", R"NS(
@@ -200,16 +180,13 @@ class Program
 }
 )NS");
     const std::string provenProject = (proven / "ProvenRange.nsproj").string();
-    const std::array<std::string_view, 3> provenLlvmArguments = {
-        "--dump-project-oop-llvm", provenProject, "-O0"};
+    const std::array<std::string_view, 3> provenLlvmArguments = {"--dump-project-oop-llvm", provenProject, "-O0"};
     output.clear();
     error.clear();
-    tests.expect(
-        runDriver(provenLlvmArguments, output, error) == ExitCode::Success &&
-            output.find("range.length") != std::string::npos &&
-            output.find("range.slice.trap") == std::string::npos,
-        "compile-time endpoint proofs remove the range guard before Release optimization (" +
-            error + ")");
+    tests.expect(runDriver(provenLlvmArguments, output, error) == ExitCode::Success &&
+                     output.find("range.length") != std::string::npos &&
+                     output.find("range.slice.trap") == std::string::npos,
+                 "compile-time endpoint proofs remove the range guard before Release optimization (" + error + ")");
 
     const std::filesystem::path fromEndZero = root / "from-end-zero";
     writeProject(fromEndZero, "FromEndZero", R"NS(
@@ -224,18 +201,16 @@ class Program
 )NS");
     const std::string fromEndZeroProject = (fromEndZero / "FromEndZero.nsproj").string();
     const std::string fromEndZeroExecutable = (fromEndZero / "FromEndZero.exe").string();
-    const std::array<std::string_view, 5> fromEndZeroArguments = {
-        "--emit-project-oop-exe", fromEndZeroProject, "-O0", "-o", fromEndZeroExecutable};
+    const std::array<std::string_view, 5> fromEndZeroArguments = {"--emit-project-oop-exe", fromEndZeroProject, "-O0",
+                                                                  "-o", fromEndZeroExecutable};
     output.clear();
     error.clear();
-    const bool fromEndZeroEmitted =
-        runDriver(fromEndZeroArguments, output, error) == ExitCode::Success;
+    const bool fromEndZeroEmitted = runDriver(fromEndZeroArguments, output, error) == ExitCode::Success;
     tests.expect(fromEndZeroEmitted, "^0 element fixture compiles (" + error + output + ")");
     if (fromEndZeroEmitted)
     {
-        tests.expect(
-            std::system(("\"" + fromEndZeroExecutable + "\"").c_str()) != 0,
-            "^0 denotes the one-past endpoint and traps when used as an element index");
+        tests.expect(std::system(("\"" + fromEndZeroExecutable + "\"").c_str()) != 0,
+                     "^0 denotes the one-past endpoint and traps when used as an element index");
     }
 
     std::string diagnostic;
@@ -254,10 +229,10 @@ class Program
         return 0;
     }
 }
-)NS", diagnostic);
-    tests.expect(
-        negativeRejected && diagnostic.find("cannot be negative") != std::string::npos,
-        "negative constant endpoints are rejected before lowering (" + diagnostic + ")");
+)NS",
+                                           diagnostic);
+    tests.expect(negativeRejected && diagnostic.find("cannot be negative") != std::string::npos,
+                 "negative constant endpoints are rejected before lowering (" + diagnostic + ")");
 
     diagnostic.clear();
     const bool protocolRejected = rejected(root / "protocol", R"NS(
@@ -271,11 +246,11 @@ class Program
         return 0;
     }
 }
-)NS", diagnostic);
-    tests.expect(
-        protocolRejected && diagnostic.find("Length()") != std::string::npos &&
-            diagnostic.find("Slice") != std::string::npos,
-        "lookalike receivers missing either protocol member are rejected (" + diagnostic + ")");
+)NS",
+                                           diagnostic);
+    tests.expect(protocolRejected && diagnostic.find("Length()") != std::string::npos &&
+                     diagnostic.find("Slice") != std::string::npos,
+                 "lookalike receivers missing either protocol member are rejected (" + diagnostic + ")");
 
     diagnostic.clear();
     const bool arraySliceRejected = rejected(root / "array-slice", R"NS(
@@ -288,10 +263,10 @@ class Program
         return 0;
     }
 }
-)NS", diagnostic);
-    tests.expect(
-        arraySliceRejected && diagnostic.find("cannot implicitly allocate") != std::string::npos,
-        "heap-array slicing remains explicit and cannot hide an allocation (" + diagnostic + ")");
+)NS",
+                                             diagnostic);
+    tests.expect(arraySliceRejected && diagnostic.find("cannot implicitly allocate") != std::string::npos,
+                 "heap-array slicing remains explicit and cannot hide an allocation (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

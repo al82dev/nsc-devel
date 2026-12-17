@@ -25,4 +25,4 @@ struct OwnershipFlowStorageFacts final
     std::optional<OwnershipFlowIntegerRange> integerRange;
     std::optional<std::size_t> activeVariantCase;
 };
-}
+} // namespace nativesharp::frontend

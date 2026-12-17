@@ -11,4 +11,4 @@ struct ProjectCostReport final
     std::vector<ProjectFunctionCosts> functions;
     ProjectFunctionCosts totals;
 };
-}
+} // namespace nativesharp::frontend

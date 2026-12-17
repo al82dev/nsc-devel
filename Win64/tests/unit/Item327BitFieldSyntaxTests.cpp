@@ -22,15 +22,13 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 void writeProject(const std::filesystem::path& root, std::string_view name, std::string_view source)
 {
     writeFile(root / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) + "</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", source);
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -41,12 +39,8 @@ nativesharp::ExitCode runDriver(
     return code;
 }
 
-void expectSyntaxRejected(
-    nativesharp::tests::TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view declaration,
-    std::string_view diagnostic)
+void expectSyntaxRejected(nativesharp::tests::TestContext& tests, const std::filesystem::path& root,
+                          std::string_view name, std::string_view declaration, std::string_view diagnostic)
 {
     const auto source = root / (std::string(name) + ".ns");
     writeFile(source, "struct Bits { " + std::string(declaration) + " }");
@@ -55,11 +49,11 @@ void expectSyntaxRejected(
     std::string output;
     std::string error;
     tests.expect(runDriver(arguments, output, error) != nativesharp::ExitCode::Success,
-        std::string(name) + " is rejected");
+                 std::string(name) + " is rejected");
     tests.expect(error.find(diagnostic) != std::string::npos,
-        std::string(name) + " reports '" + std::string(diagnostic) + "' (" + error + ")");
+                 std::string(name) + " reports '" + std::string(diagnostic) + "' (" + error + ")");
 }
-}
+} // namespace
 
 int main()
 {
@@ -93,14 +87,13 @@ public struct Control
     tests.expect(syntaxAccepted, "named and unnamed bit-field grammar parses (" + error + ")");
     if (syntaxAccepted)
     {
-        tests.expect(output.find("FieldDeclaration \"Enabled\" aux=\"bitfield\"") !=
-                         std::string::npos,
-            "a named bit-field retains an explicit AST marker");
+        tests.expect(output.find("FieldDeclaration \"Enabled\" aux=\"bitfield\"") != std::string::npos,
+                     "a named bit-field retains an explicit AST marker");
         tests.expect(output.find("second:") != std::string::npos,
-            "bit width expressions occupy a separate AST edge from field initializers");
+                     "bit width expressions occupy a separate AST edge from field initializers");
         tests.expect(output.find("__nsc_unnamed_bitfield_f") != std::string::npos &&
                          output.find("bitfield-unnamed") != std::string::npos,
-            "unnamed and zero-width forms receive deterministic internal identities");
+                     "unnamed and zero-width forms receive deterministic internal identities");
     }
 
     const std::array<std::string_view, 2> memberArguments = {"--dump-project-members", project};
@@ -111,16 +104,13 @@ public struct Control
     if (membersAccepted)
     {
         tests.expect(output.find("field Enabled type=builtin:uint") != std::string::npos &&
-                         output.find("bit-field=true unnamed=false width-syntax=present") !=
-                             std::string::npos,
-            "named widths survive into the project member model");
-        tests.expect(output.find("bit-field=true unnamed=true width-syntax=present") !=
-                         std::string::npos,
-            "unnamed widths survive without becoming a source-visible member");
+                         output.find("bit-field=true unnamed=false width-syntax=present") != std::string::npos,
+                     "named widths survive into the project member model");
+        tests.expect(output.find("bit-field=true unnamed=true width-syntax=present") != std::string::npos,
+                     "unnamed widths survive without becoming a source-visible member");
         tests.expect(output.find("field Tail type=builtin:int") != std::string::npos &&
-                         output.find("field Tail type=builtin:int ownership=none") !=
-                             std::string::npos,
-            "ordinary fields following bit-fields retain their existing syntax");
+                         output.find("field Tail type=builtin:int ownership=none") != std::string::npos,
+                     "ordinary fields following bit-fields retain their existing syntax");
     }
 
     const std::array<std::string_view, 2> layoutArguments = {"--dump-project-layouts", project};
@@ -128,16 +118,16 @@ public struct Control
     error.clear();
     tests.expect(runDriver(layoutArguments, output, error) == ExitCode::Success &&
                      output.find("bit-offset=0 bit-width=1") != std::string::npos,
-        "the syntax fixture advances into the item-328 physical layout (" + error + ")");
+                 "the syntax fixture advances into the item-328 physical layout (" + error + ")");
 
     expectSyntaxRejected(tests, root, "Static", "public static uint Value : 1;",
-        "a bit-field accepts accessibility and optional volatile only");
+                         "a bit-field accepts accessibility and optional volatile only");
     expectSyntaxRejected(tests, root, "Readonly", "public readonly uint Value : 1;",
-        "a bit-field accepts accessibility and optional volatile only");
+                         "a bit-field accepts accessibility and optional volatile only");
     expectSyntaxRejected(tests, root, "UnnamedAlign", "public align(4) uint : 0;",
-        "an unnamed bit-field accepts accessibility and optional volatile only");
+                         "an unnamed bit-field accepts accessibility and optional volatile only");
     expectSyntaxRejected(tests, root, "Initializer", "public uint Value : 3 = 1;",
-        "bit-field width cannot contain an assignment or initializer");
+                         "bit-field width cannot contain an assignment or initializer");
 
     return tests.resultKeeping(root);
 }

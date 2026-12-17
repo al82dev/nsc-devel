@@ -9,4 +9,4 @@ struct PassRunResult
     bool changed = false;
     std::size_t transformations = 0;
 };
-}
+} // namespace nativesharp::passes

@@ -10,4 +10,4 @@ enum class BoundCallFrameStage : std::uint8_t
     Arguments,
     Ready,
 };
-}
+} // namespace nativesharp::frontend::internal

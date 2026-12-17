@@ -13,7 +13,7 @@ namespace nativesharp::sema
 {
 class Symbol;
 class Type;
-}
+} // namespace nativesharp::sema
 
 namespace nativesharp::hir
 {
@@ -101,4 +101,4 @@ private:
     HirNode* third_ = nullptr;
     std::vector<HirNode*> children_;
 };
-}
+} // namespace nativesharp::hir

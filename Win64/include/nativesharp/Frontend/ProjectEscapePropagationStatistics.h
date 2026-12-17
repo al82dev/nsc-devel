@@ -19,4 +19,4 @@ struct ProjectEscapePropagationStatistics final
     std::size_t recursiveVariableArrayFallbacks = 0;
     std::size_t recursiveReferenceOriginFallbacks = 0;
 };
-}
+} // namespace nativesharp::frontend

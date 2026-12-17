@@ -12,4 +12,4 @@ struct EscapeSummary final
     std::string functionIdentity;
     std::vector<EscapeClass> parameters;
 };
-}
+} // namespace nativesharp::language

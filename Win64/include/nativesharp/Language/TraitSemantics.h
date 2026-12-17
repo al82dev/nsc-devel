@@ -20,11 +20,8 @@ bool validateTrait(const TraitContract& trait, std::string& error);
 
 bool validateImplCoherence(std::span<const ImplCandidate> implementations, std::string& error);
 
-bool normalizeAssociatedType(
-    std::string input,
-    std::span<const AssociatedProjection> projections,
-    std::string& result,
-    std::string& error);
+bool normalizeAssociatedType(std::string input, std::span<const AssociatedProjection> projections, std::string& result,
+                             std::string& error);
 
 bool validateOpaqueResultTypes(std::span<const std::string> concreteReturns, std::string& error);
 bool isObjectSafe(std::span<const TraitMethod> methods, std::string& error);
@@ -35,12 +32,8 @@ std::string dispatchMetadata(DispatchKind kind, std::string_view traitIdentity);
 ExtensionResolution resolveExtension(bool hasInstanceMember, std::size_t visibleExtensions) noexcept;
 
 std::span<const OperatorTraitContract> operatorTraitContracts() noexcept;
-const OperatorTraitContract* operatorTraitContract(
-    std::string_view spelling,
-    std::size_t arity) noexcept;
-const OperatorTraitContract* operatorTraitContractForMethod(
-    std::string_view methodName,
-    std::size_t arity) noexcept;
+const OperatorTraitContract* operatorTraitContract(std::string_view spelling, std::size_t arity) noexcept;
+const OperatorTraitContract* operatorTraitContractForMethod(std::string_view methodName, std::size_t arity) noexcept;
 std::string_view operatorTrait(std::string_view spelling, std::size_t arity) noexcept;
 std::string_view operatorMethodName(std::string_view spelling, std::size_t arity) noexcept;
 
@@ -48,4 +41,4 @@ std::string_view operatorMethodName(std::string_view spelling, std::size_t arity
 // spellings select their binary contract, matching the historical `+ -> lang:Add` behavior.
 std::string_view operatorTrait(std::string_view spelling) noexcept;
 bool operatorCanBeOverloaded(std::string_view spelling) noexcept;
-}
+} // namespace nativesharp::language

@@ -25,12 +25,17 @@ std::string foldedPathKey(const std::filesystem::path& path)
 {
     std::error_code ec;
     std::filesystem::path canonical = std::filesystem::weakly_canonical(path, ec);
-    if (ec) canonical = std::filesystem::absolute(path).lexically_normal();
+    if (ec)
+    {
+        canonical = std::filesystem::absolute(path).lexically_normal();
+    }
     const auto encoded = canonical.generic_u8string();
     std::string key(reinterpret_cast<const char*>(encoded.data()), encoded.size());
-    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::tolower(ch));
-    });
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char ch)
+                   {
+                       return static_cast<char>(std::tolower(ch));
+                   });
     return key;
 }
 
@@ -38,29 +43,52 @@ std::string_view cppOperatorSpelling(lexer::TokenKind kind) noexcept
 {
     switch (kind)
     {
-        case lexer::TokenKind::Plus: return "+";
-        case lexer::TokenKind::Minus: return "-";
-        case lexer::TokenKind::Star: return "*";
-        case lexer::TokenKind::Slash: return "/";
-        case lexer::TokenKind::Percent: return "%";
-        case lexer::TokenKind::Amp: return "&";
-        case lexer::TokenKind::Pipe: return "|";
-        case lexer::TokenKind::Caret: return "^";
-        case lexer::TokenKind::Tilde: return "~";
-        case lexer::TokenKind::Bang: return "!";
-        case lexer::TokenKind::LessLess: return "<<";
-        case lexer::TokenKind::GreaterGreater: return ">>";
-        case lexer::TokenKind::EqualEqual: return "==";
-        case lexer::TokenKind::BangEqual: return "!=";
-        case lexer::TokenKind::Less: return "<";
-        case lexer::TokenKind::LessEqual: return "<=";
-        case lexer::TokenKind::Greater: return ">";
-        case lexer::TokenKind::GreaterEqual: return ">=";
-        case lexer::TokenKind::AmpAmp: return "&&";
-        case lexer::TokenKind::PipePipe: return "||";
-        case lexer::TokenKind::PlusPlus: return "++";
-        case lexer::TokenKind::MinusMinus: return "--";
-        default: return {};
+    case lexer::TokenKind::Plus:
+        return "+";
+    case lexer::TokenKind::Minus:
+        return "-";
+    case lexer::TokenKind::Star:
+        return "*";
+    case lexer::TokenKind::Slash:
+        return "/";
+    case lexer::TokenKind::Percent:
+        return "%";
+    case lexer::TokenKind::Amp:
+        return "&";
+    case lexer::TokenKind::Pipe:
+        return "|";
+    case lexer::TokenKind::Caret:
+        return "^";
+    case lexer::TokenKind::Tilde:
+        return "~";
+    case lexer::TokenKind::Bang:
+        return "!";
+    case lexer::TokenKind::LessLess:
+        return "<<";
+    case lexer::TokenKind::GreaterGreater:
+        return ">>";
+    case lexer::TokenKind::EqualEqual:
+        return "==";
+    case lexer::TokenKind::BangEqual:
+        return "!=";
+    case lexer::TokenKind::Less:
+        return "<";
+    case lexer::TokenKind::LessEqual:
+        return "<=";
+    case lexer::TokenKind::Greater:
+        return ">";
+    case lexer::TokenKind::GreaterEqual:
+        return ">=";
+    case lexer::TokenKind::AmpAmp:
+        return "&&";
+    case lexer::TokenKind::PipePipe:
+        return "||";
+    case lexer::TokenKind::PlusPlus:
+        return "++";
+    case lexer::TokenKind::MinusMinus:
+        return "--";
+    default:
+        return {};
     }
 }
 
@@ -70,10 +98,16 @@ void splitDots(std::string_view text, std::vector<std::string>& out)
     while (begin <= text.size())
     {
         const std::size_t dot = text.find('.', begin);
-        const std::string_view part = text.substr(
-            begin, dot == std::string_view::npos ? text.size() - begin : dot - begin);
-        if (!part.empty()) out.emplace_back(part);
-        if (dot == std::string_view::npos) break;
+        const std::string_view part =
+            text.substr(begin, dot == std::string_view::npos ? text.size() - begin : dot - begin);
+        if (!part.empty())
+        {
+            out.emplace_back(part);
+        }
+        if (dot == std::string_view::npos)
+        {
+            break;
+        }
         begin = dot + 1U;
     }
 }
@@ -83,14 +117,17 @@ struct UnitScanBucket
     std::unordered_map<std::size_t, CppProjectReferenceDemands> byProject;
 };
 
-void recordTypeNameSpelling(
-    CppProjectReferenceDemands& bucket,
-    std::string_view spelling,
-    bool publicSurface)
+void recordTypeNameSpelling(CppProjectReferenceDemands& bucket, std::string_view spelling, bool publicSurface)
 {
-    if (spelling.empty()) return;
+    if (spelling.empty())
+    {
+        return;
+    }
     bucket.demandedTypeNames.emplace(spelling);
-    if (publicSurface) bucket.publicSurfaceTypeNames.emplace(spelling);
+    if (publicSurface)
+    {
+        bucket.publicSurfaceTypeNames.emplace(spelling);
+    }
 
     // Record every prefix and terminal segment so unqualified or nested lookups match.
     const std::size_t lastDot = spelling.rfind('.');
@@ -100,7 +137,10 @@ void recordTypeNameSpelling(
         if (!terminal.empty())
         {
             bucket.demandedTypeNames.emplace(terminal);
-            if (publicSurface) bucket.publicSurfaceTypeNames.emplace(terminal);
+            if (publicSurface)
+            {
+                bucket.publicSurfaceTypeNames.emplace(terminal);
+            }
         }
         std::size_t pos = 0;
         while (pos < lastDot)
@@ -119,26 +159,31 @@ void recordTypeNameSpelling(
                     bucket.publicSurfaceTypeNames.emplace(prefix);
                 }
             }
-            if (dot == std::string_view::npos) break;
+            if (dot == std::string_view::npos)
+            {
+                break;
+            }
             pos = dot + 1U;
         }
     }
 }
 
-void scanTypeSyntax(
-    const ast::TypeSyntax* rootType,
-    std::size_t defaultProjectOrdinal,
-    bool publicSurface,
-    UnitScanBucket& out,
-    std::vector<const ast::AstNode*>& embeddedExpressions)
+void scanTypeSyntax(const ast::TypeSyntax* rootType, std::size_t defaultProjectOrdinal, bool publicSurface,
+                    UnitScanBucket& out, std::vector<const ast::AstNode*>& embeddedExpressions)
 {
-    if (rootType == nullptr) return;
+    if (rootType == nullptr)
+    {
+        return;
+    }
     std::vector<const ast::TypeSyntax*> stack{rootType};
     while (!stack.empty())
     {
         const ast::TypeSyntax* type = stack.back();
         stack.pop_back();
-        if (type == nullptr) continue;
+        if (type == nullptr)
+        {
+            continue;
+        }
 
         const std::size_t targetProject = type->originProjectOrdinal().value_or(defaultProjectOrdinal);
         auto& bucket = out.byProject[targetProject];
@@ -152,32 +197,59 @@ void scanTypeSyntax(
         }
         for (const ast::TypeSyntax* arg : type->typeArguments())
         {
-            if (arg != nullptr) stack.push_back(arg);
+            if (arg != nullptr)
+            {
+                stack.push_back(arg);
+            }
         }
-        if (type->functionReturnType() != nullptr) stack.push_back(type->functionReturnType());
-        if (type->functionErrorType() != nullptr) stack.push_back(type->functionErrorType());
-        if (type->constExpression() != nullptr) embeddedExpressions.push_back(type->constExpression());
+        if (type->functionReturnType() != nullptr)
+        {
+            stack.push_back(type->functionReturnType());
+        }
+        if (type->functionErrorType() != nullptr)
+        {
+            stack.push_back(type->functionErrorType());
+        }
+        if (type->constExpression() != nullptr)
+        {
+            embeddedExpressions.push_back(type->constExpression());
+        }
         for (const auto& modifier : type->modifiers())
         {
-            if (modifier.arrayCount != nullptr) embeddedExpressions.push_back(modifier.arrayCount);
+            if (modifier.arrayCount != nullptr)
+            {
+                embeddedExpressions.push_back(modifier.arrayCount);
+            }
         }
     }
 }
 
 bool buildDottedExpressionChain(const ast::AstNode* node, std::string& out)
 {
-    if (node == nullptr) return false;
+    if (node == nullptr)
+    {
+        return false;
+    }
     if (node->kind() == ast::AstNodeKind::IdentifierExpression)
     {
-        if (node->text().empty()) return false;
+        if (node->text().empty())
+        {
+            return false;
+        }
         out = node->text();
         return true;
     }
     if (node->kind() == ast::AstNodeKind::MemberExpression ||
         node->kind() == ast::AstNodeKind::NullConditionalMemberExpression)
     {
-        if (node->text().empty()) return false;
-        if (!buildDottedExpressionChain(node->first(), out)) return false;
+        if (node->text().empty())
+        {
+            return false;
+        }
+        if (!buildDottedExpressionChain(node->first(), out))
+        {
+            return false;
+        }
         out.push_back('.');
         out.append(node->text());
         return true;
@@ -187,29 +259,28 @@ bool buildDottedExpressionChain(const ast::AstNode* node, std::string& out)
 
 bool isPublicOrProtected(const ast::AstNode& node, bool enclosingIsInterfaceOrEnum) noexcept
 {
-    if (enclosingIsInterfaceOrEnum) return true;
-    return node.hasModifier(lexer::TokenKind::KwPublic) ||
-        node.hasModifier(lexer::TokenKind::KwProtected) ||
-        (!node.hasModifier(lexer::TokenKind::KwPrivate) &&
-         !node.hasModifier(lexer::TokenKind::KwInternal));
+    if (enclosingIsInterfaceOrEnum)
+    {
+        return true;
+    }
+    return node.hasModifier(lexer::TokenKind::KwPublic) || node.hasModifier(lexer::TokenKind::KwProtected) ||
+           (!node.hasModifier(lexer::TokenKind::KwPrivate) && !node.hasModifier(lexer::TokenKind::KwInternal));
 }
 
 bool isTypeDeclarationKind(ast::AstNodeKind kind) noexcept
 {
-    return kind == ast::AstNodeKind::ClassDeclaration ||
-        kind == ast::AstNodeKind::StructDeclaration ||
-        kind == ast::AstNodeKind::InterfaceDeclaration ||
-        kind == ast::AstNodeKind::EnumDeclaration ||
-        kind == ast::AstNodeKind::DelegateDeclaration;
+    return kind == ast::AstNodeKind::ClassDeclaration || kind == ast::AstNodeKind::StructDeclaration ||
+           kind == ast::AstNodeKind::InterfaceDeclaration || kind == ast::AstNodeKind::EnumDeclaration ||
+           kind == ast::AstNodeKind::DelegateDeclaration;
 }
 
-void scanSyntaxUnit(
-    const ProjectSyntaxUnit& unit,
-    std::string_view moduleName,
-    UnitScanBucket& out)
+void scanSyntaxUnit(const ProjectSyntaxUnit& unit, std::string_view moduleName, UnitScanBucket& out)
 {
     const ast::AstNode* root = unit.syntaxTree();
-    if (root == nullptr) return;
+    if (root == nullptr)
+    {
+        return;
+    }
     const std::size_t projectOrdinal = unit.projectOrdinal();
     auto& projectBucket = out.byProject[projectOrdinal];
 
@@ -244,7 +315,10 @@ void scanSyntaxUnit(
             continue;
         }
         const ast::AstNode* node = frame.node;
-        if (node == nullptr || !visited.insert(node).second) continue;
+        if (node == nullptr || !visited.insert(node).second)
+        {
+            continue;
+        }
 
         const ast::AstNodeKind kind = node->kind();
         const std::size_t prevNsDepth = nsSegments.size();
@@ -265,35 +339,32 @@ void scanSyntaxUnit(
             const auto arity = static_cast<std::uint32_t>(node->genericParameters().size());
             if (!node->text().empty() && !moduleName.empty())
             {
-                const compilation::TypeIdentity identity(
-                    std::string(moduleName), nsSegments, enclosingTypes, node->text(), arity);
+                const compilation::TypeIdentity identity(std::string(moduleName), nsSegments, enclosingTypes,
+                                                         node->text(), arity);
                 if (identity.isValid())
+                {
                     projectBucket.declaredNativeTypeKeys.insert(identity.key());
+                }
             }
             enclosingTypes.push_back({node->text(), arity});
             pushedScope = true;
-            childPublicSurface = frame.publicSurface &&
-                isPublicOrProtected(*node, frame.enclosingInterfaceOrEnum);
-            childInterfaceOrEnum = (kind == ast::AstNodeKind::InterfaceDeclaration ||
-                                    kind == ast::AstNodeKind::EnumDeclaration);
+            childPublicSurface = frame.publicSurface && isPublicOrProtected(*node, frame.enclosingInterfaceOrEnum);
+            childInterfaceOrEnum =
+                (kind == ast::AstNodeKind::InterfaceDeclaration || kind == ast::AstNodeKind::EnumDeclaration);
         }
         else if (kind == ast::AstNodeKind::BlockStatement)
         {
             childInsideBody = true;
             childPublicSurface = false;
         }
-        else if (kind == ast::AstNodeKind::MethodDeclaration ||
-                 kind == ast::AstNodeKind::ConstructorDeclaration ||
-                 kind == ast::AstNodeKind::DestructorDeclaration ||
-                 kind == ast::AstNodeKind::FunctionDeclaration ||
-                 kind == ast::AstNodeKind::FieldDeclaration ||
-                 kind == ast::AstNodeKind::PropertyDeclaration ||
-                 kind == ast::AstNodeKind::IndexerDeclaration ||
-                 kind == ast::AstNodeKind::EventDeclaration ||
+        else if (kind == ast::AstNodeKind::MethodDeclaration || kind == ast::AstNodeKind::ConstructorDeclaration ||
+                 kind == ast::AstNodeKind::DestructorDeclaration || kind == ast::AstNodeKind::FunctionDeclaration ||
+                 kind == ast::AstNodeKind::FieldDeclaration || kind == ast::AstNodeKind::PropertyDeclaration ||
+                 kind == ast::AstNodeKind::IndexerDeclaration || kind == ast::AstNodeKind::EventDeclaration ||
                  kind == ast::AstNodeKind::GlobalVariableDeclaration)
         {
-            childPublicSurface = frame.publicSurface && !frame.insideBody &&
-                isPublicOrProtected(*node, frame.enclosingInterfaceOrEnum);
+            childPublicSurface =
+                frame.publicSurface && !frame.insideBody && isPublicOrProtected(*node, frame.enclosingInterfaceOrEnum);
         }
 
         const bool sigPublic = childPublicSurface && !childInsideBody;
@@ -301,127 +372,173 @@ void scanSyntaxUnit(
         // Scan all TypeSyntax attached to this node.
         embeddedExprs.clear();
         if (node->typeSyntax() != nullptr)
+        {
             scanTypeSyntax(node->typeSyntax(), projectOrdinal, sigPublic, out, embeddedExprs);
+        }
         if (node->throwsTypeSyntax() != nullptr)
+        {
             scanTypeSyntax(node->throwsTypeSyntax(), projectOrdinal, sigPublic, out, embeddedExprs);
+        }
         for (const ast::TypeSyntax* ts : node->typeSyntaxes())
+        {
             scanTypeSyntax(ts, projectOrdinal, sigPublic, out, embeddedExprs);
+        }
         for (const auto& gp : node->genericParameterSyntaxes())
+        {
             if (gp.constantType != nullptr)
+            {
                 scanTypeSyntax(gp.constantType, projectOrdinal, sigPublic, out, embeddedExprs);
+            }
+        }
         for (const auto& constraint : node->genericConstraints())
         {
             if (constraint.equalityConstraint != nullptr)
+            {
                 scanTypeSyntax(constraint.equalityConstraint, projectOrdinal, sigPublic, out, embeddedExprs);
+            }
             if (constraint.associatedProjection != nullptr)
+            {
                 scanTypeSyntax(constraint.associatedProjection, projectOrdinal, sigPublic, out, embeddedExprs);
+            }
             for (const ast::TypeSyntax* tc : constraint.typeConstraints)
+            {
                 scanTypeSyntax(tc, projectOrdinal, sigPublic, out, embeddedExprs);
+            }
         }
 
         // Scan directives & expression references.
         switch (kind)
         {
-            case ast::AstNodeKind::UsingNamespaceDirective:
-                if (!node->text().empty())
-                    projectBucket.importedNamespaces.insert(node->text());
-                break;
-            case ast::AstNodeKind::UsingAliasDirective:
-                if (!node->text().empty())
-                {
-                    std::string target;
-                    if (node->typeSyntax() != nullptr) target = node->typeSyntax()->baseName();
-                    else if (!node->auxiliaryText().empty()) target = node->auxiliaryText();
-                    if (!target.empty())
-                    {
-                        projectBucket.usingAliases.emplace_back(node->text(), target);
-                        recordTypeNameSpelling(projectBucket, target, sigPublic);
-                    }
-                }
-                break;
-            case ast::AstNodeKind::IdentifierExpression:
-                if (!node->text().empty())
-                    projectBucket.demandedUnqualifiedIds.insert(node->text());
-                break;
-            case ast::AstNodeKind::MemberExpression:
-            case ast::AstNodeKind::NullConditionalMemberExpression:
+        case ast::AstNodeKind::UsingNamespaceDirective:
+            if (!node->text().empty())
             {
-                if (!node->text().empty())
-                    projectBucket.demandedUnqualifiedIds.insert(node->text());
-                std::string receiverChain;
-                if (buildDottedExpressionChain(node->first(), receiverChain))
-                {
-                    projectBucket.demandedMemberReceivers.insert(receiverChain);
-                    recordTypeNameSpelling(projectBucket, receiverChain, false);
-                    std::string fullChain = receiverChain;
-                    fullChain.push_back('.');
-                    fullChain.append(node->text());
-                    projectBucket.demandedMemberReceivers.insert(fullChain);
-                    recordTypeNameSpelling(projectBucket, fullChain, false);
-                }
-                break;
+                projectBucket.importedNamespaces.insert(node->text());
             }
-            case ast::AstNodeKind::PointerMemberExpression:
-                if (!node->text().empty())
-                    projectBucket.demandedUnqualifiedIds.insert(node->text());
-                break;
-            case ast::AstNodeKind::CallExpression:
-                if (node->first() != nullptr && node->first()->kind() != ast::AstNodeKind::MemberExpression)
-                    projectBucket.demandedOperators.emplace("operator()");
-                break;
-            case ast::AstNodeKind::BinaryExpression:
-            case ast::AstNodeKind::UnaryExpression:
-                if (node->kind() == ast::AstNodeKind::UnaryExpression && node->auxiliaryText() == "arrow")
-                    projectBucket.demandedOperators.emplace("operator->");
-                else if (const auto op = cppOperatorSpelling(node->tokenKind()); !op.empty())
-                    projectBucket.demandedOperators.emplace("operator" + std::string(op));
-                break;
-            case ast::AstNodeKind::AssignmentExpression:
-                if (node->tokenKind() == lexer::TokenKind::Equal)
+            break;
+        case ast::AstNodeKind::UsingAliasDirective:
+            if (!node->text().empty())
+            {
+                std::string target;
+                if (node->typeSyntax() != nullptr)
                 {
-                    projectBucket.demandedOperators.emplace("operator=");
+                    target = node->typeSyntax()->baseName();
                 }
-                else if (const auto base = lexer::compoundAssignmentBaseOperator(node->tokenKind());
-                         base != lexer::TokenKind::Invalid)
+                else if (!node->auxiliaryText().empty())
                 {
-                    if (const auto op = cppOperatorSpelling(base); !op.empty())
-                        projectBucket.demandedOperators.emplace("operator" + std::string(op) + "=");
+                    target = node->auxiliaryText();
                 }
-                break;
-            default:
-                break;
+                if (!target.empty())
+                {
+                    projectBucket.usingAliases.emplace_back(node->text(), target);
+                    recordTypeNameSpelling(projectBucket, target, sigPublic);
+                }
+            }
+            break;
+        case ast::AstNodeKind::IdentifierExpression:
+            if (!node->text().empty())
+            {
+                projectBucket.demandedUnqualifiedIds.insert(node->text());
+            }
+            break;
+        case ast::AstNodeKind::MemberExpression:
+        case ast::AstNodeKind::NullConditionalMemberExpression:
+        {
+            if (!node->text().empty())
+            {
+                projectBucket.demandedUnqualifiedIds.insert(node->text());
+            }
+            std::string receiverChain;
+            if (buildDottedExpressionChain(node->first(), receiverChain))
+            {
+                projectBucket.demandedMemberReceivers.insert(receiverChain);
+                recordTypeNameSpelling(projectBucket, receiverChain, false);
+                std::string fullChain = receiverChain;
+                fullChain.push_back('.');
+                fullChain.append(node->text());
+                projectBucket.demandedMemberReceivers.insert(fullChain);
+                recordTypeNameSpelling(projectBucket, fullChain, false);
+            }
+            break;
+        }
+        case ast::AstNodeKind::PointerMemberExpression:
+            if (!node->text().empty())
+            {
+                projectBucket.demandedUnqualifiedIds.insert(node->text());
+            }
+            break;
+        case ast::AstNodeKind::CallExpression:
+            if (node->first() != nullptr && node->first()->kind() != ast::AstNodeKind::MemberExpression)
+            {
+                projectBucket.demandedOperators.emplace("operator()");
+            }
+            break;
+        case ast::AstNodeKind::BinaryExpression:
+        case ast::AstNodeKind::UnaryExpression:
+            if (node->kind() == ast::AstNodeKind::UnaryExpression && node->auxiliaryText() == "arrow")
+            {
+                projectBucket.demandedOperators.emplace("operator->");
+            }
+            else if (const auto op = cppOperatorSpelling(node->tokenKind()); !op.empty())
+            {
+                projectBucket.demandedOperators.emplace("operator" + std::string(op));
+            }
+            break;
+        case ast::AstNodeKind::AssignmentExpression:
+            if (node->tokenKind() == lexer::TokenKind::Equal)
+            {
+                projectBucket.demandedOperators.emplace("operator=");
+            }
+            else if (const auto base = lexer::compoundAssignmentBaseOperator(node->tokenKind());
+                     base != lexer::TokenKind::Invalid)
+            {
+                if (const auto op = cppOperatorSpelling(base); !op.empty())
+                {
+                    projectBucket.demandedOperators.emplace("operator" + std::string(op) + "=");
+                }
+            }
+            break;
+        default:
+            break;
         }
 
         if (pushedScope)
+        {
             stack.push_back({nullptr, prevNsDepth, prevTypeDepth, false, false, false, true});
+        }
 
         // Push children in reverse order so traversal order is deterministic.
         const auto& children = node->children();
         for (std::size_t i = children.size(); i > 0; --i)
         {
             if (children[i - 1] != nullptr)
-                stack.push_back({children[i - 1], 0, 0, childPublicSurface, childInsideBody, childInterfaceOrEnum, false});
+            {
+                stack.push_back(
+                    {children[i - 1], 0, 0, childPublicSurface, childInsideBody, childInterfaceOrEnum, false});
+            }
         }
         if (node->third() != nullptr)
+        {
             stack.push_back({node->third(), 0, 0, childPublicSurface, childInsideBody, childInterfaceOrEnum, false});
+        }
         if (node->second() != nullptr)
+        {
             stack.push_back({node->second(), 0, 0, childPublicSurface, childInsideBody, childInterfaceOrEnum, false});
+        }
         if (node->first() != nullptr)
         {
-            const bool firstIsBody = (kind == ast::AstNodeKind::MethodDeclaration ||
-                                      kind == ast::AstNodeKind::ConstructorDeclaration ||
-                                      kind == ast::AstNodeKind::DestructorDeclaration ||
-                                      kind == ast::AstNodeKind::FunctionDeclaration) &&
+            const bool firstIsBody =
+                (kind == ast::AstNodeKind::MethodDeclaration || kind == ast::AstNodeKind::ConstructorDeclaration ||
+                 kind == ast::AstNodeKind::DestructorDeclaration || kind == ast::AstNodeKind::FunctionDeclaration) &&
                 node->first()->kind() == ast::AstNodeKind::BlockStatement;
-            stack.push_back({node->first(), 0, 0,
-                             firstIsBody ? false : childPublicSurface,
-                             firstIsBody ? true : childInsideBody,
-                             childInterfaceOrEnum, false});
+            stack.push_back({node->first(), 0, 0, firstIsBody ? false : childPublicSurface,
+                             firstIsBody ? true : childInsideBody, childInterfaceOrEnum, false});
         }
         for (const ast::AstNode* expr : embeddedExprs)
         {
             if (expr != nullptr)
+            {
                 stack.push_back({expr, 0, 0, sigPublic, childInsideBody, childInterfaceOrEnum, false});
+            }
         }
     }
 }
@@ -432,7 +549,9 @@ std::vector<std::vector<std::size_t>> buildVisibleProjects(const compilation::Pr
     std::unordered_map<std::string, std::size_t> projectByPath;
     projectByPath.reserve(projects.size());
     for (std::size_t ordinal = 0; ordinal < projects.size(); ++ordinal)
+    {
         projectByPath.emplace(foldedPathKey(projects[ordinal].projectFile()), ordinal);
+    }
 
     std::vector<std::vector<std::size_t>> directDeps(projects.size());
     for (std::size_t ordinal = 0; ordinal < projects.size(); ++ordinal)
@@ -440,7 +559,9 @@ std::vector<std::vector<std::size_t>> buildVisibleProjects(const compilation::Pr
         for (const auto& ref : projects[ordinal].projectReferences())
         {
             if (const auto it = projectByPath.find(foldedPathKey(ref)); it != projectByPath.end())
+            {
                 directDeps[ordinal].push_back(it->second);
+            }
         }
     }
 
@@ -458,7 +579,10 @@ std::vector<std::vector<std::size_t>> buildVisibleProjects(const compilation::Pr
             queue.pop_front();
             for (const std::size_t dep : directDeps[cur])
             {
-                if (seen[dep]) continue;
+                if (seen[dep])
+                {
+                    continue;
+                }
                 seen[dep] = 1;
                 visible[start].push_back(dep);
                 queue.push_back(dep);
@@ -467,27 +591,33 @@ std::vector<std::vector<std::size_t>> buildVisibleProjects(const compilation::Pr
     }
     return visible;
 }
-}
+} // namespace
 
-CppGraphReferenceDemands scanCppReferenceDemands(
-    const compilation::ProjectGraph& graph,
-    std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
-    driver::CompilationWorkerPool* workerPool)
+CppGraphReferenceDemands scanCppReferenceDemands(const compilation::ProjectGraph& graph,
+                                                 std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
+                                                 driver::CompilationWorkerPool* workerPool)
 {
     CppGraphReferenceDemands result;
     const auto projects = graph.projects();
     result.projects.resize(projects.size());
     result.visibleProjectsByProject = buildVisibleProjects(graph);
 
-    if (units.empty()) return result;
+    if (units.empty())
+    {
+        return result;
+    }
 
     std::vector<UnitScanBucket> perUnit(units.size());
-    const auto scanOne = [&](std::size_t index) {
+    const auto scanOne = [&](std::size_t index)
+    {
         const auto& unit = units[index];
-        if (unit == nullptr || unit->syntaxTree() == nullptr) return;
+        if (unit == nullptr || unit->syntaxTree() == nullptr)
+        {
+            return;
+        }
         const std::string_view moduleName = unit->projectOrdinal() < projects.size()
-            ? projects[unit->projectOrdinal()].moduleName()
-            : unit->moduleName();
+                                                ? projects[unit->projectOrdinal()].moduleName()
+                                                : unit->moduleName();
         scanSyntaxUnit(*unit, moduleName, perUnit[index]);
     };
 
@@ -495,21 +625,34 @@ CppGraphReferenceDemands scanCppReferenceDemands(
     {
         for (std::size_t index = 0; index < units.size(); ++index)
         {
-            if (units[index] == nullptr || units[index]->syntaxTree() == nullptr) continue;
-            workerPool->submit([&, index](std::size_t) { scanOne(index); });
+            if (units[index] == nullptr || units[index]->syntaxTree() == nullptr)
+            {
+                continue;
+            }
+            workerPool->submit(
+                [&, index](std::size_t)
+                {
+                    scanOne(index);
+                });
         }
         workerPool->wait();
     }
     else
     {
-        for (std::size_t index = 0; index < units.size(); ++index) scanOne(index);
+        for (std::size_t index = 0; index < units.size(); ++index)
+        {
+            scanOne(index);
+        }
     }
 
     for (auto& bucket : perUnit)
     {
         for (auto& [projOrdinal, src] : bucket.byProject)
         {
-            if (projOrdinal >= result.projects.size()) continue;
+            if (projOrdinal >= result.projects.size())
+            {
+                continue;
+            }
             auto& dst = result.projects[projOrdinal];
             dst.demandedTypeNames.insert(src.demandedTypeNames.begin(), src.demandedTypeNames.end());
             dst.publicSurfaceTypeNames.insert(src.publicSurfaceTypeNames.begin(), src.publicSurfaceTypeNames.end());
@@ -517,8 +660,7 @@ CppGraphReferenceDemands scanCppReferenceDemands(
             dst.demandedUnqualifiedIds.insert(src.demandedUnqualifiedIds.begin(), src.demandedUnqualifiedIds.end());
             dst.demandedOperators.insert(src.demandedOperators.begin(), src.demandedOperators.end());
             dst.importedNamespaces.insert(src.importedNamespaces.begin(), src.importedNamespaces.end());
-            dst.usingAliases.insert(dst.usingAliases.end(),
-                                    std::make_move_iterator(src.usingAliases.begin()),
+            dst.usingAliases.insert(dst.usingAliases.end(), std::make_move_iterator(src.usingAliases.begin()),
                                     std::make_move_iterator(src.usingAliases.end()));
             dst.declaredNativeTypeKeys.insert(src.declaredNativeTypeKeys.begin(), src.declaredNativeTypeKeys.end());
         }
@@ -535,4 +677,4 @@ CppGraphReferenceDemands scanCppReferenceDemands(
     }
     return result;
 }
-}
+} // namespace nativesharp::frontend

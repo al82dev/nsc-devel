@@ -13,4 +13,4 @@ struct CoreOperandCallFrameState final
     std::size_t nextOperand = 0U;
     bool appliesConversions = false;
 };
-}
+} // namespace nativesharp::frontend::internal

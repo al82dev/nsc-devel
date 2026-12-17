@@ -11,7 +11,11 @@
 #include <unordered_map>
 #include <vector>
 
-namespace nativesharp::ast { class AstNode; }
+namespace nativesharp::ast
+{
+class AstNode;
+}
+
 namespace nativesharp::frontend
 {
 // Compact branch state for one callable. Public local ordinals stay global; localFlags uses the
@@ -38,4 +42,4 @@ struct OwnershipFlowSnapshot final
     std::vector<OwnershipFlowStorageFacts> storageFacts;
     ArrayReferenceFlowState arrayReferences;
 };
-}
+} // namespace nativesharp::frontend

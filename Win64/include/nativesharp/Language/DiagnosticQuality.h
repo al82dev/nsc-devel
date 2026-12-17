@@ -24,4 +24,4 @@ struct DiagnosticQuality final
     std::optional<DiagnosticFixIt> fixIt;
     std::vector<std::string> macroBacktrace;
 };
-}
+} // namespace nativesharp::language

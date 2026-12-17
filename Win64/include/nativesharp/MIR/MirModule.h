@@ -26,4 +26,4 @@ private:
     std::vector<MirGlobal*> globals_;
     std::vector<MirFunction*> functions_;
 };
-}
+} // namespace nativesharp::mir

@@ -102,10 +102,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool commandAvailable(std::string_view command)
@@ -122,23 +121,30 @@ bool commandAvailable(std::string_view command)
 // fall back to PATH.
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
-bool runUnderWine(
-    const std::string& wine,
-    const std::filesystem::path& exePath,
-    const std::filesystem::path& logPath,
-    int& exitCode,
-    bool& crashed)
+bool runUnderWine(const std::string& wine, const std::filesystem::path& exePath, const std::filesystem::path& logPath,
+                  int& exitCode, bool& crashed)
 {
-    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >" + logPath.string() + " 2>&1";
     const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -152,9 +158,8 @@ bool runUnderWine(
     // translation for an unhandled STATUS_ACCESS_VIOLATION -- kept as an explicit extra check
     // (not just "crashed==false") so a regression that happens to print nothing useful to the
     // log still gets caught by the exit-code shape alone.
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos ||
-        exitCode == 135;
+    crashed = log.find("page fault") != std::string::npos || log.find("Unhandled exception") != std::string::npos ||
+              exitCode == 135;
     return true;
 }
 
@@ -163,18 +168,13 @@ bool runUnderWine(
 // -O0|-O2 -o out.exe` runs), then -- when Wine is available -- executes it and checks both "did
 // not crash" and "returned the exact expected value". `label` is folded into every assertion so
 // a failure names its scenario AND its optimization level without needing to scroll up.
-void compileAndRun(
-    TestContext& tests,
-    const std::filesystem::path& directory,
-    const std::filesystem::path& exePath,
-    std::string_view optimizationFlag,
-    std::string_view label,
-    int expectedExitCode)
+void compileAndRun(TestContext& tests, const std::filesystem::path& directory, const std::filesystem::path& exePath,
+                   std::string_view optimizationFlag, std::string_view label, int expectedExitCode)
 {
     const std::string projectText = (directory / (directory.filename().string() + ".nsproj")).string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, optimizationFlag, "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, optimizationFlag, "-o",
+                                                  exeText};
 
     Driver driver;
     std::ostringstream out;
@@ -182,7 +182,10 @@ void compileAndRun(
     const ExitCode result = driver.run(args, out, err);
     tests.expect(result == ExitCode::Success, std::string(label) + ": nsc emits a real Windows x64 PE executable");
     tests.expect(err.str().empty(), std::string(label) + ": no driver diagnostics (" + err.str() + ")");
-    if (result != ExitCode::Success) return;
+    if (result != ExitCode::Success)
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
@@ -195,33 +198,26 @@ void compileAndRun(
     const bool ran = runUnderWine(wine, exePath, exePath.string() + ".log", exitCode, crashed);
     tests.expect(ran, std::string(label) + ": Wine could be invoked");
     tests.expect(!crashed, std::string(label) + ": does not crash under real execution (bug B-001)");
-    tests.expect(
-        exitCode == expectedExitCode,
-        std::string(label) + ": returns the exact expected exit code (" +
-            std::to_string(expectedExitCode) + ", got " + std::to_string(exitCode) + ")");
+    tests.expect(exitCode == expectedExitCode, std::string(label) + ": returns the exact expected exit code (" +
+                                                   std::to_string(expectedExitCode) + ", got " +
+                                                   std::to_string(exitCode) + ")");
 }
 
 // Runs the same source through both -O0 (where B-001 lived) and -O2 (which was always clean and
 // must stay clean) -- every scenario in this file goes through this single entry point so the
 // O0/O2 matrix required by the bug's own regression checklist is never accidentally skipped for
 // a new scenario.
-void compileAndRunBothOptLevels(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view projectName,
-    std::string_view source,
-    int expectedExitCode)
+void compileAndRunBothOptLevels(TestContext& tests, const std::filesystem::path& root, std::string_view projectName,
+                                std::string_view source, int expectedExitCode)
 {
     const auto directory = root / std::string(projectName);
     writeProject(directory, projectName);
     writeFile(directory / "Main.ns", source);
 
-    compileAndRun(
-        tests, directory, directory / "out_o0.exe", "-O0",
-        std::string(projectName) + " [-O0]", expectedExitCode);
-    compileAndRun(
-        tests, directory, directory / "out_o2.exe", "-O2",
-        std::string(projectName) + " [-O2]", expectedExitCode);
+    compileAndRun(tests, directory, directory / "out_o0.exe", "-O0", std::string(projectName) + " [-O0]",
+                  expectedExitCode);
+    compileAndRun(tests, directory, directory / "out_o2.exe", "-O2", std::string(projectName) + " [-O2]",
+                  expectedExitCode);
 }
 
 // Shared fixture for the exactly-once-destruction scenarios: an account class that COUNTS its own
@@ -577,8 +573,7 @@ class Program
 // overwritten, and any surviving use-after-free turns into a wrong balance (or a throw from a
 // garbage comparison) instead of a silent pass.
 // ---------------------------------------------------------------------------------------
-void testRaiiObjectStillUsableAfterCatchWithHeapChurn(
-    TestContext& tests, const std::filesystem::path& root)
+void testRaiiObjectStillUsableAfterCatchWithHeapChurn(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string source = std::string(kAccountFixture) + R"NS(
     class Program
@@ -617,8 +612,7 @@ void testRaiiObjectStillUsableAfterCatchWithHeapChurn(
 // local whose scope encloses a try that catches was enough to destroy it during the unwind. This
 // is the smallest shape that reproduced B-006, and it is strictly smaller than B-001's own repro.
 // ---------------------------------------------------------------------------------------
-void testDestructorRunsExactlyOnceWithNoReuseAfterCatch(
-    TestContext& tests, const std::filesystem::path& root)
+void testDestructorRunsExactlyOnceWithNoReuseAfterCatch(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string source = std::string(kCountingFixture) + R"NS(
     class Program
@@ -654,8 +648,7 @@ void testDestructorRunsExactlyOnceWithNoReuseAfterCatch(
 // the way to a catch; it must not also suppress a cleanup that the throw genuinely leaves. A
 // result of 0 here would mean the fix turned a double-free into a leak.
 // ---------------------------------------------------------------------------------------
-void testRaiiDeclaredInsideTryStillDestroyedOnThrow(
-    TestContext& tests, const std::filesystem::path& root)
+void testRaiiDeclaredInsideTryStillDestroyedOnThrow(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string source = std::string(kCountingFixture) + R"NS(
     class Program
@@ -693,8 +686,7 @@ void testRaiiDeclaredInsideTryStillDestroyedOnThrow(
 // would show: the inner method's typed catch does not match the thrown type, so the exception must
 // travel out through the raii scope, destroying the account exactly once on the way.
 // ---------------------------------------------------------------------------------------
-void testUnmatchedCatchStillRunsEnclosingCleanup(
-    TestContext& tests, const std::filesystem::path& root)
+void testUnmatchedCatchStillRunsEnclosingCleanup(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string source = std::string(kCountingFixture) + R"NS(
     class OtherException : Exception
@@ -791,8 +783,7 @@ void testSecondCatchClauseMatches(TestContext& tests, const std::filesystem::pat
 // Complements scenario 11 from the other side: clause selection must fall through every typed test
 // to the terminal catch-all, and doing so must not disturb the enclosing cleanup.
 // ---------------------------------------------------------------------------------------
-void testCatchAllAfterTypedClauseWithEnclosingRaii(
-    TestContext& tests, const std::filesystem::path& root)
+void testCatchAllAfterTypedClauseWithEnclosingRaii(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string source = std::string(kAccountFixture) + R"NS(
     class UnrelatedException : Exception
@@ -836,8 +827,7 @@ void testCatchAllAfterTypedClauseWithEnclosingRaii(
 // guarantee is re-pinned here by real execution rather than by IR shape. Stage45LlvmWin64EhBasicTests
 // used to assert the old IR shape and now points here for the behaviour.
 // ---------------------------------------------------------------------------------------
-void testFinallyRunsOnBothMatchedAndUnmatchedCatchPaths(
-    TestContext& tests, const std::filesystem::path& root)
+void testFinallyRunsOnBothMatchedAndUnmatchedCatchPaths(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string source = R"NS(
 namespace NativeSharp.Core
@@ -897,7 +887,7 @@ class Program
     // whenever the exception escapes; 10 would mean it is skipped whenever the catch matches.
     compileAndRunBothOptLevels(tests, root, "FinallyRunsOnBothCatchPaths", source, 11);
 }
-}
+} // namespace
 
 int main()
 {

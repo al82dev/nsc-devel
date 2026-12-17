@@ -14,11 +14,7 @@ inline void expectTrue(TestContext& context, bool value, std::string message)
 }
 
 template <typename Actual, typename Expected>
-void expectEqual(
-    TestContext& context,
-    const Actual& actual,
-    const Expected& expected,
-    std::string_view description)
+void expectEqual(TestContext& context, const Actual& actual, const Expected& expected, std::string_view description)
 {
     if (actual == expected)
     {
@@ -28,4 +24,4 @@ void expectEqual(
     message << description << ": actual=" << actual << ", expected=" << expected;
     context.fail(message.str());
 }
-}
+} // namespace nsc::test

@@ -42,26 +42,20 @@ std::string pathKey(const std::filesystem::path& path)
 
     const auto encoded = canonical.generic_u8string();
     std::string key(reinterpret_cast<const char*>(encoded.data()), encoded.size());
-    std::transform(
-        key.begin(),
-        key.end(),
-        key.begin(),
-        [](unsigned char value)
-        {
-            return static_cast<char>(std::tolower(value));
-        });
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char value)
+                   {
+                       return static_cast<char>(std::tolower(value));
+                   });
     return key;
 }
 
-std::string sourcePathForUnit(
-    const compilation::ProjectGraph& graph,
-    const ProjectSyntaxUnit& unit)
+std::string sourcePathForUnit(const compilation::ProjectGraph& graph, const ProjectSyntaxUnit& unit)
 {
     const std::span<const compilation::Project> projects = graph.projects();
     if (unit.projectOrdinal() < projects.size())
     {
-        for (const compilation::ProjectSource& source :
-             projects[unit.projectOrdinal()].sourceSet().sources())
+        for (const compilation::ProjectSource& source : projects[unit.projectOrdinal()].sourceSet().sources())
         {
             if (source.ordinal == unit.sourceOrdinal())
             {
@@ -72,7 +66,7 @@ std::string sourcePathForUnit(
     }
     return "<file-id:" + std::to_string(unit.fileId().value()) + ">";
 }
-}
+} // namespace
 
 namespace
 {
@@ -80,13 +74,14 @@ namespace
 /// friend names.
 std::string foldedVisibilityName(std::string value)
 {
-    std::ranges::transform(value, value.begin(), [](unsigned char ch)
-    {
-        return static_cast<char>(std::tolower(ch));
-    });
+    std::ranges::transform(value, value.begin(),
+                           [](unsigned char ch)
+                           {
+                               return static_cast<char>(std::tolower(ch));
+                           });
     return value;
 }
-}
+} // namespace
 
 void ProjectNameLookup::initializeModules(const compilation::ProjectGraph& graph)
 {
@@ -102,88 +97,114 @@ void ProjectNameLookup::initializeModules(const compilation::ProjectGraph& graph
     foldedFriendsByProject_.resize(projects.size());
     for (std::size_t projectOrdinal = 0; projectOrdinal < projects.size(); ++projectOrdinal)
     {
-        modules_.push_back(std::make_unique<ModuleDeclarationSpace>(
-            projectOrdinal,
-            projects[projectOrdinal].moduleName()));
+        modules_.push_back(
+            std::make_unique<ModuleDeclarationSpace>(projectOrdinal, projects[projectOrdinal].moduleName()));
         packageByProject_[projectOrdinal] = std::string(projects[projectOrdinal].packageName());
         foldedPackageByProject_[projectOrdinal] = foldedVisibilityName(packageByProject_[projectOrdinal]);
-        friendsByProject_[projectOrdinal].assign(
-            projects[projectOrdinal].friendModules().begin(),
-            projects[projectOrdinal].friendModules().end());
+        friendsByProject_[projectOrdinal].assign(projects[projectOrdinal].friendModules().begin(),
+                                                 projects[projectOrdinal].friendModules().end());
         foldedModuleByProject_[projectOrdinal] = foldedVisibilityName(modules_.back()->moduleName());
         for (const std::string& friendModule : friendsByProject_[projectOrdinal])
+        {
             foldedFriendsByProject_[projectOrdinal].insert(foldedVisibilityName(friendModule));
+        }
     }
 }
 
-void ProjectNameLookup::collectDeclarationIndexes(
-    const compilation::ProjectGraph& graph,
-    std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
-    driver::CompilationWorkerPool& workers)
+void ProjectNameLookup::collectDeclarationIndexes(const compilation::ProjectGraph& graph,
+                                                  std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
+                                                  driver::CompilationWorkerPool& workers)
 {
     std::vector<UnitDeclarationIndex> declarationIndexes(units.size());
     for (std::size_t index = 0; index < units.size(); ++index)
     {
-        if (units[index] == nullptr || units[index]->syntaxTree() == nullptr) continue;
+        if (units[index] == nullptr || units[index]->syntaxTree() == nullptr)
+        {
+            continue;
+        }
         // EN: A restored API unit with an accepted snapshot takes its declarations from it (plan 3.1).
         // ES: Una unidad de API restaurada con snapshot aceptado toma de él sus declaraciones (plan 3.1).
         const PrecompiledSnapshotUnit* const snapshot = snapshotForUnit(index);
-        if (snapshot != nullptr && installUnitDeclarations(
-                *units[index], sourcePathForUnit(graph, *units[index]), *snapshot, declarationIndexes[index]))
+        if (snapshot != nullptr && installUnitDeclarations(*units[index], sourcePathForUnit(graph, *units[index]),
+                                                           *snapshot, declarationIndexes[index]))
         {
             ++installedDeclarationUnits_;
             continue;
         }
-        workers.submit([&, index](std::size_t) {
-            indexUnitDeclarations(
-                *units[index], sourcePathForUnit(graph, *units[index]), declarationIndexes[index]);
-        });
+        workers.submit(
+            [&, index](std::size_t)
+            {
+                indexUnitDeclarations(*units[index], sourcePathForUnit(graph, *units[index]),
+                                      declarationIndexes[index]);
+            });
     }
     workers.wait();
     if (snapshotCaptureUnit_.has_value() && *snapshotCaptureUnit_ < declarationIndexes.size())
+    {
         capturedDeclarations_ = declarationIndexes[*snapshotCaptureUnit_];
+    }
     for (std::size_t index = 0; index < units.size(); ++index)
     {
-        if (units[index] == nullptr) continue;
+        if (units[index] == nullptr)
+        {
+            continue;
+        }
         UnitDeclarationIndex& unitIndex = declarationIndexes[index];
         for (const std::vector<std::string>& namespacePath : unitIndex.namespaces)
         {
             modules_[units[index]->projectOrdinal()]->globalNamespace().ensureNamespace(namespacePath);
         }
-        pendingTypes_.insert(
-            pendingTypes_.end(),
-            std::make_move_iterator(unitIndex.pendingTypes.begin()),
-            std::make_move_iterator(unitIndex.pendingTypes.end()));
-        namespaceFunctions_.insert(
-            namespaceFunctions_.end(),
-            std::make_move_iterator(unitIndex.namespaceFunctions.begin()),
-            std::make_move_iterator(unitIndex.namespaceFunctions.end()));
-        namespaceStates_.insert(
-            namespaceStates_.end(),
-            std::make_move_iterator(unitIndex.namespaceStates.begin()),
-            std::make_move_iterator(unitIndex.namespaceStates.end()));
+        pendingTypes_.insert(pendingTypes_.end(), std::make_move_iterator(unitIndex.pendingTypes.begin()),
+                             std::make_move_iterator(unitIndex.pendingTypes.end()));
+        namespaceFunctions_.insert(namespaceFunctions_.end(),
+                                   std::make_move_iterator(unitIndex.namespaceFunctions.begin()),
+                                   std::make_move_iterator(unitIndex.namespaceFunctions.end()));
+        namespaceStates_.insert(namespaceStates_.end(), std::make_move_iterator(unitIndex.namespaceStates.begin()),
+                                std::make_move_iterator(unitIndex.namespaceStates.end()));
     }
 }
 
-bool ProjectNameLookup::namespaceFunctionLess(
-    const NamespaceFunctionDeclaration& left,
-    const NamespaceFunctionDeclaration& right)
+bool ProjectNameLookup::namespaceFunctionLess(const NamespaceFunctionDeclaration& left,
+                                              const NamespaceFunctionDeclaration& right)
 {
-    if (left.moduleName != right.moduleName) return left.moduleName < right.moduleName;
-    if (left.namespaceName != right.namespaceName) return left.namespaceName < right.namespaceName;
-    if (left.name != right.name) return left.name < right.name;
-    if (left.sourceOrdinal != right.sourceOrdinal) return left.sourceOrdinal < right.sourceOrdinal;
+    if (left.moduleName != right.moduleName)
+    {
+        return left.moduleName < right.moduleName;
+    }
+    if (left.namespaceName != right.namespaceName)
+    {
+        return left.namespaceName < right.namespaceName;
+    }
+    if (left.name != right.name)
+    {
+        return left.name < right.name;
+    }
+    if (left.sourceOrdinal != right.sourceOrdinal)
+    {
+        return left.sourceOrdinal < right.sourceOrdinal;
+    }
     return left.range.begin().offset() < right.range.begin().offset();
 }
 
-bool ProjectNameLookup::namespaceStateLess(
-    const NamespaceStateDeclaration& left,
-    const NamespaceStateDeclaration& right)
+bool ProjectNameLookup::namespaceStateLess(const NamespaceStateDeclaration& left,
+                                           const NamespaceStateDeclaration& right)
 {
-    if (left.moduleName != right.moduleName) return left.moduleName < right.moduleName;
-    if (left.namespaceName != right.namespaceName) return left.namespaceName < right.namespaceName;
-    if (left.name != right.name) return left.name < right.name;
-    if (left.sourceOrdinal != right.sourceOrdinal) return left.sourceOrdinal < right.sourceOrdinal;
+    if (left.moduleName != right.moduleName)
+    {
+        return left.moduleName < right.moduleName;
+    }
+    if (left.namespaceName != right.namespaceName)
+    {
+        return left.namespaceName < right.namespaceName;
+    }
+    if (left.name != right.name)
+    {
+        return left.name < right.name;
+    }
+    if (left.sourceOrdinal != right.sourceOrdinal)
+    {
+        return left.sourceOrdinal < right.sourceOrdinal;
+    }
     return left.range.begin().offset() < right.range.begin().offset();
 }
 
@@ -195,8 +216,8 @@ void ProjectNameLookup::mergeBindingIndexes(std::vector<UnitBindingIndex>& bindi
         bindingOrdinals.reserve(unitIndex.bindings.size());
         for (TypeNameBinding& binding : unitIndex.bindings)
         {
-            const auto existing = binding.syntax != nullptr
-                ? bindingBySyntax_.find(binding.syntax) : bindingBySyntax_.end();
+            const auto existing =
+                binding.syntax != nullptr ? bindingBySyntax_.find(binding.syntax) : bindingBySyntax_.end();
             if (existing != bindingBySyntax_.end())
             {
                 const TypeNameBinding& prior = bindings_[existing->second];
@@ -214,21 +235,23 @@ void ProjectNameLookup::mergeBindingIndexes(std::vector<UnitBindingIndex>& bindi
             bindings_.push_back(std::move(binding));
         }
         for (const auto& [syntax, ordinal] : unitIndex.bindingBySyntax)
+        {
             bindingBySyntax_.emplace(syntax, bindingOrdinals[ordinal]);
+        }
         const std::size_t expressionBase = expressionTypeBindings_.size();
-        expressionTypeBindings_.insert(
-            expressionTypeBindings_.end(),
-            std::make_move_iterator(unitIndex.expressionTypeBindings.begin()),
-            std::make_move_iterator(unitIndex.expressionTypeBindings.end()));
+        expressionTypeBindings_.insert(expressionTypeBindings_.end(),
+                                       std::make_move_iterator(unitIndex.expressionTypeBindings.begin()),
+                                       std::make_move_iterator(unitIndex.expressionTypeBindings.end()));
         for (const auto& [syntax, ordinal] : unitIndex.expressionTypeBindingBySyntax)
+        {
             expressionTypeBindingBySyntax_.emplace(syntax, expressionBase + ordinal);
+        }
     }
 }
 
-void ProjectNameLookup::collectBindingIndexes(
-    std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
-    diagnostics::DiagnosticEngine& diagnostics,
-    driver::CompilationWorkerPool& workers)
+void ProjectNameLookup::collectBindingIndexes(std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
+                                              diagnostics::DiagnosticEngine& diagnostics,
+                                              driver::CompilationWorkerPool& workers)
 {
     if (genericModel_ != nullptr)
     {
@@ -240,10 +263,15 @@ void ProjectNameLookup::collectBindingIndexes(
         {
             argumentDiagnostics.emplace_back(diagnostics.errorLimit());
             if (units[index] == nullptr || units[index]->syntaxTree() == nullptr ||
-                units[index]->origin() != SyntaxUnitOrigin::Source) continue;
-            workers.submit([&, index](std::size_t) {
-                bindUnit(*units[index], argumentDiagnostics[index], argumentIndexes[index]);
-            });
+                units[index]->origin() != SyntaxUnitOrigin::Source)
+            {
+                continue;
+            }
+            workers.submit(
+                [&, index](std::size_t)
+                {
+                    bindUnit(*units[index], argumentDiagnostics[index], argumentIndexes[index]);
+                });
         }
         workers.wait();
         std::unordered_set<const ast::TypeSyntax*> ambiguous;
@@ -251,12 +279,15 @@ void ProjectNameLookup::collectBindingIndexes(
         {
             for (const TypeNameBinding& binding : index.bindings)
             {
-                if (binding.syntax == nullptr || ambiguous.contains(binding.syntax)) continue;
+                if (binding.syntax == nullptr || ambiguous.contains(binding.syntax))
+                {
+                    continue;
+                }
                 const auto [found, inserted] = authoredGenericArgumentBindings_.emplace(binding.syntax, binding);
                 if (!inserted && (found->second.kind != binding.kind ||
-                    found->second.targetTypeOrdinal != binding.targetTypeOrdinal ||
-                    found->second.projectOrdinal != binding.projectOrdinal ||
-                    found->second.enclosingTypeOrdinals != binding.enclosingTypeOrdinals))
+                                  found->second.targetTypeOrdinal != binding.targetTypeOrdinal ||
+                                  found->second.projectOrdinal != binding.projectOrdinal ||
+                                  found->second.enclosingTypeOrdinals != binding.enclosingTypeOrdinals))
                 {
                     authoredGenericArgumentBindings_.erase(found);
                     ambiguous.insert(binding.syntax);
@@ -265,11 +296,16 @@ void ProjectNameLookup::collectBindingIndexes(
         }
         // IB1: the declared bases, in unit order. / Las bases declaradas, en orden de unidad.
         for (const UnitBindingIndex& index : argumentIndexes)
+        {
             for (const auto& [type, base] : index.declaredBases)
             {
                 auto& bases = declaredBaseOrdinals_[type];
-                if (std::find(bases.begin(), bases.end(), base) == bases.end()) bases.push_back(base);
+                if (std::find(bases.begin(), bases.end(), base) == bases.end())
+                {
+                    bases.push_back(base);
+                }
             }
+        }
         mergeBindingIndexes(argumentIndexes);
         diagnostics.mergeDeterministically(argumentDiagnostics);
         genericArgumentPrepass_ = false;
@@ -280,7 +316,10 @@ void ProjectNameLookup::collectBindingIndexes(
     for (std::size_t index = 0; index < units.size(); ++index)
     {
         localDiagnostics.emplace_back(diagnostics.errorLimit());
-        if (units[index] == nullptr || units[index]->syntaxTree() == nullptr) continue;
+        if (units[index] == nullptr || units[index]->syntaxTree() == nullptr)
+        {
+            continue;
+        }
         // EN: A restored API unit with an accepted snapshot takes its bindings from it (plan 3.1).
         // ES: Una unidad de API restaurada con snapshot aceptado toma de él sus bindings (plan 3.1).
         const PrecompiledSnapshotUnit* const snapshot = snapshotForUnit(index);
@@ -289,9 +328,11 @@ void ProjectNameLookup::collectBindingIndexes(
             ++installedSnapshotUnits_;
             continue;
         }
-        workers.submit([&, index](std::size_t) {
-            bindUnit(*units[index], localDiagnostics[index], bindingIndexes[index]);
-        });
+        workers.submit(
+            [&, index](std::size_t)
+            {
+                bindUnit(*units[index], localDiagnostics[index], bindingIndexes[index]);
+            });
     }
     workers.wait();
     mergeBindingIndexes(bindingIndexes);
@@ -356,12 +397,10 @@ void ProjectNameLookup::buildVisibility(const compilation::ProjectGraph& graph)
     }
 }
 
-void ProjectNameLookup::indexUnitDeclarations(
-    const ProjectSyntaxUnit& unit,
-    const std::string& sourcePath,
-    UnitDeclarationIndex& index) const
+void ProjectNameLookup::indexUnitDeclarations(const ProjectSyntaxUnit& unit, const std::string& sourcePath,
+                                              UnitDeclarationIndex& index) const
 {
     predeclareNode(unit, unit.syntaxTree(), {}, {}, sourcePath, index);
 }
 
-}
+} // namespace nativesharp::frontend

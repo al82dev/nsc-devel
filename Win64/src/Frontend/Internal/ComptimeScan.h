@@ -12,4 +12,4 @@ enum class ComptimeEngine::Scan
     String,
     Character
 };
-}
+} // namespace nativesharp::frontend

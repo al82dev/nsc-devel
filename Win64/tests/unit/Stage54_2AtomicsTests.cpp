@@ -90,10 +90,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool commandAvailable(std::string_view command)
@@ -108,28 +107,35 @@ bool commandAvailable(std::string_view command)
 // Same fallback order as every other Stage 52/53/54.1 real-execution test file in this repo.
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
 // Portable (no POSIX-specific code) -- same std::system()-based invocation every other Stage 53/
 // 54.1 real-execution test file in this repo uses. Per Alberto's explicit, repeated instruction
 // this project's own C++ source (tests included) must contain zero Unix/Linux-specific code.
-bool runUnderWine(
-    const std::string& wine,
-    const std::filesystem::path& workingDirectory,
-    const std::filesystem::path& exePath,
-    const std::filesystem::path& logPath,
-    int& exitCode,
-    bool& crashed)
+bool runUnderWine(const std::string& wine, const std::filesystem::path& workingDirectory,
+                  const std::filesystem::path& exePath, const std::filesystem::path& logPath, int& exitCode,
+                  bool& crashed)
 {
-    const std::string command = "cd " + workingDirectory.string() +
-        " && WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
+    const std::string command = "cd " + workingDirectory.string() + " && WINEDEBUG=-all " + wine + " " +
+                                exePath.string() + " >" + logPath.string() + " 2>&1";
     const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -139,8 +145,7 @@ bool runUnderWine(
     std::ostringstream logText;
     logText << logStream.rdbuf();
     const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
+    crashed = log.find("page fault") != std::string::npos || log.find("Unhandled exception") != std::string::npos;
     return true;
 }
 
@@ -294,12 +299,18 @@ class Program
     ProjectCompilation mir;
     const bool ok = mir.compileProjectOopMir(directory / "AtomicCore.nsproj", error);
     tests.expect(ok && error.empty(), "Atomic core-operation fixture reaches OOP MIR");
-    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(), "Atomic core-operation fixture lowers to LLVM");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "Atomic core-operation fixture LLVM verifies clean");
 
@@ -322,41 +333,36 @@ class Program
     for (std::string_view expected : expectedCalls)
     {
         tests.expect(llvm.find(expected) != std::string::npos,
-            "Atomic core operation lowers to a direct call to " + std::string(expected));
+                     "Atomic core operation lowers to a direct call to " + std::string(expected));
     }
-    tests.expect(
-        llvm.find("load atomic i32") != std::string::npos &&
-            llvm.find("load atomic i64") != std::string::npos &&
-            llvm.find("acquire") != std::string::npos,
-        "ordered AtomicInt32/AtomicInt64 loads lower to native acquire instructions");
-    tests.expect(
-        llvm.find("store atomic i32") != std::string::npos &&
-            llvm.find("store atomic i64") != std::string::npos &&
-            llvm.find("release") != std::string::npos,
-        "ordered AtomicInt32/AtomicInt64 stores lower to native release instructions");
+    tests.expect(llvm.find("load atomic i32") != std::string::npos &&
+                     llvm.find("load atomic i64") != std::string::npos && llvm.find("acquire") != std::string::npos,
+                 "ordered AtomicInt32/AtomicInt64 loads lower to native acquire instructions");
+    tests.expect(llvm.find("store atomic i32") != std::string::npos &&
+                     llvm.find("store atomic i64") != std::string::npos && llvm.find("release") != std::string::npos,
+                 "ordered AtomicInt32/AtomicInt64 stores lower to native release instructions");
     tests.expect(llvm.find("monotonic") != std::string::npos,
-        "MemoryOrder.Relaxed maps explicitly to LLVM monotonic ordering");
+                 "MemoryOrder.Relaxed maps explicitly to LLVM monotonic ordering");
     // Also confirm the "location" operand feeding each of those calls is a field-address GEP
     tests.expect(llvm.find("acq_rel") != std::string::npos,
-        "ordered RMW accepts AcquireRelease and lowers it to LLVM acq_rel");
-    tests.expect(llvm.find("cmpxchg") != std::string::npos &&
-            llvm.find("acq_rel acquire") != std::string::npos,
-        "ordered CompareExchange emits independent acquire-release success and acquire failure orders");
+                 "ordered RMW accepts AcquireRelease and lowers it to LLVM acq_rel");
+    tests.expect(llvm.find("cmpxchg") != std::string::npos && llvm.find("acq_rel acquire") != std::string::npos,
+                 "ordered CompareExchange emits independent acquire-release success and acquire failure orders");
     tests.expect(llvm.find("seq_cst seq_cst") != std::string::npos,
-        "ordered CompareExchange preserves sequential consistency independently on success and failure");
-    tests.expect(llvm.find("fence acquire") != std::string::npos &&
-            llvm.find("fence release") != std::string::npos &&
-            llvm.find("fence acq_rel") != std::string::npos &&
-            llvm.find("fence seq_cst") != std::string::npos,
-        "AtomicFence.Thread emits all four meaningful process-wide LLVM fence orders");
+                 "ordered CompareExchange preserves sequential consistency independently on success and failure");
+    tests.expect(llvm.find("fence acquire") != std::string::npos && llvm.find("fence release") != std::string::npos &&
+                     llvm.find("fence acq_rel") != std::string::npos && llvm.find("fence seq_cst") != std::string::npos,
+                 "AtomicFence.Thread emits all four meaningful process-wide LLVM fence orders");
     tests.expect(llvm.find("syncscope(\"singlethread\")") != std::string::npos,
-        "AtomicFence.Compiler emits an LLVM single-thread compiler fence");
+                 "AtomicFence.Compiler emits an LLVM single-thread compiler fence");
     // (`field.addr`), not some other addressing scheme -- proof that the synthetic FieldAddress
     // node this round introduces (see ProjectOopHirModel.cpp's dedicated Atomics block) is really
     // being used, and not silently bypassed.
-    tests.expect(llvm.find("field.addr") != std::string::npos,
+    tests.expect(
+        llvm.find("field.addr") != std::string::npos,
         "Atomic core operations address their implicit `value_` field via the shared field-address GEP machinery");
 }
+
 void testOrderedAtomicDiagnostics(TestContext& tests, const std::filesystem::path& root)
 {
     const auto directory = root / "AtomicOrderReject";
@@ -417,46 +423,46 @@ class Program
 
     const std::string projectText = (directory / "AtomicOrderReject.nsproj").string();
     const std::string exeText = (directory / "AtomicOrderReject.exe").string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode result = driver.run(args, out, err);
     const std::string diagnostics = err.str() + out.str();
     tests.expect(result != ExitCode::Success, "invalid ordered atomic operations are rejected");
-    tests.expect(diagnostics.find(
-        "atomic Load order must be Relaxed, Acquire, or SequentiallyConsistent") != std::string::npos,
-        "ordered Load rejects Release");
-    tests.expect(diagnostics.find(
-        "atomic Store order must be Relaxed, Release, or SequentiallyConsistent") != std::string::npos,
-        "ordered Store rejects Acquire");
-    tests.expect(diagnostics.find(
-        "atomic read-modify-write order is outside MemoryOrder") != std::string::npos,
-        "ordered RMW rejects values outside the public MemoryOrder ABI");
-    tests.expect(diagnostics.find(
-        "atomic memory order must be a compile-time MemoryOrder constant") != std::string::npos,
-        "ordered atomic operations reject runtime-selected ordering");
+    tests.expect(diagnostics.find("atomic Load order must be Relaxed, Acquire, or SequentiallyConsistent") !=
+                     std::string::npos,
+                 "ordered Load rejects Release");
+    tests.expect(diagnostics.find("atomic Store order must be Relaxed, Release, or SequentiallyConsistent") !=
+                     std::string::npos,
+                 "ordered Store rejects Acquire");
+    tests.expect(diagnostics.find("atomic read-modify-write order is outside MemoryOrder") != std::string::npos,
+                 "ordered RMW rejects values outside the public MemoryOrder ABI");
+    tests.expect(diagnostics.find("atomic memory order must be a compile-time MemoryOrder constant") !=
+                     std::string::npos,
+                 "ordered atomic operations reject runtime-selected ordering");
 
-    tests.expect(diagnostics.find(
-        "atomic compare-exchange failure order must be Relaxed, Acquire, or SequentiallyConsistent") != std::string::npos,
+    tests.expect(
+        diagnostics.find("atomic compare-exchange failure order must be Relaxed, Acquire, or SequentiallyConsistent") !=
+            std::string::npos,
         "ordered CompareExchange rejects Release as a failure order");
-    tests.expect(diagnostics.find(
-        "atomic compare-exchange failure order cannot be stronger than success order") != std::string::npos,
-        "ordered CompareExchange rejects a failure order stronger than success");
-    tests.expect(diagnostics.find(
-        "atomic compare-exchange success order is outside MemoryOrder") != std::string::npos,
-        "ordered CompareExchange rejects success values outside the public MemoryOrder ABI");
-    tests.expect(diagnostics.find(
-        "atomic compare-exchange orders must be compile-time MemoryOrder constants") != std::string::npos,
-        "ordered CompareExchange rejects runtime-selected ordering");
-    tests.expect(diagnostics.find(
-        "atomic fence order must be Acquire, Release, AcquireRelease, or SequentiallyConsistent") != std::string::npos,
+    tests.expect(diagnostics.find("atomic compare-exchange failure order cannot be stronger than success order") !=
+                     std::string::npos,
+                 "ordered CompareExchange rejects a failure order stronger than success");
+    tests.expect(diagnostics.find("atomic compare-exchange success order is outside MemoryOrder") != std::string::npos,
+                 "ordered CompareExchange rejects success values outside the public MemoryOrder ABI");
+    tests.expect(diagnostics.find("atomic compare-exchange orders must be compile-time MemoryOrder constants") !=
+                     std::string::npos,
+                 "ordered CompareExchange rejects runtime-selected ordering");
+    tests.expect(
+        diagnostics.find("atomic fence order must be Acquire, Release, AcquireRelease, or SequentiallyConsistent") !=
+            std::string::npos,
         "AtomicFence rejects Relaxed and values outside the public MemoryOrder ABI");
-    tests.expect(diagnostics.find(
-        "atomic fence order must be a compile-time MemoryOrder constant") != std::string::npos,
-        "AtomicFence rejects runtime-selected ordering");
+    tests.expect(diagnostics.find("atomic fence order must be a compile-time MemoryOrder constant") !=
+                     std::string::npos,
+                 "AtomicFence rejects runtime-selected ordering");
 }
+
 // ---------------------------------------------------------------------------------------
 // 2. Runtime-module fixture: confirm the actual atomic HARDWARE instructions (not a Win32 call)
 //    are what each of the ten runtime hooks emits -- see this file's header comment for why this
@@ -475,37 +481,37 @@ void testRuntimeHooksEmitRealAtomicInstructions(TestContext& tests)
     std::string error;
     std::unique_ptr<nativesharp::llvm_backend::LlvmModule> runtimeModulePtr = builder.buildSupport(error);
     tests.expect(runtimeModulePtr != nullptr && error.empty(),
-        "Windows runtime module (with Stage 54.2 atomics) builds cleanly");
-    if (runtimeModulePtr == nullptr) return;
+                 "Windows runtime module (with Stage 54.2 atomics) builds cleanly");
+    if (runtimeModulePtr == nullptr)
+    {
+        return;
+    }
     nativesharp::llvm_backend::LlvmModule& runtimeModule = *runtimeModulePtr;
     std::string verifyError;
     tests.expect(runtimeModule.verify(verifyError), "Windows runtime module LLVM verifies clean");
 
     const std::string llvm = runtimeModule.text();
     tests.expect(llvm.find("atomicrmw add") != std::string::npos,
-        "runtime module emits a real `atomicrmw add` instruction (Increment/Decrement/Add)");
+                 "runtime module emits a real `atomicrmw add` instruction (Increment/Decrement/Add)");
     tests.expect(llvm.find("atomicrmw xchg") != std::string::npos,
-        "runtime module emits a real `atomicrmw xchg` instruction (Exchange)");
+                 "runtime module emits a real `atomicrmw xchg` instruction (Exchange)");
     tests.expect(llvm.find("cmpxchg") != std::string::npos,
-        "runtime module emits a real `cmpxchg` instruction (CompareExchange)");
-    tests.expect(
-        llvm.find("load atomic i32") != std::string::npos &&
-            llvm.find("load atomic i64") != std::string::npos,
-        "runtime module emits real atomic loads for both supported widths");
-    tests.expect(
-        llvm.find("store atomic i32") != std::string::npos &&
-            llvm.find("store atomic i64") != std::string::npos,
-        "runtime module emits real atomic stores for both supported widths");
+                 "runtime module emits a real `cmpxchg` instruction (CompareExchange)");
+    tests.expect(llvm.find("load atomic i32") != std::string::npos && llvm.find("load atomic i64") != std::string::npos,
+                 "runtime module emits real atomic loads for both supported widths");
+    tests.expect(llvm.find("store atomic i32") != std::string::npos &&
+                     llvm.find("store atomic i64") != std::string::npos,
+                 "runtime module emits real atomic stores for both supported widths");
     tests.expect(llvm.find("seq_cst") != std::string::npos,
-        "Stage 54.2 atomics use sequentially-consistent ordering throughout");
+                 "Stage 54.2 atomics use sequentially-consistent ordering throughout");
     // Negative check: none of the ten runtime hooks should be calling into kernel32.dll's
     // Interlocked* family -- confirming the design pivot documented at the top of this file was
     // actually carried through, not just described.
     tests.expect(llvm.find("@InterlockedIncrement") == std::string::npos &&
-            llvm.find("@InterlockedExchangeAdd") == std::string::npos &&
-            llvm.find("@InterlockedExchange") == std::string::npos &&
-            llvm.find("@InterlockedCompareExchange") == std::string::npos,
-        "Stage 54.2 atomics do NOT call any kernel32.dll Interlocked* export -- real IR instructions only");
+                     llvm.find("@InterlockedExchangeAdd") == std::string::npos &&
+                     llvm.find("@InterlockedExchange") == std::string::npos &&
+                     llvm.find("@InterlockedCompareExchange") == std::string::npos,
+                 "Stage 54.2 atomics do NOT call any kernel32.dll Interlocked* export -- real IR instructions only");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -517,52 +523,62 @@ void testRuntimeHooksEmitRealAtomicInstructions(TestContext& tests)
 // Same extra-rigor run count Stage 54.1 established for this stage.
 constexpr int kWineRunsPerLevel = 5;
 
-void testPackagedExampleAtOptimizationLevel(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    nativesharp::llvm_backend::LlvmOptimizationLevel level,
-    std::string_view levelFlag,
-    std::string_view levelLabel)
+void testPackagedExampleAtOptimizationLevel(TestContext& tests, const std::filesystem::path& root,
+                                            nativesharp::llvm_backend::LlvmOptimizationLevel level,
+                                            std::string_view levelFlag, std::string_view levelLabel)
 {
     const std::filesystem::path project =
         std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage54_2/Stage54_2Atomics.nsproj";
     tests.expect(std::filesystem::exists(project),
-        "packaged Stage 54.2 atomics example project exists in the source tree");
-    if (!std::filesystem::exists(project)) return;
+                 "packaged Stage 54.2 atomics example project exists in the source tree");
+    if (!std::filesystem::exists(project))
+    {
+        return;
+    }
 
     std::string error;
     ProjectCompilation bodies;
-    tests.expect(bodies.compileProjectMethodBodies(project, error),
-        std::string("packaged Stage 54.2 example (") + std::string(levelLabel) +
-            ") passes method-body ownership analysis");
+    tests.expect(bodies.compileProjectMethodBodies(project, error), std::string("packaged Stage 54.2 example (") +
+                                                                        std::string(levelLabel) +
+                                                                        ") passes method-body ownership analysis");
     tests.expect(error.empty(), "packaged Stage 54.2 method-body analysis has no loader error");
 
     error.clear();
     ProjectCompilation mir;
     tests.expect(mir.compileProjectOopMir(project, error),
-        std::string("packaged Stage 54.2 example (") + std::string(levelLabel) + ") lowers to OOP MIR");
+                 std::string("packaged Stage 54.2 example (") + std::string(levelLabel) + ") lowers to OOP MIR");
     tests.expect(error.empty(), "packaged Stage 54.2 MIR lowering has no loader/lowering error");
-    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(),
-        std::string("packaged Stage 54.2 example (") + std::string(levelLabel) + ") lowers to LLVM");
-    if (module == nullptr) return;
+                 std::string("packaged Stage 54.2 example (") + std::string(levelLabel) + ") lowers to LLVM");
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "packaged Stage 54.2 example LLVM verifies clean");
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(level, targetError);
-    tests.expect(target != nullptr && targetError.empty(),
-        std::string("Stage 54.2 example (") + std::string(levelLabel) + ") obtains Windows x64 target machine");
-    if (target == nullptr) return;
+    tests.expect(target != nullptr && targetError.empty(), std::string("Stage 54.2 example (") +
+                                                               std::string(levelLabel) +
+                                                               ") obtains Windows x64 target machine");
+    if (target == nullptr)
+    {
+        return;
+    }
     tests.expect(target->configureModuleForTarget(*module, targetError),
-        "Stage 54.2 example applies Windows x64 data layout");
+                 "Stage 54.2 example applies Windows x64 data layout");
 
     const auto object = root / (std::string("nativesharp_stage54_2_example_") + std::string(levelLabel) + ".obj");
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Stage 54.2 example emits Windows x64 COFF");
+                 "Stage 54.2 example emits Windows x64 COFF");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "Stage 54.2 example object passes structural COFF verification");
     tests.expect(verifier.info().machine == 0x8664, "Stage 54.2 example object machine is AMD64 / 0x8664");
@@ -570,25 +586,25 @@ void testPackagedExampleAtOptimizationLevel(
     const auto exePath = root / (std::string("Stage54_2Atomics_") + std::string(levelLabel) + ".exe");
     const std::string projectText = project.string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, levelFlag, "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, levelFlag, "-o", exeText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode driverResult = driver.run(args, out, err);
-    tests.expect(driverResult == ExitCode::Success,
-        std::string("Stage 54.2 example (") + std::string(levelLabel) +
-            "): Driver emits a real Windows x64 PE executable (" + err.str() + ")");
+    tests.expect(driverResult == ExitCode::Success, std::string("Stage 54.2 example (") + std::string(levelLabel) +
+                                                        "): Driver emits a real Windows x64 PE executable (" +
+                                                        err.str() + ")");
     tests.expect(err.str().empty(),
-        std::string("Stage 54.2 example (") + std::string(levelLabel) + "): no Driver diagnostics");
+                 std::string("Stage 54.2 example (") + std::string(levelLabel) + "): no Driver diagnostics");
     tests.expect(std::filesystem::is_regular_file(exePath),
-        std::string("Stage 54.2 example (") + std::string(levelLabel) + "): .exe file exists on disk");
+                 std::string("Stage 54.2 example (") + std::string(levelLabel) + "): .exe file exists on disk");
 
     const std::string wine = wineCommand();
     if (wine.empty())
     {
         tests.expect(true, std::string("Wine not available in this environment -- Stage 54.2 (") +
-            std::string(levelLabel) + ") real-execution check skipped, all structural checks above still ran");
+                               std::string(levelLabel) +
+                               ") real-execution check skipped, all structural checks above still ran");
         return;
     }
 
@@ -601,25 +617,24 @@ void testPackagedExampleAtOptimizationLevel(
     {
         int exitCode = 0;
         bool crashed = false;
-        const auto logPath = root /
-            (std::string("Stage54_2Atomics_") + std::string(levelLabel) + "_run" +
-                std::to_string(iteration) + ".log");
+        const auto logPath = root / (std::string("Stage54_2Atomics_") + std::string(levelLabel) + "_run" +
+                                     std::to_string(iteration) + ".log");
         const bool ran = runUnderWine(wine, workingDirectory, exePath, logPath, exitCode, crashed);
-        const std::string runLabel = std::string(levelLabel) + " run " + std::to_string(iteration + 1) +
-            "/" + std::to_string(kWineRunsPerLevel);
+        const std::string runLabel =
+            std::string(levelLabel) + " run " + std::to_string(iteration + 1) + "/" + std::to_string(kWineRunsPerLevel);
         tests.expect(ran, "Wine could be invoked on the Stage 54.2 (" + runLabel + ") executable");
         tests.expect(!crashed, "Stage 54.2 (" + runLabel + ") executable does not crash under real execution");
         tests.expect(exitCode == 0,
-            "Stage 54.2 (" + runLabel +
-                ") executable returns exit code 0 (all 56 atomics runtime checks passed -- exact "
-                "return-value contract for Increment/Decrement/Add/Exchange/CompareExchange on both "
-                "Int32 and Int64, including CompareExchange's non-matching branch, plus two genuine "
-                "4-threads-x-2500-increments stress tests on a SHARED counter verifying the exact "
-                "expected total of 10000, and the untouched-field negative control; see "
-                "examples/project_stage54_2/Main.ns for the check numbering)");
+                     "Stage 54.2 (" + runLabel +
+                         ") executable returns exit code 0 (all 56 atomics runtime checks passed -- exact "
+                         "return-value contract for Increment/Decrement/Add/Exchange/CompareExchange on both "
+                         "Int32 and Int64, including CompareExchange's non-matching branch, plus two genuine "
+                         "4-threads-x-2500-increments stress tests on a SHARED counter verifying the exact "
+                         "expected total of 10000, and the untouched-field negative control; see "
+                         "examples/project_stage54_2/Main.ns for the check numbering)");
     }
 }
-}
+} // namespace
 
 int main()
 {
@@ -632,10 +647,10 @@ int main()
     testAtomicCoreOperationsLowerToRuntimeCalls(tests, root);
     testOrderedAtomicDiagnostics(tests, root);
     testRuntimeHooksEmitRealAtomicInstructions(tests);
-    testPackagedExampleAtOptimizationLevel(
-        tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0", "O0");
-    testPackagedExampleAtOptimizationLevel(
-        tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, "-O2", "O2");
+    testPackagedExampleAtOptimizationLevel(tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0",
+                                           "O0");
+    testPackagedExampleAtOptimizationLevel(tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, "-O2",
+                                           "O2");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

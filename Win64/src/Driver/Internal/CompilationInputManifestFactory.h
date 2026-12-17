@@ -4,7 +4,6 @@
 
 namespace nativesharp::driver
 {
-compilation::CompilationInputManifest createCompilationInputManifest(
-    compilation::ProjectGraph graph,
-    compilation::ProjectLoadOptions loadOptions);
+compilation::CompilationInputManifest createCompilationInputManifest(compilation::ProjectGraph graph,
+                                                                     compilation::ProjectLoadOptions loadOptions);
 }

@@ -22,4 +22,4 @@ private:
     std::vector<CompilationStage> completed_;
     StageInformation available_ = StageInformation::None;
 };
-}
+} // namespace nativesharp::frontend

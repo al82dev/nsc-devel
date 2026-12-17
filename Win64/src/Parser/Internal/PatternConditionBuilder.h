@@ -7,10 +7,7 @@ namespace nativesharp::parser
 class Parser::PatternConditionBuilder final
 {
 public:
-    PatternConditionBuilder(
-        Parser& parser,
-        const Pattern& root,
-        PatternExpressionFactory source);
+    PatternConditionBuilder(Parser& parser, const Pattern& root, PatternExpressionFactory source);
 
     ast::AstNode* run();
 
@@ -57,11 +54,8 @@ private:
     void scheduleBuild(const Pattern& pattern, std::size_t sourcePlan);
     void dispatch(Work work);
     ast::AstNode* takeValue();
-    std::size_t addSourcePlan(
-        std::size_t parent,
-        SourceStepKind kind,
-        std::string text = {},
-        ast::AstNode* index = nullptr);
+    std::size_t addSourcePlan(std::size_t parent, SourceStepKind kind, std::string text = {},
+                              ast::AstNode* index = nullptr);
     ast::AstNode* evaluateSource(std::size_t sourcePlan);
     ast::AstNode* buildLeaf(const Pattern& pattern, std::size_t sourcePlan);
     void build(const Pattern& pattern, std::size_t sourcePlan);
@@ -69,10 +63,7 @@ private:
     void finishNot(Work work);
     void startVariant(const Pattern& pattern, std::size_t sourcePlan);
     void finishVariant(Work work);
-    void startLogical(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        lexer::TokenKind operation);
+    void startLogical(const Pattern& pattern, std::size_t sourcePlan, lexer::TokenKind operation);
     void finishLogical(Work work);
     void startStruct(const Pattern& pattern, std::size_t sourcePlan);
     void continueStruct(Work work);
@@ -88,4 +79,4 @@ private:
     std::vector<Work> work_;
     std::vector<ast::AstNode*> values_;
 };
-}
+} // namespace nativesharp::parser

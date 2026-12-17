@@ -18,4 +18,4 @@ std::optional<BinaryOperatorInfo> binaryOperatorInfo(lexer::TokenKind kind) noex
 std::uint8_t expressionBindingPower(lexer::TokenKind kind) noexcept;
 bool postfixBridgeRightAssociative(lexer::TokenKind kind) noexcept;
 bool rangeOperandEnds(lexer::TokenKind kind) noexcept;
-}
+} // namespace nativesharp::parser

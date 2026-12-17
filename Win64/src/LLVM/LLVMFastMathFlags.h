@@ -12,8 +12,7 @@ enum LLVMFastMathFlags
     LLVMFastMathAllowReciprocal = 1 << 4,
     LLVMFastMathAllowContract = 1 << 5,
     LLVMFastMathApproxFunc = 1 << 6,
-    LLVMFastMathFast = LLVMFastMathAllowReassoc | LLVMFastMathNoNaNs | LLVMFastMathNoInfs |
-        LLVMFastMathNoSignedZeros | LLVMFastMathAllowReciprocal | LLVMFastMathAllowContract |
-        LLVMFastMathApproxFunc
+    LLVMFastMathFast = LLVMFastMathAllowReassoc | LLVMFastMathNoNaNs | LLVMFastMathNoInfs | LLVMFastMathNoSignedZeros |
+        LLVMFastMathAllowReciprocal | LLVMFastMathAllowContract | LLVMFastMathApproxFunc
 };
-}
+} // namespace nativesharp::llvm_api

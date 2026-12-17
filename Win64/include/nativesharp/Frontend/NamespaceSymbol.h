@@ -38,6 +38,6 @@ private:
     std::vector<std::size_t> functionOrdinals_;
 };
 
-}
+} // namespace nativesharp::frontend
 
 #include "nativesharp/Frontend/GlobalNamespace.h"

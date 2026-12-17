@@ -2,7 +2,10 @@
 
 #include <string>
 
-namespace nativesharp::ast { class AstNode; }
+namespace nativesharp::ast
+{
+class AstNode;
+}
 
 namespace nativesharp::frontend::internal
 {
@@ -15,4 +18,4 @@ struct ComptimeDeclaration final
     bool pendingDirective;
     bool ownerHasState;
 };
-}
+} // namespace nativesharp::frontend::internal

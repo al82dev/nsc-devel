@@ -22,7 +22,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 enum class ProjectOopMirCleanupKind
@@ -33,4 +32,4 @@ enum class ProjectOopMirCleanupKind
     Using,
     Finally
 };
-}
+} // namespace nativesharp::frontend

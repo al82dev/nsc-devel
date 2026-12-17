@@ -8,8 +8,8 @@ class FileId final
 {
 public:
     constexpr FileId() noexcept = default;
-    explicit constexpr FileId(std::uint32_t value) noexcept
-        : value_(value)
+
+    explicit constexpr FileId(std::uint32_t value) noexcept : value_(value)
     {
     }
 
@@ -28,4 +28,4 @@ public:
 private:
     std::uint32_t value_ = 0;
 };
-}
+} // namespace nativesharp

@@ -11,4 +11,4 @@ inline constexpr bool kLoweringPhaseTraceEnabled = false;
 // executables write A:\temp\nsc-runtime-debug-trace.log again on every call, allocation, release and field
 // access.
 inline constexpr bool kRuntimeDebugTraceEnabled = false;
-}
+} // namespace nativesharp::llvm_backend

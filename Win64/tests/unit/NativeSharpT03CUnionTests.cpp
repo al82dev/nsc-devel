@@ -13,8 +13,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -24,27 +24,18 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view outputType,
-    std::string_view source,
-    std::string_view items = "<Compile Include=\"**/*.ns\" />")
+std::filesystem::path writeProject(const std::filesystem::path& directory, std::string_view name,
+                                   std::string_view outputType, std::string_view source,
+                                   std::string_view items = "<Compile Include=\"**/*.ns\" />")
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><OutputType>" + std::string(outputType) +
-        "</OutputType></PropertyGroup><ItemGroup>" + std::string(items) +
-        "</ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) + "</Name><OutputType>" + std::string(outputType) +
+                  "</OutputType></PropertyGroup><ItemGroup>" + std::string(items) + "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return directory / (std::string(name) + ".nsproj");
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -55,40 +46,37 @@ ExitCode runDriver(
     return result;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source,
-    int expected,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& directory, std::string_view name, std::string_view source, int expected,
+                   std::string& diagnostic)
 {
     const auto project = writeProject(directory, name, "Exe", source);
     const auto executable = directory / (std::string(name) + ".exe");
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, "-O0", "-o",
+                                                       executableText};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
-    if (result != ExitCode::Success) return false;
+    if (result != ExitCode::Success)
+    {
+        return false;
+    }
     return std::system(("\"" + executableText + "\"").c_str()) == expected;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t03_c_unions";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t03_c_unions";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
 
     std::string diagnostic;
-    tests.expect(
-        compileAndRun(root / "active", "ActiveMember", R"NS(
+    tests.expect(compileAndRun(root / "active", "ActiveMember", R"NS(
 namespace ActiveMember
 {
     public copy union Word { public int Signed; public uint Unsigned; }
@@ -106,13 +94,13 @@ namespace ActiveMember
         }
     }
 }
-)NS", 42, diagnostic),
-        "a direct write, aggregate initializer, and union copy preserve the proven active member (" +
-            diagnostic + ")");
+)NS",
+                               42, diagnostic),
+                 "a direct write, aggregate initializer, and union copy preserve the proven active member (" +
+                     diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        compileAndRun(root / "reinterpret", "NativeReinterpret", R"NS(
+    tests.expect(compileAndRun(root / "reinterpret", "NativeReinterpret", R"NS(
 namespace NativeReinterpret
 {
     public union WordBytes { public uint Whole; public byte First; }
@@ -126,13 +114,12 @@ namespace NativeReinterpret
         }
     }
 }
-)NS", 42, diagnostic),
-        "native union access permits an explicit little-endian reinterpretation (" +
-            diagnostic + ")");
+)NS",
+                               42, diagnostic),
+                 "native union access permits an explicit little-endian reinterpretation (" + diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        compileAndRun(root / "inactive", "InactiveMember", R"NS(
+    tests.expect(compileAndRun(root / "inactive", "InactiveMember", R"NS(
 namespace InactiveMember
 {
     public union Word { public int Signed; public uint Unsigned; }
@@ -140,12 +127,12 @@ namespace InactiveMember
         Word value; value.Unsigned = 42; return value.Signed;
     } }
 }
-)NS", 42, diagnostic),
-        "a union member can reinterpret storage written through another member (" + diagnostic + ")");
+)NS",
+                               42, diagnostic),
+                 "a union member can reinterpret storage written through another member (" + diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        compileAndRun(root / "branch", "BranchReinterpret", R"NS(
+    tests.expect(compileAndRun(root / "branch", "BranchReinterpret", R"NS(
 namespace BranchReinterpret
 {
     public union Word { public int Signed; public uint Unsigned; }
@@ -155,12 +142,12 @@ namespace BranchReinterpret
         return value.Signed;
     } }
 }
-)NS", 42, diagnostic),
-        "control-flow joins preserve the shared union storage (" + diagnostic + ")");
+)NS",
+                               42, diagnostic),
+                 "control-flow joins preserve the shared union storage (" + diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        compileAndRun(root / "join", "JoinedMember", R"NS(
+    tests.expect(compileAndRun(root / "join", "JoinedMember", R"NS(
 namespace JoinedMember
 {
     public union Word { public int Signed; public uint Unsigned; }
@@ -174,8 +161,9 @@ namespace JoinedMember
         }
     }
 }
-)NS", 42, diagnostic),
-        "control-flow joins retain identical active-member proofs (" + diagnostic + ")");
+)NS",
+                               42, diagnostic),
+                 "control-flow joins retain identical active-member proofs (" + diagnostic + ")");
 
     const std::filesystem::path producer = root / "dll" / "Producer";
     const auto producerProject = writeProject(producer, "CUnionAbi", "SharedLibrary", R"NS(
@@ -193,85 +181,73 @@ namespace CUnionAbi
 )NS");
     const std::string producerProjectText = producerProject.string();
     const std::string dllText = (producer / "CUnionAbi.dll").string();
-    const std::array<std::string_view, 5> dllArguments = {
-        "--emit-project-oop-dll", producerProjectText, "-O0", "-o", dllText};
+    const std::array<std::string_view, 5> dllArguments = {"--emit-project-oop-dll", producerProjectText, "-O0", "-o",
+                                                          dllText};
     std::string output;
     std::string error;
     const ExitCode dllResult = runDriver(dllArguments, output, error);
 
     const std::filesystem::path imported = root / "dll" / "Imported";
-    const auto importedProject = writeProject(
-        imported,
-        "Imported",
-        "Exe",
-        R"NS(
+    const auto importedProject = writeProject(imported, "Imported", "Exe",
+                                              R"NS(
 using CUnionAbi;
 class Program { public static int Main() {
     Word value; value.Unsigned = 42; return value.Signed;
 } }
 )NS",
-        "<Compile Include=\"**/*.ns\" />"
-        "<LibraryReference Include=\"../Producer/CUnionAbi.lib\" />");
+                                              "<Compile Include=\"**/*.ns\" />"
+                                              "<LibraryReference Include=\"../Producer/CUnionAbi.lib\" />");
     const std::string importedProjectText = importedProject.string();
-    const std::array<std::string_view, 3> importedArguments = {
-        "--check-project-oop-hir", importedProjectText, "-O0"};
+    const std::array<std::string_view, 3> importedArguments = {"--check-project-oop-hir", importedProjectText, "-O0"};
     output.clear();
     error.clear();
-    const ExitCode importedResult = dllResult == ExitCode::Success
-        ? runDriver(importedArguments, output, error)
-        : ExitCode::CompilationError;
-    tests.expect(
-        importedResult == ExitCode::Success,
-        "an imported C union preserves native shared-storage access through NSMETA (" +
-            error + output + ")");
+    const ExitCode importedResult =
+        dllResult == ExitCode::Success ? runDriver(importedArguments, output, error) : ExitCode::CompilationError;
+    tests.expect(importedResult == ExitCode::Success,
+                 "an imported C union preserves native shared-storage access through NSMETA (" + error + output + ")");
 
     const std::string headerText = (producer / "CUnionAbi.h").string();
-    const std::array<std::string_view, 4> headerArguments = {
-        "--emit-project-host-header", producerProjectText, "-o", headerText};
+    const std::array<std::string_view, 4> headerArguments = {"--emit-project-host-header", producerProjectText, "-o",
+                                                             headerText};
     const ExitCode headerResult = runDriver(headerArguments, output, error);
     std::ostringstream headerBuffer;
     if (headerResult == ExitCode::Success)
+    {
         headerBuffer << std::ifstream(headerText, std::ios::binary).rdbuf();
+    }
     const std::string header = headerBuffer.str();
-    tests.expect(
-        headerResult == ExitCode::Success &&
-            header.find("union NS_Word") != std::string::npos &&
-            header.find("sizeof(NS_Word) == 4") != std::string::npos &&
-            header.find("NS_ALIGNOF(NS_Word) == 4") != std::string::npos,
-        "the generated C header publishes the equivalent union with exact Windows x64 size and alignment (" +
-            error + output + ")");
+    tests.expect(headerResult == ExitCode::Success && header.find("union NS_Word") != std::string::npos &&
+                     header.find("sizeof(NS_Word) == 4") != std::string::npos &&
+                     header.find("NS_ALIGNOF(NS_Word) == 4") != std::string::npos,
+                 "the generated C header publishes the equivalent union with exact Windows x64 size and alignment (" +
+                     error + output + ")");
 
     const std::filesystem::path consumer = root / "dll" / "Consumer";
-    const auto consumerProject = writeProject(
-        consumer,
-        "CUnionConsumer",
-        "Exe",
-        R"NS(
+    const auto consumerProject = writeProject(consumer, "CUnionConsumer", "Exe",
+                                              R"NS(
 using CUnionAbi;
 class Program { public static int Main() {
     Word value; value.Signed = 42; return Api.Read(value);
 } }
 )NS",
-        "<Compile Include=\"**/*.ns\" />"
-        "<LibraryReference Include=\"../Producer/CUnionAbi.lib\" />");
+                                              "<Compile Include=\"**/*.ns\" />"
+                                              "<LibraryReference Include=\"../Producer/CUnionAbi.lib\" />");
     const std::string consumerProjectText = consumerProject.string();
     const std::string consumerExecutable = (consumer / "CUnionConsumer.exe").string();
-    const std::array<std::string_view, 5> consumerArguments = {
-        "--emit-project-oop-exe", consumerProjectText, "-O0", "-o", consumerExecutable};
+    const std::array<std::string_view, 5> consumerArguments = {"--emit-project-oop-exe", consumerProjectText, "-O0",
+                                                               "-o", consumerExecutable};
     output.clear();
     error.clear();
-    const ExitCode consumerResult = dllResult == ExitCode::Success
-        ? runDriver(consumerArguments, output, error)
-        : ExitCode::CompilationError;
+    const ExitCode consumerResult =
+        dllResult == ExitCode::Success ? runDriver(consumerArguments, output, error) : ExitCode::CompilationError;
     if (dllResult == ExitCode::Success && std::filesystem::exists(producer / "CUnionAbi.dll"))
-        std::filesystem::copy_file(
-            producer / "CUnionAbi.dll", consumer / "CUnionAbi.dll",
-            std::filesystem::copy_options::overwrite_existing, cleanupError);
-    tests.expect(
-        consumerResult == ExitCode::Success &&
-            std::system(("\"" + consumerExecutable + "\"").c_str()) == 42,
-        "a C-compatible union crosses a NativeSharp DLL/import-library boundary at O0 (" +
-            error + output + ")");
+    {
+        std::filesystem::copy_file(producer / "CUnionAbi.dll", consumer / "CUnionAbi.dll",
+                                   std::filesystem::copy_options::overwrite_existing, cleanupError);
+    }
+    tests.expect(consumerResult == ExitCode::Success && std::system(("\"" + consumerExecutable + "\"").c_str()) == 42,
+                 "a C-compatible union crosses a NativeSharp DLL/import-library boundary at O0 (" + error + output +
+                     ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

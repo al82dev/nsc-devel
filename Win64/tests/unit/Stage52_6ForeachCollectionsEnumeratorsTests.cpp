@@ -52,23 +52,27 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 // Duplicated across the Stage52.x test files per this codebase's established "duplication over
 // shared helpers between independent test files" convention (see
 // claude/05_metodo_de_trabajo_y_archivo_historico.md).
-void writeProjectWithCollectionsLibrary(
-    const std::filesystem::path& directory, std::string_view name, const std::filesystem::path& sourceRoot)
+void writeProjectWithCollectionsLibrary(const std::filesystem::path& directory, std::string_view name,
+                                        const std::filesystem::path& sourceRoot)
 {
-    const std::string collectionsPath = (sourceRoot /
-        "stdlib/NativeSharp.Core.Collections.Generic/NativeSharp.Core.Collections.Generic.Sources.nsproj").string();
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-            "<ProjectReference Include=\"" + collectionsPath + "\" /></ItemGroup></Project>");
+    const std::string collectionsPath =
+        (sourceRoot / "stdlib/NativeSharp.Core.Collections.Generic/NativeSharp.Core.Collections.Generic.Sources.nsproj")
+            .string();
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                  "<ProjectReference Include=\"" +
+                  collectionsPath + "\" /></ItemGroup></Project>");
 }
 
 bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view text)
 {
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (diagnostic.message().find(text) != std::string::npos) return true;
+        if (diagnostic.message().find(text) != std::string::npos)
+        {
+            return true;
+        }
     }
     return false;
 }
@@ -84,23 +88,30 @@ bool commandAvailable(std::string_view command)
 
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
-bool runUnderWine(
-    const std::string& wine,
-    const std::filesystem::path& exePath,
-    const std::filesystem::path& logPath,
-    int& exitCode,
-    bool& crashed)
+bool runUnderWine(const std::string& wine, const std::filesystem::path& exePath, const std::filesystem::path& logPath,
+                  int& exitCode, bool& crashed)
 {
-    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >" + logPath.string() + " 2>&1";
     const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -110,21 +121,16 @@ bool runUnderWine(
     std::ostringstream logText;
     logText << logStream.rdbuf();
     const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
+    crashed = log.find("page fault") != std::string::npos || log.find("Unhandled exception") != std::string::npos;
     return true;
 }
 
-std::string emitExecutable(
-    TestContext& tests,
-    const std::filesystem::path& directory,
-    const std::filesystem::path& exePath,
-    std::string_view label)
+std::string emitExecutable(TestContext& tests, const std::filesystem::path& directory,
+                           const std::filesystem::path& exePath, std::string_view label)
 {
     const std::string projectText = (directory / (directory.filename().string() + ".nsproj")).string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
 
     Driver driver;
     std::ostringstream out;
@@ -143,7 +149,10 @@ std::string emitExecutable(
     }
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
-    if (module == nullptr) return {};
+    if (module == nullptr)
+    {
+        return {};
+    }
     return module->text();
 }
 
@@ -155,8 +164,8 @@ std::string emitExecutable(
 // (whose internal order is unspecified by design, mirroring real C#).
 // ---------------------------------------------------------------------------------------
 
-void testForeachOverEachNewlyEnumerableCollection(
-    TestContext& tests, const std::filesystem::path& root, const std::filesystem::path& sourceRoot)
+void testForeachOverEachNewlyEnumerableCollection(TestContext& tests, const std::filesystem::path& root,
+                                                  const std::filesystem::path& sourceRoot)
 {
     const auto directory = root / "ForeachCollections";
     writeProjectWithCollectionsLibrary(directory, "ForeachCollections", sourceRoot);
@@ -226,15 +235,19 @@ namespace ForeachCollections
 )NS");
 
     const auto exePath = root / "ForeachCollections.exe";
-    const std::string llvm = emitExecutable(tests, directory, exePath, "foreach over Queue/Stack/LinkedList/HashSet/SortedSet/PriorityQueue (P1.2)");
+    const std::string llvm = emitExecutable(
+        tests, directory, exePath, "foreach over Queue/Stack/LinkedList/HashSet/SortedSet/PriorityQueue (P1.2)");
     tests.expect(!llvm.empty(), "foreach-over-new-collections fixture reaches LLVM IR");
-    if (llvm.empty()) return;
+    if (llvm.empty())
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
     {
         tests.expect(true, "Wine not available in this environment -- real-execution check skipped, "
-            "structural checks above still ran");
+                           "structural checks above still ran");
         return;
     }
     int exitCode = 0;
@@ -246,8 +259,8 @@ namespace ForeachCollections
     // 123 (sorted set, order-checked) + 3 (priority queue count) == 303742, which wraps to
     // 303742 % 256 == 126 through the process exit code's 8-bit width.
     tests.expect(exitCode == 126,
-        "foreach over the six newly-enumerable collections returns the exact expected value "
-        "(303742, wraps to 126) -- confirms real iteration order/count, not just successful compilation");
+                 "foreach over the six newly-enumerable collections returns the exact expected value "
+                 "(303742, wraps to 126) -- confirms real iteration order/count, not just successful compilation");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -255,8 +268,8 @@ namespace ForeachCollections
 // through the ordinary enumerator protocol.
 // ---------------------------------------------------------------------------------------
 
-void testForeachOverDictionaryUsesGetEnumerator(
-    TestContext& tests, const std::filesystem::path& root, const std::filesystem::path& sourceRoot)
+void testForeachOverDictionaryUsesGetEnumerator(TestContext& tests, const std::filesystem::path& root,
+                                                const std::filesystem::path& sourceRoot)
 {
     const auto directory = root / "ForeachDictionaryMissing";
     writeProjectWithCollectionsLibrary(directory, "ForeachDictionaryMissing", sourceRoot);
@@ -286,12 +299,10 @@ namespace ForeachDictionaryMissing
 )NS");
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / "ForeachDictionaryMissing.nsproj", error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / "ForeachDictionaryMissing.nsproj", error);
     tests.expect(ok, "foreach directly over a Dictionary<TKey,TValue> resolves its snapshot enumerator");
-    tests.expect(
-        !hasDiagnosticText(compilation, "no compatible member named 'GetEnumerator'"),
-        "foreach over a Dictionary no longer reports the retired missing-enumerator diagnostic");
+    tests.expect(!hasDiagnosticText(compilation, "no compatible member named 'GetEnumerator'"),
+                 "foreach over a Dictionary no longer reports the retired missing-enumerator diagnostic");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -301,8 +312,8 @@ namespace ForeachDictionaryMissing
 // and arrays are already foreach-compatible via the array-mode candidate.
 // ---------------------------------------------------------------------------------------
 
-void testForeachOverDictionaryKeysAndValues(
-    TestContext& tests, const std::filesystem::path& root, const std::filesystem::path& sourceRoot)
+void testForeachOverDictionaryKeysAndValues(TestContext& tests, const std::filesystem::path& root,
+                                            const std::filesystem::path& sourceRoot)
 {
     const auto directory = root / "ForeachDictionaryKeysValues";
     writeProjectWithCollectionsLibrary(directory, "ForeachDictionaryKeysValues", sourceRoot);
@@ -333,15 +344,19 @@ namespace ForeachDictionaryKeysValues
 )NS");
 
     const auto exePath = root / "ForeachDictionaryKeysValues.exe";
-    const std::string llvm = emitExecutable(tests, directory, exePath, "foreach over Dictionary.Keys()/Values() (P1.2 documented alternative)");
+    const std::string llvm = emitExecutable(tests, directory, exePath,
+                                            "foreach over Dictionary.Keys()/Values() (P1.2 documented alternative)");
     tests.expect(!llvm.empty(), "foreach-over-dictionary-keys-values fixture reaches LLVM IR");
-    if (llvm.empty()) return;
+    if (llvm.empty())
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
     {
         tests.expect(true, "Wine not available in this environment -- real-execution check skipped, "
-            "structural checks above still ran");
+                           "structural checks above still ran");
         return;
     }
     int exitCode = 0;
@@ -350,16 +365,16 @@ namespace ForeachDictionaryKeysValues
     tests.expect(ran, "Wine could be invoked on the foreach-over-dictionary-keys-values executable");
     tests.expect(!crashed, "foreach over Dictionary.Keys()/Values() does not crash under real execution");
     // 1 (the one key) + 100 (its value) == 101.
-    tests.expect(exitCode == 101,
-        "foreach over Dictionary.Keys()/Values() returns the exact expected value (101)");
+    tests.expect(exitCode == 101, "foreach over Dictionary.Keys()/Values() returns the exact expected value (101)");
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
     const std::filesystem::path sourceRoot = std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT);
-    const auto root = std::filesystem::temp_directory_path() / "nativesharp_stage52_6_foreach_collections_enumerators_tests";
+    const auto root =
+        std::filesystem::temp_directory_path() / "nativesharp_stage52_6_foreach_collections_enumerators_tests";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);

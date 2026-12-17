@@ -50,4 +50,4 @@ struct NamedTypeDeclaration final
     const ast::AstNode* syntax = nullptr;
     std::vector<NamedTypeDeclarationPart> parts;
 };
-}
+} // namespace nativesharp::frontend

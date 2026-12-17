@@ -17,10 +17,7 @@ std::string_view nativeSanitizerWindowsRuntime(NativeSanitizerKind kind) noexcep
 class LlvmNativeSanitizer final
 {
 public:
-    bool instrument(
-        LlvmModule& module,
-        const LlvmTargetMachine& targetMachine,
-        NativeSanitizerKind kind,
-        std::string& error) const;
+    bool instrument(LlvmModule& module, const LlvmTargetMachine& targetMachine, NativeSanitizerKind kind,
+                    std::string& error) const;
 };
-}
+} // namespace nativesharp::llvm_backend

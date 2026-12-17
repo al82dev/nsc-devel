@@ -39,15 +39,17 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 std::optional<std::size_t> findType(const ProjectCompilation& compilation, std::string_view suffix)
 {
-    if (compilation.nameLookup() == nullptr) return std::nullopt;
+    if (compilation.nameLookup() == nullptr)
+    {
+        return std::nullopt;
+    }
     for (std::size_t ordinal = 0; ordinal < compilation.nameLookup()->namedTypes().size(); ++ordinal)
     {
         if (compilation.nameLookup()->namedTypes()[ordinal].identity.fullyQualifiedName().ends_with(suffix))
@@ -58,13 +60,14 @@ std::optional<std::size_t> findType(const ProjectCompilation& compilation, std::
     return std::nullopt;
 }
 
-std::vector<std::size_t> findMembers(
-    const ProjectCompilation& compilation,
-    std::size_t typeOrdinal,
-    std::string_view name)
+std::vector<std::size_t> findMembers(const ProjectCompilation& compilation, std::size_t typeOrdinal,
+                                     std::string_view name)
 {
     std::vector<std::size_t> result;
-    if (compilation.memberModel() == nullptr) return result;
+    if (compilation.memberModel() == nullptr)
+    {
+        return result;
+    }
     for (const std::size_t ordinal : compilation.memberModel()->membersOfType(typeOrdinal))
     {
         if (ordinal < compilation.memberModel()->members().size() &&
@@ -80,78 +83,79 @@ bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view t
 {
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (diagnostic.message().find(text) != std::string::npos) return true;
+        if (diagnostic.message().find(text) != std::string::npos)
+        {
+            return true;
+        }
     }
     return false;
 }
 
-void expectInvalid(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view caseName,
-    std::string_view source,
-    std::string_view expectedText)
+void expectInvalid(TestContext& tests, const std::filesystem::path& root, std::string_view caseName,
+                   std::string_view source, std::string_view expectedText)
 {
     const auto directory = root / std::string(caseName);
     writeProject(directory, caseName);
     writeFile(directory / "Main.ns", source);
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / (std::string(caseName) + ".nsproj"), error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / (std::string(caseName) + ".nsproj"), error);
     tests.expect(!ok, std::string(caseName) + " is rejected");
-    tests.expect(
-        compilation.diagnostics().hasErrors() &&
-            (expectedText.empty() || hasDiagnosticText(compilation, expectedText) || !compilation.diagnostics().diagnostics().empty()),
-        std::string(caseName) + " records at least one error diagnostic");
+    tests.expect(compilation.diagnostics().hasErrors() &&
+                     (expectedText.empty() || hasDiagnosticText(compilation, expectedText) ||
+                      !compilation.diagnostics().diagnostics().empty()),
+                 std::string(caseName) + " records at least one error diagnostic");
 }
 
-void expectValid(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view caseName,
-    std::string_view source)
+void expectValid(TestContext& tests, const std::filesystem::path& root, std::string_view caseName,
+                 std::string_view source)
 {
     const auto directory = root / std::string(caseName);
     writeProject(directory, caseName);
     writeFile(directory / "Main.ns", source);
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectOopMir(
-        directory / (std::string(caseName) + ".nsproj"), error);
+    const bool ok = compilation.compileProjectOopMir(directory / (std::string(caseName) + ".nsproj"), error);
     tests.expect(ok && error.empty() && !compilation.diagnostics().hasErrors(),
-        std::string(caseName) + " compiles through OOP MIR");
+                 std::string(caseName) + " compiles through OOP MIR");
 }
 
-std::size_t countSelectedCallsByFlag(
-    const ProjectCompilation& compilation,
-    bool ClassMemberSymbol::*flag)
+std::size_t countSelectedCallsByFlag(const ProjectCompilation& compilation, bool ClassMemberSymbol::* flag)
 {
-    if (compilation.methodBodyModel() == nullptr || compilation.memberModel() == nullptr) return 0;
+    if (compilation.methodBodyModel() == nullptr || compilation.memberModel() == nullptr)
+    {
+        return 0;
+    }
     std::size_t result = 0;
     for (const auto& call : compilation.methodBodyModel()->calls())
     {
         if (!call.selectedMemberOrdinal.has_value() ||
-            *call.selectedMemberOrdinal >= compilation.memberModel()->members().size()) continue;
+            *call.selectedMemberOrdinal >= compilation.memberModel()->members().size())
+        {
+            continue;
+        }
         const ClassMemberSymbol& member = compilation.memberModel()->members()[*call.selectedMemberOrdinal];
-        if (member.*flag) ++result;
+        if (member.*flag)
+        {
+            ++result;
+        }
     }
     return result;
 }
 
-std::size_t countMirCallsForMembers(
-    const ProjectOopMirNode* node,
-    const ProjectCompilation& compilation,
-    bool ClassMemberSymbol::*flag)
+std::size_t countMirCallsForMembers(const ProjectOopMirNode* node, const ProjectCompilation& compilation,
+                                    bool ClassMemberSymbol::* flag)
 {
-    if (node == nullptr || compilation.memberModel() == nullptr) return 0;
+    if (node == nullptr || compilation.memberModel() == nullptr)
+    {
+        return 0;
+    }
     std::size_t result = 0;
     if ((node->kind == ProjectOopMirNodeKind::DirectStaticCall ||
          node->kind == ProjectOopMirNodeKind::DirectInstanceCall ||
          node->kind == ProjectOopMirNodeKind::VirtualInstanceCall ||
          node->kind == ProjectOopMirNodeKind::InterfaceInstanceCall) &&
-        node->memberOrdinal.has_value() &&
-        *node->memberOrdinal < compilation.memberModel()->members().size() &&
+        node->memberOrdinal.has_value() && *node->memberOrdinal < compilation.memberModel()->members().size() &&
         compilation.memberModel()->members()[*node->memberOrdinal].*flag)
     {
         ++result;
@@ -167,8 +171,7 @@ void testKeywords(TestContext& tests)
 {
     nativesharp::diagnostics::DiagnosticEngine diagnostics;
     nativesharp::source::SourceManager sources;
-    const nativesharp::FileId fileId = sources.addBuffer(
-        "stage38_keywords.ns", "get set operator implicit explicit");
+    const nativesharp::FileId fileId = sources.addBuffer("stage38_keywords.ns", "get set operator implicit explicit");
     const auto* file = sources.getFile(fileId);
     nativesharp::lexer::Lexer lexer(*file, diagnostics);
     const auto tokens = lexer.lexAll();
@@ -273,13 +276,19 @@ namespace Demo
     tests.expect(compilation.methodBodyModel() != nullptr, "Stage 38 full fixture builds method-body model");
     tests.expect(compilation.oopHirModel() != nullptr, "Stage 38 full fixture builds OOP HIR");
     tests.expect(compilation.oopMirModel() != nullptr, "Stage 38 full fixture builds OOP MIR");
-    if (!ok || compilation.memberModel() == nullptr) return;
+    if (!ok || compilation.memberModel() == nullptr)
+    {
+        return;
+    }
 
     const auto number = findType(compilation, "Number");
     const auto iValue = findType(compilation, "IValue");
     tests.expect(number.has_value(), "Number type resolves");
     tests.expect(iValue.has_value(), "IValue type resolves");
-    if (!number || !iValue) return;
+    if (!number || !iValue)
+    {
+        return;
+    }
 
     const auto getters = findMembers(compilation, *number, "get_Value");
     const auto setters = findMembers(compilation, *number, "set_Value");
@@ -296,7 +305,8 @@ namespace Demo
 
     tests.expect(getters.size() == 1 && setters.size() == 1, "auto-property expands to getter and setter");
     tests.expect(!guardedGetters.empty() && !guardedSetters.empty(), "explicit property expands to accessor methods");
-    tests.expect(indexGetters.size() == 2 && indexSetters.size() == 2, "one- and two-parameter indexers coexist as overloads");
+    tests.expect(indexGetters.size() == 2 && indexSetters.size() == 2,
+                 "one- and two-parameter indexers coexist as overloads");
     tests.expect(add.size() == 1 && neg.size() == 1, "binary and unary operators use canonical method names");
     tests.expect(eq.size() == 1 && ne.size() == 1, "equality operators use canonical method names");
     tests.expect(implicit.size() == 1 && explicitConversion.size() == 1, "user conversions use canonical method names");
@@ -306,23 +316,25 @@ namespace Demo
     for (const std::size_t ordinal : compilation.memberModel()->membersOfType(*number))
     {
         const ClassMemberSymbol& member = compilation.memberModel()->members()[ordinal];
-        foundBacking = foundBacking || (member.isCompilerGenerated && member.associatedName == "Value" && !member.isStatic);
-        foundStaticBacking = foundStaticBacking ||
-            (member.isCompilerGenerated && member.associatedName == "Count" && member.isStatic);
+        foundBacking =
+            foundBacking || (member.isCompilerGenerated && member.associatedName == "Value" && !member.isStatic);
+        foundStaticBacking =
+            foundStaticBacking || (member.isCompilerGenerated && member.associatedName == "Count" && member.isStatic);
     }
     tests.expect(foundBacking, "instance auto-property owns a compiler-generated backing field");
     tests.expect(foundStaticBacking, "static auto-property owns a compiler-generated static backing field");
-    tests.expect(!guardedSetters.empty() && compilation.memberModel()->members()[guardedSetters.front()].accessibility ==
-            nativesharp::frontend::ClassMemberAccessibility::Private,
-        "accessor-level private setter accessibility is preserved");
+    tests.expect(!guardedSetters.empty() &&
+                     compilation.memberModel()->members()[guardedSetters.front()].accessibility ==
+                         nativesharp::frontend::ClassMemberAccessibility::Private,
+                 "accessor-level private setter accessibility is preserved");
 
     tests.expect(compilation.interfaceModel() != nullptr &&
-            compilation.interfaceModel()->classImplementsInterface(*number, *iValue),
-        "property/indexer accessors satisfy interface contracts through the existing interface model");
-    const auto* interfacePlan = compilation.interfaceModel() != nullptr
-        ? compilation.interfaceModel()->tablePlan(*number, *iValue) : nullptr;
+                     compilation.interfaceModel()->classImplementsInterface(*number, *iValue),
+                 "property/indexer accessors satisfy interface contracts through the existing interface model");
+    const auto* interfacePlan =
+        compilation.interfaceModel() != nullptr ? compilation.interfaceModel()->tablePlan(*number, *iValue) : nullptr;
     tests.expect(interfacePlan != nullptr && interfacePlan->implementationMemberOrdinals.size() == 4,
-        "IValue interface table contains get/set property and get/set indexer slots");
+                 "IValue interface table contains get/set property and get/set indexer slots");
 
     const std::size_t propertyCalls = countSelectedCallsByFlag(compilation, &ClassMemberSymbol::isPropertyAccessor);
     const std::size_t indexerCalls = countSelectedCallsByFlag(compilation, &ClassMemberSymbol::isIndexerAccessor);
@@ -331,7 +343,8 @@ namespace Demo
     tests.expect(propertyCalls >= 12, "method-body Sema binds property reads/writes as accessor calls");
     tests.expect(indexerCalls >= 4, "method-body Sema binds indexer reads/writes as accessor calls");
     tests.expect(operatorCalls >= 3, "method-body Sema binds overloaded unary/binary/equality operators");
-    tests.expect(conversionCalls >= 1, "explicit conversion syntax binds a concrete user-conversion call; implicit conversions remain ranked conversion records");
+    tests.expect(conversionCalls >= 1, "explicit conversion syntax binds a concrete user-conversion call; implicit "
+                                       "conversions remain ranked conversion records");
 
     std::size_t mirPropertyCalls = 0;
     std::size_t mirIndexerCalls = 0;
@@ -339,10 +352,14 @@ namespace Demo
     std::size_t mirConversionCalls = 0;
     for (const auto& function : compilation.oopMirModel()->functions())
     {
-        mirPropertyCalls += countMirCallsForMembers(function.body.get(), compilation, &ClassMemberSymbol::isPropertyAccessor);
-        mirIndexerCalls += countMirCallsForMembers(function.body.get(), compilation, &ClassMemberSymbol::isIndexerAccessor);
-        mirOperatorCalls += countMirCallsForMembers(function.body.get(), compilation, &ClassMemberSymbol::isUserOperator);
-        mirConversionCalls += countMirCallsForMembers(function.body.get(), compilation, &ClassMemberSymbol::isUserConversion);
+        mirPropertyCalls +=
+            countMirCallsForMembers(function.body.get(), compilation, &ClassMemberSymbol::isPropertyAccessor);
+        mirIndexerCalls +=
+            countMirCallsForMembers(function.body.get(), compilation, &ClassMemberSymbol::isIndexerAccessor);
+        mirOperatorCalls +=
+            countMirCallsForMembers(function.body.get(), compilation, &ClassMemberSymbol::isUserOperator);
+        mirConversionCalls +=
+            countMirCallsForMembers(function.body.get(), compilation, &ClassMemberSymbol::isUserConversion);
     }
     tests.expect(mirPropertyCalls >= 12, "property accessor calls survive HIR into MIR");
     tests.expect(mirIndexerCalls >= 4, "indexer accessor calls survive HIR into MIR");
@@ -364,42 +381,41 @@ class Pair
     }
 }
 )NS");
-    expectInvalid(tests, root, "SetOnly",
-        "class C { public int Value { set { } } }", "getter");
+    expectInvalid(tests, root, "SetOnly", "class C { public int Value { set { } } }", "getter");
     expectInvalid(tests, root, "DuplicateGet",
-        "class C { private int X; public int Value { get { return X; } get { return X; } } }", "duplicate get");
-    expectInvalid(tests, root, "DuplicateSet",
-        "class C { public int Value { get; set; set; } }", "duplicate set");
+                  "class C { private int X; public int Value { get { return X; } get { return X; } } }",
+                  "duplicate get");
+    expectInvalid(tests, root, "DuplicateSet", "class C { public int Value { get; set; set; } }", "duplicate set");
     expectInvalid(tests, root, "MixedAutoExplicit",
-        "class C { private int X; public int Value { get; set { X = value; } } }", "mix automatic and explicit");
-    expectInvalid(tests, root, "ConcreteAutoIndexer",
-        "class C { public int this[int i] { get; set; } }", "indexer accessors require bodies");
-    expectInvalid(tests, root, "StaticIndexer",
-        "class C { public static int this[int i] { get { return i; } } }", "indexer");
-    expectInvalid(tests, root, "OperatorNotPublic",
-        "class C { static C operator +(C a, C b) { return a; } }", "public static");
-    expectInvalid(tests, root, "OperatorNotStatic",
-        "class C { public C operator +(C a, C b) { return a; } }", "public static");
+                  "class C { private int X; public int Value { get; set { X = value; } } }",
+                  "mix automatic and explicit");
+    expectInvalid(tests, root, "ConcreteAutoIndexer", "class C { public int this[int i] { get; set; } }",
+                  "indexer accessors require bodies");
+    expectInvalid(tests, root, "StaticIndexer", "class C { public static int this[int i] { get { return i; } } }",
+                  "indexer");
+    expectInvalid(tests, root, "OperatorNotPublic", "class C { static C operator +(C a, C b) { return a; } }",
+                  "public static");
+    expectInvalid(tests, root, "OperatorNotStatic", "class C { public C operator +(C a, C b) { return a; } }",
+                  "public static");
     expectInvalid(tests, root, "OperatorWrongArity",
-        "class C { public static C operator +(C a, C b, C c) { return a; } }", "arity");
+                  "class C { public static C operator +(C a, C b, C c) { return a; } }", "arity");
     expectInvalid(tests, root, "OperatorUnrelated",
-        "class C { public static int operator +(int a, int b) { return a + b; } }", "containing type");
-    expectInvalid(tests, root, "ComparisonNonBool",
-        "class C { public static int operator ==(C a, C b) { return 1; } }", "return bool");
+                  "class C { public static int operator +(int a, int b) { return a + b; } }", "containing type");
+    expectInvalid(tests, root, "ComparisonNonBool", "class C { public static int operator ==(C a, C b) { return 1; } }",
+                  "return bool");
     // EN: Since cc0b34cbd (NCSS-003) a user ++/-- operator is supported, so it is no longer deferred.
     // ES: Desde cc0b34cbd (NCSS-003) un operador ++/-- de usuario está soportado y ya no se difiere.
-    expectValid(tests, root, "IncrementSupported",
-        "class C { public static C operator ++(C a) { return a; } }");
-    expectInvalid(tests, root, "ConversionNotPublic",
-        "class C { static implicit operator int(C v) { return 1; } }", "public static");
-    expectInvalid(tests, root, "ConversionNotStatic",
-        "class C { public implicit operator int(C v) { return 1; } }", "public static");
+    expectValid(tests, root, "IncrementSupported", "class C { public static C operator ++(C a) { return a; } }");
+    expectInvalid(tests, root, "ConversionNotPublic", "class C { static implicit operator int(C v) { return 1; } }",
+                  "public static");
+    expectInvalid(tests, root, "ConversionNotStatic", "class C { public implicit operator int(C v) { return 1; } }",
+                  "public static");
     expectInvalid(tests, root, "ConversionWrongArity",
-        "class C { public static implicit operator int(C a, C b) { return 1; } }", "one source parameter");
+                  "class C { public static implicit operator int(C a, C b) { return 1; } }", "one source parameter");
     expectInvalid(tests, root, "ConversionUnrelated",
-        "class C { public static implicit operator int(float v) { return 1; } }", "source or target");
-    expectInvalid(tests, root, "ConversionSameType",
-        "class C { public static implicit operator C(C v) { return v; } }", "different source and target");
+                  "class C { public static implicit operator int(float v) { return 1; } }", "source or target");
+    expectInvalid(tests, root, "ConversionSameType", "class C { public static implicit operator C(C v) { return v; } }",
+                  "different source and target");
     expectValid(tests, root, "ConversionTargetsDefineIdentity", R"NS(
 class Source
 {
@@ -417,23 +433,23 @@ class Consumer
 }
 )NS");
     expectInvalid(tests, root, "PropertyFieldCollision",
-        "class C { int Value; public int Value { get { return 1; } } }", "duplicate");
+                  "class C { int Value; public int Value { get { return 1; } } }", "duplicate");
     expectInvalid(tests, root, "PrivateSetter",
-        "class C { public int Value { get; private set; } } class H { public void F(C c) { c.Value = 1; } }",
-        "no accessible setter");
+                  "class C { public int Value { get; private set; } } class H { public void F(C c) { c.Value = 1; } }",
+                  "no accessible setter");
     expectInvalid(tests, root, "GetOnlyAssignment",
-        "class C { public int Value { get; } public void F() { Value = 2; } }",
-        "no accessible setter");
+                  "class C { public int Value { get; } public void F() { Value = 2; } }", "no accessible setter");
     expectInvalid(tests, root, "GetOnlyAssignmentThroughOtherInstance",
-        "class C { public int Value { get; } public C(C other) { other.Value = 2; } }",
-        "no accessible setter");
+                  "class C { public int Value { get; } public C(C other) { other.Value = 2; } }",
+                  "no accessible setter");
     expectValid(tests, root, "PropertyCompoundSupported",
-        "class C { public int Value { get; set; } public void F() { Value += 1; } }");
+                "class C { public int Value { get; set; } public void F() { Value += 1; } }");
     expectValid(tests, root, "IndexerCompoundSupported",
-        "class C { private int X; public int this[int i] { get { return X; } set { X = value; } } public void F() { this[0] += 1; } }");
+                "class C { private int X; public int this[int i] { get { return X; } set { X = value; } } public void "
+                "F() { this[0] += 1; } }");
     expectInvalid(tests, root, "MissingImplicitConversion",
-        "class A { } class B { } class H { public B F(A value) { B result = value; return result; } }",
-        "cannot implicitly convert");
+                  "class A { } class B { } class H { public B F(A value) { B result = value; return result; } }",
+                  "cannot implicitly convert");
 }
 
 void testLlvmAndCoff(TestContext& tests, const std::filesystem::path& root)
@@ -465,12 +481,18 @@ class H
     std::string error;
     const bool ok = compilation.compileProjectOopMir(directory / "Stage38Backend.nsproj", error);
     tests.expect(ok && error.empty(), "Stage 38 backend fixture reaches OOP MIR");
-    if (!ok || compilation.nameLookup() == nullptr || compilation.oopMirModel() == nullptr) return;
+    if (!ok || compilation.nameLookup() == nullptr || compilation.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*compilation.nameLookup(), *compilation.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(), "Stage 38 MIR lowers to LLVM");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
 
     std::string verifyError;
     tests.expect(module->verify(verifyError), "Stage 38 LLVM verifies before optimization");
@@ -479,31 +501,36 @@ class H
     tests.expect(llvm.find("op_Implicit") != std::string::npos, "LLVM contains implicit conversion callable");
     tests.expect(llvm.find("op_Explicit") != std::string::npos, "LLVM contains explicit conversion callable");
     tests.expect(llvm.find("get_Value") != std::string::npos && llvm.find("set_Value") != std::string::npos,
-        "LLVM contains property accessors");
+                 "LLVM contains property accessors");
     tests.expect(llvm.find("get_Item") != std::string::npos && llvm.find("set_Item") != std::string::npos,
-        "LLVM contains indexer accessors");
+                 "LLVM contains indexer accessors");
     tests.expect(llvm.find("__nsc_ifmap_") != std::string::npos,
-        "Stage 38 interface property/indexer dispatch preserves Stage 36 interface-map ABI");
+                 "Stage 38 interface property/indexer dispatch preserves Stage 36 interface-map ABI");
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(
         nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError);
     tests.expect(target != nullptr && targetError.empty(), "Stage 38 obtains Windows x64 target machine");
-    if (target == nullptr) return;
-    tests.expect(target->configureModuleForTarget(*module, targetError), "Stage 38 LLVM accepts Windows x64 data layout");
+    if (target == nullptr)
+    {
+        return;
+    }
+    tests.expect(target->configureModuleForTarget(*module, targetError),
+                 "Stage 38 LLVM accepts Windows x64 data layout");
     nativesharp::llvm_backend::LlvmOptimizer optimizer;
-    tests.expect(optimizer.optimize(*module, *target, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError),
+    tests.expect(
+        optimizer.optimize(*module, *target, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError),
         "Stage 38 LLVM survives O2");
     tests.expect(module->verify(verifyError), "optimized Stage 38 LLVM remains verifier-clean");
 
     const auto object = directory / "stage38.obj";
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Stage 38 emits Windows x64 COFF");
+                 "Stage 38 emits Windows x64 COFF");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object) && verifier.info().machine == 0x8664,
-        "Stage 38 object is structurally valid AMD64 COFF");
+                 "Stage 38 object is structurally valid AMD64 COFF");
 }
-}
+} // namespace
 
 int main()
 {

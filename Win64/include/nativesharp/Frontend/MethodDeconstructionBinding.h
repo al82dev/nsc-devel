@@ -47,4 +47,4 @@ struct MethodDeconstructionBinding final
     std::string tupleTypeKey;
     std::optional<std::size_t> selectedMemberOrdinal;
 };
-}
+} // namespace nativesharp::frontend

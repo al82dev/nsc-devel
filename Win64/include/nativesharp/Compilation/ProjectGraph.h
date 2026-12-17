@@ -24,26 +24,21 @@ public:
     // the final node. Frontend units generated from .nsmeta therefore receive their own project
     // ordinal and canonical module identity instead of masquerading as declarations of the
     // consuming project.
-    bool addPrecompiledProjects(
-        std::span<const PrecompiledProjectDescriptor> descriptors,
-        std::string& error);
+    bool addPrecompiledProjects(std::span<const PrecompiledProjectDescriptor> descriptors, std::string& error);
 
     // Adds metadata-discovered binary closure edges to an existing source project. This mutates
     // only the in-memory graph; no project file, restore state, or source dependency is created.
-    bool addLibraryReferences(
-        const std::filesystem::path& ownerProjectFile,
-        std::span<const LibraryReference> references,
-        std::string& error);
+    bool addLibraryReferences(const std::filesystem::path& ownerProjectFile,
+                              std::span<const LibraryReference> references, std::string& error);
 
     // A source ProjectReference is authoritative when the same module is also reachable through
     // a LibraryReference. Replace the shadowed binary edge in memory and restore topological
     // project order; no project file is modified.
-    bool replaceLibraryReferencesWithSourceProjects(
-        std::span<const SourceLibraryReferenceReplacement> replacements,
-        std::string& error);
+    bool replaceLibraryReferencesWithSourceProjects(std::span<const SourceLibraryReferenceReplacement> replacements,
+                                                    std::string& error);
 
 private:
     std::filesystem::path rootProjectFile_;
     std::vector<Project> projects_;
 };
-}
+} // namespace nativesharp::compilation

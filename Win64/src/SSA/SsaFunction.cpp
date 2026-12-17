@@ -4,21 +4,28 @@
 
 namespace nativesharp::ssa
 {
-SsaFunction::SsaFunction(
-    const mir::MirFunction* sourceFunction,
-    mir::MirFunction* function,
-    const cfg::CfgFunction* cfgFunction,
-    const dominance::DominanceFunction* dominanceFunction)
-    : sourceFunction_(sourceFunction),
-      function_(function),
-      cfgFunction_(cfgFunction),
+SsaFunction::SsaFunction(const mir::MirFunction* sourceFunction, mir::MirFunction* function,
+                         const cfg::CfgFunction* cfgFunction, const dominance::DominanceFunction* dominanceFunction)
+    : sourceFunction_(sourceFunction), function_(function), cfgFunction_(cfgFunction),
       dominanceFunction_(dominanceFunction)
 {
 }
 
-const mir::MirFunction* SsaFunction::sourceFunction() const noexcept { return sourceFunction_; }
-mir::MirFunction* SsaFunction::function() const noexcept { return function_; }
-const cfg::CfgFunction* SsaFunction::cfgFunction() const noexcept { return cfgFunction_; }
+const mir::MirFunction* SsaFunction::sourceFunction() const noexcept
+{
+    return sourceFunction_;
+}
+
+mir::MirFunction* SsaFunction::function() const noexcept
+{
+    return function_;
+}
+
+const cfg::CfgFunction* SsaFunction::cfgFunction() const noexcept
+{
+    return cfgFunction_;
+}
+
 const dominance::DominanceFunction* SsaFunction::dominanceFunction() const noexcept
 {
     return dominanceFunction_;
@@ -73,4 +80,4 @@ std::size_t SsaFunction::excludedUnreachableBlocks() const noexcept
 {
     return excludedUnreachableBlocks_;
 }
-}
+} // namespace nativesharp::ssa

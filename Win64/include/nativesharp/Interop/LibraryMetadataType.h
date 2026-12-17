@@ -83,4 +83,4 @@ struct LibraryMetadataType final
     std::uint8_t delegateReturnPointeeQualifiers = 0;
     std::vector<std::uint8_t> delegateParameterPointeeQualifiers;
 };
-}
+} // namespace nativesharp::interop

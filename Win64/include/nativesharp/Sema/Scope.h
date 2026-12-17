@@ -22,4 +22,4 @@ private:
     Scope* parent_;
     std::unordered_map<std::string, Symbol*> symbols_;
 };
-}
+} // namespace nativesharp::sema

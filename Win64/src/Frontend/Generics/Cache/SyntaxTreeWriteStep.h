@@ -50,4 +50,4 @@ struct SyntaxTreeWriteStep final
     const ast::TypeSyntax* type = nullptr;
     std::size_t index = 0;
 };
-}
+} // namespace nativesharp::frontend::internal

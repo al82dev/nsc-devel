@@ -107,14 +107,14 @@ constexpr bool isNativeSharpDiagnostic(DiagnosticId id) noexcept
 {
     switch (id)
     {
-        case DiagnosticId::NS3010InvalidCompilationStage:
-        case DiagnosticId::NS3020InvalidValueCategory:
-        case DiagnosticId::NS3030MissingEffectContext:
-        case DiagnosticId::NS3049DeferredLanguageSurface:
-        case DiagnosticId::NS3099InvalidConformanceManifest:
-            return true;
-        default:
-            return false;
+    case DiagnosticId::NS3010InvalidCompilationStage:
+    case DiagnosticId::NS3020InvalidValueCategory:
+    case DiagnosticId::NS3030MissingEffectContext:
+    case DiagnosticId::NS3049DeferredLanguageSurface:
+    case DiagnosticId::NS3099InvalidConformanceManifest:
+        return true;
+    default:
+        return false;
     }
 }
 
@@ -124,7 +124,9 @@ constexpr std::string_view diagnosticIdNamePart1(DiagnosticId id) noexcept
 {
     switch (id)
     {
-#define NSC_DIAGNOSTIC_NAME(name) case DiagnosticId::name: return #name
+#define NSC_DIAGNOSTIC_NAME(name)                                                                                      \
+    case DiagnosticId::name:                                                                                           \
+        return #name
         NSC_DIAGNOSTIC_NAME(CannotOpenSourceFile);
         NSC_DIAGNOSTIC_NAME(SourceFileTooLarge);
         NSC_DIAGNOSTIC_NAME(UnexpectedCharacter);
@@ -163,7 +165,8 @@ constexpr std::string_view diagnosticIdNamePart1(DiagnosticId id) noexcept
         NSC_DIAGNOSTIC_NAME(InvalidAddressOf);
         NSC_DIAGNOSTIC_NAME(InvalidDereference);
 #undef NSC_DIAGNOSTIC_NAME
-        default: return {};
+    default:
+        return {};
     }
 }
 
@@ -171,7 +174,9 @@ constexpr std::string_view diagnosticIdNamePart2(DiagnosticId id) noexcept
 {
     switch (id)
     {
-#define NSC_DIAGNOSTIC_NAME(name) case DiagnosticId::name: return #name
+#define NSC_DIAGNOSTIC_NAME(name)                                                                                      \
+    case DiagnosticId::name:                                                                                           \
+        return #name
         NSC_DIAGNOSTIC_NAME(InvalidCall);
         NSC_DIAGNOSTIC_NAME(InvalidArgumentCount);
         NSC_DIAGNOSTIC_NAME(InvalidMemberAccess);
@@ -209,25 +214,38 @@ constexpr std::string_view diagnosticIdNamePart2(DiagnosticId id) noexcept
         NSC_DIAGNOSTIC_NAME(UnhandledDeclaredError);
         NSC_DIAGNOSTIC_NAME(CppInteropDiagnostic);
 #undef NSC_DIAGNOSTIC_NAME
-        default: return {};
+    default:
+        return {};
     }
 }
 
 constexpr std::string_view diagnosticIdName(DiagnosticId id) noexcept
 {
     const std::string_view part1 = diagnosticIdNamePart1(id);
-    if (!part1.empty()) return part1;
+    if (!part1.empty())
+    {
+        return part1;
+    }
     const std::string_view part2 = diagnosticIdNamePart2(id);
-    if (!part2.empty()) return part2;
+    if (!part2.empty())
+    {
+        return part2;
+    }
     switch (id)
     {
-        case DiagnosticId::NS3010InvalidCompilationStage: return "NS3010";
-        case DiagnosticId::NS3020InvalidValueCategory: return "NS3020";
-        case DiagnosticId::NS3030MissingEffectContext: return "NS3030";
-        case DiagnosticId::NS3049DeferredLanguageSurface: return "NS3049";
-        case DiagnosticId::NS3099InvalidConformanceManifest: return "NS3099";
-        default: break;
+    case DiagnosticId::NS3010InvalidCompilationStage:
+        return "NS3010";
+    case DiagnosticId::NS3020InvalidValueCategory:
+        return "NS3020";
+    case DiagnosticId::NS3030MissingEffectContext:
+        return "NS3030";
+    case DiagnosticId::NS3049DeferredLanguageSurface:
+        return "NS3049";
+    case DiagnosticId::NS3099InvalidConformanceManifest:
+        return "NS3099";
+    default:
+        break;
     }
     return "UnknownDiagnostic";
 }
-}
+} // namespace nativesharp::diagnostics

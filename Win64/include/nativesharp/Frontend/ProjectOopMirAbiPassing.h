@@ -22,7 +22,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 enum class ProjectOopMirAbiPassing
@@ -30,4 +29,4 @@ enum class ProjectOopMirAbiPassing
     Direct,
     Indirect
 };
-}
+} // namespace nativesharp::frontend

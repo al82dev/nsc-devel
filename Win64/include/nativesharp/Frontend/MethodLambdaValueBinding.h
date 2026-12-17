@@ -50,4 +50,4 @@ struct MethodLambdaValueBinding final
     std::size_t valueOrdinal = 0;
     std::string typeKey;
 };
-}
+} // namespace nativesharp::frontend

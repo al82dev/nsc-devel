@@ -15,4 +15,4 @@ struct AsyncGeneratorSuspension final
     bool borrowSourceOutlivesFrame = false;
     bool borrowAddressStable = false;
 };
-}
+} // namespace nativesharp::language

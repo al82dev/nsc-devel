@@ -22,4 +22,4 @@ public:
     static void add(const std::filesystem::path& projectFile, std::string text);
     static std::optional<std::string> find(const std::filesystem::path& projectFile);
 };
-}
+} // namespace nativesharp::compilation

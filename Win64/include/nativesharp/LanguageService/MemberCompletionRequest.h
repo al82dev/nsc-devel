@@ -21,4 +21,4 @@ struct MemberCompletionRequest final
     MemberCompletionTriggerKind trigger = MemberCompletionTriggerKind::Dot;
     std::function<bool()> cancellationCheck;
 };
-}
+} // namespace nativesharp::language_service

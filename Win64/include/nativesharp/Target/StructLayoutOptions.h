@@ -24,4 +24,4 @@ struct StructLayoutOptions
     std::uint64_t pack = 0;
     std::uint64_t minimumAlignment = 0;
 };
-}
+} // namespace nativesharp::target

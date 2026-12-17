@@ -16,10 +16,11 @@ namespace nativesharp::frontend::internal
 // ES: Ancho natural de un escalar que los accesos volatile de C pueden llevar atomicamente; cero si no.
 inline std::size_t cVolatileScalarWidth(std::string_view elementType) noexcept
 {
-    return (elementType == "builtin:bool" || elementType == "builtin:sbyte" || elementType == "builtin:byte") ? 1 :
-        (elementType == "builtin:short" || elementType == "builtin:ushort") ? 2 :
-        (elementType == "builtin:int" || elementType == "builtin:uint" || elementType == "builtin:float") ? 4 :
-        (elementType == "builtin:long" || elementType == "builtin:ulong" || elementType == "builtin:double") ? 8 : 0;
+    return (elementType == "builtin:bool" || elementType == "builtin:sbyte" || elementType == "builtin:byte")     ? 1
+           : (elementType == "builtin:short" || elementType == "builtin:ushort")                                  ? 2
+           : (elementType == "builtin:int" || elementType == "builtin:uint" || elementType == "builtin:float")    ? 4
+           : (elementType == "builtin:long" || elementType == "builtin:ulong" || elementType == "builtin:double") ? 8
+                                                                                                                  : 0;
 }
 
 // EN: T19-002. Width of an atomic access through a pointer to C atomic storage: the natural width of a scalar, of a
@@ -30,33 +31,57 @@ inline std::size_t cVolatileScalarWidth(std::string_view elementType) noexcept
 //     almacenamiento `_Atomic T`; cero para un tipo que el acceso atomico no admite.
 inline std::size_t cAtomicPointeeWidth(const ProjectNameLookup* lookup, std::string_view type)
 {
-    if (type.ends_with('*')) return 8;
-    if (const std::size_t width = cVolatileScalarWidth(type)) return width;
-    if (const auto underlying = cppImportedCEnumUnderlying(lookup, type)) return cVolatileScalarWidth(*underlying);
+    if (type.ends_with('*'))
+    {
+        return 8;
+    }
+    if (const std::size_t width = cVolatileScalarWidth(type))
+    {
+        return width;
+    }
+    if (const auto underlying = cppImportedCEnumUnderlying(lookup, type))
+    {
+        return cVolatileScalarWidth(*underlying);
+    }
     // EN: An atomic C record of 16 bytes or less is widened to the next power of two; a larger one keeps its size
     //     (T08-D07, Clang's policy). / ES: Un record C atomico de 16 bytes o menos se amplia a la siguiente
     //     potencia de dos; uno mayor conserva su tamano (T08-D07, la politica de Clang).
-    if (!lookup || !type.starts_with("type:")) return 0;
+    if (!lookup || !type.starts_with("type:"))
+    {
+        return 0;
+    }
     const auto ordinal = lookup->typeOrdinalForIdentity(type.substr(5));
     const auto* imported = ordinal ? lookup->cppImportedType(*ordinal) : nullptr;
     if (!imported || !imported->objectLayout || imported->isIncomplete ||
         (imported->origin != CppImportedTypeOrigin::CStruct && imported->origin != CppImportedTypeOrigin::CUnion))
+    {
         return 0;
+    }
     const std::size_t size = imported->objectLayout->sizeBytes;
-    if (size == 0 || size > 16) return size;
+    if (size == 0 || size > 16)
+    {
+        return size;
+    }
     std::size_t width = 1;
-    while (width < size) width *= 2;
+    while (width < size)
+    {
+        width *= 2;
+    }
     return width;
 }
 
-inline std::optional<std::size_t> cppVolatileAliasAlignment(
-    const MethodExpressionTypeBinding* pointer, std::string_view elementType) noexcept
+inline std::optional<std::size_t> cppVolatileAliasAlignment(const MethodExpressionTypeBinding* pointer,
+                                                            std::string_view elementType) noexcept
 {
     if (!pointer || !pointer->pointerPointeeVolatile || !pointer->cppVolatilePointeeContract)
+    {
         return std::nullopt;
+    }
     const std::size_t width = cVolatileScalarWidth(elementType);
     if (!width || pointer->pointerKnownAlignment < width || pointer->pointerKnownAlignment % width != 0)
+    {
         return std::nullopt;
+    }
     return width;
 }
 
@@ -76,7 +101,10 @@ template <typename Locals>
 inline const MethodLocalSymbol* cAliasLocal(const Locals& locals, const ProjectOopHirNode* node) noexcept
 {
     if (!node || node->kind != ProjectOopHirNodeKind::LocalValue || !node->localOrdinal ||
-        *node->localOrdinal >= locals.size()) return nullptr;
+        *node->localOrdinal >= locals.size())
+    {
+        return nullptr;
+    }
     return &locals[*node->localOrdinal];
 }
 
@@ -86,10 +114,14 @@ struct CVolatileAliasAccess
     std::optional<std::size_t> atomicWidth;
 };
 
-inline std::optional<CVolatileAliasAccess> cVolatileAliasAccess(
-    const MethodExpressionTypeBinding* pointer, const MethodLocalSymbol* local, std::string_view elementType) noexcept
+inline std::optional<CVolatileAliasAccess> cVolatileAliasAccess(const MethodExpressionTypeBinding* pointer,
+                                                                const MethodLocalSymbol* local,
+                                                                std::string_view elementType) noexcept
 {
-    if (!pointer || !pointer->pointerPointeeVolatile || !pointer->cppVolatilePointeeContract) return std::nullopt;
+    if (!pointer || !pointer->pointerPointeeVolatile || !pointer->cppVolatilePointeeContract)
+    {
+        return std::nullopt;
+    }
     std::optional<bool> mode = pointer->cppVolatilePointeeMicrosoft;
     std::size_t alignment = pointer->cppVolatilePointeeAlignment;
     if (local && local->cppVolatilePointeeContract)
@@ -97,11 +129,17 @@ inline std::optional<CVolatileAliasAccess> cVolatileAliasAccess(
         mode = local->cppVolatilePointeeMicrosoft;
         alignment = local->cppVolatilePointeeAlignment;
     }
-    if (!mode) return std::nullopt;
+    if (!mode)
+    {
+        return std::nullopt;
+    }
     CVolatileAliasAccess access;
     access.microsoft = *mode;
     const std::size_t width = cVolatileScalarWidth(elementType);
-    if (width && alignment >= width && alignment % width == 0) access.atomicWidth = width;
+    if (width && alignment >= width && alignment % width == 0)
+    {
+        access.atomicWidth = width;
+    }
     return access;
 }
 
@@ -109,17 +147,21 @@ inline std::optional<CVolatileAliasAccess> cVolatileAliasAccess(
 //     Returns no value when the field value is not such a pointer or the record mode is unknown.
 // ES: Modo volatile del record que posee un campo C con puntero a escalar volatile.
 //     No devuelve valor si el campo no es ese puntero o si el modo del record se desconoce.
-inline std::optional<bool> cFieldVolatilePointeeMode(
-    const ProjectMemberModel* members, const ProjectOopHirNode& field, std::string_view elementType) noexcept
+inline std::optional<bool> cFieldVolatilePointeeMode(const ProjectMemberModel* members, const ProjectOopHirNode& field,
+                                                     std::string_view elementType) noexcept
 {
     if (!members || field.kind != ProjectOopHirNodeKind::FieldValue || !field.memberOrdinal ||
         *field.memberOrdinal >= members->members().size() || !cVolatileScalarWidth(elementType))
+    {
         return std::nullopt;
+    }
     const auto& member = members->members()[*field.memberOrdinal];
     const auto& declared = member.declaredTypeKey;
-    if (!member.isCppExternal || !member.declaredPointerPointeeVolatile ||
-        declared.size() != elementType.size() + 1 || !declared.starts_with(elementType) || !declared.ends_with('*'))
+    if (!member.isCppExternal || !member.declaredPointerPointeeVolatile || declared.size() != elementType.size() + 1 ||
+        !declared.starts_with(elementType) || !declared.ends_with('*'))
+    {
         return std::nullopt;
+    }
     return member.cppMicrosoftVolatileSemantics;
 }
-}
+} // namespace nativesharp::frontend::internal

@@ -16,8 +16,7 @@ class CompilationGraphScheduler final
 public:
     using Work = std::function<void(std::size_t workerIndex)>;
 
-    std::size_t addTask(
-        std::string stableKey, std::span<const std::size_t> dependencies, Work work);
+    std::size_t addTask(std::string stableKey, std::span<const std::size_t> dependencies, Work work);
     bool run(CompilationWorkerPool& pool, std::string& error);
     void clear() noexcept;
 
@@ -35,4 +34,4 @@ private:
     std::vector<Node> nodes_;
     std::vector<std::size_t> submissionOrder_;
 };
-}
+} // namespace nativesharp::driver

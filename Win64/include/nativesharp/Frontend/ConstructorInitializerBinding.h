@@ -41,4 +41,4 @@ struct ConstructorInitializerBinding final
     std::vector<std::size_t> selectedFullExpressionBorrowArgumentOrdinals;
     std::vector<std::size_t> selectedPlaceReferenceArgumentOrdinals;
 };
-}
+} // namespace nativesharp::frontend

@@ -60,26 +60,21 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 // Every project here references the real standard library, because the root lives there and
 // because that is how a real NativeSharp project gets it.
-std::filesystem::path writeProject(
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    bool referenceCore = true)
+std::filesystem::path writeProject(const std::filesystem::path& root, std::string_view name, std::string_view source,
+                                   bool referenceCore = true)
 {
     const std::filesystem::path sourceRoot(NSC_SOURCE_DIR);
-    const std::string corePath =
-        (sourceRoot / "lib" / "NativeSharp.Core" / "NativeSharp.Core.nsproj").string();
+    const std::string corePath = (sourceRoot / "lib" / "NativeSharp.Core" / "NativeSharp.Core.nsproj").string();
     const auto directory = root / std::string(name);
     std::string references;
     if (referenceCore)
     {
         references = "<ProjectReference Include=\"" + corePath + "\" />";
     }
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />" + references +
-            "</ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />" + references +
+                  "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return directory / (std::string(name) + ".nsproj");
 }
@@ -91,9 +86,18 @@ bool commandAvailable(std::string_view command)
 
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
@@ -116,48 +120,41 @@ std::string dumpIr(TestContext& tests, const std::filesystem::path& projectPath,
     std::ostringstream err;
     const std::string projectText = projectPath.string();
     const std::array<std::string_view, 2> args = {"--dump-project-oop-llvm", projectText};
-    tests.expect(
-        driver.run(args, out, err) == ExitCode::Success,
-        std::string(label) + ": lowers to LLVM (" + err.str() + ")");
+    tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                 std::string(label) + ": lowers to LLVM (" + err.str() + ")");
     return out.str();
 }
 
-void expectContains(
-    TestContext& tests, const std::string& text, std::string_view needle, std::string_view label)
+void expectContains(TestContext& tests, const std::string& text, std::string_view needle, std::string_view label)
 {
-    tests.expect(
-        text.find(std::string(needle)) != std::string::npos,
-        std::string(label) + ": output contains '" + std::string(needle) + "'");
+    tests.expect(text.find(std::string(needle)) != std::string::npos,
+                 std::string(label) + ": output contains '" + std::string(needle) + "'");
 }
 
-void expectLacks(
-    TestContext& tests, const std::string& text, std::string_view needle, std::string_view label)
+void expectLacks(TestContext& tests, const std::string& text, std::string_view needle, std::string_view label)
 {
-    tests.expect(
-        text.find(std::string(needle)) == std::string::npos,
-        std::string(label) + ": output does not contain '" + std::string(needle) + "'");
+    tests.expect(text.find(std::string(needle)) == std::string::npos,
+                 std::string(label) + ": output does not contain '" + std::string(needle) + "'");
 }
 
-void compileAndRun(
-    TestContext& tests,
-    const std::filesystem::path& projectPath,
-    std::string_view optimizationFlag,
-    std::string_view label,
-    int expected)
+void compileAndRun(TestContext& tests, const std::filesystem::path& projectPath, std::string_view optimizationFlag,
+                   std::string_view label, int expected)
 {
-    const auto exePath =
-        projectPath.parent_path() / (std::string(optimizationFlag.substr(1)) + ".exe");
+    const auto exePath = projectPath.parent_path() / (std::string(optimizationFlag.substr(1)) + ".exe");
     const std::string projectText = projectPath.string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, optimizationFlag, "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, optimizationFlag, "-o",
+                                                  exeText};
 
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode result = driver.run(args, out, err);
     tests.expect(result == ExitCode::Success, std::string(label) + ": compiles (" + err.str() + ")");
-    if (result != ExitCode::Success) return;
+    if (result != ExitCode::Success)
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
@@ -165,17 +162,12 @@ void compileAndRun(
         tests.expect(true, std::string(label) + ": Wine unavailable -- execution skipped");
         return;
     }
-    tests.expect(
-        runUnderWine(wine, exePath) == expected,
-        std::string(label) + ": exits with " + std::to_string(expected));
+    tests.expect(runUnderWine(wine, exePath) == expected,
+                 std::string(label) + ": exits with " + std::to_string(expected));
 }
 
-std::filesystem::path runBoth(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    int expected)
+std::filesystem::path runBoth(TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                              std::string_view source, int expected)
 {
     const auto projectPath = writeProject(root, name, source);
     compileAndRun(tests, projectPath, "-O0", std::string(name) + " [-O0]", expected);
@@ -183,13 +175,8 @@ std::filesystem::path runBoth(
     return projectPath;
 }
 
-void reject(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view expectedFragment,
-    bool referenceCore = true)
+void reject(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view source,
+            std::string_view expectedFragment, bool referenceCore = true)
 {
     const auto projectPath = writeProject(root, name, source, referenceCore);
     const std::string projectText = projectPath.string();
@@ -197,25 +184,19 @@ void reject(
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
-    tests.expect(
-        driver.run(args, out, err) != ExitCode::Success,
-        std::string(name) + ": is rejected at compile time");
+    tests.expect(driver.run(args, out, err) != ExitCode::Success, std::string(name) + ": is rejected at compile time");
     const std::string diagnostics = err.str() + out.str();
-    tests.expect(
-        diagnostics.find(std::string(expectedFragment)) != std::string::npos,
-        std::string(name) + ": diagnostic mentions '" + std::string(expectedFragment) +
-            "' (got: " + diagnostics.substr(0, 260) + ")");
+    tests.expect(diagnostics.find(std::string(expectedFragment)) != std::string::npos,
+                 std::string(name) + ": diagnostic mentions '" + std::string(expectedFragment) +
+                     "' (got: " + diagnostics.substr(0, 260) + ")");
 }
 
 // A struct-only program folds completely at -O2 when its semantics are what the source says: the
 // synthesized members have no calls and no memory the optimizer cannot see through. That makes a
 // constant return the strongest available proof that every comparison and every hash is right --
 // stronger than running it, because the optimizer had to prove each one to fold it.
-bool foldsToConstantReturn(
-    TestContext& tests,
-    const std::filesystem::path& projectPath,
-    std::string_view label,
-    int expected)
+bool foldsToConstantReturn(TestContext& tests, const std::filesystem::path& projectPath, std::string_view label,
+                           int expected)
 {
     const bool haveVersioned = commandAvailable("llvm-objdump-20");
     if (!haveVersioned && !commandAvailable("llvm-objdump"))
@@ -226,8 +207,7 @@ bool foldsToConstantReturn(
     const auto objectPath = projectPath.parent_path() / "folded.obj";
     const std::string projectText = projectPath.string();
     const std::string objectText = objectPath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-obj", projectText, "-O2", "-o", objectText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-obj", projectText, "-O2", "-o", objectText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
@@ -251,10 +231,8 @@ bool foldsToConstantReturn(
     std::ostringstream needle;
     needle << "movl\t$0x" << std::hex << expected << ", %eax";
     const bool folded = text.find(needle.str()) != std::string::npos;
-    tests.expect(
-        folded,
-        std::string(label) + ": -O2 folds the whole body to a constant return of " +
-            std::to_string(expected));
+    tests.expect(folded,
+                 std::string(label) + ": -O2 folds the whole body to a constant return of " + std::to_string(expected));
     return folded;
 }
 
@@ -311,13 +289,11 @@ namespace proj {
     expectContains(tests, ir, "descriptor.type_name", "ClassRootMembers");
     // Item 319 appends the object-only destruction entry after the type-name pointer. Existing
     // C8 field 6 stays fixed while the descriptor grows to eight fields.
-    expectContains(
-        tests, ir, "%nativesharp.class_descriptor = type { ptr, ptr, i64, i64, ptr, ptr, ptr, ptr }",
-        "ClassRootMembers");
+    expectContains(tests, ir, "%nativesharp.class_descriptor = type { ptr, ptr, i64, i64, ptr, ptr, ptr, ptr }",
+                   "ClassRootMembers");
 }
 
-void testTheRootIsARealClassAndNotACompilerFiction(
-    TestContext& tests, const std::filesystem::path& root)
+void testTheRootIsARealClassAndNotACompilerFiction(TestContext& tests, const std::filesystem::path& root)
 {
     // Why it matters that Object is declared in NativeSharp source rather than invented in the
     // compiler: every consumer of the hierarchy sees an ordinary base class. This checks the two
@@ -373,17 +349,15 @@ namespace proj {
     compileAndRun(tests, projectPath, "-O0", "RootIsOptional [-O0]", 42);
     const std::string ir = dumpIr(tests, projectPath, "RootIsOptional");
     // Descriptor shape is ABI-stable regardless of whether the optional root is visible.
-    expectContains(
-        tests, ir, "%nativesharp.class_descriptor = type { ptr, ptr, i64, i64, ptr, ptr, ptr, ptr }",
-        "RootIsOptional");
+    expectContains(tests, ir, "%nativesharp.class_descriptor = type { ptr, ptr, i64, i64, ptr, ptr, ptr, ptr }",
+                   "RootIsOptional");
     expectLacks(tests, ir, "NativeSharp_Core_Object", "RootIsOptional");
 
     // And `object` stays an unknown type name there rather than quietly meaning something else.
-    reject(
-        tests, root, "ObjectWithoutRoot", R"NS(
+    reject(tests, root, "ObjectWithoutRoot", R"NS(
 namespace proj { class Program { public static int Main() { object o = null; return 0; } } }
 )NS",
-        "unknown type name 'object'", /*referenceCore=*/false);
+           "unknown type name 'object'", /*referenceCore=*/false);
 }
 
 // --- the struct half --------------------------------------------------------------------------
@@ -439,8 +413,7 @@ namespace proj {
     expectLacks(tests, ir, "__nsc_classdesc_StructRootMembers$3A$3Aproj$2EVec2", "StructRootMembers");
 }
 
-void testADeclaredMemberWinsOverTheSynthesizedOne(
-    TestContext& tests, const std::filesystem::path& root)
+void testADeclaredMemberWinsOverTheSynthesizedOne(TestContext& tests, const std::filesystem::path& root)
 {
     // The synthesized members fill a gap; they never shadow. Ordinary member lookup runs first and
     // only its failure reaches the facade.
@@ -468,8 +441,7 @@ namespace proj {
     foldsToConstantReturn(tests, projectPath, "DeclaredMemberWins", 42);
 }
 
-void testEqualsAndHashCodeAgreeByConstruction(
-    TestContext& tests, const std::filesystem::path& root)
+void testEqualsAndHashCodeAgreeByConstruction(TestContext& tests, const std::filesystem::path& root)
 {
     // The contract, and the reason both members read BITS rather than values. Compare floats with
     // fcmp and hash their bits and the pair is broken twice over: +0.0 == -0.0 but hashes apart,
@@ -503,8 +475,7 @@ void testUnionsAreRefusedWithAReason(TestContext& tests, const std::filesystem::
     // Only one member of a union is live at a time and nothing in the value says which, so
     // comparing or hashing every field would be meaningless. C refuses to compare unions for the
     // same reason. ToString is still fine -- a name is a name.
-    reject(
-        tests, root, "UnionEquals", R"NS(
+    reject(tests, root, "UnionEquals", R"NS(
 namespace proj {
     public union Payload { public int asInt; public float asFloat; }
     class Program {
@@ -512,15 +483,14 @@ namespace proj {
     }
 }
 )NS",
-        "only one member of a union is live at a time");
+           "only one member of a union is live at a time");
 }
 
 void testStructEqualsComparesItsOwnType(TestContext& tests, const std::filesystem::path& root)
 {
     // Widening the synthesized Equals to take a root reference would mean boxing the argument.
     // Since there is no boxing, it compares against its own type and says so.
-    reject(
-        tests, root, "EqualsWrongType", R"NS(
+    reject(tests, root, "EqualsWrongType", R"NS(
 namespace proj {
     public struct Vec2 { public int x; public int y; }
     public struct Other { public int x; }
@@ -534,7 +504,7 @@ namespace proj {
     }
 }
 )NS",
-        "compares against its own type");
+           "compares against its own type");
 }
 
 // --- no boxing, stated as diagnostics ---------------------------------------------------------
@@ -542,22 +512,20 @@ namespace proj {
 void testThereIsNoBoxing(TestContext& tests, const std::filesystem::path& root)
 {
     // The design decision, enforced. Neither of these silently allocates; both are compile errors.
-    reject(
-        tests, root, "NoBoxingForPrimitives", R"NS(
+    reject(tests, root, "NoBoxingForPrimitives", R"NS(
 using NativeSharp.Core;
 namespace proj { class Program { public static int Main() { object o = 5; return 0; } } }
 )NS",
-        "cannot initialize local");
+           "cannot initialize local");
 
-    reject(
-        tests, root, "NoBoxingForStructs", R"NS(
+    reject(tests, root, "NoBoxingForStructs", R"NS(
 using NativeSharp.Core;
 namespace proj {
     public struct Vec2 { public int x; public int y; }
     class Program { public static int Main() { Vec2 v = {1, 2}; object o = v; return 0; } }
 }
 )NS",
-        "cannot initialize local");
+           "cannot initialize local");
 }
 
 // --- primitives -------------------------------------------------------------------------------
@@ -595,22 +563,23 @@ void testFixtureAndExampleCompile(TestContext& tests)
     {
         const std::string projectText = project.string();
         tests.expect(std::filesystem::exists(project), "C8 project exists: " + projectText);
-        if (!std::filesystem::exists(project)) continue;
+        if (!std::filesystem::exists(project))
+        {
+            continue;
+        }
         const auto exePath = project.parent_path() / "c8_check.exe";
         const std::string exeText = exePath.string();
-        const std::array<std::string_view, 5> args = {
-            "--emit-project-oop-exe", projectText, "-O2", "-o", exeText};
+        const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, "-O2", "-o", exeText};
         Driver driver;
         std::ostringstream out;
         std::ostringstream err;
-        tests.expect(
-            driver.run(args, out, err) == ExitCode::Success,
-            "C8 project compiles: " + projectText + " (" + err.str() + ")");
+        tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                     "C8 project compiles: " + projectText + " (" + err.str() + ")");
         std::error_code cleanup;
         std::filesystem::remove(exePath, cleanup);
     }
 }
-}
+} // namespace
 
 int main()
 {

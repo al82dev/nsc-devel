@@ -28,30 +28,23 @@ int main()
     const std::string_view buildId = nativesharp::kCompilerBuildId;
 
     tests.expect(!buildId.empty(), "build id is not empty");
-    tests.expect(
-        buildId != "@NSC_BUILD_ID@",
-        "build id was substituted by CMake, not left as the template placeholder");
-    tests.expect(
-        buildId.size() == 16,
-        "build id is 16 characters (" + std::to_string(buildId.size()) + ")");
-    tests.expect(
-        std::all_of(
-            buildId.begin(),
-            buildId.end(),
-            [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }),
-        "build id is lowercase hexadecimal");
+    tests.expect(buildId != "@NSC_BUILD_ID@",
+                 "build id was substituted by CMake, not left as the template placeholder");
+    tests.expect(buildId.size() == 16, "build id is 16 characters (" + std::to_string(buildId.size()) + ")");
+    tests.expect(std::all_of(buildId.begin(), buildId.end(),
+                             [](char c)
+                             {
+                                 return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+                             }),
+                 "build id is lowercase hexadecimal");
 
     // La parte compatible queda estable, mientras la version visible contiene la identidad exacta
     // de esta construccion como metadata SemVer.
-    tests.expect(
-        nativesharp::kCompilerReleaseVersion == "1.0.0",
-        "compiler product identity is 1.0.0");
-    tests.expect(
-        nativesharp::kCompilerVersion.starts_with("1.0.0+build."),
-        "visible compiler version identifies the development line and build metadata");
-    tests.expect(
-        nativesharp::kCompilerVersion.ends_with(buildId),
-        "visible compiler version contains the exact build id");
+    tests.expect(nativesharp::kCompilerReleaseVersion == "1.0.0", "compiler product identity is 1.0.0");
+    tests.expect(nativesharp::kCompilerVersion.starts_with("1.0.0+build."),
+                 "visible compiler version identifies the development line and build metadata");
+    tests.expect(nativesharp::kCompilerVersion.ends_with(buildId),
+                 "visible compiler version contains the exact build id");
     tests.expect(nativesharp::kCompilerStage == "70", "compiler stage remains traceable during development");
 
     return tests.result();

@@ -18,7 +18,7 @@ void expect(bool condition, std::string_view message)
         ++failures;
     }
 }
-}
+} // namespace
 
 int main()
 {
@@ -33,10 +33,18 @@ int main()
     expect(snapshot.currentAnalysisSucceeded(), "Stage 27 project analyzes successfully");
 
     const auto document = snapshot.documentSymbols(source);
-    expect(std::ranges::any_of(document, [](const auto& symbol) { return symbol.name == "Run"; }),
-        "document symbols contain Run");
-    expect(std::ranges::any_of(document, [](const auto& symbol) { return symbol.name == "total"; }),
-        "document symbols contain local total");
+    expect(std::ranges::any_of(document,
+                               [](const auto& symbol)
+                               {
+                                   return symbol.name == "Run";
+                               }),
+           "document symbols contain Run");
+    expect(std::ranges::any_of(document,
+                               [](const auto& symbol)
+                               {
+                                   return symbol.name == "total";
+                               }),
+           "document symbols contain local total");
 
     const auto workspace = snapshot.workspaceSymbols("Add");
     expect(workspace.size() >= 2, "workspace search returns both Add overloads");
@@ -45,11 +53,11 @@ int main()
     const auto hover = snapshot.symbolAt(source, firstAdd);
     expect(hover.has_value() && hover->name == "Add", "symbol at call resolves selected Add");
     expect(hover.has_value() && hover->detail.find("builtin:int") != std::string::npos,
-        "hover detail contains semantic result type");
+           "hover detail contains semantic result type");
     const auto definitions = snapshot.definitions(source, firstAdd);
     expect(definitions.size() == 1, "resolved call has one definition");
     expect(!definitions.empty() && definitions[0].path.filename() == "A_StateAndOverloads.ns",
-        "definition points to declaring source");
+           "definition points to declaring source");
 
     if (failures == 0)
     {

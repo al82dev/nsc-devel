@@ -51,4 +51,4 @@ struct MethodRuntimeTypeBinding final
     std::size_t targetTypeOrdinal = 0;
     bool targetIsInterface = false;
 };
-}
+} // namespace nativesharp::frontend

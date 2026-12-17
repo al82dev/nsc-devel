@@ -14,9 +14,19 @@ namespace nativesharp::interop
 class CppCancellationToken
 {
 public:
-    CppCancellationToken() : flag_(std::make_shared<std::atomic_bool>(false)) {}
-    void cancel() const noexcept { flag_->store(true, std::memory_order_relaxed); }
-    bool cancelled() const noexcept { return flag_->load(std::memory_order_relaxed); }
+    CppCancellationToken() : flag_(std::make_shared<std::atomic_bool>(false))
+    {
+    }
+
+    void cancel() const noexcept
+    {
+        flag_->store(true, std::memory_order_relaxed);
+    }
+
+    bool cancelled() const noexcept
+    {
+        return flag_->load(std::memory_order_relaxed);
+    }
 
 private:
     std::shared_ptr<std::atomic_bool> flag_;
@@ -28,4 +38,4 @@ public:
     virtual ~CppInteropSessionFactory() = default;
     virtual CppSessionOpenResult open(CppSessionOptions options, CppCancellationToken cancellation) = 0;
 };
-}
+} // namespace nativesharp::interop

@@ -7,18 +7,17 @@
 
 namespace nativesharp::source
 {
-std::optional<FileId> SourceManager::loadFile(
-    const std::filesystem::path& path,
-    std::string& errorMessage)
+std::optional<FileId> SourceManager::loadFile(const std::filesystem::path& path, std::string& errorMessage)
 {
     std::optional<std::string> buffer = readFileBuffer(path, errorMessage);
-    if (!buffer.has_value()) return std::nullopt;
+    if (!buffer.has_value())
+    {
+        return std::nullopt;
+    }
     return addBuffer(path, std::move(*buffer));
 }
 
-std::optional<std::string> SourceManager::readFileBuffer(
-    const std::filesystem::path& path,
-    std::string& errorMessage)
+std::optional<std::string> SourceManager::readFileBuffer(const std::filesystem::path& path, std::string& errorMessage)
 {
     std::ifstream stream(path, std::ios::binary);
     if (!stream)
@@ -32,9 +31,8 @@ std::optional<std::string> SourceManager::readFileBuffer(
     const std::uintmax_t sourceBytes = std::filesystem::file_size(path, sizeError);
     if (sizeError || sourceBytes > kMaximumSourceBytes)
     {
-        errorMessage = sizeError
-            ? "cannot determine source file size for '" + path.string() + "'"
-            : "source file exceeds the 64 MiB safety limit";
+        errorMessage = sizeError ? "cannot determine source file size for '" + path.string() + "'"
+                                 : "source file exceeds the 64 MiB safety limit";
         return std::nullopt;
     }
     std::string buffer(static_cast<std::size_t>(sourceBytes), '\0');
@@ -101,9 +99,7 @@ std::string_view SourceManager::getText(SourceRange range) const noexcept
         return {};
     }
 
-    return file->buffer().substr(
-        range.begin().offset(),
-        range.end().offset() - range.begin().offset());
+    return file->buffer().substr(range.begin().offset(), range.end().offset() - range.begin().offset());
 }
 
 std::string_view SourceManager::getLineText(SourceLocation location) const noexcept
@@ -127,4 +123,4 @@ std::string_view SourceManager::getPath(SourceLocation location) const noexcept
 
     return file->displayPath();
 }
-}
+} // namespace nativesharp::source

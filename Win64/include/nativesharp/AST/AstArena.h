@@ -22,12 +22,10 @@ public:
     // coordinator absorbs the completed arena before publishing any of its pointers.
     void absorb(AstArena&& other);
 
-    template <typename T, typename... Args>
-    T* make(Args&&... args)
+    template <typename T, typename... Args> T* make(Args&&... args)
     {
-        T* const object = std::construct_at(
-            static_cast<T*>(allocate(sizeof(T), alignof(T))),
-            std::forward<Args>(args)...);
+        T* const object =
+            std::construct_at(static_cast<T*>(allocate(sizeof(T), alignof(T))), std::forward<Args>(args)...);
         try
         {
             entries_.push_back(Entry{object, &destroy<T>});
@@ -71,8 +69,7 @@ private:
         void (*deleter)(void*) = nullptr;
     };
 
-    template <typename T>
-    static void destroy(void* pointer)
+    template <typename T> static void destroy(void* pointer)
     {
         static_cast<T*>(pointer)->~T();
     }
@@ -82,4 +79,4 @@ private:
     std::vector<Block> blocks_;
     std::vector<Entry> entries_;
 };
-}
+} // namespace nativesharp::ast

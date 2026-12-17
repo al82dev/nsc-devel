@@ -22,7 +22,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 struct ProjectOopMirStaticField final
@@ -80,4 +79,4 @@ struct ProjectOopMirStaticField final
     //     argumento.
     bool cppMacroValue = false;
 };
-}
+} // namespace nativesharp::frontend

@@ -10,4 +10,4 @@ struct ImplementationFingerprint final
     std::string normalizedBody;
     std::vector<std::string> usedInterfaces;
 };
-}
+} // namespace nativesharp::frontend::internal

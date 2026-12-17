@@ -23,7 +23,6 @@
 #include <unordered_map>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 struct ProjectOopHirFieldInitializer final
@@ -34,4 +33,4 @@ struct ProjectOopHirFieldInitializer final
     bool isConst = false;
     std::unique_ptr<ProjectOopHirNode> value;
 };
-}
+} // namespace nativesharp::frontend

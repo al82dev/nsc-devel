@@ -9,26 +9,14 @@
 
 namespace nativesharp::frontend
 {
-ProjectSyntaxUnit::ProjectSyntaxUnit(
-    std::size_t projectOrdinal,
-    std::size_t sourceOrdinal,
-    std::string moduleName,
-    FileId fileId,
-    bool precompiled,
-    SyntaxUnitOrigin origin)
-    : projectOrdinal_(projectOrdinal),
-      sourceOrdinal_(sourceOrdinal),
-      moduleName_(std::move(moduleName)),
-      fileId_(fileId),
-      arena_(std::make_unique<ast::AstArena>()),
-      precompiled_(precompiled),
-      origin_(origin)
+ProjectSyntaxUnit::ProjectSyntaxUnit(std::size_t projectOrdinal, std::size_t sourceOrdinal, std::string moduleName,
+                                     FileId fileId, bool precompiled, SyntaxUnitOrigin origin)
+    : projectOrdinal_(projectOrdinal), sourceOrdinal_(sourceOrdinal), moduleName_(std::move(moduleName)),
+      fileId_(fileId), arena_(std::make_unique<ast::AstArena>()), precompiled_(precompiled), origin_(origin)
 {
 }
 
-bool ProjectSyntaxUnit::lex(
-    const source::SourceFile& sourceFile,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectSyntaxUnit::lex(const source::SourceFile& sourceFile, diagnostics::DiagnosticEngine& diagnostics)
 {
     if (!tokens_.empty() || syntaxTree_ != nullptr)
     {
@@ -42,9 +30,7 @@ bool ProjectSyntaxUnit::lex(
     return lexicallyValid_;
 }
 
-bool ProjectSyntaxUnit::parse(
-    diagnostics::DiagnosticEngine& diagnostics,
-    std::span<const std::string> knownTypeNames)
+bool ProjectSyntaxUnit::parse(diagnostics::DiagnosticEngine& diagnostics, std::span<const std::string> knownTypeNames)
 {
     if (!lexicallyValid_ || tokens_.empty() || syntaxTree_ != nullptr)
     {
@@ -55,17 +41,22 @@ bool ProjectSyntaxUnit::parse(
     parser::Parser parser(tokens_, *arena_, diagnostics, knownTypeNames);
     // EN: T08-D03: a precompiled unit is a materialized public API; it may carry `T volatile*`.
     // ES: T08-D03: una unidad precompilada es una API publica materializada; puede llevar `T volatile*`.
-    if (precompiled_) parser.allowMetadataSpellings();
-    if (buildsCppRangeCandidates()) parser.enableCppRangeCandidates();
+    if (precompiled_)
+    {
+        parser.allowMetadataSpellings();
+    }
+    if (buildsCppRangeCandidates())
+    {
+        parser.enableCppRangeCandidates();
+    }
     syntaxTree_ = parser.parseCompilationUnit();
     syntaxValid_ = syntaxTree_ != nullptr && diagnostics.errorCount() == errorsBefore;
     return syntaxValid_;
 }
 
-bool ProjectSyntaxUnit::parse(
-    diagnostics::DiagnosticEngine& diagnostics,
-    const parser::KnownTypeNameSet& sharedKnownTypeNames,
-    const parser::ScopedKnownTypeNames* scopedKnownTypeNames)
+bool ProjectSyntaxUnit::parse(diagnostics::DiagnosticEngine& diagnostics,
+                              const parser::KnownTypeNameSet& sharedKnownTypeNames,
+                              const parser::ScopedKnownTypeNames* scopedKnownTypeNames)
 {
     if (!lexicallyValid_ || tokens_.empty() || syntaxTree_ != nullptr)
     {
@@ -74,16 +65,20 @@ bool ProjectSyntaxUnit::parse(
 
     const std::size_t errorsBefore = diagnostics.errorCount();
     parser::Parser parser(tokens_, *arena_, diagnostics, sharedKnownTypeNames, scopedKnownTypeNames);
-    if (precompiled_) parser.allowMetadataSpellings();
-    if (buildsCppRangeCandidates()) parser.enableCppRangeCandidates();
+    if (precompiled_)
+    {
+        parser.allowMetadataSpellings();
+    }
+    if (buildsCppRangeCandidates())
+    {
+        parser.enableCppRangeCandidates();
+    }
     syntaxTree_ = parser.parseCompilationUnit();
     syntaxValid_ = syntaxTree_ != nullptr && diagnostics.errorCount() == errorsBefore;
     return syntaxValid_;
 }
 
-bool ProjectSyntaxUnit::parse(
-    const source::SourceFile& sourceFile,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectSyntaxUnit::parse(const source::SourceFile& sourceFile, diagnostics::DiagnosticEngine& diagnostics)
 {
     if (!lex(sourceFile, diagnostics))
     {
@@ -157,4 +152,4 @@ SyntaxUnitOrigin ProjectSyntaxUnit::origin() const noexcept
     return origin_;
 }
 
-}
+} // namespace nativesharp::frontend

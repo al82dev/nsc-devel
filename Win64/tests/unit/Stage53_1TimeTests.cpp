@@ -55,10 +55,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool commandAvailable(std::string_view command)
@@ -74,23 +73,30 @@ bool commandAvailable(std::string_view command)
 // the identical helper's comment in Stage52_4OwnedCleanupRuntimeTests.cpp for why.
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
-bool runUnderWine(
-    const std::string& wine,
-    const std::filesystem::path& exePath,
-    const std::filesystem::path& logPath,
-    int& exitCode,
-    bool& crashed)
+bool runUnderWine(const std::string& wine, const std::filesystem::path& exePath, const std::filesystem::path& logPath,
+                  int& exitCode, bool& crashed)
 {
-    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >" + logPath.string() + " 2>&1";
     const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -100,8 +106,7 @@ bool runUnderWine(
     std::ostringstream logText;
     logText << logStream.rdbuf();
     const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
+    crashed = log.find("page fault") != std::string::npos || log.find("Unhandled exception") != std::string::npos;
     return true;
 }
 
@@ -144,29 +149,36 @@ class Program
     std::string error;
     const bool ok = mir.compileProjectOopMir(directory / "NativeClockCore.nsproj", error);
     tests.expect(ok && error.empty(), "NativeClock core-operation fixture reaches OOP MIR");
-    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(), "NativeClock core-operation fixture lowers to LLVM");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "NativeClock core-operation fixture LLVM verifies clean");
 
     const std::string llvm = module->text();
     tests.expect(llvm.find("call i64 @__nativesharp_clock_query_counter") != std::string::npos,
-        "QueryCounterRaw() lowers to a direct call to __nativesharp_clock_query_counter");
+                 "QueryCounterRaw() lowers to a direct call to __nativesharp_clock_query_counter");
     tests.expect(llvm.find("call i64 @__nativesharp_clock_query_frequency") != std::string::npos,
-        "QueryFrequencyRaw() lowers to a direct call to __nativesharp_clock_query_frequency");
+                 "QueryFrequencyRaw() lowers to a direct call to __nativesharp_clock_query_frequency");
     tests.expect(llvm.find("call i64 @__nativesharp_clock_query_system_filetime") != std::string::npos,
-        "QuerySystemFileTimeRaw() lowers to a direct call to __nativesharp_clock_query_system_filetime");
+                 "QuerySystemFileTimeRaw() lowers to a direct call to __nativesharp_clock_query_system_filetime");
     // Negative check: none of the three should ever be mistaken for -- or accidentally merged
     // with -- Console.WriteLine's runtime hook, which happens to be the only other zero/one-
     // argument core operation with a similarly-shaped call site. Every compiled module always
     // *declares* __nativesharp_console_writeline (declareRuntime() is unconditional, see
     // ProjectOopLlvmLowerer.cpp), so the check below looks specifically for a CALL to it, not
     // merely its declaration.
-    tests.expect(llvm.find("call void @__nativesharp_console_writeline") == std::string::npos,
+    tests.expect(
+        llvm.find("call void @__nativesharp_console_writeline") == std::string::npos,
         "the fixture emits no spurious Console.WriteLine call (only its unconditional declaration is present)");
 }
 
@@ -181,28 +193,37 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     const std::filesystem::path project =
         std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage53_1/Stage53_1Time.nsproj";
     tests.expect(std::filesystem::exists(project),
-        "packaged Stage 53.1 Time example project exists in the source tree");
-    if (!std::filesystem::exists(project)) return;
+                 "packaged Stage 53.1 Time example project exists in the source tree");
+    if (!std::filesystem::exists(project))
+    {
+        return;
+    }
 
     // Structural: method-body ownership analysis + OOP MIR, independent of the Driver's own
     // pipeline, exactly like Stage51CompleteStringTests.cpp's testPackagedExample.
     std::string error;
     ProjectCompilation bodies;
     tests.expect(bodies.compileProjectMethodBodies(project, error),
-        "packaged Stage 53.1 example passes method-body ownership analysis");
+                 "packaged Stage 53.1 example passes method-body ownership analysis");
     tests.expect(error.empty(), "packaged Stage 53.1 method-body analysis has no loader error");
 
     error.clear();
     ProjectCompilation mir;
     tests.expect(mir.compileProjectOopMir(project, error), "packaged Stage 53.1 example lowers to OOP MIR");
     tests.expect(error.empty(), "packaged Stage 53.1 MIR lowering has no loader/lowering error");
-    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(),
-        "packaged Stage 53.1 example lowers to LLVM (TimeSpan/DateTime/Stopwatch/NativeClock)");
-    if (module == nullptr) return;
+                 "packaged Stage 53.1 example lowers to LLVM (TimeSpan/DateTime/Stopwatch/NativeClock)");
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "packaged Stage 53.1 example LLVM verifies clean");
 
@@ -210,13 +231,16 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(
         nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError);
     tests.expect(target != nullptr && targetError.empty(), "Stage 53.1 example obtains Windows x64 target machine");
-    if (target == nullptr) return;
+    if (target == nullptr)
+    {
+        return;
+    }
     tests.expect(target->configureModuleForTarget(*module, targetError),
-        "Stage 53.1 example applies Windows x64 data layout");
+                 "Stage 53.1 example applies Windows x64 data layout");
 
     const auto object = root / "nativesharp_stage53_1_example.obj";
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Stage 53.1 example emits Windows x64 COFF");
+                 "Stage 53.1 example emits Windows x64 COFF");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "Stage 53.1 example object passes structural COFF verification");
     tests.expect(verifier.info().machine == 0x8664, "Stage 53.1 example object machine is AMD64 / 0x8664");
@@ -232,13 +256,13 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     // these first.
     const std::string projectText = project.string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode driverResult = driver.run(args, out, err);
-    tests.expect(driverResult == ExitCode::Success, "Stage 53.1 example: Driver emits a real Windows x64 PE executable");
+    tests.expect(driverResult == ExitCode::Success,
+                 "Stage 53.1 example: Driver emits a real Windows x64 PE executable");
     tests.expect(err.str().empty(), "Stage 53.1 example: no Driver diagnostics (" + err.str() + ")");
     tests.expect(std::filesystem::is_regular_file(exePath), "Stage 53.1 example: .exe file exists on disk");
 
@@ -246,7 +270,7 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     if (wine.empty())
     {
         tests.expect(true, "Wine not available in this environment -- Stage 53.1 real-execution check "
-            "skipped, all structural checks above still ran");
+                           "skipped, all structural checks above still ran");
         return;
     }
     int exitCode = 0;
@@ -254,12 +278,11 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     const bool ran = runUnderWine(wine, exePath, root / "Stage53_1Time.log", exitCode, crashed);
     tests.expect(ran, "Wine could be invoked on the Stage 53.1 Time executable");
     tests.expect(!crashed, "Stage 53.1 Time executable does not crash under real execution");
-    tests.expect(exitCode == 0,
-        "Stage 53.1 Time executable returns exit code 0 (every TimeSpan/NativeClock/DateTime/"
-        "Stopwatch runtime check in Main.ns passed; a nonzero code identifies exactly which "
-        "check failed -- see examples/project_stage53_1/Main.ns for the numbering)");
+    tests.expect(exitCode == 0, "Stage 53.1 Time executable returns exit code 0 (every TimeSpan/NativeClock/DateTime/"
+                                "Stopwatch runtime check in Main.ns passed; a nonzero code identifies exactly which "
+                                "check failed -- see examples/project_stage53_1/Main.ns for the numbering)");
 }
-}
+} // namespace
 
 int main()
 {

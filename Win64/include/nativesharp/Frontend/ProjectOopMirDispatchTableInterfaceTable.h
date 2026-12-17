@@ -14,4 +14,4 @@ struct ProjectOopMirDispatchTable::InterfaceTable final
     std::vector<std::size_t> implementationMemberOrdinals;
     std::vector<std::string> calleeNames;
 };
-}
+} // namespace nativesharp::frontend

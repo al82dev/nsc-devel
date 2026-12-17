@@ -12,4 +12,4 @@ struct ProjectGenericModel::AliasFrame final
     std::string namespaceName;
     GenericLookupScope scope;
 };
-}
+} // namespace nativesharp::frontend

@@ -28,13 +28,12 @@ compilation::PrecompiledSemanticSnapshot sampleSnapshot()
     return snapshot;
 }
 
-bool sameSnapshot(
-    const compilation::PrecompiledSemanticSnapshot& left,
-    const compilation::PrecompiledSemanticSnapshot& right)
+bool sameSnapshot(const compilation::PrecompiledSemanticSnapshot& left,
+                  const compilation::PrecompiledSemanticSnapshot& right)
 {
-    if (left.dependencies.size() != right.dependencies.size() ||
-        left.sections.size() != right.sections.size() || left.nodeCount != right.nodeCount ||
-        left.typeCount != right.typeCount || left.nodeKindDigest != right.nodeKindDigest)
+    if (left.dependencies.size() != right.dependencies.size() || left.sections.size() != right.sections.size() ||
+        left.nodeCount != right.nodeCount || left.typeCount != right.typeCount ||
+        left.nodeKindDigest != right.nodeKindDigest)
     {
         return false;
     }
@@ -56,7 +55,7 @@ bool sameSnapshot(
     }
     return true;
 }
-}
+} // namespace
 
 int main()
 {
@@ -73,7 +72,7 @@ int main()
 
     compilation::PrecompiledSemanticSnapshot rejected;
     tests.expect(!Codec::decode(bytes.substr(0, bytes.size() - 1), rejected, error),
-        "a truncated snapshot is rejected");
+                 "a truncated snapshot is rejected");
     tests.expect(!Codec::decode(bytes + "x", rejected, error), "trailing bytes are rejected");
     std::string otherSchema = bytes;
     otherSchema[otherSchema.find("-v1")] = '_';
@@ -82,17 +81,16 @@ int main()
     compilation::PrecompiledSemanticSnapshot shortDigest = sampleSnapshot();
     shortDigest.dependencies[0].metadataDigest = "abc";
     tests.expect(!Codec::decode(Codec::encode(shortDigest), rejected, error),
-        "a dependency digest that is not 64 hex digits is rejected");
+                 "a dependency digest that is not 64 hex digits is rejected");
     compilation::PrecompiledSemanticSnapshot repeated = sampleSnapshot();
     repeated.sections.push_back({"names", "again"});
-    tests.expect(!Codec::decode(Codec::encode(repeated), rejected, error),
-        "a repeated model section is rejected");
+    tests.expect(!Codec::decode(Codec::encode(repeated), rejected, error), "a repeated model section is rejected");
 
     compilation::PrecompiledSemanticSnapshot empty;
     empty.nodeKindDigest = std::string(64, '0');
     compilation::PrecompiledSemanticSnapshot decodedEmpty;
-    tests.expect(Codec::decode(Codec::encode(empty), decodedEmpty, error) &&
-        decodedEmpty.dependencies.empty() && decodedEmpty.sections.empty(),
-        "a snapshot without dependencies or sections round-trips");
+    tests.expect(Codec::decode(Codec::encode(empty), decodedEmpty, error) && decodedEmpty.dependencies.empty() &&
+                     decodedEmpty.sections.empty(),
+                 "a snapshot without dependencies or sections round-trips");
     return tests.result();
 }

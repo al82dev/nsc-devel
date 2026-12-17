@@ -11,4 +11,4 @@ enum class FloatingPointModeSyntaxKind
     Precise,
     Fast
 };
-}
+} // namespace nativesharp::ast

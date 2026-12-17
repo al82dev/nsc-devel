@@ -7,4 +7,4 @@ enum class WorkKind
     Evaluate,
     ContinueIf
 };
-}
+} // namespace nativesharp::parser::statement_divergence

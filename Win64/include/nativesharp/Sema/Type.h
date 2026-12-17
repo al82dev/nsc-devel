@@ -60,4 +60,4 @@ private:
     bool complete_ = true;
     const ast::AstNode* declaration_ = nullptr;
 };
-}
+} // namespace nativesharp::sema

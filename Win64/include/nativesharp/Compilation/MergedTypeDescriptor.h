@@ -22,4 +22,4 @@ struct MergedTypeDescriptor final
     std::optional<std::string> baseTypeKey;
     std::vector<TypePartDescriptor> parts;
 };
-}
+} // namespace nativesharp::compilation

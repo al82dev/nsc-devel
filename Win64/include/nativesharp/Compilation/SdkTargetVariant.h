@@ -10,4 +10,4 @@ struct SdkTargetVariant final
     std::string minimumVersion;
     std::string maximumVersion;
 };
-}
+} // namespace nativesharp::compilation

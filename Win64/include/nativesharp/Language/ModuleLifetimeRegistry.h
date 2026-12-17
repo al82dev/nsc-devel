@@ -30,4 +30,4 @@ private:
     //     liberación debe nombrar el contrato que registró el objeto, no sólo su módulo.
     std::unordered_map<std::string, std::size_t> typeContracts_;
 };
-}
+} // namespace nativesharp::language

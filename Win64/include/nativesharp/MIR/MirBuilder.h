@@ -16,7 +16,7 @@ namespace nativesharp::sema
 {
 class Symbol;
 class Type;
-}
+} // namespace nativesharp::sema
 
 namespace nativesharp::mir
 {
@@ -77,18 +77,9 @@ private:
     bool storeAddress(const AddressRef& address, MirValue* value, SourceRange range);
 
     MirValue* emitConstant(sema::Type* type, sema::ConstantValue value, SourceRange range);
-    MirValue* emitConvert(
-        MirValue* value,
-        sema::Type* destinationType,
-        sema::ConversionKind kind,
-        SourceRange range);
+    MirValue* emitConvert(MirValue* value, sema::Type* destinationType, sema::ConversionKind kind, SourceRange range);
     MirValue* emitUnary(MirOpcode opcode, MirValue* operand, sema::Type* type, SourceRange range);
-    MirValue* emitBinary(
-        MirOpcode opcode,
-        MirValue* left,
-        MirValue* right,
-        sema::Type* type,
-        SourceRange range);
+    MirValue* emitBinary(MirOpcode opcode, MirValue* left, MirValue* right, sema::Type* type, SourceRange range);
     MirInstruction* emit(MirOpcode opcode, SourceRange range);
     MirBlock* createBlock(const std::string& stem);
     void setCurrentBlock(MirBlock* block) noexcept;
@@ -108,4 +99,4 @@ private:
     std::vector<LoopTargets> loopStack_;
     std::string error_;
 };
-}
+} // namespace nativesharp::mir

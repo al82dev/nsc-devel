@@ -49,4 +49,4 @@ struct GenericSpecializationRecord final
     // instances are born Ready.
     SpecializationState state = SpecializationState::Unseen;
 };
-}
+} // namespace nativesharp::frontend

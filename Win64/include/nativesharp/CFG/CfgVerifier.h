@@ -35,4 +35,4 @@ private:
     std::unordered_set<const CfgEdge*> edges_;
     std::string error_;
 };
-}
+} // namespace nativesharp::cfg

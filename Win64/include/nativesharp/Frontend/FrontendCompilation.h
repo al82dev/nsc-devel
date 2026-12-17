@@ -94,4 +94,4 @@ private:
     std::vector<StageBoundary> verifiedStageBoundaries_;
     FileId primaryFileId_;
 };
-}
+} // namespace nativesharp::frontend

@@ -16,4 +16,4 @@ struct AsyncCancellationPlan final
     bool cooperative = true;
     bool usesThreadAbort = false;
 };
-}
+} // namespace nativesharp::language

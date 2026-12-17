@@ -22,15 +22,23 @@ constexpr std::string_view compilationEventKindName(CompilationEventKind kind) n
 {
     switch (kind)
     {
-    case CompilationEventKind::PhaseStarted: return "phase-started";
-    case CompilationEventKind::PhaseFinished: return "phase-finished";
-    case CompilationEventKind::WorkStarted: return "work-started";
-    case CompilationEventKind::WorkFinished: return "work-finished";
-    case CompilationEventKind::CacheHit: return "cache-hit";
-    case CompilationEventKind::CacheMiss: return "cache-miss";
-    case CompilationEventKind::Skipped: return "skipped";
-    case CompilationEventKind::Failed: return "failed";
+    case CompilationEventKind::PhaseStarted:
+        return "phase-started";
+    case CompilationEventKind::PhaseFinished:
+        return "phase-finished";
+    case CompilationEventKind::WorkStarted:
+        return "work-started";
+    case CompilationEventKind::WorkFinished:
+        return "work-finished";
+    case CompilationEventKind::CacheHit:
+        return "cache-hit";
+    case CompilationEventKind::CacheMiss:
+        return "cache-miss";
+    case CompilationEventKind::Skipped:
+        return "skipped";
+    case CompilationEventKind::Failed:
+        return "failed";
     }
     return "unknown";
 }
-}
+} // namespace nativesharp::basic

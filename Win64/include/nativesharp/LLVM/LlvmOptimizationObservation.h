@@ -105,7 +105,7 @@ struct LlvmOptimizationObservation final
     std::string report() const;
 };
 
-}
+} // namespace nativesharp::llvm_backend
 
 #include "nativesharp/LLVM/LlvmProcessTraceLog.h"
 
@@ -128,8 +128,7 @@ inline constexpr std::string_view kLlvmCaptureProbe = "nsc-capture-probe\n";
 
 // LO QUE ESCRIBE LA SONDA DE LLVM: `LLVMDumpType` de un struct identificado con este nombre. Un
 // `i32` era ambiguo: puede aparecer legitimamente dentro del propio registro de pases.
-inline constexpr std::string_view kLlvmStandardErrorProbe =
-    "nsc.llvm.stderr.probe.7f7e5db1";
+inline constexpr std::string_view kLlvmStandardErrorProbe = "nsc.llvm.stderr.probe.7f7e5db1";
 
 // El hijo escribe estos delimitadores con SU CRT alrededor de cada llamada. LLVM escribe entre
 // ellos con el CRT de LLVM-C.dll. Como el padre fijo stderr antes de que ambos se inicializaran,
@@ -148,7 +147,7 @@ inline constexpr double kLlvmOptimizationTimeBudgetSeconds = 120.0;
 // LLVMRunPasses call or changes the generated program.
 inline constexpr std::uint64_t kDefaultLlvmO2BudgetMilliseconds = 120000;
 
-}
+} // namespace nativesharp::llvm_backend
 
 #include "nativesharp/LLVM/LlvmOptimizationBudgetTracker.h"
 #include "nativesharp/LLVM/LlvmOptimizationBudgetScope.h"
@@ -156,6 +155,5 @@ inline constexpr std::uint64_t kDefaultLlvmO2BudgetMilliseconds = 120000;
 namespace nativesharp::llvm_backend
 {
 
-void observeActiveLlvmOptimizationBudget(
-    LlvmOptimizationLevel level, std::chrono::nanoseconds elapsed) noexcept;
+void observeActiveLlvmOptimizationBudget(LlvmOptimizationLevel level, std::chrono::nanoseconds elapsed) noexcept;
 }

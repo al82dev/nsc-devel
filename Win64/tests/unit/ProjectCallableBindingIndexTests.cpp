@@ -55,7 +55,7 @@ void testNullAndClear(TestContext& tests)
     tests.expect(index.size() == 0, "clear removes every composite key");
     tests.expect(!index.latest(&syntax, 1).has_value(), "cleared bindings are no longer visible");
 }
-}
+} // namespace
 
 int main()
 {

@@ -14,4 +14,4 @@ struct WorkItem final
     WorkKind kind = WorkKind::Visit;
     const ast::AstNode* node = nullptr;
 };
-}
+} // namespace nativesharp::frontend::internal

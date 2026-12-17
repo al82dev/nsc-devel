@@ -15,4 +15,4 @@ enum LLVMIntPredicate
     LLVMIntSLT = 40,
     LLVMIntSLE = 41
 };
-}
+} // namespace nativesharp::llvm_api

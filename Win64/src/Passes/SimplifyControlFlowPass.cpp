@@ -18,8 +18,7 @@ namespace nativesharp::passes
 {
 namespace
 {
-using ConstantDefinitions =
-    std::unordered_map<const mir::MirValue*, const mir::MirInstruction*>;
+using ConstantDefinitions = std::unordered_map<const mir::MirValue*, const mir::MirInstruction*>;
 
 ConstantDefinitions collectConstants(const mir::MirFunction* function)
 {
@@ -28,10 +27,8 @@ ConstantDefinitions collectConstants(const mir::MirFunction* function)
     {
         for (const mir::MirInstruction* instruction : block->instructions())
         {
-            if (instruction != nullptr &&
-                instruction->opcode() == mir::MirOpcode::Constant &&
-                instruction->result() != nullptr &&
-                instruction->hasConstant())
+            if (instruction != nullptr && instruction->opcode() == mir::MirOpcode::Constant &&
+                instruction->result() != nullptr && instruction->hasConstant())
             {
                 result.emplace(instruction->result(), instruction);
             }
@@ -40,9 +37,7 @@ ConstantDefinitions collectConstants(const mir::MirFunction* function)
     return result;
 }
 
-void pushSuccessors(
-    const mir::MirInstruction* terminator,
-    std::vector<mir::MirBlock*>& stack)
+void pushSuccessors(const mir::MirInstruction* terminator, std::vector<mir::MirBlock*>& stack)
 {
     if (terminator == nullptr)
     {
@@ -52,15 +47,13 @@ void pushSuccessors(
     {
         stack.push_back(terminator->firstTarget());
     }
-    if (terminator->secondTarget() != nullptr &&
-        terminator->secondTarget() != terminator->firstTarget())
+    if (terminator->secondTarget() != nullptr && terminator->secondTarget() != terminator->firstTarget())
     {
         stack.push_back(terminator->secondTarget());
     }
 }
 
-std::unordered_set<mir::MirBlock*> computeReachable(
-    mir::MirFunction* function)
+std::unordered_set<mir::MirBlock*> computeReachable(mir::MirFunction* function)
 {
     std::unordered_set<mir::MirBlock*> reachable;
     if (function == nullptr || function->entryBlock() == nullptr)
@@ -74,8 +67,7 @@ std::unordered_set<mir::MirBlock*> computeReachable(
     {
         mir::MirBlock* block = stack.back();
         stack.pop_back();
-        if (block == nullptr || !reachable.insert(block).second ||
-            block->instructions().empty())
+        if (block == nullptr || !reachable.insert(block).second || block->instructions().empty())
         {
             continue;
         }
@@ -84,20 +76,16 @@ std::unordered_set<mir::MirBlock*> computeReachable(
     return reachable;
 }
 
-using PredecessorMap =
-    std::unordered_map<mir::MirBlock*, std::unordered_set<mir::MirBlock*>>;
+using PredecessorMap = std::unordered_map<mir::MirBlock*, std::unordered_set<mir::MirBlock*>>;
 
-PredecessorMap buildPredecessors(
-    const std::vector<mir::MirBlock*>& blocks)
+PredecessorMap buildPredecessors(const std::vector<mir::MirBlock*>& blocks)
 {
     PredecessorMap predecessors;
     std::unordered_set<mir::MirBlock*> blockSet(blocks.begin(), blocks.end());
 
     for (mir::MirBlock* block : blocks)
     {
-        predecessors.emplace(
-            block,
-            std::unordered_set<mir::MirBlock*>());
+        predecessors.emplace(block, std::unordered_set<mir::MirBlock*>());
     }
 
     for (mir::MirBlock* block : blocks)
@@ -107,10 +95,7 @@ PredecessorMap buildPredecessors(
             continue;
         }
         const mir::MirInstruction* terminator = block->instructions().back();
-        mir::MirBlock* targets[2] = {
-            terminator->firstTarget(),
-            terminator->secondTarget()
-        };
+        mir::MirBlock* targets[2] = {terminator->firstTarget(), terminator->secondTarget()};
         for (mir::MirBlock* target : targets)
         {
             if (target != nullptr && blockSet.contains(target))
@@ -122,9 +107,7 @@ PredecessorMap buildPredecessors(
     return predecessors;
 }
 
-std::size_t prunePhiIncoming(
-    mir::MirBlock* block,
-    const std::unordered_set<mir::MirBlock*>& predecessors)
+std::size_t prunePhiIncoming(mir::MirBlock* block, const std::unordered_set<mir::MirBlock*>& predecessors)
 {
     std::size_t removed = 0;
     for (mir::MirInstruction* instruction : block->instructions())
@@ -138,8 +121,7 @@ std::size_t prunePhiIncoming(
         std::unordered_set<mir::MirBlock*> seen;
         for (const mir::MirPhiIncoming& incoming : instruction->phiIncoming())
         {
-            if (incoming.block != nullptr &&
-                predecessors.contains(incoming.block) &&
+            if (incoming.block != nullptr && predecessors.contains(incoming.block) &&
                 seen.insert(incoming.block).second)
             {
                 retained.push_back(incoming);
@@ -159,10 +141,7 @@ std::size_t prunePhiIncoming(
     return removed;
 }
 
-bool simplifyBranches(
-    mir::MirFunction* function,
-    const ConstantDefinitions& constants,
-    PassRunResult& result)
+bool simplifyBranches(mir::MirFunction* function, const ConstantDefinitions& constants, PassRunResult& result)
 {
     bool functionChanged = false;
     for (mir::MirBlock* block : function->blocks())
@@ -184,12 +163,9 @@ bool simplifyBranches(
         else if (terminator->operands().size() == 1)
         {
             const auto found = constants.find(terminator->operands()[0]);
-            if (found != constants.end() &&
-                found->second->constant().kind() == sema::ConstantKind::Boolean)
+            if (found != constants.end() && found->second->constant().kind() == sema::ConstantKind::Boolean)
             {
-                selected = found->second->constant().boolean()
-                    ? terminator->firstTarget()
-                    : terminator->secondTarget();
+                selected = found->second->constant().boolean() ? terminator->firstTarget() : terminator->secondTarget();
             }
         }
         if (selected != nullptr)
@@ -204,10 +180,7 @@ bool simplifyBranches(
     return functionChanged;
 }
 
-bool retainReachableBlocks(
-    mir::MirFunction* function,
-    PassRunResult& result,
-    std::string& error)
+bool retainReachableBlocks(mir::MirFunction* function, PassRunResult& result, std::string& error)
 {
     const std::unordered_set<mir::MirBlock*> reachable = computeReachable(function);
     std::vector<mir::MirBlock*> retainedBlocks;
@@ -232,10 +205,7 @@ bool retainReachableBlocks(
     return true;
 }
 
-bool pruneFunctionPhiIncoming(
-    mir::MirFunction* function,
-    PassRunResult& result,
-    std::string& error)
+bool pruneFunctionPhiIncoming(mir::MirFunction* function, PassRunResult& result, std::string& error)
 {
     const PredecessorMap predecessors = buildPredecessors(function->blocks());
     for (mir::MirBlock* block : function->blocks())
@@ -250,7 +220,7 @@ bool pruneFunctionPhiIncoming(
     }
     return true;
 }
-}
+} // namespace
 
 std::string_view SimplifyControlFlowPass::name() const noexcept
 {
@@ -267,9 +237,7 @@ PreservedAnalyses SimplifyControlFlowPass::preservedAnalyses() const noexcept
     return PreservedAnalyses::none();
 }
 
-PassRunResult SimplifyControlFlowPass::run(
-    PassContext& context,
-    std::string& error)
+PassRunResult SimplifyControlFlowPass::run(PassContext& context, std::string& error)
 {
     PassRunResult result;
     mir::MirModule* module = context.module();
@@ -295,10 +263,16 @@ PassRunResult SimplifyControlFlowPass::run(
         {
             continue;
         }
-        if (!retainReachableBlocks(function, result, error)) return result;
-        if (!pruneFunctionPhiIncoming(function, result, error)) return result;
+        if (!retainReachableBlocks(function, result, error))
+        {
+            return result;
+        }
+        if (!pruneFunctionPhiIncoming(function, result, error))
+        {
+            return result;
+        }
     }
 
     return result;
 }
-}
+} // namespace nativesharp::passes

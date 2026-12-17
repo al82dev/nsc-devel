@@ -12,4 +12,4 @@ struct FloatingPointContract final
     bool preservesDenormals;
     bool constevalMatchesRuntime;
 };
-}
+} // namespace nativesharp::language

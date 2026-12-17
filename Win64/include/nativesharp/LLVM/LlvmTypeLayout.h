@@ -11,15 +11,14 @@
 // (pure move).
 namespace nativesharp::llvm_backend
 {
-const frontend::ProjectOopMirStructLayout* findStructLayout(
-    const frontend::ProjectOopMirModel& mirModel, std::string_view typeKey) noexcept;
+const frontend::ProjectOopMirStructLayout* findStructLayout(const frontend::ProjectOopMirModel& mirModel,
+                                                            std::string_view typeKey) noexcept;
 
-const frontend::ProjectOopMirClassLayout* findClassLayout(
-    const frontend::ProjectOopMirModel& mirModel, std::string_view typeKey) noexcept;
+const frontend::ProjectOopMirClassLayout* findClassLayout(const frontend::ProjectOopMirModel& mirModel,
+                                                          std::string_view typeKey) noexcept;
 
-const frontend::builtins::IntegerTypeInfo* findEnumUnderlyingInfo(
-    const frontend::ProjectNameLookup& nameLookup, std::string_view typeKey);
+const frontend::builtins::IntegerTypeInfo* findEnumUnderlyingInfo(const frontend::ProjectNameLookup& nameLookup,
+                                                                  std::string_view typeKey);
 
-bool isEnumTypeKey(
-    const frontend::ProjectNameLookup& nameLookup, std::string_view typeKey);
+bool isEnumTypeKey(const frontend::ProjectNameLookup& nameLookup, std::string_view typeKey);
 } // namespace nativesharp::llvm_backend

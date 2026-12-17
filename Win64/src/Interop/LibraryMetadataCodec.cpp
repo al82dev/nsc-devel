@@ -50,9 +50,7 @@
 namespace nativesharp::interop::metadata_detail
 {
 
-bool sameFingerprint(
-    const std::array<std::uint8_t, 32>& left,
-    const std::array<std::uint8_t, 32>& right) noexcept
+bool sameFingerprint(const std::array<std::uint8_t, 32>& left, const std::array<std::uint8_t, 32>& right) noexcept
 {
     std::uint8_t difference = 0;
     for (std::size_t index = 0; index < left.size(); ++index)
@@ -61,10 +59,9 @@ bool sameFingerprint(
     }
     return difference == 0;
 }
-bool writeBytesAtomically(
-    const std::filesystem::path& destination,
-    std::span<const std::uint8_t> bytes,
-    std::string& error)
+
+bool writeBytesAtomically(const std::filesystem::path& destination, std::span<const std::uint8_t> bytes,
+                          std::string& error)
 {
     return basic::writeFileTransactionally(destination, bytes, error);
 }
@@ -85,8 +82,8 @@ std::string versionPair(std::uint16_t major, std::uint16_t minor)
 // ES: Texto del desajuste de object ABI. Una biblioteca de otro object ABI se recompila, nunca se mezcla.
 std::string objectAbiMismatchMessage(std::uint16_t found)
 {
-    return "NativeSharp ABI contract mismatch: object ABI expected " + std::to_string(kObjectAbiVersion) +
-        ", found " + std::to_string(found) + "; recompile the library with the current compiler";
+    return "NativeSharp ABI contract mismatch: object ABI expected " + std::to_string(kObjectAbiVersion) + ", found " +
+           std::to_string(found) + "; recompile the library with the current compiler";
 }
 
 bool verifyFrozenAbiContract(const LibraryMetadata& metadata, std::string& error)
@@ -105,13 +102,20 @@ bool verifyFrozenAbiContract(const LibraryMetadata& metadata, std::string& error
                 versionPair(metadata.runtimeAbiMajor, metadata.runtimeAbiMinor);
         return false;
     }
-    const auto exactVersion = [&](std::string_view component, std::uint16_t found, std::uint16_t expected) {
-        if (found == expected) return true;
+    const auto exactVersion = [&](std::string_view component, std::uint16_t found, std::uint16_t expected)
+    {
+        if (found == expected)
+        {
+            return true;
+        }
         error = "NativeSharp ABI contract mismatch: " + std::string(component) + " expected " +
                 std::to_string(expected) + ", found " + std::to_string(found);
         return false;
     };
-    if (!exactVersion("mangling ABI", metadata.manglingAbiVersion, kManglingAbiVersion)) return false;
+    if (!exactVersion("mangling ABI", metadata.manglingAbiVersion, kManglingAbiVersion))
+    {
+        return false;
+    }
     if (metadata.objectAbiVersion != kObjectAbiVersion)
     {
         error = objectAbiMismatchMessage(metadata.objectAbiVersion);
@@ -137,57 +141,56 @@ void normalizeWritableDelegateContracts(LibraryMetadata& metadata)
 {
     for (LibraryMetadataType& type : metadata.types)
     {
-        if (type.kind == LibraryMetadataTypeKind::Delegate &&
-            type.delegateParameterDynamicTraits.empty())
+        if (type.kind == LibraryMetadataTypeKind::Delegate && type.delegateParameterDynamicTraits.empty())
         {
-            type.delegateParameterDynamicTraits.resize(
-                type.delegateParameterTypeKeys.size(), 0U);
+            type.delegateParameterDynamicTraits.resize(type.delegateParameterTypeKeys.size(), 0U);
         }
     }
     for (LibraryMetadataType& type : metadata.types)
     {
-        if (type.kind != LibraryMetadataTypeKind::Delegate) continue;
+        if (type.kind != LibraryMetadataTypeKind::Delegate)
+        {
+            continue;
+        }
         if (type.delegateParameterPassKinds.empty())
         {
-            type.delegateParameterPassKinds.resize(
-                type.delegateParameterTypeKeys.size(),
-                LibraryMetadataParameterPassKind::Value);
+            type.delegateParameterPassKinds.resize(type.delegateParameterTypeKeys.size(),
+                                                   LibraryMetadataParameterPassKind::Value);
         }
         if (type.delegateParameterLifetimeNames.empty())
-            type.delegateParameterLifetimeNames.resize(
-                type.delegateParameterTypeKeys.size());
+        {
+            type.delegateParameterLifetimeNames.resize(type.delegateParameterTypeKeys.size());
+        }
     }
 }
 
-template<typename Callable>
-bool normalizeWritableEscapeSummary(
-    Callable& callable,
-    std::string_view kind,
-    std::string& error)
+template <typename Callable>
+bool normalizeWritableEscapeSummary(Callable& callable, std::string_view kind, std::string& error)
 {
     if (callable.parameterEscapeSummary.empty())
     {
-        callable.parameterEscapeSummary.resize(
-            callable.parameters.size(), LibraryMetadataEscapeClass::Unknown);
+        callable.parameterEscapeSummary.resize(callable.parameters.size(), LibraryMetadataEscapeClass::Unknown);
     }
-    if (callable.parameterEscapeSummary.size() == callable.parameters.size()) return true;
-    error = "metadata " + std::string(kind) +
-        " escape-summary parameter count does not match its signature";
+    if (callable.parameterEscapeSummary.size() == callable.parameters.size())
+    {
+        return true;
+    }
+    error = "metadata " + std::string(kind) + " escape-summary parameter count does not match its signature";
     return false;
 }
 
-bool normalizeWritableEscapeSummaries(
-    LibraryMetadata& metadata,
-    std::string& error)
+bool normalizeWritableEscapeSummaries(LibraryMetadata& metadata, std::string& error)
 {
     for (LibraryMetadataMember& member : metadata.members)
     {
-        if (!normalizeWritableEscapeSummary(member, "member", error)) return false;
+        if (!normalizeWritableEscapeSummary(member, "member", error))
+        {
+            return false;
+        }
     }
     for (LibraryMetadataNamespaceFunction& function : metadata.namespaceFunctions)
     {
-        if (!normalizeWritableEscapeSummary(
-                function, "namespace-function", error))
+        if (!normalizeWritableEscapeSummary(function, "namespace-function", error))
         {
             return false;
         }
@@ -195,9 +198,7 @@ bool normalizeWritableEscapeSummaries(
     return true;
 }
 
-bool validateWritableMetadataTarget(
-    const LibraryMetadata& metadata,
-    std::string& error)
+bool validateWritableMetadataTarget(const LibraryMetadata& metadata, std::string& error)
 {
     // EL OBJETIVO SE VALIDA, NO SE SUSTITUYE. Escribir la constante por encima de
     // lo que el modelo diga es exactamente lo que hacia el encabezado con el
@@ -209,48 +210,49 @@ bool validateWritableMetadataTarget(
     // NativeSharp solo tiene un objetivo, asi que lo unico correcto es
     // rechazar cualquier otro con su numero delante, y no producir un fichero que
     // el lector rechazaria despues.
-    if (metadata.targetId == kWindowsX64Target &&
-        metadata.pointerSize == kPointerSize &&
+    if (metadata.targetId == kWindowsX64Target && metadata.pointerSize == kPointerSize &&
         metadata.pointerAlignment == kPointerAlignment)
     {
         return true;
     }
-    error = "cannot write NativeSharp metadata for target " +
-        std::to_string(metadata.targetId) + " with pointer " +
-        std::to_string(metadata.pointerSize) + "/" +
-        std::to_string(metadata.pointerAlignment) +
-        "; NativeSharp targets Windows x64 only";
+    error = "cannot write NativeSharp metadata for target " + std::to_string(metadata.targetId) + " with pointer " +
+            std::to_string(metadata.pointerSize) + "/" + std::to_string(metadata.pointerAlignment) +
+            "; NativeSharp targets Windows x64 only";
     return false;
 }
 
-bool prepareWritableMetadata(
-    const LibraryMetadata& model,
-    LibraryMetadata& metadata,
-    std::string& error)
+bool prepareWritableMetadata(const LibraryMetadata& model, LibraryMetadata& metadata, std::string& error)
 {
     const std::array<LibraryMetadata, 1> fragments = {model};
     LibraryMetadataMerger merger;
-    if (!merger.merge(fragments, metadata, error)) return false;
+    if (!merger.merge(fragments, metadata, error))
+    {
+        return false;
+    }
     // A model's content determines its representation, not its historical labels.
     normalizeWritableDelegateContracts(metadata);
-    if (!normalizeWritableEscapeSummaries(metadata, error)) return false;
-    if (!validateWritableMetadataTarget(metadata, error)) return false;
+    if (!normalizeWritableEscapeSummaries(metadata, error))
+    {
+        return false;
+    }
+    if (!validateWritableMetadataTarget(metadata, error))
+    {
+        return false;
+    }
     return verifyFrozenAbiContract(metadata, error);
 }
 
-bool validateWritableSourceImports(
-    LibraryMetadata& metadata,
-    std::string& error)
+bool validateWritableSourceImports(LibraryMetadata& metadata, std::string& error)
 {
     for (const auto& generic : metadata.genericTemplates)
     {
         for (const auto& directive : generic.sourceImports)
         {
             const bool enclosingScope = directive.namespaceName.empty() ||
-                directive.namespaceName == generic.namespaceName ||
-                (generic.namespaceName.starts_with(directive.namespaceName) &&
-                 generic.namespaceName.size() > directive.namespaceName.size() &&
-                 generic.namespaceName[directive.namespaceName.size()] == '.');
+                                        directive.namespaceName == generic.namespaceName ||
+                                        (generic.namespaceName.starts_with(directive.namespaceName) &&
+                                         generic.namespaceName.size() > directive.namespaceName.size() &&
+                                         generic.namespaceName[directive.namespaceName.size()] == '.');
             if (directive.target.empty() || !enclosingScope || directive.importKind > 5U ||
                 (directive.importKind == 0U && directive.reexport))
             {
@@ -262,16 +264,11 @@ bool validateWritableSourceImports(
     return true;
 }
 
-bool writeMetadataFile(
-    LibraryMetadata& metadata,
-    const std::filesystem::path& destination,
-    LibraryMetadata* writtenModel,
-    std::vector<std::uint8_t>* writtenBytes,
-    std::string& error)
+bool writeMetadataFile(LibraryMetadata& metadata, const std::filesystem::path& destination,
+                       LibraryMetadata* writtenModel, std::vector<std::uint8_t>* writtenBytes, std::string& error)
 {
     metadata.abiFingerprint = basic::sha256(encodeAbiProjection(metadata));
-    const std::vector<std::uint8_t> payload =
-        encodePayload(metadata);
+    const std::vector<std::uint8_t> payload = encodePayload(metadata);
     if (payload.size() > kMaximumPayloadSize)
     {
         error = "NativeSharp metadata payload exceeds 128 MiB format limit";
@@ -293,16 +290,22 @@ bool writeMetadataFile(
     file.raw(metadata.abiFingerprint);
     file.raw(payloadHash);
     file.raw(payload);
-    if (!writeBytesAtomically(destination, file.bytes(), error)) return false;
-    if (writtenBytes != nullptr) *writtenBytes = file.takeBytes();
-    if (writtenModel != nullptr) *writtenModel = std::move(metadata);
+    if (!writeBytesAtomically(destination, file.bytes(), error))
+    {
+        return false;
+    }
+    if (writtenBytes != nullptr)
+    {
+        *writtenBytes = file.takeBytes();
+    }
+    if (writtenModel != nullptr)
+    {
+        *writtenModel = std::move(metadata);
+    }
     return true;
 }
 
-bool readMetadataBytes(
-    const std::filesystem::path& source,
-    std::vector<std::uint8_t>& bytes,
-    std::string& error)
+bool readMetadataBytes(const std::filesystem::path& source, std::vector<std::uint8_t>& bytes, std::string& error)
 {
     std::ifstream stream(source, std::ios::binary | std::ios::ate);
     if (!stream)
@@ -327,46 +330,39 @@ bool readMetadataBytes(
     return true;
 }
 
-bool readMetadataHeader(
-    ByteReader& reader,
-    std::uint32_t& targetId,
-    std::uint32_t& pointerSize,
-    std::uint32_t& pointerAlignment,
-    std::uint64_t& payloadSize,
-    std::array<std::uint8_t, 32>& abiFingerprint,
-    std::array<std::uint8_t, 32>& payloadHash,
-    std::string& error)
+bool readMetadataHeader(ByteReader& reader, std::uint32_t& targetId, std::uint32_t& pointerSize,
+                        std::uint32_t& pointerAlignment, std::uint64_t& payloadSize,
+                        std::array<std::uint8_t, 32>& abiFingerprint, std::array<std::uint8_t, 32>& payloadHash,
+                        std::string& error)
 {
     std::array<std::uint8_t, 8> magic{};
     // The seventh byte is reserved. The signature, terminator, payload hash and ABI
     // fingerprint determine whether the file can be read.
     const bool magicRead = reader.raw(magic);
-    if (!magicRead ||
-        !std::equal(magic.begin(), magic.begin() + 6, kMagic.begin()) || magic[7] != 0U)
+    if (!magicRead || !std::equal(magic.begin(), magic.begin() + 6, kMagic.begin()) || magic[7] != 0U)
     {
         error = "invalid NativeSharp metadata magic";
         return false;
     }
     std::uint32_t reserved = 0;
     std::uint32_t endianMarker = 0;
-    if (!reader.u32(reserved) || !reader.u32(endianMarker) ||
-        !reader.u32(targetId) || !reader.u32(pointerSize) || !reader.u32(pointerAlignment) ||
-        !reader.u64(payloadSize) || !reader.raw(abiFingerprint) || !reader.raw(payloadHash))
+    if (!reader.u32(reserved) || !reader.u32(endianMarker) || !reader.u32(targetId) || !reader.u32(pointerSize) ||
+        !reader.u32(pointerAlignment) || !reader.u64(payloadSize) || !reader.raw(abiFingerprint) ||
+        !reader.raw(payloadHash))
     {
         error = "truncated NativeSharp metadata header";
         return false;
     }
-    if (endianMarker == kEndianMarker) return true;
+    if (endianMarker == kEndianMarker)
+    {
+        return true;
+    }
     error = "NativeSharp metadata endian marker mismatch";
     return false;
 }
 
-void initializeDecodedMetadata(
-    LibraryMetadata& decoded,
-    std::uint32_t targetId,
-    std::uint32_t pointerSize,
-    std::uint32_t pointerAlignment,
-    const std::array<std::uint8_t, 32>& abiFingerprint)
+void initializeDecodedMetadata(LibraryMetadata& decoded, std::uint32_t targetId, std::uint32_t pointerSize,
+                               std::uint32_t pointerAlignment, const std::array<std::uint8_t, 32>& abiFingerprint)
 {
     decoded.targetId = targetId;
     decoded.pointerSize = pointerSize;
@@ -374,20 +370,24 @@ void initializeDecodedMetadata(
     decoded.abiFingerprint = abiFingerprint;
 }
 
-bool authenticateDecodedMetadata(
-    std::span<const std::uint8_t> payload,
-    LibraryMetadata& decoded,
-    std::string& error)
+bool authenticateDecodedMetadata(std::span<const std::uint8_t> payload, LibraryMetadata& decoded, std::string& error)
 {
-    if (!decodePayload(payload, decoded, error)) return false;
-    const std::array<std::uint8_t, 32> recomputedAbi =
-        basic::sha256(encodeAbiProjection(decoded));
-    if (sameFingerprint(recomputedAbi, decoded.abiFingerprint)) return true;
+    if (!decodePayload(payload, decoded, error))
+    {
+        return false;
+    }
+    const std::array<std::uint8_t, 32> recomputedAbi = basic::sha256(encodeAbiProjection(decoded));
+    if (sameFingerprint(recomputedAbi, decoded.abiFingerprint))
+    {
+        return true;
+    }
     error = "NativeSharp metadata ABI fingerprint mismatch";
     // EN: A library from another object ABI also fails here once the projection changed; name the cause.
     // ES: Una biblioteca de otro object ABI también falla aquí si la proyección cambió; se nombra la causa.
     if (decoded.objectAbiVersion != kObjectAbiVersion)
+    {
         error += "; " + objectAbiMismatchMessage(decoded.objectAbiVersion);
+    }
     return false;
 }
 
@@ -397,13 +397,17 @@ void normalizeDecodedMetadata(LibraryMetadata& decoded)
     // encoded by the producer. Older compatible producers appended synthesized constructors
     // after their sorted member table; sorting before the fingerprint check changes their
     // historical projection and incorrectly rejects otherwise valid NSMETA files.
-    std::stable_sort(decoded.types.begin(), decoded.types.end(), [](const auto& left, const auto& right) {
-        return left.identityKey < right.identityKey;
-    });
-    std::stable_sort(decoded.members.begin(), decoded.members.end(), [](const auto& left, const auto& right) {
-        return left.declaringTypeKey < right.declaringTypeKey;
-    });
+    std::stable_sort(decoded.types.begin(), decoded.types.end(),
+                     [](const auto& left, const auto& right)
+                     {
+                         return left.identityKey < right.identityKey;
+                     });
+    std::stable_sort(decoded.members.begin(), decoded.members.end(),
+                     [](const auto& left, const auto& right)
+                     {
+                         return left.declaringTypeKey < right.declaringTypeKey;
+                     });
     decoded.payloadDecodedByCurrentReader = true;
 }
 
-}
+} // namespace nativesharp::interop::metadata_detail

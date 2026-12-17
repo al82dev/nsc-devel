@@ -24,4 +24,4 @@ class CodeViewProcedureRanges final
 public:
     static bool apply(const std::filesystem::path& objectPath, std::string& error);
 };
-}
+} // namespace nativesharp::llvm_backend

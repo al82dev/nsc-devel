@@ -51,6 +51,5 @@ namespace nativesharp::frontend
 
 // Las escrituras candidatas, EN ORDEN DE PRIORIDAD. Sin tablas y sin decidir nada: quien decide es
 // quien sondea.
-std::vector<QualifiedNameRung> qualifiedNameLadder(
-    const QualifiedNameSite& site, std::string_view writtenName);
-}
+std::vector<QualifiedNameRung> qualifiedNameLadder(const QualifiedNameSite& site, std::string_view writtenName);
+} // namespace nativesharp::frontend

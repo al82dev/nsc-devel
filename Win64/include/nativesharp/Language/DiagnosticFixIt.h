@@ -10,4 +10,4 @@ struct DiagnosticFixIt final
     bool preservesSemantics = false;
     bool compiles = false;
 };
-}
+} // namespace nativesharp::language

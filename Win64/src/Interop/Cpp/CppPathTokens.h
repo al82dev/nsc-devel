@@ -40,7 +40,10 @@ public:
     // a leading `<name>` is returned as a path, unchanged.
     std::optional<std::filesystem::path> toReal(std::string_view symbolic) const;
 
-    bool empty() const noexcept { return prefixes_.empty(); }
+    bool empty() const noexcept
+    {
+        return prefixes_.empty();
+    }
 
     // (name, normalized root) in the order they were added.
     std::vector<std::pair<std::string, std::string>> prefixes() const;
@@ -58,4 +61,4 @@ private:
 
     std::vector<Prefix> prefixes_;
 };
-}
+} // namespace nativesharp::interop

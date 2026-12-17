@@ -12,4 +12,4 @@ enum LLVMAtomicOrdering
     LLVMAtomicOrderingAcquireRelease = 6,
     LLVMAtomicOrderingSequentiallyConsistent = 7
 };
-}
+} // namespace nativesharp::llvm_api

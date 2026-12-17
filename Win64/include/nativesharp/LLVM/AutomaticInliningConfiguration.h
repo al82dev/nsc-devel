@@ -16,4 +16,4 @@ struct AutomaticInliningConfiguration final
         return costModel != AutomaticInliningCostModel::Disabled;
     }
 };
-}
+} // namespace nativesharp::llvm_backend

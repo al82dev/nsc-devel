@@ -52,4 +52,4 @@ Symbol* SemanticModel::symbol(const ast::AstNode* node) const noexcept
     auto iterator = symbols_.find(node);
     return iterator == symbols_.end() ? nullptr : iterator->second;
 }
-}
+} // namespace nativesharp::sema

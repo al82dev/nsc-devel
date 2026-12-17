@@ -30,4 +30,4 @@ struct ComptimeResult final
     std::size_t memoryUsed = 0;
     std::string reproducibilityDigest;
 };
-}
+} // namespace nativesharp::frontend

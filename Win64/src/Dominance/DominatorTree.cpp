@@ -6,8 +6,14 @@
 
 namespace nativesharp::dominance
 {
-DominatorTree::DominatorTree(const cfg::CfgFunction* cfgFunction) : cfgFunction_(cfgFunction) {}
-const cfg::CfgFunction* DominatorTree::cfgFunction() const noexcept { return cfgFunction_; }
+DominatorTree::DominatorTree(const cfg::CfgFunction* cfgFunction) : cfgFunction_(cfgFunction)
+{
+}
+
+const cfg::CfgFunction* DominatorTree::cfgFunction() const noexcept
+{
+    return cfgFunction_;
+}
 
 void DominatorTree::addNode(DominatorTreeNode* node)
 {
@@ -18,7 +24,10 @@ void DominatorTree::addNode(DominatorTreeNode* node)
     }
 }
 
-const std::vector<DominatorTreeNode*>& DominatorTree::nodes() const noexcept { return nodes_; }
+const std::vector<DominatorTreeNode*>& DominatorTree::nodes() const noexcept
+{
+    return nodes_;
+}
 
 DominatorTreeNode* DominatorTree::findNode(const cfg::CfgNode* cfgNode) const noexcept
 {
@@ -26,8 +35,15 @@ DominatorTreeNode* DominatorTree::findNode(const cfg::CfgNode* cfgNode) const no
     return found == nodesByCfg_.end() ? nullptr : found->second;
 }
 
-DominatorTreeNode* DominatorTree::root() const noexcept { return root_; }
-void DominatorTree::setRoot(DominatorTreeNode* root) noexcept { root_ = root; }
+DominatorTreeNode* DominatorTree::root() const noexcept
+{
+    return root_;
+}
+
+void DominatorTree::setRoot(DominatorTreeNode* root) noexcept
+{
+    root_ = root;
+}
 
 bool DominatorTree::dominates(const cfg::CfgNode* dominator, const cfg::CfgNode* node) const noexcept
 {
@@ -37,8 +53,7 @@ bool DominatorTree::dominates(const cfg::CfgNode* dominator, const cfg::CfgNode*
     {
         return false;
     }
-    return first->preorderNumber() <= second->preorderNumber() &&
-        first->postorderNumber() >= second->postorderNumber();
+    return first->preorderNumber() <= second->preorderNumber() && first->postorderNumber() >= second->postorderNumber();
 }
 
 bool DominatorTree::strictlyDominates(const cfg::CfgNode* dominator, const cfg::CfgNode* node) const noexcept
@@ -69,9 +84,8 @@ std::vector<const cfg::CfgNode*> DominatorTree::dominators(const cfg::CfgNode* n
     return result;
 }
 
-const cfg::CfgNode* DominatorTree::nearestCommonDominator(
-    const cfg::CfgNode* first,
-    const cfg::CfgNode* second) const noexcept
+const cfg::CfgNode* DominatorTree::nearestCommonDominator(const cfg::CfgNode* first,
+                                                          const cfg::CfgNode* second) const noexcept
 {
     const DominatorTreeNode* left = findNode(first);
     const DominatorTreeNode* right = findNode(second);
@@ -99,4 +113,4 @@ const cfg::CfgNode* DominatorTree::nearestCommonDominator(
     }
     return left == nullptr ? nullptr : left->cfgNode();
 }
-}
+} // namespace nativesharp::dominance

@@ -8,4 +8,4 @@ enum class ConversionRole
     Operand,
     Result
 };
-}
+} // namespace nativesharp::sema

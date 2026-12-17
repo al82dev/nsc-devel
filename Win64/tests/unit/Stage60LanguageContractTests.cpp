@@ -44,9 +44,13 @@ std::vector<std::string> split(std::string_view text, char delimiter)
         // A conforming checkout may use CRLF. std::getline removes '\n' but preserves '\r',
         // which used to turn the final evidence path in every map row into a nonexistent file.
         if (!fields.back().empty() && fields.back().back() == '\r')
+        {
             fields.back().pop_back();
+        }
         if (end == std::string_view::npos)
+        {
             break;
+        }
         begin = end + 1;
     }
     return fields;
@@ -100,12 +104,16 @@ int main()
     {
         ++row;
         if (line.empty() || line.starts_with('#'))
+        {
             continue;
+        }
 
         const auto fields = split(line, '|');
         tests.expect(fields.size() == 5, "map row " + std::to_string(row) + " has five fields");
         if (fields.size() != 5)
+        {
             continue;
+        }
 
         const std::string& id = fields[0];
         const std::string& status = fields[1];
@@ -124,11 +132,15 @@ int main()
     {
         constexpr std::string_view prefix = "### NS-";
         if (!line.starts_with(prefix))
+        {
             continue;
+        }
         const std::size_t separator = line.find(" —");
         tests.expect(separator != std::string::npos, line + ": normative heading has title separator");
         if (separator == std::string::npos)
+        {
             continue;
+        }
         const std::string id = line.substr(4, separator - 4);
         tests.expect(specificationIds.insert(id).second, id + ": specification id is unique");
         tests.expect(mappedIds.contains(id), id + ": specification clause is mapped");

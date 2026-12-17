@@ -2,5 +2,11 @@
 
 namespace nativesharp::language
 {
-enum class AssertionKind { Assert, Unreachable, Assume, Panic };
-}
+enum class AssertionKind
+{
+    Assert,
+    Unreachable,
+    Assume,
+    Panic
+};
+} // namespace nativesharp::language

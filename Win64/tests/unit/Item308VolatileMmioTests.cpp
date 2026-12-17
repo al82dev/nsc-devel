@@ -27,24 +27,18 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source)
+std::filesystem::path writeProject(const std::filesystem::path& root, std::string_view name, std::string_view source)
 {
     const auto directory = root / name;
     writeFile(directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-        "</ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                  "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return directory / (std::string(name) + ".nsproj");
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -55,17 +49,18 @@ nativesharp::ExitCode runDriver(
     return code;
 }
 
-bool diagnosticContains(
-    const nativesharp::frontend::ProjectCompilation& compilation,
-    std::string_view text)
+bool diagnosticContains(const nativesharp::frontend::ProjectCompilation& compilation, std::string_view text)
 {
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (diagnostic.message().find(text) != std::string::npos) return true;
+        if (diagnostic.message().find(text) != std::string::npos)
+        {
+            return true;
+        }
     }
     return false;
 }
-}
+} // namespace
 
 int main()
 {
@@ -112,105 +107,118 @@ public class Device
         bool ordinary = true;
         for (const auto& member : compilation.memberModel()->members())
         {
-            if (member.kind != ClassMemberKind::Field) continue;
-            if (member.name == "Status") status = member.isVolatile;
-            if (member.name == "Control") control = member.isVolatile;
-            if (member.name == "Doorbell") doorbell = member.isVolatile && member.isStatic;
-            if (member.name == "Ordinary") ordinary = member.isVolatile;
+            if (member.kind != ClassMemberKind::Field)
+            {
+                continue;
+            }
+            if (member.name == "Status")
+            {
+                status = member.isVolatile;
+            }
+            if (member.name == "Control")
+            {
+                control = member.isVolatile;
+            }
+            if (member.name == "Doorbell")
+            {
+                doorbell = member.isVolatile && member.isStatic;
+            }
+            if (member.name == "Ordinary")
+            {
+                ordinary = member.isVolatile;
+            }
         }
         tests.expect(status && control && doorbell,
-            "instance and static fields retain their volatile declaration contract");
+                     "instance and static fields retain their volatile declaration contract");
         tests.expect(!ordinary, "an ordinary neighboring field remains non-volatile");
 
         nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
         auto module = lowerer.lower(*compilation.nameLookup(), *compilation.oopMirModel());
-        tests.expect(module != nullptr && lowerer.error().empty(),
-            "volatile MMIO fixture lowers to LLVM");
+        tests.expect(module != nullptr && lowerer.error().empty(), "volatile MMIO fixture lowers to LLVM");
         if (module != nullptr)
         {
             std::string verifyError;
-            tests.expect(module->verify(verifyError),
-                "volatile MMIO LLVM module passes the verifier");
+            tests.expect(module->verify(verifyError), "volatile MMIO LLVM module passes the verifier");
             const std::string llvm = module->text();
             tests.expect(llvm.find("load volatile i32") != std::string::npos,
-                "volatile uint reads become LLVM volatile loads");
+                         "volatile uint reads become LLVM volatile loads");
             tests.expect(llvm.find("store volatile i32") != std::string::npos,
-                "volatile uint writes become LLVM volatile stores");
+                         "volatile uint writes become LLVM volatile stores");
             tests.expect(llvm.find("load volatile i16") != std::string::npos,
-                "volatile ushort compound updates preserve volatile reads");
+                         "volatile ushort compound updates preserve volatile reads");
             tests.expect(llvm.find("store volatile i16") != std::string::npos,
-                "volatile ushort compound updates preserve volatile writes");
+                         "volatile ushort compound updates preserve volatile writes");
             tests.expect(llvm.find("load atomic") == std::string::npos &&
-                    llvm.find("store atomic") == std::string::npos &&
-                    llvm.find("fence ") == std::string::npos,
-                "volatile remains an MMIO visibility contract, not atomic synchronization");
+                             llvm.find("store atomic") == std::string::npos && llvm.find("fence ") == std::string::npos,
+                         "volatile remains an MMIO visibility contract, not atomic synchronization");
         }
 
         const auto metadataPath = root / "VolatileMmio" / "VolatileMmio.nsmeta";
         nativesharp::interop::LibraryMetadataCodec codec;
         std::string metadataError;
         tests.expect(codec.write(compilation, metadataPath, metadataError),
-            "volatile declarations serialize to NSMETA");
+                     "volatile declarations serialize to NSMETA");
         nativesharp::interop::LibraryMetadata metadata;
         tests.expect(codec.read(metadataPath, metadata, metadataError),
-            "volatile NSMETA round-trips through the current reader");
+                     "volatile NSMETA round-trips through the current reader");
         tests.expect(codec.verifyCurrentCompiler(metadata, metadataError),
-            "volatile NSMETA satisfies the current compiler contract");
+                     "volatile NSMETA satisfies the current compiler contract");
         bool memberVolatile = false;
         bool layoutVolatile = false;
         for (const auto& member : metadata.members)
         {
-            if (member.name == "Status" &&
-                (member.flags & nativesharp::interop::kMetadataMemberVolatile) != 0U)
+            if (member.name == "Status" && (member.flags & nativesharp::interop::kMetadataMemberVolatile) != 0U)
+            {
                 memberVolatile = true;
+            }
         }
         for (const auto& type : metadata.types)
         {
             for (const auto& field : type.fields)
             {
-                if (field.name == "Status" &&
-                    (field.flags & nativesharp::interop::kMetadataMemberVolatile) != 0U)
+                if (field.name == "Status" && (field.flags & nativesharp::interop::kMetadataMemberVolatile) != 0U)
+                {
                     layoutVolatile = true;
+                }
             }
         }
         tests.expect(memberVolatile && layoutVolatile,
-            "NSMETA preserves volatile on both the public member and physical layout field");
+                     "NSMETA preserves volatile on both the public member and physical layout field");
 
         nativesharp::interop::LibraryMetadata downlevel = metadata;
         const auto downlevelPath = root / "VolatileMmio" / "VolatileMmio-sample-13.nsmeta";
         tests.expect(codec.writeModel(downlevel, downlevelPath, metadataError),
-            "a requested NSMETA artifact is written with historical semantics");
+                     "a requested NSMETA artifact is written with historical semantics");
         nativesharp::interop::LibraryMetadata decodedDownlevel;
         tests.expect(codec.read(downlevelPath, decodedDownlevel, metadataError),
-            "the down-level volatile fixture remains readable");
+                     "the down-level volatile fixture remains readable");
         bool downlevelVolatile = false;
         for (const auto& member : decodedDownlevel.members)
         {
-            downlevelVolatile = downlevelVolatile ||
-                (member.flags & nativesharp::interop::kMetadataMemberVolatile) != 0U;
+            downlevelVolatile =
+                downlevelVolatile || (member.flags & nativesharp::interop::kMetadataMemberVolatile) != 0U;
         }
         for (const auto& type : decodedDownlevel.types)
         {
             for (const auto& field : type.fields)
             {
-                downlevelVolatile = downlevelVolatile ||
-                    (field.flags & nativesharp::interop::kMetadataMemberVolatile) != 0U;
+                downlevelVolatile =
+                    downlevelVolatile || (field.flags & nativesharp::interop::kMetadataMemberVolatile) != 0U;
             }
         }
         // NSC-META-001: the reserved header bytes used to strip the volatile bit. The label selects nothing now,
         // so the bit must survive it, and the file must equal the unlabelled one.
         tests.expect(downlevelVolatile,
-            "a reserved header bytes keeps the volatile bit on the member and the layout field");
-        tests.expect(nativesharp::tests::metadataReservedBytesPreserveContent(
-                codec, downlevel, downlevelPath, metadataError),
+                     "a reserved header bytes keeps the volatile bit on the member and the layout field");
+        tests.expect(
+            nativesharp::tests::metadataReservedBytesPreserveContent(codec, downlevel, downlevelPath, metadataError),
             "the reserved header bytes alone changes no written byte (" + metadataError + ")");
     }
 
     const auto producer = root / "PrecompiledProducer";
-    writeFile(producer / "VolatileProducer.nsproj",
-        "<Project><PropertyGroup><Name>VolatileProducer</Name>"
-        "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(producer / "VolatileProducer.nsproj", "<Project><PropertyGroup><Name>VolatileProducer</Name>"
+                                                    "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
+                                                    "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(producer / "Registers.ns", R"NS(
 namespace Precompiled
 {
@@ -229,19 +237,18 @@ namespace Precompiled
     std::string driverError;
     const std::string producerProject = (producer / "VolatileProducer.nsproj").string();
     const std::string producerLibrary = (producer / "VolatileProducer.lib").string();
-    const std::array<std::string_view, 5> producerArguments = {
-        "-O0", "--emit-project-oop-lib", producerProject, "-o", producerLibrary};
-    tests.expect(runDriver(producerArguments, driverOutput, driverError) ==
-            nativesharp::ExitCode::Success,
-        "O0 producer emits a volatile NSMETA/library pair (" + driverError + ")");
+    const std::array<std::string_view, 5> producerArguments = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                               producerLibrary};
+    tests.expect(runDriver(producerArguments, driverOutput, driverError) == nativesharp::ExitCode::Success,
+                 "O0 producer emits a volatile NSMETA/library pair (" + driverError + ")");
 
     const auto consumer = root / "PrecompiledConsumer";
     writeFile(consumer / "VolatileConsumer.nsproj",
-        "<Project><PropertyGroup><Name>VolatileConsumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + (producer / "VolatileProducer.lib").generic_string() +
-        "\" Metadata=\"" + (producer / "VolatileProducer.nsmeta").generic_string() +
-        "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>VolatileConsumer</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+              "<LibraryReference Include=\"" +
+                  (producer / "VolatileProducer.lib").generic_string() + "\" Metadata=\"" +
+                  (producer / "VolatileProducer.nsmeta").generic_string() + "\" /></ItemGroup></Project>");
     writeFile(consumer / "Main.ns", R"NS(
 using Precompiled;
 public class Consumer
@@ -254,31 +261,28 @@ public class Consumer
 }
 )NS");
     const std::string consumerProject = (consumer / "VolatileConsumer.nsproj").string();
-    const std::array<std::string_view, 3> consumerArguments = {
-        "--dump-project-oop-llvm", consumerProject, "-O0"};
+    const std::array<std::string_view, 3> consumerArguments = {"--dump-project-oop-llvm", consumerProject, "-O0"};
     driverOutput.clear();
     driverError.clear();
-    const bool consumerOk = runDriver(consumerArguments, driverOutput, driverError) ==
-        nativesharp::ExitCode::Success;
+    const bool consumerOk = runDriver(consumerArguments, driverOutput, driverError) == nativesharp::ExitCode::Success;
     tests.expect(consumerOk, "LibraryReference consumer reconstructs volatile fields (" + driverError + ")");
     tests.expect(consumerOk && driverOutput.find("load volatile i32") != std::string::npos &&
-            driverOutput.find("store volatile i32") != std::string::npos,
-        "LibraryReference consumer preserves volatile loads and stores in O0 LLVM");
+                     driverOutput.find("store volatile i32") != std::string::npos,
+                 "LibraryReference consumer preserves volatile loads and stores in O0 LLVM");
 
-    for (const auto& [name, source] : {
-        std::pair{"VolatileString", "public class Bad { public volatile string Value; }"},
-        std::pair{"VolatileOwned", "public class Box { } public class Bad { public volatile owned Box Value; }"},
-        std::pair{"VolatileReadonly", "public class Bad { public readonly volatile int Value; }"},
-        std::pair{"VolatileMethod", "public class Bad { public volatile int Read() { return 0; } }"},
-        std::pair{"VolatileProperty", "public class Bad { public volatile int Value { get; set; } }"}})
+    for (const auto& [name, source] :
+         {std::pair{"VolatileString", "public class Bad { public volatile string Value; }"},
+          std::pair{"VolatileOwned", "public class Box { } public class Bad { public volatile owned Box Value; }"},
+          std::pair{"VolatileReadonly", "public class Bad { public readonly volatile int Value; }"},
+          std::pair{"VolatileMethod", "public class Bad { public volatile int Read() { return 0; } }"},
+          std::pair{"VolatileProperty", "public class Bad { public volatile int Value { get; set; } }"}})
     {
         ProjectCompilation invalid;
         std::string invalidError;
         const auto project = writeProject(root, name, source);
         tests.expect(!invalid.compileProjectMembers(project, invalidError),
-            std::string(name) + ": invalid volatile contract is rejected");
-        tests.expect(diagnosticContains(invalid, "volatile"),
-            std::string(name) + ": diagnostic identifies volatile");
+                     std::string(name) + ": invalid volatile contract is rejected");
+        tests.expect(diagnosticContains(invalid, "volatile"), std::string(name) + ": diagnostic identifies volatile");
     }
 
     std::filesystem::remove_all(root, ignored);

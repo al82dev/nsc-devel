@@ -11,10 +11,7 @@ class ProjectVirtualDispatchModel;
 class ProjectVirtualDispatchModelDumper final
 {
 public:
-    void dump(
-        const ProjectVirtualDispatchModel& model,
-        const ProjectMemberModel& members,
-        const ProjectNameLookup& names,
-        std::ostream& output) const;
+    void dump(const ProjectVirtualDispatchModel& model, const ProjectMemberModel& members,
+              const ProjectNameLookup& names, std::ostream& output) const;
 };
-}
+} // namespace nativesharp::frontend

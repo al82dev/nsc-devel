@@ -10,4 +10,4 @@ struct ComptimeDependency final
     std::string identity;
     std::string digest;
 };
-}
+} // namespace nativesharp::frontend

@@ -8,6 +8,6 @@
 
 namespace nativesharp::compilation
 {
-std::optional<std::filesystem::path> standardPackageArtifact(
-    const std::filesystem::path& artifact, const ProjectLoadOptions& options, std::string& error);
+std::optional<std::filesystem::path> standardPackageArtifact(const std::filesystem::path& artifact,
+                                                             const ProjectLoadOptions& options, std::string& error);
 }

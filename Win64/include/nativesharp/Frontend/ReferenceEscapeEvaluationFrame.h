@@ -20,4 +20,4 @@ struct ReferenceEscapeEvaluationFrame final
     MethodEscapeOrigin accumulated;
     bool hasAccumulated = false;
 };
-}
+} // namespace nativesharp::frontend

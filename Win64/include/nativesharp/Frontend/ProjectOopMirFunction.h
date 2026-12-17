@@ -31,7 +31,6 @@
 #include <vector>
 #include <limits>
 
-
 namespace nativesharp::frontend
 {
 // EN: NSC-NEW-029: the asyncFrameParameters slot that holds the receiver of an async or generator
@@ -73,7 +72,8 @@ struct ProjectOopMirFunction final
     //     declared itself. / Una fabrica C++; sus llamadas construyen en sitio por su constructor de fabrica.
     bool cppFactoryConstruction = false;
     // X2-05: a NativeSharp function returning a non-trivial C++ record constructs it in the caller's storage (sret).
-    //     / Una funcion NativeSharp que devuelve un record C++ no trivial lo construye en el almacenamiento del llamador.
+    //     / Una funcion NativeSharp que devuelve un record C++ no trivial lo construye en el almacenamiento del
+    //     llamador.
     bool cppConstructedResult = false;
     // X2-05: the parameters (by-value records) whose temporary the callee destroys; the caller clears their drop
     //     flags just before the call. / Los parametros cuyo temporal destruye el llamado.
@@ -146,4 +146,4 @@ struct ProjectOopMirFunction final
     std::vector<ProjectOopMirYieldFact> asyncYieldFacts;
     std::unique_ptr<ProjectOopMirNode> body;
 };
-}
+} // namespace nativesharp::frontend

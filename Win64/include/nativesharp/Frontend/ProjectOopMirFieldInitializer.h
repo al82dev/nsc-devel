@@ -24,7 +24,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 struct ProjectOopMirFieldInitializer final
@@ -35,4 +34,4 @@ struct ProjectOopMirFieldInitializer final
     bool isConst = false;
     std::unique_ptr<ProjectOopMirNode> value;
 };
-}
+} // namespace nativesharp::frontend

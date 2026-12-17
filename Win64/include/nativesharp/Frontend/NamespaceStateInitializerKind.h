@@ -33,4 +33,4 @@ enum class NamespaceStateInitializerKind
     String,
     Null
 };
-}
+} // namespace nativesharp::frontend

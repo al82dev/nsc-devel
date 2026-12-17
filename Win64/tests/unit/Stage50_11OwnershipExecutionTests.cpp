@@ -84,10 +84,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 // The owned-string scenario needs a real heap-allocated string, and the only honest producer is
@@ -97,11 +96,11 @@ void writeProjectWithCoreReference(const std::filesystem::path& directory, std::
 {
     const std::filesystem::path core =
         std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/NativeSharp.Core.nsproj";
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup>"
-            "<ItemGroup><ProjectReference Include=\"" + core.string() + "\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup>"
+                  "<ItemGroup><ProjectReference Include=\"" +
+                  core.string() + "\" /></ItemGroup></Project>");
 }
 
 bool commandAvailable(std::string_view command)
@@ -115,16 +114,24 @@ bool commandAvailable(std::string_view command)
 
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
 int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
 {
-    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >/dev/null 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1";
     const int raw = std::system(command.c_str());
 #ifdef WIFEXITED
     return WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
@@ -133,25 +140,24 @@ int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
 #endif
 }
 
-void compileAndRun(
-    TestContext& tests,
-    const std::filesystem::path& directory,
-    std::string_view optimizationFlag,
-    std::string_view label,
-    int expected)
+void compileAndRun(TestContext& tests, const std::filesystem::path& directory, std::string_view optimizationFlag,
+                   std::string_view label, int expected)
 {
     const std::string projectText = (directory / (directory.filename().string() + ".nsproj")).string();
     const auto exePath = directory / (std::string(optimizationFlag.substr(1)) + ".exe");
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, optimizationFlag, "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, optimizationFlag, "-o",
+                                                  exeText};
 
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode result = driver.run(args, out, err);
     tests.expect(result == ExitCode::Success, std::string(label) + ": compiles (" + err.str() + ")");
-    if (result != ExitCode::Success) return;
+    if (result != ExitCode::Success)
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
@@ -160,18 +166,12 @@ void compileAndRun(
         return;
     }
     const int observed = runUnderWine(wine, exePath);
-    tests.expect(
-        observed == expected,
-        std::string(label) + ": observed " + std::to_string(observed) + ", expected " +
-            std::to_string(expected));
+    tests.expect(observed == expected, std::string(label) + ": observed " + std::to_string(observed) + ", expected " +
+                                           std::to_string(expected));
 }
 
-void run(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    int expected)
+void run(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view source,
+         int expected)
 {
     const auto directory = root / std::string(name);
     writeProject(directory, name);
@@ -185,12 +185,8 @@ void run(
 // A program that MUST be rejected, with a diagnostic that actually names the problem. Ownership
 // errors are only useful if they are caught at compile time -- once a double-ownership program
 // links, nothing downstream can recover.
-void reject(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view expectedFragment)
+void reject(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view source,
+            std::string_view expectedFragment)
 {
     const auto directory = root / std::string(name);
     writeProject(directory, name);
@@ -204,10 +200,9 @@ void reject(
     const ExitCode result = driver.run(args, out, err);
     tests.expect(result != ExitCode::Success, std::string(name) + ": is rejected at compile time");
     const std::string diagnostics = err.str() + out.str();
-    tests.expect(
-        diagnostics.find(std::string(expectedFragment)) != std::string::npos,
-        std::string(name) + ": diagnostic mentions '" + std::string(expectedFragment) + "' (got: " +
-            diagnostics.substr(0, 200) + ")");
+    tests.expect(diagnostics.find(std::string(expectedFragment)) != std::string::npos,
+                 std::string(name) + ": diagnostic mentions '" + std::string(expectedFragment) +
+                     "' (got: " + diagnostics.substr(0, 200) + ")");
 }
 
 // `Resource` reports its own destruction count through a static, which is what every scenario
@@ -639,8 +634,7 @@ void testOwnedFieldAssignedThroughImplicitThis(TestContext& tests, const std::fi
     run(tests, root, "OwnedFieldAssignedThroughThis", source, 1);
 }
 
-void testOverwritingALiveOwnedFieldReleasesTheOldValue(
-    TestContext& tests, const std::filesystem::path& root)
+void testOverwritingALiveOwnedFieldReleasesTheOldValue(TestContext& tests, const std::filesystem::path& root)
 {
     // The obligation that makes the feature safe rather than merely usable, and the one this
     // implementation got wrong first: moving into a field that ALREADY owns something must release
@@ -822,8 +816,7 @@ void testOwnedPropertyGetterHandsOutABorrow(TestContext& tests, const std::files
     run(tests, root, "OwnedPropertyGetterHandsOutBorrow", source, 91);
 }
 
-void testOverwritingALiveOwnedPropertyReleasesTheOldValue(
-    TestContext& tests, const std::filesystem::path& root)
+void testOverwritingALiveOwnedPropertyReleasesTheOldValue(TestContext& tests, const std::filesystem::path& root)
 {
     // Same obligation as the owned-FIELD overwrite, reached through a setter call instead of a
     // direct field store: the displaced owner has to be released. It holds here for free precisely
@@ -858,8 +851,7 @@ void testOverwritingALiveOwnedPropertyReleasesTheOldValue(
     run(tests, root, "OverwritingLiveOwnedPropertyReleasesOld", source, 212);
 }
 
-void testCopyingAnOwnerThroughAnOwnedSetterIsRejected(
-    TestContext& tests, const std::filesystem::path& root)
+void testCopyingAnOwnerThroughAnOwnedSetterIsRejected(TestContext& tests, const std::filesystem::path& root)
 {
     // Widening the setter into a move(...) destination must not widen it into a COPY destination.
     // `holder.Slot = local` without move would hand the container a pointer the local still owns.
@@ -881,13 +873,10 @@ void testCopyingAnOwnerThroughAnOwnedSetterIsRejected(
         }
     }
 )NS";
-    reject(
-        tests, root, "CopyingOwnerThroughOwnedSetterRejected", source,
-        "cannot be copied by assignment");
+    reject(tests, root, "CopyingOwnerThroughOwnedSetterRejected", source, "cannot be copied by assignment");
 }
 
-void testUseAfterMoveThroughAnOwnedSetterIsRejected(
-    TestContext& tests, const std::filesystem::path& root)
+void testUseAfterMoveThroughAnOwnedSetterIsRejected(TestContext& tests, const std::filesystem::path& root)
 {
     // The transfer really moves: the source is moved-from afterwards, exactly as after
     // `other = move(local)`. Without this the "transfer" would be an aliasing copy that merely
@@ -910,13 +899,10 @@ void testUseAfterMoveThroughAnOwnedSetterIsRejected(
         }
     }
 )NS";
-    reject(
-        tests, root, "UseAfterMoveThroughOwnedSetterRejected", source,
-        "use of moved-from RAII local");
+    reject(tests, root, "UseAfterMoveThroughOwnedSetterRejected", source, "use of moved-from RAII local");
 }
 
-void testOwnedPropertyGetterCannotBeCapturedAsAnOwner(
-    TestContext& tests, const std::filesystem::path& root)
+void testOwnedPropertyGetterCannotBeCapturedAsAnOwner(TestContext& tests, const std::filesystem::path& root)
 {
     // The other half of "the getter hands out a plain reference": the caller cannot launder that
     // reference back into ownership by binding it to a RAII local. Were this accepted, the local
@@ -940,13 +926,11 @@ void testOwnedPropertyGetterCannotBeCapturedAsAnOwner(
         }
     }
 )NS";
-    reject(
-        tests, root, "OwnedPropertyGetterCannotBeCapturedAsOwner", source,
-        "RAII ownership cannot be copied or borrowed");
+    reject(tests, root, "OwnedPropertyGetterCannotBeCapturedAsOwner", source,
+           "RAII ownership cannot be copied or borrowed");
 }
 
-void testMoveIntoAnUnqualifiedSetterIsStillRejected(
-    TestContext& tests, const std::filesystem::path& root)
+void testMoveIntoAnUnqualifiedSetterIsStillRejected(TestContext& tests, const std::filesystem::path& root)
 {
     // The widening is scoped to `owned` properties only. A property that never claimed ownership
     // must still refuse a move, or every setter in the language would silently become a transfer
@@ -969,13 +953,11 @@ void testMoveIntoAnUnqualifiedSetterIsStillRejected(
         }
     }
 )NS";
-    reject(
-        tests, root, "MoveIntoUnqualifiedSetterRejected", source,
-        "move(...) is only valid for a direct RAII local or owned parameter");
+    reject(tests, root, "MoveIntoUnqualifiedSetterRejected", source,
+           "move(...) is only valid for a direct RAII local or owned parameter");
 }
 
-void testStaticOwnedFieldIsRejectedAtItsDeclaration(
-    TestContext& tests, const std::filesystem::path& root)
+void testStaticOwnedFieldIsRejectedAtItsDeclaration(TestContext& tests, const std::filesystem::path& root)
 {
     // Ownership is discharged by a destruction entry, and a static field has no containing object
     // and no end of life -- so an `owned` static could only ever be a leak wearing an ownership
@@ -1001,9 +983,8 @@ void testStaticOwnedFieldIsRejectedAtItsDeclaration(
         }
     }
 )NS";
-    reject(
-        tests, root, "StaticOwnedFieldRejected", source,
-        "static field 'backing' cannot be owned because no destruction ever releases it");
+    reject(tests, root, "StaticOwnedFieldRejected", source,
+           "static field 'backing' cannot be owned because no destruction ever releases it");
 }
 
 // --- item 10: the negative half of the ownership contract --------------------------------------
@@ -1040,9 +1021,8 @@ void testBorrowedReturnOfALocalOwnerIsRejected(TestContext& tests, const std::fi
         public static int Main() { return 0; }
     }
 )NS";
-    reject(
-        tests, root, "BorrowedReturnOutlivesLocalOwner", source,
-        "borrowed return value outlives local owner 'local'");
+    reject(tests, root, "BorrowedReturnOutlivesLocalOwner", source,
+           "borrowed return value outlives local owner 'local'");
 }
 
 void testStoringABorrowedValueInAFieldIsRejected(TestContext& tests, const std::filesystem::path& root)
@@ -1057,13 +1037,11 @@ void testStoringABorrowedValueInAFieldIsRejected(TestContext& tests, const std::
     }
     class Program { public static int Main() { return 0; } }
 )NS";
-    reject(
-        tests, root, "BorrowedValueStoredInFieldRejected", source,
-        "borrowed value cannot be stored in field 'slot'");
+    reject(tests, root, "BorrowedValueStoredInFieldRejected", source,
+           "borrowed value cannot be stored in field 'slot'");
 }
 
-void testStoringABorrowedValueThroughASetterIsRejected(
-    TestContext& tests, const std::filesystem::path& root)
+void testStoringABorrowedValueThroughASetterIsRejected(TestContext& tests, const std::filesystem::path& root)
 {
     // The property/indexer path has to close the same hole the direct field store closes -- a
     // setter is just a field store with a method call in front of it, and retention past the
@@ -1077,9 +1055,8 @@ void testStoringABorrowedValueThroughASetterIsRejected(
     }
     class Program { public static int Main() { return 0; } }
 )NS";
-    reject(
-        tests, root, "BorrowedValueStoredThroughSetterRejected", source,
-        "borrowed value cannot be stored through a property/indexer setter");
+    reject(tests, root, "BorrowedValueStoredThroughSetterRejected", source,
+           "borrowed value cannot be stored through a property/indexer setter");
 }
 
 void testReturningARaiiOwnerWithoutMoveIsRejected(TestContext& tests, const std::filesystem::path& root)
@@ -1094,13 +1071,11 @@ void testReturningARaiiOwnerWithoutMoveIsRejected(TestContext& tests, const std:
         public static int Main() { return 0; }
     }
 )NS";
-    reject(
-        tests, root, "ReturningRaiiOwnerWithoutMoveRejected", source,
-        "returning RAII owner 'local' requires return move(owner)");
+    reject(tests, root, "ReturningRaiiOwnerWithoutMoveRejected", source,
+           "returning RAII owner 'local' requires return move(owner)");
 }
 
-void testReturningAnOwnedParameterWithoutMoveIsRejected(
-    TestContext& tests, const std::filesystem::path& root)
+void testReturningAnOwnedParameterWithoutMoveIsRejected(TestContext& tests, const std::filesystem::path& root)
 {
     // The `owned` spelling of the same rule. Both spellings must reject it, or the two ways of
     // saying "this is an owner" would not mean the same thing.
@@ -1111,9 +1086,8 @@ void testReturningAnOwnedParameterWithoutMoveIsRejected(
         public static int Main() { return 0; }
     }
 )NS";
-    reject(
-        tests, root, "ReturningOwnedParameterWithoutMoveRejected", source,
-        "returning owned parameter 'value' requires return move(owner)");
+    reject(tests, root, "ReturningOwnedParameterWithoutMoveRejected", source,
+           "returning owned parameter 'value' requires return move(owner)");
 }
 
 void testSelfMoveAssignmentIsRejected(TestContext& tests, const std::filesystem::path& root)
@@ -1130,8 +1104,7 @@ void testSelfMoveAssignmentIsRejected(TestContext& tests, const std::filesystem:
     reject(tests, root, "SelfMoveAssignmentRejected", source, "self move-assignment of a RAII local");
 }
 
-void testOverwritingAnOwnerWithALiveBorrowIsRejected(
-    TestContext& tests, const std::filesystem::path& root)
+void testOverwritingAnOwnerWithALiveBorrowIsRejected(TestContext& tests, const std::filesystem::path& root)
 {
     // Move-assignment destroys the displaced value, which would leave any outstanding borrow of it
     // dangling. This is the rule that makes borrows usable at all: a borrow is only safe if the
@@ -1148,9 +1121,8 @@ void testOverwritingAnOwnerWithALiveBorrowIsRejected(
         }
     }
 )NS";
-    reject(
-        tests, root, "OverwritingOwnerWithLiveBorrowRejected", source,
-        "cannot overwrite owner 'a' while a borrowed local is alive");
+    reject(tests, root, "OverwritingOwnerWithLiveBorrowRejected", source,
+           "cannot overwrite owner 'a' while a borrowed local is alive");
 }
 
 void testOwnedReturnWithoutATransferIsRejected(TestContext& tests, const std::filesystem::path& root)
@@ -1167,13 +1139,11 @@ void testOwnedReturnWithoutATransferIsRejected(TestContext& tests, const std::fi
         public static int Main() { return 0; }
     }
 )NS";
-    reject(
-        tests, root, "OwnedReturnWithoutTransferRejected", source,
-        "owned return requires an ownership-transfer expression");
+    reject(tests, root, "OwnedReturnWithoutTransferRejected", source,
+           "owned return requires an ownership-transfer expression");
 }
 
-void testBorrowedValueEscapingAnUnqualifiedReturnIsRejected(
-    TestContext& tests, const std::filesystem::path& root)
+void testBorrowedValueEscapingAnUnqualifiedReturnIsRejected(TestContext& tests, const std::filesystem::path& root)
 {
     // A borrow may not be laundered into an unqualified return: the caller would receive something
     // with a lifetime it was never told about and has no way to respect.
@@ -1184,9 +1154,8 @@ void testBorrowedValueEscapingAnUnqualifiedReturnIsRejected(
         public static int Main() { return 0; }
     }
 )NS";
-    reject(
-        tests, root, "BorrowedEscapesUnqualifiedReturnRejected", source,
-        "borrowed value cannot escape through an unqualified return type");
+    reject(tests, root, "BorrowedEscapesUnqualifiedReturnRejected", source,
+           "borrowed value cannot escape through an unqualified return type");
 }
 
 void testMovingFromAPlainLocalIsRejected(TestContext& tests, const std::filesystem::path& root)
@@ -1210,13 +1179,11 @@ void testMovingFromAPlainLocalIsRejected(TestContext& tests, const std::filesyst
         }
     }
 )NS";
-    reject(
-        tests, root, "MoveFromPlainLocalRejected", source,
-        "move(...) source must be a RAII local or owned parameter");
+    reject(tests, root, "MoveFromPlainLocalRejected", source,
+           "move(...) source must be a RAII local or owned parameter");
 }
 
-void testCopyingAnOwnedParameterByAssignmentIsRejected(
-    TestContext& tests, const std::filesystem::path& root)
+void testCopyingAnOwnedParameterByAssignmentIsRejected(TestContext& tests, const std::filesystem::path& root)
 {
     // The hole the owned-field work of this same block opened, found by mutating the automatic
     // property setter rather than by reading code: an owned PARAMETER copied into a field was
@@ -1236,9 +1203,8 @@ void testCopyingAnOwnedParameterByAssignmentIsRejected(
     }
     class Program { public static int Main() { return 0; } }
 )NS";
-    reject(
-        tests, root, "CopyingAnOwnedParameterByAssignmentRejected", source,
-        "cannot copy owned value 'value' by assignment; use move(value)");
+    reject(tests, root, "CopyingAnOwnedParameterByAssignmentRejected", source,
+           "cannot copy owned value 'value' by assignment; use move(value)");
 }
 
 // --- Bloque 1 closure: the owning-slot contract -------------------------------------------------
@@ -1302,8 +1268,7 @@ void testOwnedFieldOverwriteWithNewReleasesOld(TestContext& tests, const std::fi
     run(tests, root, "OwnedFieldOverwriteWithNewReleasesOld", source, 212);
 }
 
-void testOwnedFieldOverwriteWithOwnedCallReleasesOld(
-    TestContext& tests, const std::filesystem::path& root)
+void testOwnedFieldOverwriteWithOwnedCallReleasesOld(TestContext& tests, const std::filesystem::path& root)
 {
     // The third transfer form: an owned-returning call. Also leaked the displaced value before
     // the unification (measured: 1 of 2).
@@ -1325,8 +1290,8 @@ void testOwnedFieldOverwriteWithOwnedCallReleasesOld(
     run(tests, root, "OwnedFieldOverwriteWithOwnedCallReleasesOld", source, 2);
 }
 
-void testOwnedFieldReplacementEvaluatesRhsBeforeDestroyingOldValue(
-    TestContext& tests, const std::filesystem::path& root)
+void testOwnedFieldReplacementEvaluatesRhsBeforeDestroyingOldValue(TestContext& tests,
+                                                                   const std::filesystem::path& root)
 {
     // NSC-LIMIT-015: the RHS borrows the value currently stored in the destination field.
     // Destroying the displaced owner before evaluating MakeNext is a use-after-free. This checks
@@ -1368,8 +1333,7 @@ void testOwnedFieldReplacementEvaluatesRhsBeforeDestroyingOldValue(
     run(tests, root, "OwnedFieldReplacementEvaluatesRhsFirst", source, 42);
 }
 
-void testOwnedStringFieldReplacementPreservesRhsBorrow(
-    TestContext& tests, const std::filesystem::path& root)
+void testOwnedStringFieldReplacementPreservesRhsBorrow(TestContext& tests, const std::filesystem::path& root)
 {
     // The exact string shape that exposed NSC-LIMIT-015: Concat reads the old field while returning
     // a fresh owner for the same field. The old lowering produced only "c".
@@ -1450,8 +1414,7 @@ void testMoveOutOfOwnedFieldTransfers(TestContext& tests, const std::filesystem:
     run(tests, root, "MoveOutOfOwnedFieldTransfers", source, 21);
 }
 
-void testTakeMethodReturnsOwnershipFromImplicitThisField(
-    TestContext& tests, const std::filesystem::path& root)
+void testTakeMethodReturnsOwnershipFromImplicitThisField(TestContext& tests, const std::filesystem::path& root)
 {
     // The container idiom the feature exists for: `return move(slot)` through the implicit this.
     // This is exactly the Take()/Dequeue() shape array-backed containers already have via
@@ -1531,8 +1494,7 @@ void testMoveInOutInCycleDestroysEachOnce(TestContext& tests, const std::filesys
     run(tests, root, "MoveInOutInCycleDestroysEachOnce", source, 2);
 }
 
-void testOwnedStringFieldOverwriteReleasesThroughStringPath(
-    TestContext& tests, const std::filesystem::path& root)
+void testOwnedStringFieldOverwriteReleasesThroughStringPath(TestContext& tests, const std::filesystem::path& root)
 {
     // A native string owns a flat allocation with NO class descriptor. The overwrite release used
     // to dispatch the displaced value through a descriptor read unconditionally -- measured as a
@@ -1628,8 +1590,7 @@ class Program
     run(tests, root, "DestructionOrderContractInterleaves", source, 114);
 }
 
-void testDestructionOrderReverseDeclarationWithinClass(
-    TestContext& tests, const std::filesystem::path& root)
+void testDestructionOrderReverseDeclarationWithinClass(TestContext& tests, const std::filesystem::path& root)
 {
     // Within one class: destructor body first (its fields are still alive for it to read), then
     // fields in REVERSE declaration order -- destruction is the reverse of construction, so a
@@ -1700,9 +1661,7 @@ void testPlainAliasIntoOwnedFieldIsRejected(TestContext& tests, const std::files
         }
     }
 )NS";
-    reject(
-        tests, root, "PlainAliasIntoOwnedFieldRejected", source,
-        "requires an ownership-transfer expression");
+    reject(tests, root, "PlainAliasIntoOwnedFieldRejected", source, "requires an ownership-transfer expression");
 }
 
 void testDeleteOfOwnedFieldIsRejected(TestContext& tests, const std::filesystem::path& root)
@@ -1726,13 +1685,10 @@ void testDeleteOfOwnedFieldIsRejected(TestContext& tests, const std::filesystem:
         }
     }
 )NS";
-    reject(
-        tests, root, "DeleteOfOwnedFieldRejected", source,
-        "explicit delete of owned field 'slot' is forbidden");
+    reject(tests, root, "DeleteOfOwnedFieldRejected", source, "explicit delete of owned field 'slot' is forbidden");
 }
 
-void testStringLiteralIntoOwnedStringFieldIsRejected(
-    TestContext& tests, const std::filesystem::path& root)
+void testStringLiteralIntoOwnedStringFieldIsRejected(TestContext& tests, const std::filesystem::path& root)
 {
     // A string literal lowers to a CONSTANT GLOBAL (deduplicated, static storage). Storing one
     // into an owning slot would eventually feed that static pointer to the deallocator -- so it
@@ -1751,9 +1707,8 @@ void testStringLiteralIntoOwnedStringFieldIsRejected(
         }
     }
 )NS";
-    reject(
-        tests, root, "StringLiteralIntoOwnedStringFieldRejected", source,
-        "requires an ownership-transfer expression");
+    reject(tests, root, "StringLiteralIntoOwnedStringFieldRejected", source,
+           "requires an ownership-transfer expression");
 }
 
 void testMoveOutOfPropertyIsRejected(TestContext& tests, const std::filesystem::path& root)
@@ -1780,9 +1735,8 @@ void testMoveOutOfPropertyIsRejected(TestContext& tests, const std::filesystem::
         }
     }
 )NS";
-    reject(
-        tests, root, "MoveOutOfPropertyRejected", source,
-        "move(...) member source must be an assignable owned field");
+    reject(tests, root, "MoveOutOfPropertyRejected", source,
+           "move(...) member source must be an assignable owned field");
 }
 
 // --- Entrega 225: una regla para toda ranura poseida -----------------------------------------
@@ -1793,8 +1747,7 @@ void testMoveOutOfPropertyIsRejected(TestContext& tests, const std::filesystem::
 // ranura poseida. Debe aceptar solamente una transferencia y liberar el valor desplazado. Sin esa
 // regla, `items[0] = move(next)` perdia el owner anterior aunque ambos movimientos fueran validos.
 
-void testOwnedArrayElementReplacementReleasesDisplacedValue(
-    TestContext& tests, const std::filesystem::path& root)
+void testOwnedArrayElementReplacementReleasesDisplacedValue(TestContext& tests, const std::filesystem::path& root)
 {
     const auto directory = root / "OwnedArrayElementReplacement";
     writeProject(directory, "OwnedArrayElementReplacement");
@@ -1832,12 +1785,10 @@ void testOwnedArrayElementReplacementReleasesDisplacedValue(
 
     // La entrega se itera en O0. El baseline acumulativo decide despues si se abre una matriz mas
     // amplia; esta prueba no consume una segunda compilacion O2 por cada ejecucion de la suite.
-    compileAndRun(
-        tests, directory, "-O0", "owned-array element replacement [-O0]", 2);
+    compileAndRun(tests, directory, "-O0", "owned-array element replacement [-O0]", 2);
 }
 
-void testPlainAliasIntoOwnedArrayElementIsRejected(
-    TestContext& tests, const std::filesystem::path& root)
+void testPlainAliasIntoOwnedArrayElementIsRejected(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string source = std::string(kPrelude) + R"NS(
     class Holder
@@ -1855,12 +1806,8 @@ void testPlainAliasIntoOwnedArrayElementIsRejected(
 
     class Program { public static int Main() { return 0; } }
 )NS";
-    reject(
-        tests,
-        root,
-        "PlainAliasIntoOwnedArrayElementRejected",
-        source,
-        "assignment to an element of an owned array requires an ownership-transfer expression");
+    reject(tests, root, "PlainAliasIntoOwnedArrayElementRejected", source,
+           "assignment to an element of an owned array requires an ownership-transfer expression");
 }
 
 // --- SHR-005: el residuo, y era el ARREGLO FIJO -----------------------------------------------
@@ -1971,8 +1918,7 @@ void testRelocationBetweenTwoFixedArraySlots(TestContext& tests, const std::file
     run(tests, root, "RelocationBetweenTwoFixedArraySlots", source, 2);
 }
 
-void testDeleteOfOwnedArrayElementClearsSlotBeforeReplacement(
-    TestContext& tests, const std::filesystem::path& root)
+void testDeleteOfOwnedArrayElementClearsSlotBeforeReplacement(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string source = std::string(kPrelude) + R"NS(
     class Holder
@@ -2001,17 +1947,15 @@ void testDeleteOfOwnedArrayElementClearsSlotBeforeReplacement(
     const auto directory = root / "DeleteOwnedArrayElementClearsSlot";
     writeProject(directory, "DeleteOwnedArrayElementClearsSlot");
     writeFile(directory / "Main.ns", source);
-    compileAndRun(
-        tests, directory, "-O0", "DeleteOwnedArrayElementClearsSlot [-O0]", 2);
+    compileAndRun(tests, directory, "-O0", "DeleteOwnedArrayElementClearsSlot [-O0]", 2);
 }
 
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const auto root =
-        std::filesystem::temp_directory_path() / "nativesharp_stage50_11_ownership_execution_tests";
+    const auto root = std::filesystem::temp_directory_path() / "nativesharp_stage50_11_ownership_execution_tests";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);

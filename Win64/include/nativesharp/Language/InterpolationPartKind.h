@@ -7,4 +7,4 @@ enum class InterpolationPartKind
     Literal,
     Hole
 };
-}
+} // namespace nativesharp::language

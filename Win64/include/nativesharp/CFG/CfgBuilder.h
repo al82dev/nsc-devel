@@ -7,7 +7,7 @@ namespace nativesharp::mir
 class MirBlock;
 class MirFunction;
 class MirModule;
-}
+} // namespace nativesharp::mir
 
 namespace nativesharp::cfg
 {
@@ -37,4 +37,4 @@ private:
     CfgArena& arena_;
     std::string error_;
 };
-}
+} // namespace nativesharp::cfg

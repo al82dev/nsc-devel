@@ -17,4 +17,4 @@ struct PrecompiledFieldCertificateEntry final
     std::uint64_t size = 0;
     std::uint64_t alignment = 1;
 };
-}
+} // namespace nativesharp::frontend

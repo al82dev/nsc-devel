@@ -6,5 +6,9 @@
 
 namespace nativesharp::language
 {
-struct StrongNumericType final { std::string identity; NumericType representation; };
-}
+struct StrongNumericType final
+{
+    std::string identity;
+    NumericType representation;
+};
+} // namespace nativesharp::language

@@ -12,4 +12,4 @@ struct CostEvent final
     std::string sourceConstruct;
     bool explicitlyRequested = false;
 };
-}
+} // namespace nativesharp::language

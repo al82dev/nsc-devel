@@ -29,4 +29,4 @@ private:
     mutable std::mutex mutex_;
     std::unordered_map<std::string, Entry> entries_;
 };
-}
+} // namespace nativesharp::frontend

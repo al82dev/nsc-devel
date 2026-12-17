@@ -32,9 +32,8 @@ namespace nativesharp::compilation
 class PrecompiledSurfaceReachability final
 {
 public:
-    PrecompiledSurfaceReachability(
-        std::span<const std::shared_ptr<const interop::LibraryMetadata>> modules,
-        const std::vector<bool>& fullModules);
+    PrecompiledSurfaceReachability(std::span<const std::shared_ptr<const interop::LibraryMetadata>> modules,
+                                   const std::vector<bool>& fullModules);
 
     // Adds the demanded names and closes the reachable set.
     void reach(const std::unordered_set<std::string>& names);

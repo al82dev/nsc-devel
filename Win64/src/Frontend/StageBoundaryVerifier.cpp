@@ -13,12 +13,18 @@ std::string_view stageBoundaryName(StageBoundary boundary) noexcept
 {
     switch (boundary)
     {
-        case StageBoundary::HirToMir: return "hir->mir";
-        case StageBoundary::MirToCfg: return "mir->cfg";
-        case StageBoundary::CfgToDominance: return "cfg->dominance";
-        case StageBoundary::DominanceToSsa: return "dominance->ssa";
-        case StageBoundary::SsaToOptimization: return "ssa->optimization";
-        case StageBoundary::OptimizationToBackend: return "optimization->backend";
+    case StageBoundary::HirToMir:
+        return "hir->mir";
+    case StageBoundary::MirToCfg:
+        return "mir->cfg";
+    case StageBoundary::CfgToDominance:
+        return "cfg->dominance";
+    case StageBoundary::DominanceToSsa:
+        return "dominance->ssa";
+    case StageBoundary::SsaToOptimization:
+        return "ssa->optimization";
+    case StageBoundary::OptimizationToBackend:
+        return "optimization->backend";
     }
     return "unknown";
 }
@@ -41,8 +47,7 @@ bool StageBoundaryVerifier::verify(StageBoundary boundary, const cfg::CfgModule*
     return verifier.verify(value) ? accept(boundary) : reject(boundary, verifier.error());
 }
 
-bool StageBoundaryVerifier::verify(
-    StageBoundary boundary, const dominance::DominanceModule* value)
+bool StageBoundaryVerifier::verify(StageBoundary boundary, const dominance::DominanceModule* value)
 {
     dominance::DominanceVerifier verifier;
     return verifier.verify(value) ? accept(boundary) : reject(boundary, verifier.error());
@@ -54,15 +59,21 @@ bool StageBoundaryVerifier::verify(StageBoundary boundary, const ssa::SsaModule*
     return verifier.verify(value) ? accept(boundary) : reject(boundary, verifier.error());
 }
 
-bool StageBoundaryVerifier::verify(
-    StageBoundary boundary, const passes::OptimizationModule* value)
+bool StageBoundaryVerifier::verify(StageBoundary boundary, const passes::OptimizationModule* value)
 {
     passes::OptimizationVerifier verifier;
     return verifier.verify(value) ? accept(boundary) : reject(boundary, verifier.error());
 }
 
-StageBoundary StageBoundaryVerifier::boundary() const noexcept { return boundary_; }
-const std::string& StageBoundaryVerifier::error() const noexcept { return error_; }
+StageBoundary StageBoundaryVerifier::boundary() const noexcept
+{
+    return boundary_;
+}
+
+const std::string& StageBoundaryVerifier::error() const noexcept
+{
+    return error_;
+}
 
 bool StageBoundaryVerifier::accept(StageBoundary boundary)
 {
@@ -75,7 +86,10 @@ bool StageBoundaryVerifier::reject(StageBoundary boundary, std::string detail)
 {
     boundary_ = boundary;
     error_ = "stage boundary '" + std::string(stageBoundaryName(boundary)) + "' rejected value";
-    if (!detail.empty()) error_ += ": " + detail;
+    if (!detail.empty())
+    {
+        error_ += ": " + detail;
+    }
     return false;
 }
-}
+} // namespace nativesharp::frontend

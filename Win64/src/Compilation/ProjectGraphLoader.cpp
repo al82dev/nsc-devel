@@ -33,14 +33,11 @@ std::string pathKey(const std::filesystem::path& path)
 {
     const auto encoded = path.generic_u8string();
     std::string key(reinterpret_cast<const char*>(encoded.data()), encoded.size());
-    std::transform(
-        key.begin(),
-        key.end(),
-        key.begin(),
-        [](unsigned char value)
-        {
-            return static_cast<char>(std::tolower(value));
-        });
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char value)
+                   {
+                       return static_cast<char>(std::tolower(value));
+                   });
     return key;
 }
 
@@ -94,11 +91,8 @@ std::string cycleMessage(const GraphLoadState& state, const std::filesystem::pat
     return message;
 }
 
-bool visitProject(
-    const std::filesystem::path& projectFile,
-    const std::map<std::string, Project>& projects,
-    GraphLoadState& state,
-    std::string& error)
+bool visitProject(const std::filesystem::path& projectFile, const std::map<std::string, Project>& projects,
+                  GraphLoadState& state, std::string& error)
 {
     const std::filesystem::path canonical = canonicalPath(projectFile);
     const std::string key = pathKey(canonical);
@@ -116,8 +110,7 @@ bool visitProject(
     const auto loaded = projects.find(key);
     if (loaded == projects.end())
     {
-        error = "internal error: discovered project was not loaded: '" +
-            canonical.generic_string() + "'";
+        error = "internal error: discovered project was not loaded: '" + canonical.generic_string() + "'";
         return false;
     }
     const Project& project = loaded->second;
@@ -125,18 +118,19 @@ bool visitProject(
     state.pathStack.push_back(project.projectFile());
     state.moduleStack.push_back(project.moduleName());
 
-    std::vector<std::filesystem::path> references(
-        project.projectReferences().begin(), project.projectReferences().end());
-    std::ranges::sort(references, {}, [](const std::filesystem::path& path) {
-        return pathKey(canonicalPath(path));
-    });
+    std::vector<std::filesystem::path> references(project.projectReferences().begin(),
+                                                  project.projectReferences().end());
+    std::ranges::sort(references, {},
+                      [](const std::filesystem::path& path)
+                      {
+                          return pathKey(canonicalPath(path));
+                      });
     for (const std::filesystem::path& reference : references)
     {
         const auto dependency = projects.find(pathKey(canonicalPath(reference)));
         if (dependency == projects.end())
         {
-            error = "internal error: project reference was not loaded: '" +
-                reference.generic_string() + "'";
+            error = "internal error: project reference was not loaded: '" + reference.generic_string() + "'";
             return false;
         }
         if (!visitProject(reference, projects, state, error))
@@ -151,9 +145,8 @@ bool visitProject(
     state.orderedProjects.push_back(project);
     return true;
 }
-bool normalizeTransitiveSourceOwnership(
-    std::vector<Project>& projects,
-    std::string& error)
+
+bool normalizeTransitiveSourceOwnership(std::vector<Project>& projects, std::string& error)
 {
     // A source file has one semantic module owner even when broad globs in several referenced
     // projects discover it. Dependency-first graph order preserves the historical owner.
@@ -181,30 +174,30 @@ bool normalizeTransitiveSourceOwnership(
         {
             const ProjectSource& source = sources[index];
             const auto owner = sourceOwner.find(sourceKeys[ordinal][index]);
-            if (owner == sourceOwner.end() || owner->second != ordinal) continue;
+            if (owner == sourceOwner.end() || owner->second != ordinal)
+            {
+                continue;
+            }
             // The source comes from a set of the same project directory: it is canonical and
             // already validated.
             if (!ownSources.addCanonical(source.absolutePath, source.projectRelativePath, error))
+            {
                 return false;
+            }
         }
-        if (!ownSources.finalize(error, true)) return false;
+        if (!ownSources.finalize(error, true))
+        {
+            return false;
+        }
         normalized.emplace_back(
-            project.projectFile(),
-            project.moduleName(),
-            project.outputKind(),
-            std::move(ownSources),
-            std::vector<std::filesystem::path>(
-                project.projectReferences().begin(), project.projectReferences().end()),
-            std::vector<LibraryReference>(
-                project.libraryReferences().begin(), project.libraryReferences().end()),
-            std::vector<SdkManifest>(
-                project.sdkReferences().begin(), project.sdkReferences().end()),
-            project.panicProfile(),
-            std::string(project.panicHandler()), std::string(project.packageName()),
-            std::vector<std::string>(
-                project.friendModules().begin(), project.friendModules().end()),
-            std::vector<CppLibraryReference>(
-                project.cppLibraryReferences().begin(), project.cppLibraryReferences().end()),
+            project.projectFile(), project.moduleName(), project.outputKind(), std::move(ownSources),
+            std::vector<std::filesystem::path>(project.projectReferences().begin(), project.projectReferences().end()),
+            std::vector<LibraryReference>(project.libraryReferences().begin(), project.libraryReferences().end()),
+            std::vector<SdkManifest>(project.sdkReferences().begin(), project.sdkReferences().end()),
+            project.panicProfile(), std::string(project.panicHandler()), std::string(project.packageName()),
+            std::vector<std::string>(project.friendModules().begin(), project.friendModules().end()),
+            std::vector<CppLibraryReference>(project.cppLibraryReferences().begin(),
+                                             project.cppLibraryReferences().end()),
             project.cppConsumerVolatileMode());
     }
 
@@ -216,8 +209,7 @@ bool normalizeTransitiveSourceOwnership(
 /// (key, value) pairs and compares only the keys, so the comparisons and therefore the resulting
 /// order (including the order of equal keys) are those of sorting the values with the key as
 /// projection, without recomputing the key in every comparison.
-template <typename Value, typename KeyFunction>
-void sortByPrecomputedKey(std::vector<Value>& values, KeyFunction key)
+template <typename Value, typename KeyFunction> void sortByPrecomputedKey(std::vector<Value>& values, KeyFunction key)
 {
     std::vector<std::pair<std::string, Value>> keyed;
     keyed.reserve(values.size());
@@ -233,32 +225,31 @@ void sortByPrecomputedKey(std::vector<Value>& values, KeyFunction key)
     }
 }
 
-void preferExactSourceModuleArtifacts(
-    std::map<std::string, Project>& projects,
-    const std::map<std::string, std::filesystem::path>& moduleOwners)
+void preferExactSourceModuleArtifacts(std::map<std::string, Project>& projects,
+                                      const std::map<std::string, std::filesystem::path>& moduleOwners)
 {
     std::map<std::string, Project> rewired;
     for (const auto& [key, project] : projects)
     {
-        std::vector<std::filesystem::path> projectReferences(
-            project.projectReferences().begin(), project.projectReferences().end());
+        std::vector<std::filesystem::path> projectReferences(project.projectReferences().begin(),
+                                                             project.projectReferences().end());
         std::vector<LibraryReference> libraryReferences;
         libraryReferences.reserve(project.libraryReferences().size());
         const std::string projectKey = pathKey(canonicalPath(project.projectFile()));
         std::unordered_set<std::string> referencedKeys;
         for (const std::filesystem::path& path : projectReferences)
+        {
             referencedKeys.insert(pathKey(canonicalPath(path)));
+        }
         for (const LibraryReference& reference : project.libraryReferences())
         {
             const std::string libraryStem = stemUtf8(reference.libraryPath);
             const std::string metadataStem = stemUtf8(reference.metadataPath);
             const auto source = libraryStem == metadataStem
-                ? moduleOwners.find(
-                    language::canonicalWindowsModuleIdentity({}, libraryStem))
-                : moduleOwners.end();
-            const std::string sourceKey = source == moduleOwners.end()
-                ? std::string()
-                : pathKey(canonicalPath(source->second));
+                                    ? moduleOwners.find(language::canonicalWindowsModuleIdentity({}, libraryStem))
+                                    : moduleOwners.end();
+            const std::string sourceKey =
+                source == moduleOwners.end() ? std::string() : pathKey(canonicalPath(source->second));
             if (source == moduleOwners.end() || sourceKey == projectKey)
             {
                 libraryReferences.push_back(reference);
@@ -267,74 +258,71 @@ void preferExactSourceModuleArtifacts(
 
             if constexpr (frontend::internal::kIndexShadowCheckEnabled)
             {
-                const bool scanned = std::ranges::any_of(
-                    projectReferences, [&](const std::filesystem::path& path) {
-                        return pathKey(canonicalPath(path)) == sourceKey;
-                    });
+                const bool scanned = std::ranges::any_of(projectReferences,
+                                                         [&](const std::filesystem::path& path)
+                                                         {
+                                                             return pathKey(canonicalPath(path)) == sourceKey;
+                                                         });
                 if (scanned != referencedKeys.contains(sourceKey))
+                {
                     frontend::internal::reportIndexShadowMismatch("preferExactSourceModuleArtifacts", sourceKey);
+                }
             }
-            if (referencedKeys.insert(sourceKey).second) projectReferences.push_back(source->second);
+            if (referencedKeys.insert(sourceKey).second)
+            {
+                projectReferences.push_back(source->second);
+            }
         }
-        sortByPrecomputedKey(projectReferences, [](const std::filesystem::path& path) {
-            return pathKey(canonicalPath(path));
-        });
-        sortByPrecomputedKey(libraryReferences, [](const LibraryReference& reference) {
-            return pathKey(canonicalPath(reference.libraryPath));
-        });
+        sortByPrecomputedKey(projectReferences,
+                             [](const std::filesystem::path& path)
+                             {
+                                 return pathKey(canonicalPath(path));
+                             });
+        sortByPrecomputedKey(libraryReferences,
+                             [](const LibraryReference& reference)
+                             {
+                                 return pathKey(canonicalPath(reference.libraryPath));
+                             });
         rewired.emplace(
             key,
-            Project(
-                project.projectFile(), project.moduleName(), project.outputKind(),
-                project.sourceSet(), std::move(projectReferences),
-                std::move(libraryReferences),
-                std::vector<SdkManifest>(
-                    project.sdkReferences().begin(), project.sdkReferences().end()),
-                project.panicProfile(),
-                std::string(project.panicHandler()), std::string(project.packageName()),
-                std::vector<std::string>(
-                    project.friendModules().begin(), project.friendModules().end()),
-                std::vector<CppLibraryReference>(
-                    project.cppLibraryReferences().begin(), project.cppLibraryReferences().end()),
-                project.cppConsumerVolatileMode()));
+            Project(project.projectFile(), project.moduleName(), project.outputKind(), project.sourceSet(),
+                    std::move(projectReferences), std::move(libraryReferences),
+                    std::vector<SdkManifest>(project.sdkReferences().begin(), project.sdkReferences().end()),
+                    project.panicProfile(), std::string(project.panicHandler()), std::string(project.packageName()),
+                    std::vector<std::string>(project.friendModules().begin(), project.friendModules().end()),
+                    std::vector<CppLibraryReference>(project.cppLibraryReferences().begin(),
+                                                     project.cppLibraryReferences().end()),
+                    project.cppConsumerVolatileMode()));
     }
     projects = std::move(rewired);
 }
 
-}
+} // namespace
 
-ProjectGraphLoader::ProjectGraphLoader(
-    std::size_t workerCount,
-    ProjectLoadFunction projectLoader,
-    ProjectLoadOptions options)
-    : ProjectGraphLoader(
-          workerCount, std::move(projectLoader), std::move(options), nullptr)
+ProjectGraphLoader::ProjectGraphLoader(std::size_t workerCount, ProjectLoadFunction projectLoader,
+                                       ProjectLoadOptions options)
+    : ProjectGraphLoader(workerCount, std::move(projectLoader), std::move(options), nullptr)
 {
     ownedWorkerPool_ = std::make_shared<driver::CompilationWorkerPool>(workerCount_);
     workerPool_ = ownedWorkerPool_.get();
 }
 
-ProjectGraphLoader::ProjectGraphLoader(
-    std::size_t workerCount,
-    ProjectLoadFunction projectLoader,
-    ProjectLoadOptions options,
-    driver::CompilationWorkerPool* workerPool)
-    : workerCount_(std::max<std::size_t>(1, workerCount)),
-      projectLoader_(std::move(projectLoader)),
+ProjectGraphLoader::ProjectGraphLoader(std::size_t workerCount, ProjectLoadFunction projectLoader,
+                                       ProjectLoadOptions options, driver::CompilationWorkerPool* workerPool)
+    : workerCount_(std::max<std::size_t>(1, workerCount)), projectLoader_(std::move(projectLoader)),
       workerPool_(workerPool)
 {
     if (!projectLoader_)
     {
-        projectLoader_ = [options = std::move(options)](
-            const std::filesystem::path& path, std::string& error) {
+        projectLoader_ = [options = std::move(options)](const std::filesystem::path& path, std::string& error)
+        {
             return ProjectLoader{}.load(path, options, error);
         };
     }
 }
 
-std::optional<ProjectGraph> ProjectGraphLoader::load(
-    const std::filesystem::path& rootProjectFile,
-    std::string& error) const
+std::optional<ProjectGraph> ProjectGraphLoader::load(const std::filesystem::path& rootProjectFile,
+                                                     std::string& error) const
 {
     error.clear();
     const std::filesystem::path root = canonicalPath(rootProjectFile);
@@ -347,16 +335,20 @@ std::optional<ProjectGraph> ProjectGraphLoader::load(
 
     while (!frontier.empty())
     {
-        std::ranges::sort(frontier, {}, [](const std::filesystem::path& path) {
-            return pathKey(path);
-        });
+        std::ranges::sort(frontier, {},
+                          [](const std::filesystem::path& path)
+                          {
+                              return pathKey(path);
+                          });
         std::vector<LoadedProject> loaded(frontier.size());
         for (std::size_t index = 0; index < frontier.size(); ++index)
         {
             loaded[index].path = frontier[index];
-            pool.submit([&, index](std::size_t) {
-                loaded[index].project = projectLoader_(loaded[index].path, loaded[index].error);
-            });
+            pool.submit(
+                [&, index](std::size_t)
+                {
+                    loaded[index].project = projectLoader_(loaded[index].path, loaded[index].error);
+                });
         }
         try
         {
@@ -383,14 +375,12 @@ std::optional<ProjectGraph> ProjectGraphLoader::load(
             }
             const std::string key = pathKey(entry.path);
             const std::string& moduleName = entry.project->moduleName();
-            const std::string moduleKey =
-                language::canonicalWindowsModuleIdentity({}, moduleName);
+            const std::string moduleKey = language::canonicalWindowsModuleIdentity({}, moduleName);
             const auto owner = moduleOwners.find(moduleKey);
             if (owner != moduleOwners.end() && pathKey(owner->second) != key)
             {
-                error = "duplicate module name '" + moduleName + "' in projects '" +
-                    owner->second.generic_string() + "' and '" +
-                    entry.project->projectFile().generic_string() + "'";
+                error = "duplicate module name '" + moduleName + "' in projects '" + owner->second.generic_string() +
+                        "' and '" + entry.project->projectFile().generic_string() + "'";
                 return std::nullopt;
             }
             moduleOwners[moduleKey] = entry.project->projectFile();
@@ -429,8 +419,7 @@ std::optional<ProjectGraph> ProjectGraphLoader::load(
         return std::nullopt;
     }
 
-
     const std::filesystem::path canonicalRoot = state.orderedProjects.back().projectFile();
     return ProjectGraph(canonicalRoot, std::move(state.orderedProjects));
 }
-}
+} // namespace nativesharp::compilation

@@ -13,4 +13,4 @@ struct ComptimeLimits final
     std::size_t maximumMemoryBytes = 128U * 1024U * 1024U;
     std::size_t maximumMacroExpansions = 64;
 };
-}
+} // namespace nativesharp::frontend

@@ -2,5 +2,10 @@
 
 namespace nativesharp::language
 {
-enum class CancellationReason { Requested, FutureDropped, ParentScopeExited };
-}
+enum class CancellationReason
+{
+    Requested,
+    FutureDropped,
+    ParentScopeExited
+};
+} // namespace nativesharp::language

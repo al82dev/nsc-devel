@@ -15,4 +15,4 @@ struct StructFieldLayout
     std::optional<std::uint64_t> bitOffset{};
     std::optional<std::uint64_t> bitWidth{};
 };
-}
+} // namespace nativesharp::target

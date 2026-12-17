@@ -9,4 +9,4 @@ enum class DeconstructionDeclarationFrameStage : std::uint8_t
     Source,
     Ready,
 };
-}
+} // namespace nativesharp::frontend::internal

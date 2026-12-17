@@ -22,7 +22,8 @@ void addIrEntry(TestRegistry& registry, const char* id, const char* component, L
         component,
         "historical HIR, MIR, or pass contract",
         {"legacy-parity", "exclusive"},
-        [entry](TestContext& context) {
+        [entry](TestContext& context)
+        {
             if (entry() != 0)
             {
                 context.fail("historical IR contract reported at least one failed assertion");
@@ -30,7 +31,7 @@ void addIrEntry(TestRegistry& registry, const char* id, const char* component, L
         },
     });
 }
-}
+} // namespace
 
 // Populate the consolidated executable from the deterministic X-macro inventory.
 // Registration is iterative, preserves inventory order, and has O(n) time with O(1) extra space.
@@ -40,4 +41,4 @@ void registerIrUnitTests(TestRegistry& registry)
 #include "nsc_test/IrLegacyEntries.def"
 #undef NSC_IR_ENTRY
 }
-}
+} // namespace nsc::test

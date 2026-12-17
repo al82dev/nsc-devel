@@ -45,14 +45,18 @@
 #include <utility>
 #include "GenericPatterns.h"
 #include "ConstGenericArguments.h"
+
 namespace nativesharp::frontend::internal
 {
 static std::string genericExpressionPattern(const ast::AstNode* node)
 {
-    if (node == nullptr) return "-";
+    if (node == nullptr)
+    {
+        return "-";
+    }
     std::string result = std::to_string(static_cast<unsigned>(node->kind())) + ":" +
-        std::to_string(static_cast<unsigned>(node->tokenKind())) + ":" + node->text() + ":" +
-        std::to_string(node->integerValue());
+                         std::to_string(static_cast<unsigned>(node->tokenKind())) + ":" + node->text() + ":" +
+                         std::to_string(node->integerValue());
     result += "[" + genericExpressionPattern(node->first()) + "]";
     result += "[" + genericExpressionPattern(node->second()) + "]";
     result += "[" + genericExpressionPattern(node->third()) + "]";
@@ -66,24 +70,31 @@ static std::string genericExpressionPattern(const ast::AstNode* node)
     return result;
 }
 
-static std::string genericTypePattern(
-    const ast::TypeSyntax* syntax,
-    std::span<const std::string> parameters)
+static std::string genericTypePattern(const ast::TypeSyntax* syntax, std::span<const std::string> parameters)
 {
-    if (syntax == nullptr) return "<missing>";
+    if (syntax == nullptr)
+    {
+        return "<missing>";
+    }
     std::string result;
     if (syntax->ownershipQualifier() != ast::OwnershipQualifierSyntaxKind::None)
     {
         result += std::string(ast::ownershipQualifierSyntaxKindName(syntax->ownershipQualifier()));
         result.push_back(' ');
     }
-    if (syntax->isDynamicTrait()) result += "dyn ";
+    if (syntax->isDynamicTrait())
+    {
+        result += "dyn ";
+    }
     if (syntax->isTuple())
     {
         result.push_back('(');
         for (std::size_t index = 0; index < syntax->typeArguments().size(); ++index)
         {
-            if (index != 0) result.push_back(',');
+            if (index != 0)
+            {
+                result.push_back(',');
+            }
             result += genericTypePattern(syntax->typeArguments()[index], parameters);
         }
         result.push_back(')');
@@ -93,72 +104,101 @@ static std::string genericTypePattern(
         const auto parameter = std::ranges::find(parameters, syntax->baseName());
         if (parameter != parameters.end() && syntax->typeArguments().empty())
         {
-            result += "$" + std::to_string(
-                static_cast<std::size_t>(parameter - parameters.begin()));
+            result += "$" + std::to_string(static_cast<std::size_t>(parameter - parameters.begin()));
         }
         else
         {
-            result += lexer::isBuiltinTypeKeyword(syntax->baseTokenKind())
-                ? "builtin:" + syntax->baseName() : syntax->baseName();
+            result += lexer::isBuiltinTypeKeyword(syntax->baseTokenKind()) ? "builtin:" + syntax->baseName()
+                                                                           : syntax->baseName();
             if (!syntax->typeArguments().empty())
             {
                 result.push_back('<');
                 for (std::size_t index = 0; index < syntax->typeArguments().size(); ++index)
                 {
-                    if (index != 0) result.push_back(',');
+                    if (index != 0)
+                    {
+                        result.push_back(',');
+                    }
                     result += genericTypePattern(syntax->typeArguments()[index], parameters);
                 }
                 result.push_back('>');
             }
         }
     }
-    if (syntax->isPointeeConst()) result += " const-pointee";
-    if (syntax->isPointeeVolatile()) result += " volatile-pointee";
+    if (syntax->isPointeeConst())
+    {
+        result += " const-pointee";
+    }
+    if (syntax->isPointeeVolatile())
+    {
+        result += " volatile-pointee";
+    }
     if (syntax->pointerLevelQualifiers() != 0U)
+    {
         result += " levels-" + std::to_string(static_cast<unsigned>(syntax->pointerLevelQualifiers()));
-    if (syntax->isPackExpansion()) result += "...";
+    }
+    if (syntax->isPackExpansion())
+    {
+        result += "...";
+    }
     for (const ast::TypeModifierSyntax& modifier : syntax->modifiers())
     {
         switch (modifier.kind)
         {
-            case ast::TypeModifierSyntaxKind::Pointer: result.push_back('*'); break;
-            case ast::TypeModifierSyntaxKind::DynamicArray: result += "[]"; break;
-            case ast::TypeModifierSyntaxKind::RangeArray:
-                result.push_back('[');
-                if (modifier.arrayRank > 1) result.append(modifier.arrayRank - 1, ',');
-                result.push_back(']');
-                break;
-            case ast::TypeModifierSyntaxKind::FlexibleArray: result += "[*]"; break;
-            case ast::TypeModifierSyntaxKind::IncompleteArray: result += "[?]"; break;
-            case ast::TypeModifierSyntaxKind::Array:
-                result += "[" + genericExpressionPattern(modifier.arrayCount) + "]";
-                break;
+        case ast::TypeModifierSyntaxKind::Pointer:
+            result.push_back('*');
+            break;
+        case ast::TypeModifierSyntaxKind::DynamicArray:
+            result += "[]";
+            break;
+        case ast::TypeModifierSyntaxKind::RangeArray:
+            result.push_back('[');
+            if (modifier.arrayRank > 1)
+            {
+                result.append(modifier.arrayRank - 1, ',');
+            }
+            result.push_back(']');
+            break;
+        case ast::TypeModifierSyntaxKind::FlexibleArray:
+            result += "[*]";
+            break;
+        case ast::TypeModifierSyntaxKind::IncompleteArray:
+            result += "[?]";
+            break;
+        case ast::TypeModifierSyntaxKind::Array:
+            result += "[" + genericExpressionPattern(modifier.arrayCount) + "]";
+            break;
         }
     }
     return result;
 }
 
-std::string methodSpecializationFamilyKey(
-    const GenericTemplateRecord& record,
-    const ast::AstNode* syntax)
+std::string methodSpecializationFamilyKey(const GenericTemplateRecord& record, const ast::AstNode* syntax)
 {
     std::string key = record.canonicalKey;
-    key += syntax != nullptr && syntax->hasModifier(lexer::TokenKind::KwStatic)
-        ? "|static(" : "|instance(";
+    key += syntax != nullptr && syntax->hasModifier(lexer::TokenKind::KwStatic) ? "|static(" : "|instance(";
     if (syntax != nullptr)
     {
         bool first = true;
         for (const ast::AstNode* child : syntax->children())
         {
             if (child == nullptr || child->kind() != ast::AstNodeKind::ParameterDeclaration)
+            {
                 continue;
-            if (!first) key.push_back(',');
+            }
+            if (!first)
+            {
+                key.push_back(',');
+            }
             first = false;
             key += child->auxiliaryText();
             key.push_back(':');
             key += genericTypePattern(child->typeSyntax(), record.parameters);
         }
-        if (syntax->isVariadic()) key += ",...";
+        if (syntax->isVariadic())
+        {
+            key += ",...";
+        }
     }
     key.push_back(')');
     return key;
@@ -167,29 +207,39 @@ std::string methodSpecializationFamilyKey(
 bool genericArityAccepts(const GenericTemplateRecord& record, std::size_t arity) noexcept
 {
     if (const auto pack = trailingPackIndex(record); pack.has_value())
+    {
         return arity >= *pack;
+    }
     return arity == record.parameters.size();
 }
 
 std::string genericAritySpelling(const GenericTemplateRecord& record)
 {
     if (const auto pack = trailingPackIndex(record); pack.has_value())
+    {
         return std::to_string(*pack) + "+pack";
+    }
     return std::to_string(record.parameters.size());
 }
-}
+} // namespace nativesharp::frontend::internal
+
 namespace nativesharp::frontend
 {
 const char* genericTemplateKindName(GenericTemplateKind kind) noexcept
 {
     switch (kind)
     {
-        case GenericTemplateKind::Class: return "class";
-        case GenericTemplateKind::Struct: return "struct";
-        case GenericTemplateKind::Delegate: return "delegate";
-        case GenericTemplateKind::Method: return "method";
-        case GenericTemplateKind::Interface: return "interface";
+    case GenericTemplateKind::Class:
+        return "class";
+    case GenericTemplateKind::Struct:
+        return "struct";
+    case GenericTemplateKind::Delegate:
+        return "delegate";
+    case GenericTemplateKind::Method:
+        return "method";
+    case GenericTemplateKind::Interface:
+        return "interface";
     }
     return "generic";
 }
-}
+} // namespace nativesharp::frontend

@@ -14,4 +14,4 @@ enum LLVMTypeKind : int
     LLVMArrayTypeKind = 11,
     LLVMVectorTypeKind = 13
 };
-}
+} // namespace nativesharp::llvm_api

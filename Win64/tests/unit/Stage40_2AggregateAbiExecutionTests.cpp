@@ -67,10 +67,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool commandAvailable(std::string_view command)
@@ -84,16 +83,24 @@ bool commandAvailable(std::string_view command)
 
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
 int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
 {
-    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >/dev/null 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1";
     const int raw = std::system(command.c_str());
 #ifdef WIFEXITED
     return WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
@@ -102,25 +109,24 @@ int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
 #endif
 }
 
-void compileAndRun(
-    TestContext& tests,
-    const std::filesystem::path& directory,
-    std::string_view optimizationFlag,
-    std::string_view label,
-    int expected)
+void compileAndRun(TestContext& tests, const std::filesystem::path& directory, std::string_view optimizationFlag,
+                   std::string_view label, int expected)
 {
     const std::string projectText = (directory / (directory.filename().string() + ".nsproj")).string();
     const auto exePath = directory / (std::string(optimizationFlag.substr(1)) + ".exe");
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, optimizationFlag, "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, optimizationFlag, "-o",
+                                                  exeText};
 
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode result = driver.run(args, out, err);
     tests.expect(result == ExitCode::Success, std::string(label) + ": compiles (" + err.str() + ")");
-    if (result != ExitCode::Success) return;
+    if (result != ExitCode::Success)
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
@@ -129,18 +135,12 @@ void compileAndRun(
         return;
     }
     const int observed = runUnderWine(wine, exePath);
-    tests.expect(
-        observed == expected,
-        std::string(label) + ": observed " + std::to_string(observed) + ", expected " +
-            std::to_string(expected));
+    tests.expect(observed == expected, std::string(label) + ": observed " + std::to_string(observed) + ", expected " +
+                                           std::to_string(expected));
 }
 
-void run(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    int expected)
+void run(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view source,
+         int expected)
 {
     const auto directory = root / std::string(name);
     writeProject(directory, name);
@@ -173,7 +173,8 @@ namespace proj {
         public static int Main() { B1 x = Make(); return Get(x); }
     }
 }
-)NS", 9);
+)NS",
+        9);
 }
 
 void testEightByteStructParamReturn(TestContext& tests, const std::filesystem::path& root)
@@ -188,7 +189,8 @@ namespace proj {
         public static int Main() { V2 x = Make(); return (int)Sum(x); }
     }
 }
-)NS", 4);
+)NS",
+        4);
 }
 
 // --- indirect aggregates as first-class values ------------------------------------------------
@@ -207,7 +209,8 @@ void testBigLocalAndCopy(TestContext& tests, const std::filesystem::path& root)
         }
     }
 }
-)NS", 2);
+)NS",
+        2);
 }
 
 void testNestedAndOddSizedLocals(TestContext& tests, const std::filesystem::path& root)
@@ -226,7 +229,8 @@ namespace proj {
         }
     }
 }
-)NS", 10);
+)NS",
+        10);
 }
 
 void testStaticParamAndSretReturn(TestContext& tests, const std::filesystem::path& root)
@@ -238,7 +242,8 @@ void testStaticParamAndSretReturn(TestContext& tests, const std::filesystem::pat
         public static int Main() { M4 i = Make(1); return (int)Trace(i); }
     }
 }
-)NS", 4);
+)NS",
+        4);
 }
 
 void testCalleeCopyIsIsolated(TestContext& tests, const std::filesystem::path& root)
@@ -251,7 +256,8 @@ void testCalleeCopyIsIsolated(TestContext& tests, const std::filesystem::path& r
         public static int Main() { M4 x; x.a = 3; Clobber(x); return (int)x.a; }
     }
 }
-)NS", 3);
+)NS",
+        3);
 }
 
 void testChainRepassCopiesAgain(TestContext& tests, const std::filesystem::path& root)
@@ -266,7 +272,8 @@ void testChainRepassCopiesAgain(TestContext& tests, const std::filesystem::path&
         public static int Main() { M4 x; x.a = 4; float r = Outer(x); return (int)r; }
     }
 }
-)NS", 5);
+)NS",
+        5);
 }
 
 void testInstanceMethodSretAfterThis(TestContext& tests, const std::filesystem::path& root)
@@ -285,7 +292,8 @@ void testInstanceMethodSretAfterThis(TestContext& tests, const std::filesystem::
         }
     }
 }
-)NS", 4);
+)NS",
+        4);
 }
 
 void testVirtualDispatchWithSret(TestContext& tests, const std::filesystem::path& root)
@@ -299,7 +307,8 @@ void testVirtualDispatchWithSret(TestContext& tests, const std::filesystem::path
         public static int Main() { raii Base b = new Derived(); M4 r = b.Make(); return (int)r.a; }
     }
 }
-)NS", 6);
+)NS",
+        6);
 }
 
 void testInterfaceDispatchBothDirections(TestContext& tests, const std::filesystem::path& root)
@@ -317,7 +326,8 @@ void testInterfaceDispatchBothDirections(TestContext& tests, const std::filesyst
         public static int Main() { raii Impl i = new Impl(); return (int)Use(i); }
     }
 }
-)NS", 9);
+)NS",
+        9);
 }
 
 void testOddSizedParamAndReturn(TestContext& tests, const std::filesystem::path& root)
@@ -337,7 +347,8 @@ namespace proj {
         }
     }
 }
-)NS", 12);
+)NS",
+        12);
 }
 
 void testCallInLoopDoesNotGrowStack(TestContext& tests, const std::filesystem::path& root)
@@ -354,15 +365,16 @@ void testCallInLoopDoesNotGrowStack(TestContext& tests, const std::filesystem::p
         }
     }
 }
-)NS", 8);
+)NS",
+        8);
 }
 
 void testSretThroughTryFinally(TestContext& tests, const std::filesystem::path& root)
 {
     // The EH return-spill path and the sret path compose: the spill slot holds the [N x i8]
     // value and the final return stores it through the sret pointer.
-    run(tests, root, "SretThroughTryFinally", std::string("namespace proj {\n") +
-        "    namespace NativeSharp.Core { }\n" + std::string(kM4) + R"NS(
+    run(tests, root, "SretThroughTryFinally",
+        std::string("namespace proj {\n") + "    namespace NativeSharp.Core { }\n" + std::string(kM4) + R"NS(
     class Program {
         public static M4 Make() {
             M4 v; v.a = 7;
@@ -372,7 +384,8 @@ void testSretThroughTryFinally(TestContext& tests, const std::filesystem::path& 
         public static int Main() { M4 r = Make(); return (int)r.a; }
     }
 }
-)NS", 7);
+)NS",
+        7);
 }
 
 void testBigStructOwnInstanceMethod(TestContext& tests, const std::filesystem::path& root)
@@ -391,7 +404,8 @@ namespace proj {
         public static int Main() { Big v; v.a = 5; return (int)v.Head(); }
     }
 }
-)NS", 5);
+)NS",
+        5);
 }
 
 void testGenericsCloseOverBigStruct(TestContext& tests, const std::filesystem::path& root)
@@ -413,7 +427,8 @@ void testGenericsCloseOverBigStruct(TestContext& tests, const std::filesystem::p
         }
     }
 }
-)NS", 4);
+)NS",
+        4);
 }
 
 void testDelegateWithBigParamAndReturn(TestContext& tests, const std::filesystem::path& root)
@@ -434,15 +449,15 @@ void testDelegateWithBigParamAndReturn(TestContext& tests, const std::filesystem
         }
     }
 }
-)NS", 10);
+)NS",
+        10);
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const auto root =
-        std::filesystem::temp_directory_path() / "nativesharp_stage40_2_aggregate_abi_tests";
+    const auto root = std::filesystem::temp_directory_path() / "nativesharp_stage40_2_aggregate_abi_tests";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);

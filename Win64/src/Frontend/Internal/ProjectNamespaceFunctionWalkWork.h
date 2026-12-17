@@ -18,4 +18,4 @@ struct WalkWork
     std::size_t namespaceIndex;
     std::size_t environmentIndex;
 };
-}
+} // namespace nativesharp::frontend::internal

@@ -49,14 +49,6 @@ using method_body_detail::Stage37ConstantKind;
 using method_body_detail::Stage37ConstantValue;
 using method_body_detail::writeMethodBodyTrace;
 
-
-
-
-
-
-
-
-
 std::span<const MethodScope> ProjectMethodBodyModel::scopes() const noexcept
 {
     return scopes_;
@@ -87,12 +79,10 @@ bool ProjectMethodBodyModel::fnOnceCreationCandidateLimitReached() const noexcep
     return fnOnceCreationCandidateLimitReached_;
 }
 
-const MethodNameBinding* ProjectMethodBodyModel::nameBinding(
-    const ast::AstNode* syntax,
-    std::size_t callableOrdinal) const noexcept
+const MethodNameBinding* ProjectMethodBodyModel::nameBinding(const ast::AstNode* syntax,
+                                                             std::size_t callableOrdinal) const noexcept
 {
-    const std::optional<std::size_t> bindingOrdinal =
-        nameBindingIndex_.latest(syntax, callableOrdinal);
+    const std::optional<std::size_t> bindingOrdinal = nameBindingIndex_.latest(syntax, callableOrdinal);
     if (!bindingOrdinal.has_value() || *bindingOrdinal >= nameBindings_.size())
     {
         return nullptr;
@@ -115,12 +105,10 @@ std::span<const ProjectConstructionSite> ProjectMethodBodyModel::constructionSit
     return constructionSites_;
 }
 
-const MethodExpressionTypeBinding* ProjectMethodBodyModel::expressionTypeBinding(
-    const ast::AstNode* syntax,
-    std::size_t callableOrdinal) const noexcept
+const MethodExpressionTypeBinding*
+ProjectMethodBodyModel::expressionTypeBinding(const ast::AstNode* syntax, std::size_t callableOrdinal) const noexcept
 {
-    const std::optional<std::size_t> bindingOrdinal =
-        expressionTypeBindingIndex_.latest(syntax, callableOrdinal);
+    const std::optional<std::size_t> bindingOrdinal = expressionTypeBindingIndex_.latest(syntax, callableOrdinal);
     if (!bindingOrdinal.has_value() || *bindingOrdinal >= expressionTypes_.size())
     {
         return nullptr;
@@ -128,49 +116,42 @@ const MethodExpressionTypeBinding* ProjectMethodBodyModel::expressionTypeBinding
     return &expressionTypes_[*bindingOrdinal];
 }
 
-const MethodAggregateInitializerBinding* ProjectMethodBodyModel::aggregateInitializerBinding(
-    const ast::AstNode* syntax) const noexcept
+const MethodAggregateInitializerBinding*
+ProjectMethodBodyModel::aggregateInitializerBinding(const ast::AstNode* syntax) const noexcept
 {
     const auto found = aggregateInitializerBindingBySyntax_.find(syntax);
-    return found == aggregateInitializerBindingBySyntax_.end()
-        ? nullptr : &aggregateInitializerBindings_[found->second];
+    return found == aggregateInitializerBindingBySyntax_.end() ? nullptr
+                                                               : &aggregateInitializerBindings_[found->second];
 }
 
-const MethodDeconstructionBinding* ProjectMethodBodyModel::deconstructionBinding(
-    const ast::AstNode* syntax) const noexcept
+const MethodDeconstructionBinding*
+ProjectMethodBodyModel::deconstructionBinding(const ast::AstNode* syntax) const noexcept
 {
     const auto found = deconstructionBindingBySyntax_.find(syntax);
-    return found == deconstructionBindingBySyntax_.end()
-        ? nullptr : &deconstructionBindings_[found->second];
+    return found == deconstructionBindingBySyntax_.end() ? nullptr : &deconstructionBindings_[found->second];
 }
 
-const MethodMatchExpressionBinding* ProjectMethodBodyModel::matchExpressionBinding(
-    const ast::AstNode* syntax) const noexcept
+const MethodMatchExpressionBinding*
+ProjectMethodBodyModel::matchExpressionBinding(const ast::AstNode* syntax) const noexcept
 {
     const auto found = matchExpressionBindingBySyntax_.find(syntax);
-    return found == matchExpressionBindingBySyntax_.end()
-        ? nullptr : &matchExpressionBindings_[found->second];
+    return found == matchExpressionBindingBySyntax_.end() ? nullptr : &matchExpressionBindings_[found->second];
 }
 
-const MethodLoopExpressionBinding* ProjectMethodBodyModel::loopExpressionBinding(
-    const ast::AstNode* syntax) const noexcept
+const MethodLoopExpressionBinding*
+ProjectMethodBodyModel::loopExpressionBinding(const ast::AstNode* syntax) const noexcept
 {
     const auto found = loopExpressionBindingBySyntax_.find(syntax);
-    return found == loopExpressionBindingBySyntax_.end()
-        ? nullptr : &loopExpressionBindings_[found->second];
+    return found == loopExpressionBindingBySyntax_.end() ? nullptr : &loopExpressionBindings_[found->second];
 }
 
-const MethodLoopBreakBinding* ProjectMethodBodyModel::loopBreakBinding(
-    const ast::AstNode* syntax) const noexcept
+const MethodLoopBreakBinding* ProjectMethodBodyModel::loopBreakBinding(const ast::AstNode* syntax) const noexcept
 {
     const auto found = loopBreakBindingBySyntax_.find(syntax);
-    return found == loopBreakBindingBySyntax_.end()
-        ? nullptr : &loopBreakBindings_[found->second];
+    return found == loopBreakBindingBySyntax_.end() ? nullptr : &loopBreakBindings_[found->second];
 }
 
-
-const std::string* ProjectMethodBodyModel::staticInterpolationValue(
-    const ast::AstNode* syntax) const noexcept
+const std::string* ProjectMethodBodyModel::staticInterpolationValue(const ast::AstNode* syntax) const noexcept
 {
     const auto found = staticInterpolationValues_.find(syntax);
     return found == staticInterpolationValues_.end() ? nullptr : &found->second;
@@ -186,16 +167,14 @@ std::span<const MethodCoreBinding> ProjectMethodBodyModel::coreBindings() const 
     return coreBindings_;
 }
 
-const MethodVariableArrayIndexBinding* ProjectMethodBodyModel::variableArrayIndexBinding(
-    const ast::AstNode* syntax) const noexcept
+const MethodVariableArrayIndexBinding*
+ProjectMethodBodyModel::variableArrayIndexBinding(const ast::AstNode* syntax) const noexcept
 {
-    const auto found = std::find_if(
-        variableArrayIndexBindings_.begin(),
-        variableArrayIndexBindings_.end(),
-        [&](const MethodVariableArrayIndexBinding& binding)
-        {
-            return binding.syntax == syntax;
-        });
+    const auto found = std::find_if(variableArrayIndexBindings_.begin(), variableArrayIndexBindings_.end(),
+                                    [&](const MethodVariableArrayIndexBinding& binding)
+                                    {
+                                        return binding.syntax == syntax;
+                                    });
     return found == variableArrayIndexBindings_.end() ? nullptr : &*found;
 }
 
@@ -269,20 +248,17 @@ std::span<const MethodEventBinding> ProjectMethodBodyModel::eventBindings() cons
     return eventBindings_;
 }
 
-std::span<const MethodOptionalCarrierBinding>
-ProjectMethodBodyModel::optionalCarrierBindings() const noexcept
+std::span<const MethodOptionalCarrierBinding> ProjectMethodBodyModel::optionalCarrierBindings() const noexcept
 {
     return optionalCarrierBindings_;
 }
 
-std::span<const MethodResultPropagationBinding>
-ProjectMethodBodyModel::resultPropagationBindings() const noexcept
+std::span<const MethodResultPropagationBinding> ProjectMethodBodyModel::resultPropagationBindings() const noexcept
 {
     return resultPropagationBindings_;
 }
 
-std::span<const MethodRangeSliceBinding>
-ProjectMethodBodyModel::rangeSliceBindings() const noexcept
+std::span<const MethodRangeSliceBinding> ProjectMethodBodyModel::rangeSliceBindings() const noexcept
 {
     return rangeSliceBindings_;
 }
@@ -292,12 +268,10 @@ std::span<const MethodCallBinding> ProjectMethodBodyModel::calls() const noexcep
     return calls_;
 }
 
-const MethodCallBinding* ProjectMethodBodyModel::callBinding(
-    const ast::AstNode* syntax,
-    std::size_t callableOrdinal) const noexcept
+const MethodCallBinding* ProjectMethodBodyModel::callBinding(const ast::AstNode* syntax,
+                                                             std::size_t callableOrdinal) const noexcept
 {
-    const std::optional<std::size_t> bindingOrdinal =
-        callBindingIndex_.latest(syntax, callableOrdinal);
+    const std::optional<std::size_t> bindingOrdinal = callBindingIndex_.latest(syntax, callableOrdinal);
     if (!bindingOrdinal.has_value() || *bindingOrdinal >= calls_.size())
     {
         return nullptr;
@@ -305,18 +279,16 @@ const MethodCallBinding* ProjectMethodBodyModel::callBinding(
     return &calls_[*bindingOrdinal];
 }
 
-std::span<const NamespaceFunctionCallBinding>
-ProjectMethodBodyModel::namespaceFunctionCalls() const noexcept
+std::span<const NamespaceFunctionCallBinding> ProjectMethodBodyModel::namespaceFunctionCalls() const noexcept
 {
     return namespaceFunctionCalls_;
 }
 
-const NamespaceFunctionCallBinding* ProjectMethodBodyModel::namespaceFunctionCall(
-    const ast::AstNode* syntax) const noexcept
+const NamespaceFunctionCallBinding*
+ProjectMethodBodyModel::namespaceFunctionCall(const ast::AstNode* syntax) const noexcept
 {
     const auto found = namespaceFunctionCallBySyntax_.find(syntax);
-    return found == namespaceFunctionCallBySyntax_.end()
-        ? nullptr : &namespaceFunctionCalls_[found->second];
+    return found == namespaceFunctionCallBySyntax_.end() ? nullptr : &namespaceFunctionCalls_[found->second];
 }
 
 bool ProjectMethodBodyModel::callableBodyAnalyzed(std::size_t memberOrdinal) const noexcept
@@ -329,79 +301,74 @@ bool ProjectMethodBodyModel::verifiedNoEscapeOutImplementation(std::size_t membe
     return verifiedNoEscapeOutImplementations_.contains(memberOrdinal);
 }
 
-bool ProjectMethodBodyModel::namespaceFunctionBodyAnalyzed(
-    std::size_t functionOrdinal) const noexcept
+bool ProjectMethodBodyModel::namespaceFunctionBodyAnalyzed(std::size_t functionOrdinal) const noexcept
 {
     return analyzedCallableMembers_.contains(namespaceCallableBase_ + functionOrdinal);
 }
 
-std::span<const language::EscapeClass> ProjectMethodBodyModel::parameterEscapeSummary(
-    std::size_t callableOrdinal) const noexcept
+std::span<const language::EscapeClass>
+ProjectMethodBodyModel::parameterEscapeSummary(std::size_t callableOrdinal) const noexcept
 {
     static const std::vector<language::EscapeClass> empty;
     return callableOrdinal < parameterEscapeSummaries_.size()
-        ? std::span<const language::EscapeClass>(parameterEscapeSummaries_[callableOrdinal])
-        : std::span<const language::EscapeClass>(empty);
+               ? std::span<const language::EscapeClass>(parameterEscapeSummaries_[callableOrdinal])
+               : std::span<const language::EscapeClass>(empty);
 }
 
-std::span<const std::vector<std::size_t>> ProjectMethodBodyModel::pointerOutputObjectOrigins(
-    std::size_t callableOrdinal) const noexcept
+std::span<const std::vector<std::size_t>>
+ProjectMethodBodyModel::pointerOutputObjectOrigins(std::size_t callableOrdinal) const noexcept
 {
     return callableOrdinal < pointerOutputObjectOrigins_.size()
-        ? std::span<const std::vector<std::size_t>>(pointerOutputObjectOrigins_[callableOrdinal])
-        : std::span<const std::vector<std::size_t>>{};
+               ? std::span<const std::vector<std::size_t>>(pointerOutputObjectOrigins_[callableOrdinal])
+               : std::span<const std::vector<std::size_t>>{};
 }
 
 std::span<const MethodDirectArrayReferenceWrite>
 ProjectMethodBodyModel::directArrayReferenceWrites(std::size_t callableOrdinal) const noexcept
 {
     return callableOrdinal < directArrayReferenceWrites_.size()
-        ? std::span<const MethodDirectArrayReferenceWrite>(directArrayReferenceWrites_[callableOrdinal])
-        : std::span<const MethodDirectArrayReferenceWrite>{};
+               ? std::span<const MethodDirectArrayReferenceWrite>(directArrayReferenceWrites_[callableOrdinal])
+               : std::span<const MethodDirectArrayReferenceWrite>{};
 }
 
 std::span<const MethodDirectArrayReferenceWrite>
 ProjectMethodBodyModel::arrayReferenceWriteSummary(std::size_t callableOrdinal) const noexcept
 {
     return callableOrdinal < arrayReferenceWriteSummaries_.size()
-        ? std::span<const MethodDirectArrayReferenceWrite>(arrayReferenceWriteSummaries_[callableOrdinal])
-        : std::span<const MethodDirectArrayReferenceWrite>{};
+               ? std::span<const MethodDirectArrayReferenceWrite>(arrayReferenceWriteSummaries_[callableOrdinal])
+               : std::span<const MethodDirectArrayReferenceWrite>{};
 }
 
 bool ProjectMethodBodyModel::arrayReferenceWritesUnknown(std::size_t callableOrdinal) const noexcept
 {
-    return callableOrdinal >= arrayReferenceWritesUnknown_.size() ||
-        arrayReferenceWritesUnknown_[callableOrdinal];
+    return callableOrdinal >= arrayReferenceWritesUnknown_.size() || arrayReferenceWritesUnknown_[callableOrdinal];
 }
 
-ArrayReferenceOwnedEffect ProjectMethodBodyModel::arrayReferenceOwnedEffect(
-    std::size_t callableOrdinal, std::size_t parameterOrdinal) const noexcept
+ArrayReferenceOwnedEffect ProjectMethodBodyModel::arrayReferenceOwnedEffect(std::size_t callableOrdinal,
+                                                                            std::size_t parameterOrdinal) const noexcept
 {
     return callableOrdinal < arrayReferenceOwnedEffects_.size() &&
-            parameterOrdinal < arrayReferenceOwnedEffects_[callableOrdinal].size()
-        ? arrayReferenceOwnedEffects_[callableOrdinal][parameterOrdinal]
-        : ArrayReferenceOwnedEffect::Unknown;
+                   parameterOrdinal < arrayReferenceOwnedEffects_[callableOrdinal].size()
+               ? arrayReferenceOwnedEffects_[callableOrdinal][parameterOrdinal]
+               : ArrayReferenceOwnedEffect::Unknown;
 }
 
-bool ProjectMethodBodyModel::arrayReferenceHasOnlyModeledPublication(
-    std::size_t callableOrdinal) const noexcept
+bool ProjectMethodBodyModel::arrayReferenceHasOnlyModeledPublication(std::size_t callableOrdinal) const noexcept
 {
     return callableOrdinal < arrayReferenceOnlyModeledPublication_.size() &&
-        arrayReferenceOnlyModeledPublication_[callableOrdinal];
+           arrayReferenceOnlyModeledPublication_[callableOrdinal];
 }
 
-bool ProjectMethodBodyModel::arrayReferencePrivateDefaultConstruction(
-    std::size_t typeOrdinal) const noexcept
+bool ProjectMethodBodyModel::arrayReferencePrivateDefaultConstruction(std::size_t typeOrdinal) const noexcept
 {
     return typeOrdinal < arrayReferencePrivateDefaultConstruction_.size() &&
-        arrayReferencePrivateDefaultConstruction_[typeOrdinal];
+           arrayReferencePrivateDefaultConstruction_[typeOrdinal];
 }
 
-bool ProjectMethodBodyModel::arrayReferenceLinearPublicationCoverage(
-    std::size_t callableOrdinal) const noexcept
+bool ProjectMethodBodyModel::arrayReferenceLinearPublicationCoverage(std::size_t callableOrdinal) const noexcept
 {
     return callableOrdinal < arrayReferenceLinearPublicationCoverage_.size() &&
-        arrayReferenceLinearPublicationCoverage_[callableOrdinal];
+           arrayReferenceLinearPublicationCoverage_[callableOrdinal];
 }
 
 std::span<const ArrayReferenceReplayObservation>
@@ -410,26 +377,22 @@ ProjectMethodBodyModel::arrayReferenceReplayObservations() const noexcept
     return arrayReferenceReplayObservations_;
 }
 
-std::span<const ArrayReferenceForObservation>
-ProjectMethodBodyModel::arrayReferenceForObservations() const noexcept
+std::span<const ArrayReferenceForObservation> ProjectMethodBodyModel::arrayReferenceForObservations() const noexcept
 {
     return arrayReferenceForObservations_;
 }
 
-const ProjectOwnershipFlowStatistics&
-ProjectMethodBodyModel::ownershipFlowStatistics() const noexcept
+const ProjectOwnershipFlowStatistics& ProjectMethodBodyModel::ownershipFlowStatistics() const noexcept
 {
     return ownershipFlowStatistics_;
 }
 
-const ProjectEscapePropagationStatistics&
-ProjectMethodBodyModel::escapePropagationStatistics() const noexcept
+const ProjectEscapePropagationStatistics& ProjectMethodBodyModel::escapePropagationStatistics() const noexcept
 {
     return escapePropagationStatistics_;
 }
 
-const ProjectCallableAnalysisStatistics&
-ProjectMethodBodyModel::callableAnalysisStatistics() const noexcept
+const ProjectCallableAnalysisStatistics& ProjectMethodBodyModel::callableAnalysisStatistics() const noexcept
 {
     return callableAnalysisStatistics_;
 }
@@ -439,7 +402,4 @@ bool ProjectMethodBodyModel::isBuilt() const noexcept
     return built_;
 }
 
-
-
-
-}
+} // namespace nativesharp::frontend

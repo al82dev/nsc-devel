@@ -22,4 +22,4 @@ struct ProjectOopMirDispatchTable::DestructionStep final
     //     / El destructor de un campo record C++ no trivial, llamado con la direccion del campo.
     std::string cppFieldDestructorCalleeName;
 };
-}
+} // namespace nativesharp::frontend

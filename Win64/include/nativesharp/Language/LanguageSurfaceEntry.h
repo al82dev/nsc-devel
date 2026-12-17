@@ -14,4 +14,4 @@ struct LanguageSurfaceEntry final
     LanguageDisposition disposition;
     std::string_view rationale;
 };
-}
+} // namespace nativesharp::language

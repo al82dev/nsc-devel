@@ -9,4 +9,4 @@ enum class NullAwareOperandKind
     Reference,
     StaticOptional
 };
-}
+} // namespace nativesharp::language

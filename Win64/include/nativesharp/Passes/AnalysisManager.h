@@ -23,9 +23,7 @@ class OptimizationModule;
 class AnalysisManager final
 {
 public:
-    AnalysisManager(
-        OptimizationModule& module,
-        OptimizationArena& arena);
+    AnalysisManager(OptimizationModule& module, OptimizationArena& arena);
 
     const cfg::CfgModule* ensureCfg();
     const dominance::DominanceModule* ensureDominance();
@@ -47,4 +45,4 @@ private:
     std::size_t dominanceBuildCount_ = 0;
     std::string error_;
 };
-}
+} // namespace nativesharp::passes

@@ -43,8 +43,8 @@ int main()
     known.emplace(right, ConstantValue::signedInteger(1));
     const auto wrapped = ConstantFolder::fold(add, known);
     tests.expect(wrapped.has_value() && wrapped->kind() == nativesharp::sema::ConstantKind::SignedInteger &&
-            wrapped->signedInteger() == std::numeric_limits<std::int32_t>::min(),
-        "signed int constant folding follows NativeSharp modulo-2^32 wrap semantics");
+                     wrapped->signedInteger() == std::numeric_limits<std::int32_t>::min(),
+                 "signed int constant folding follows NativeSharp modulo-2^32 wrap semantics");
 
     auto* uleft = arena.makeValue(uintType);
     auto* uright = arena.makeValue(uintType);
@@ -58,7 +58,7 @@ int main()
     known.emplace(uright, ConstantValue::unsignedInteger(1));
     const auto unsignedWrapped = ConstantFolder::fold(uadd, known);
     tests.expect(unsignedWrapped.has_value() && unsignedWrapped->unsignedInteger() == 0,
-        "unsigned int constant folding wraps modulo 2^32");
+                 "unsigned int constant folding wraps modulo 2^32");
 
     auto* minValue = arena.makeValue(intType);
     auto* minusOne = arena.makeValue(intType);
@@ -71,7 +71,7 @@ int main()
     known.emplace(minValue, ConstantValue::signedInteger(std::numeric_limits<std::int32_t>::min()));
     known.emplace(minusOne, ConstantValue::signedInteger(-1));
     tests.expect(!ConstantFolder::fold(divide, known).has_value(),
-        "constant folder refuses signed MIN/-1 because NativeSharp requires a runtime trap");
+                 "constant folder refuses signed MIN/-1 because NativeSharp requires a runtime trap");
 
     auto* one = arena.makeValue(intType);
     auto* zero = arena.makeValue(intType);
@@ -84,7 +84,7 @@ int main()
     known.emplace(one, ConstantValue::signedInteger(1));
     known.emplace(zero, ConstantValue::signedInteger(0));
     tests.expect(!ConstantFolder::fold(divideZero, known).has_value(),
-        "constant folder refuses integer divide-by-zero instead of erasing defined trap semantics");
+                 "constant folder refuses integer divide-by-zero instead of erasing defined trap semantics");
 
     auto* shiftValue = arena.makeValue(intType);
     auto* shiftCount = arena.makeValue(intType);
@@ -97,7 +97,7 @@ int main()
     known.emplace(shiftValue, ConstantValue::signedInteger(1));
     known.emplace(shiftCount, ConstantValue::signedInteger(32));
     tests.expect(!ConstantFolder::fold(shift, known).has_value(),
-        "constant folder refuses invalid shift count that must trap");
+                 "constant folder refuses invalid shift count that must trap");
 
     auto* floating = arena.makeValue(doubleType);
     auto* converted = arena.makeValue(intType);
@@ -107,10 +107,10 @@ int main()
     known.clear();
     known.emplace(floating, ConstantValue::floating(std::numeric_limits<double>::infinity()));
     tests.expect(!ConstantFolder::fold(convert, known).has_value(),
-        "constant folder refuses non-finite floating-to-integer conversion that must trap");
+                 "constant folder refuses non-finite floating-to-integer conversion that must trap");
 
     tests.expect(!ConstantFolder::equal(ConstantValue::floating(0.0), ConstantValue::floating(-0.0)),
-        "floating constant equality preserves +0 and -0 bit-pattern distinction");
+                 "floating constant equality preserves +0 and -0 bit-pattern distinction");
 
     return tests.result();
 }

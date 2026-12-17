@@ -16,20 +16,13 @@ struct ExecutableMigrationGuide final
     std::vector<ExecutableMigrationChapter> chapters;
 };
 
-ExecutableMigrationGuide buildExecutableMigrationGuide(
-    const MigrationAnalysis& analysis,
-    std::string_view source);
+ExecutableMigrationGuide buildExecutableMigrationGuide(const MigrationAnalysis& analysis, std::string_view source);
 
-bool validateExecutableMigrationGuide(
-    const ExecutableMigrationGuide& guide,
-    std::string& error);
+bool validateExecutableMigrationGuide(const ExecutableMigrationGuide& guide, std::string& error);
 
-std::string renderExecutableMigrationGuide(
-    const ExecutableMigrationGuide& guide);
+std::string renderExecutableMigrationGuide(const ExecutableMigrationGuide& guide);
 
-bool writeExecutableMigrationGuide(
-    const std::filesystem::path& sourcePath,
-    const std::filesystem::path& destinationPath,
-    ExecutableMigrationGuide& guide,
-    std::string& error);
-}
+bool writeExecutableMigrationGuide(const std::filesystem::path& sourcePath,
+                                   const std::filesystem::path& destinationPath, ExecutableMigrationGuide& guide,
+                                   std::string& error);
+} // namespace nativesharp::driver

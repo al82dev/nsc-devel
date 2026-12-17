@@ -118,23 +118,22 @@ bool hasOpcode(const SsaFunction* function, MirOpcode opcode)
     }
     return false;
 }
-}
+} // namespace
 
 int main()
 {
     using nativesharp::tests::TestContext;
     TestContext tests;
 
-    const char* source =
-        "bool Logic(bool left, bool right) { return left && right; }"
-        "int DeadTail() { return 1; int dead = 2; return dead; }"
-        "int Main() {"
-        "  int value = 0; int maybe; int addressed = 7; int* pointer = &addressed;"
-        "  if (value == 0) { value = 1; } else { value = 2; }"
-        "  while (value < 4) { value++; }"
-        "  if (Logic(true, false)) { value += *pointer; }"
-        "  return value + maybe;"
-        "}";
+    const char* source = "bool Logic(bool left, bool right) { return left && right; }"
+                         "int DeadTail() { return 1; int dead = 2; return dead; }"
+                         "int Main() {"
+                         "  int value = 0; int maybe; int addressed = 7; int* pointer = &addressed;"
+                         "  if (value == 0) { value = 1; } else { value = 2; }"
+                         "  while (value < 4) { value++; }"
+                         "  if (Logic(true, false)) { value += *pointer; }"
+                         "  return value + maybe;"
+                         "}";
 
     FrontendCompilation compilation;
     tests.expect(compile(source, compilation), "stage 15 source builds through SSA construction and verification");
@@ -145,9 +144,8 @@ int main()
 
     const SsaFunction* mainFunction = findFunction(compilation, "Main");
     tests.expect(mainFunction != nullptr, "Main has SSA function metadata");
-    tests.expect(mainFunction != nullptr && mainFunction->isPromoted(
-            mainFunction->function()->locals()[0]),
-        "ordinary scalar local is promotable");
+    tests.expect(mainFunction != nullptr && mainFunction->isPromoted(mainFunction->function()->locals()[0]),
+                 "ordinary scalar local is promotable");
 
     bool addressedPromoted = false;
     bool addressedStorageOperation = false;
@@ -167,8 +165,7 @@ int main()
                 if (instruction != nullptr && instruction->symbol() != nullptr &&
                     instruction->symbol()->name() == "addressed" &&
                     (instruction->opcode() == MirOpcode::AddressOfSymbol ||
-                     instruction->opcode() == MirOpcode::LoadSymbol ||
-                     instruction->opcode() == MirOpcode::StoreSymbol))
+                     instruction->opcode() == MirOpcode::LoadSymbol || instruction->opcode() == MirOpcode::StoreSymbol))
                 {
                     addressedStorageOperation = true;
                 }
@@ -181,12 +178,12 @@ int main()
     const MirBlock* diamondMerge = findBlock(mainFunction, "if.end");
     const MirInstruction* diamondPhi = findPhiForSymbol(diamondMerge, "value");
     tests.expect(diamondPhi != nullptr && diamondPhi->phiIncoming().size() == 2,
-        "diamond merge receives two-input PHI for promoted local");
+                 "diamond merge receives two-input PHI for promoted local");
 
     const MirBlock* loopHeader = findBlock(mainFunction, "while.cond");
     const MirInstruction* loopPhi = findPhiForSymbol(loopHeader, "value");
     tests.expect(loopPhi != nullptr && loopPhi->phiIncoming().size() >= 2,
-        "loop header receives PHI for loop-carried promoted local");
+                 "loop header receives PHI for loop-carried promoted local");
 
     bool sawMaybeUndef = false;
     if (mainFunction != nullptr)
@@ -237,11 +234,11 @@ int main()
         }
     }
     tests.expect(!parameterReceivedUndef,
-        "promoted parameters begin from param definitions rather than artificial undef seeds");
+                 "promoted parameters begin from param definitions rather than artificial undef seeds");
 
     const SsaFunction* deadFunction = findFunction(compilation, "DeadTail");
     tests.expect(deadFunction != nullptr && deadFunction->excludedUnreachableBlocks() > 0,
-        "SSA representation excludes source MIR blocks unreachable from function entry");
+                 "SSA representation excludes source MIR blocks unreachable from function entry");
 
     std::unordered_map<const nativesharp::mir::MirValue*, std::size_t> definitionCounts;
     for (const SsaFunction* function : compilation.ssaModule()->functions())
@@ -268,35 +265,25 @@ int main()
     tests.expect(allSingleDefinition, "every SSA virtual value has exactly one defining instruction");
 
     tests.expect(!hasOpcode(mainFunction, MirOpcode::Copy),
-        "test Main does not require legacy multi-definition copy after SSA lowering");
+                 "test Main does not require legacy multi-definition copy after SSA lowering");
 
     std::ostringstream dump;
     nativesharp::ssa::SsaDumper dumper;
     dumper.dump(compilation.ssaModule(), dump);
-    tests.expect(dump.str().find("ssa.module") != std::string::npos,
-        "SSA dumper identifies representation explicitly");
-    tests.expect(dump.str().find("phi @value") != std::string::npos,
-        "SSA dump exposes symbol PHI nodes");
+    tests.expect(dump.str().find("ssa.module") != std::string::npos, "SSA dumper identifies representation explicitly");
+    tests.expect(dump.str().find("phi @value") != std::string::npos, "SSA dump exposes symbol PHI nodes");
     tests.expect(dump.str().find("excluded-unreachable:") != std::string::npos,
-        "SSA dump reports unreachable MIR blocks excluded from SSA domain");
-
+                 "SSA dump reports unreachable MIR blocks excluded from SSA domain");
 
     {
         nativesharp::sema::TypeContext types;
         nativesharp::sema::Type* intType = types.builtin(nativesharp::sema::TypeKind::Int);
         nativesharp::sema::Type* boolType = types.builtin(nativesharp::sema::TypeKind::Bool);
         nativesharp::sema::Type* functionType = types.functionType(intType, {});
-        nativesharp::sema::Symbol functionSymbol(
-            nativesharp::sema::SymbolKind::Function,
-            "Irreducible",
-            functionType,
-            nullptr);
+        nativesharp::sema::Symbol functionSymbol(nativesharp::sema::SymbolKind::Function, "Irreducible", functionType,
+                                                 nullptr);
         functionSymbol.setDefined(true);
-        nativesharp::sema::Symbol localSymbol(
-            nativesharp::sema::SymbolKind::Variable,
-            "x",
-            intType,
-            nullptr);
+        nativesharp::sema::Symbol localSymbol(nativesharp::sema::SymbolKind::Variable, "x", intType, nullptr);
 
         nativesharp::mir::MirArena sourceArena;
         nativesharp::mir::MirModule* sourceModule = sourceArena.makeModule();
@@ -382,21 +369,21 @@ int main()
         nativesharp::cfg::CfgModule* cfgModule = cfgBuilder.build(sourceModule);
         nativesharp::cfg::CfgVerifier cfgVerifier;
         tests.expect(cfgModule != nullptr && cfgVerifier.verify(cfgModule),
-            "manual irreducible MIR builds a verified CFG");
+                     "manual irreducible MIR builds a verified CFG");
 
         nativesharp::dominance::DominanceArena dominanceArena;
         nativesharp::dominance::DominanceBuilder dominanceBuilder(dominanceArena);
         nativesharp::dominance::DominanceModule* dominanceModule = dominanceBuilder.build(cfgModule);
         nativesharp::dominance::DominanceVerifier dominanceVerifier;
         tests.expect(dominanceModule != nullptr && dominanceVerifier.verify(dominanceModule),
-            "manual irreducible CFG builds verified dominance information");
+                     "manual irreducible CFG builds verified dominance information");
 
         nativesharp::ssa::SsaArena ssaArena;
         nativesharp::ssa::SsaBuilder ssaBuilder(ssaArena);
         nativesharp::ssa::SsaModule* ssaModule = ssaBuilder.build(sourceModule, cfgModule, dominanceModule);
         nativesharp::ssa::SsaVerifier ssaVerifier;
         tests.expect(ssaModule != nullptr && ssaVerifier.verify(ssaModule),
-            "SSA construction works on valid irreducible CFG, not only structured source CFGs");
+                     "SSA construction works on valid irreducible CFG, not only structured source CFGs");
 
         const SsaFunction* irreducible = ssaModule == nullptr ? nullptr : ssaModule->findFunction(sourceFunction);
         std::size_t phiCount = 0;
@@ -414,8 +401,7 @@ int main()
                 }
             }
         }
-        tests.expect(phiCount >= 2,
-            "irreducible two-entry SCC requires multiple PHI placements for promoted local");
+        tests.expect(phiCount >= 2, "irreducible two-entry SCC requires multiple PHI placements for promoted local");
     }
 
     return tests.result();

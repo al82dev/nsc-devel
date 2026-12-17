@@ -10,4 +10,4 @@ enum class AnonymousMemberPromotionVisitState : std::uint8_t
     Visiting,
     Complete
 };
-}
+} // namespace nativesharp::frontend

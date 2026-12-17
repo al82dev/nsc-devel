@@ -29,8 +29,7 @@ namespace
 std::filesystem::path pathFromUtf8(const char* text)
 {
     const std::string_view bytes(text);
-    return std::filesystem::path(std::u8string(
-        reinterpret_cast<const char8_t*>(bytes.data()), bytes.size()));
+    return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(bytes.data()), bytes.size()));
 }
 
 bool isBuiltinClangVectorOperator(clang::OverloadedOperatorKind op) noexcept
@@ -54,17 +53,23 @@ bool isBuiltinClangVectorOperator(clang::OverloadedOperatorKind op) noexcept
     }
 }
 
-bool lookupVectorTypedefInContext(clang::ASTContext& astContext,
-                                  const clang::DeclContext* startContext,
+bool lookupVectorTypedefInContext(clang::ASTContext& astContext, const clang::DeclContext* startContext,
                                   const std::vector<std::string>& path)
 {
-    if (path.empty()) return false;
-    const auto resolveFrom = [&](const clang::DeclContext* dc) -> bool {
+    if (path.empty())
+    {
+        return false;
+    }
+    const auto resolveFrom = [&](const clang::DeclContext* dc) -> bool
+    {
         const clang::DeclContext* current = dc;
         for (std::size_t i = 0; i + 1 < path.size(); ++i)
         {
             const auto identIt = astContext.Idents.find(path[i]);
-            if (identIt == astContext.Idents.end()) return false;
+            if (identIt == astContext.Idents.end())
+            {
+                return false;
+            }
             const clang::DeclContext* next = nullptr;
             for (const clang::NamedDecl* decl : current->lookup(clang::DeclarationName(identIt->second)))
             {
@@ -79,17 +84,26 @@ bool lookupVectorTypedefInContext(clang::ASTContext& astContext,
                     break;
                 }
             }
-            if (!next) return false;
+            if (!next)
+            {
+                return false;
+            }
             current = next;
         }
         const auto identIt = astContext.Idents.find(path.back());
-        if (identIt == astContext.Idents.end()) return false;
+        if (identIt == astContext.Idents.end())
+        {
+            return false;
+        }
         for (const clang::NamedDecl* decl : current->lookup(clang::DeclarationName(identIt->second)))
         {
             if (const auto* td = llvm::dyn_cast<clang::TypedefNameDecl>(decl))
             {
                 const clang::QualType canonical = td->getUnderlyingType().getCanonicalType();
-                if (!canonical.isNull() && canonical->isVectorType()) return true;
+                if (!canonical.isNull() && canonical->isVectorType())
+                {
+                    return true;
+                }
             }
         }
         return false;
@@ -98,11 +112,19 @@ bool lookupVectorTypedefInContext(clang::ASTContext& astContext,
     for (const clang::DeclContext* dc = startContext; dc != nullptr; dc = dc->getParent())
     {
         const clang::DeclContext* redecl = dc->getRedeclContext();
-        if (resolveFrom(redecl)) return true;
+        if (resolveFrom(redecl))
+        {
+            return true;
+        }
         for (const clang::UsingDirectiveDecl* ud : redecl->using_directives())
         {
             if (const auto* ns = ud->getNominatedNamespace())
-                if (resolveFrom(ns)) return true;
+            {
+                if (resolveFrom(ns))
+                {
+                    return true;
+                }
+            }
         }
     }
     return false;
@@ -122,83 +144,142 @@ bool isMsvcVectorBuiltinOperatorOverload(clang::CompilerInstance* compiler, cons
 {
     if (!compiler || !compiler->getLangOpts().CPlusPlus || !compiler->hasASTContext() || !compiler->hasSema() ||
         !info.hasSourceManager() || !info.getLocation().isValid())
+    {
         return false;
-    if (!compiler->getTarget().getTriple().isWindowsMSVCEnvironment()) return false;
-    if (info.getID() != clang::diag::err_operator_overload_needs_class_or_enum) return false;
-    if (info.getNumArgs() < 1 || info.getArgKind(0) != clang::DiagnosticsEngine::ak_declarationname) return false;
+    }
+    if (!compiler->getTarget().getTriple().isWindowsMSVCEnvironment())
+    {
+        return false;
+    }
+    if (info.getID() != clang::diag::err_operator_overload_needs_class_or_enum)
+    {
+        return false;
+    }
+    if (info.getNumArgs() < 1 || info.getArgKind(0) != clang::DiagnosticsEngine::ak_declarationname)
+    {
+        return false;
+    }
     const auto declName = clang::DeclarationName::getFromOpaqueInteger(info.getRawArg(0));
-    if (!isBuiltinClangVectorOperator(declName.getCXXOverloadedOperator())) return false;
+    if (!isBuiltinClangVectorOperator(declName.getCXXOverloadedOperator()))
+    {
+        return false;
+    }
 
     const auto& sm = info.getSourceManager();
     const clang::SourceLocation spellingLoc = sm.getSpellingLoc(info.getLocation());
-    if (spellingLoc.isInvalid()) return false;
+    if (spellingLoc.isInvalid())
+    {
+        return false;
+    }
     const auto [fid, offset] = sm.getDecomposedLoc(spellingLoc);
     bool invalid = false;
     const llvm::StringRef buffer = sm.getBufferData(fid, &invalid);
-    if (invalid || offset >= buffer.size()) return false;
+    if (invalid || offset >= buffer.size())
+    {
+        return false;
+    }
 
-    clang::Lexer lexer(sm.getLocForStartOfFile(fid), compiler->getLangOpts(), buffer.data(),
-                       buffer.data() + offset, buffer.data() + buffer.size());
+    clang::Lexer lexer(sm.getLocForStartOfFile(fid), compiler->getLangOpts(), buffer.data(), buffer.data() + offset,
+                       buffer.data() + buffer.size());
     clang::Token tok;
     bool foundParen = false;
     for (unsigned step = 0; step < 16; ++step)
     {
-        if (lexer.LexFromRawLexer(tok)) break;
-        if (tok.is(clang::tok::l_paren)) { foundParen = true; break; }
-        if (tok.isOneOf(clang::tok::semi, clang::tok::l_brace, clang::tok::eof)) break;
+        if (lexer.LexFromRawLexer(tok))
+        {
+            break;
+        }
+        if (tok.is(clang::tok::l_paren))
+        {
+            foundParen = true;
+            break;
+        }
+        if (tok.isOneOf(clang::tok::semi, clang::tok::l_brace, clang::tok::eof))
+        {
+            break;
+        }
     }
-    if (!foundParen) return false;
+    if (!foundParen)
+    {
+        return false;
+    }
 
     auto& astContext = compiler->getASTContext();
     const clang::DeclContext* curContext = compiler->getSema().CurContext;
-    if (!curContext) curContext = astContext.getTranslationUnitDecl();
+    if (!curContext)
+    {
+        curContext = astContext.getTranslationUnitDecl();
+    }
 
     int parenDepth = 1;
     bool afterColonColon = false;
     std::vector<std::string> currentPath;
-    auto checkCurrentPath = [&]() -> bool {
-        if (currentPath.empty()) return false;
+    auto checkCurrentPath = [&]() -> bool
+    {
+        if (currentPath.empty())
+        {
+            return false;
+        }
         const bool ok = lookupVectorTypedefInContext(astContext, curContext, currentPath);
         currentPath.clear();
         return ok;
     };
     for (unsigned step = 0; step < 64 && parenDepth > 0; ++step)
     {
-        if (lexer.LexFromRawLexer(tok)) break;
-        if (tok.is(clang::tok::eof)) break;
+        if (lexer.LexFromRawLexer(tok))
+        {
+            break;
+        }
+        if (tok.is(clang::tok::eof))
+        {
+            break;
+        }
         if (tok.is(clang::tok::l_paren))
         {
             afterColonColon = false;
-            if (checkCurrentPath()) return true;
+            if (checkCurrentPath())
+            {
+                return true;
+            }
             ++parenDepth;
             continue;
         }
         if (tok.is(clang::tok::r_paren))
         {
             afterColonColon = false;
-            if (checkCurrentPath()) return true;
+            if (checkCurrentPath())
+            {
+                return true;
+            }
             --parenDepth;
             continue;
         }
-        if (parenDepth != 1) continue;
+        if (parenDepth != 1)
+        {
+            continue;
+        }
         if (tok.is(clang::tok::raw_identifier))
         {
             const llvm::StringRef spelling = tok.getRawIdentifier();
-            if (spelling == "const" || spelling == "volatile" || spelling == "struct" ||
-                spelling == "class" || spelling == "union" || spelling == "typename" ||
-                spelling == "unsigned" || spelling == "signed" || spelling == "long" ||
-                spelling == "short" || spelling == "int" || spelling == "float" ||
-                spelling == "double" || spelling == "char" || spelling == "void" ||
-                spelling == "bool")
+            if (spelling == "const" || spelling == "volatile" || spelling == "struct" || spelling == "class" ||
+                spelling == "union" || spelling == "typename" || spelling == "unsigned" || spelling == "signed" ||
+                spelling == "long" || spelling == "short" || spelling == "int" || spelling == "float" ||
+                spelling == "double" || spelling == "char" || spelling == "void" || spelling == "bool")
             {
                 afterColonColon = false;
-                if (checkCurrentPath()) return true;
+                if (checkCurrentPath())
+                {
+                    return true;
+                }
                 continue;
             }
             if (!currentPath.empty() && !afterColonColon)
             {
                 // A second adjacent identifier without `::` is the parameter name (`ArrayReal l`).
-                if (checkCurrentPath()) return true;
+                if (checkCurrentPath())
+                {
+                    return true;
+                }
             }
             afterColonColon = false;
             currentPath.emplace_back(spelling.data(), spelling.size());
@@ -211,14 +292,18 @@ bool isMsvcVectorBuiltinOperatorOverload(clang::CompilerInstance* compiler, cons
             continue;
         }
         afterColonColon = false;
-        if (checkCurrentPath()) return true;
+        if (checkCurrentPath())
+        {
+            return true;
+        }
     }
     return checkCurrentPath();
 }
-}
+} // namespace
 
-DiagnosticCollector::DiagnosticCollector(std::vector<CppSessionDiagnostic>& diagnostics)
-    : diagnostics_(diagnostics) {}
+DiagnosticCollector::DiagnosticCollector(std::vector<CppSessionDiagnostic>& diagnostics) : diagnostics_(diagnostics)
+{
+}
 
 void DiagnosticCollector::HandleDiagnostic(clang::DiagnosticsEngine::Level level, const clang::Diagnostic& info)
 {
@@ -227,22 +312,40 @@ void DiagnosticCollector::HandleDiagnostic(clang::DiagnosticsEngine::Level level
         if (!hasRealError_)
         {
             auto* diags = const_cast<clang::DiagnosticsEngine*>(info.getDiags());
-            if (diags && !diags->hasFatalErrorOccurred()) diags->Reset(/*soft=*/true);
+            if (diags && !diags->hasFatalErrorOccurred())
+            {
+                diags->Reset(/*soft=*/true);
+            }
         }
         return;
     }
     clang::DiagnosticConsumer::HandleDiagnostic(level, info);
-    if (level == clang::DiagnosticsEngine::Ignored) return;
+    if (level == clang::DiagnosticsEngine::Ignored)
+    {
+        return;
+    }
     if (level == clang::DiagnosticsEngine::Error || level == clang::DiagnosticsEngine::Fatal)
+    {
         hasRealError_ = true;
+    }
     CppSessionDiagnostic diagnostic;
     switch (level)
     {
-    case clang::DiagnosticsEngine::Note: diagnostic.severity = CppSessionDiagnosticSeverity::Note; break;
-    case clang::DiagnosticsEngine::Remark: diagnostic.severity = CppSessionDiagnosticSeverity::Remark; break;
-    case clang::DiagnosticsEngine::Warning: diagnostic.severity = CppSessionDiagnosticSeverity::Warning; break;
-    case clang::DiagnosticsEngine::Fatal: diagnostic.severity = CppSessionDiagnosticSeverity::Fatal; break;
-    default: diagnostic.severity = CppSessionDiagnosticSeverity::Error; break;
+    case clang::DiagnosticsEngine::Note:
+        diagnostic.severity = CppSessionDiagnosticSeverity::Note;
+        break;
+    case clang::DiagnosticsEngine::Remark:
+        diagnostic.severity = CppSessionDiagnosticSeverity::Remark;
+        break;
+    case clang::DiagnosticsEngine::Warning:
+        diagnostic.severity = CppSessionDiagnosticSeverity::Warning;
+        break;
+    case clang::DiagnosticsEngine::Fatal:
+        diagnostic.severity = CppSessionDiagnosticSeverity::Fatal;
+        break;
+    default:
+        diagnostic.severity = CppSessionDiagnosticSeverity::Error;
+        break;
     }
     llvm::SmallString<256> message;
     info.FormatDiagnostic(message);
@@ -253,27 +356,39 @@ void DiagnosticCollector::HandleDiagnostic(clang::DiagnosticsEngine::Level level
     if (level == clang::DiagnosticsEngine::Warning || level == clang::DiagnosticsEngine::Error)
     {
         const auto option = info.getDiags()->getDiagnosticIDs()->getWarningOptionForDiag(info.getID());
-        if (!option.empty()) diagnostic.message += " [-W" + option.str() + "]";
+        if (!option.empty())
+        {
+            diagnostic.message += " [-W" + option.str() + "]";
+        }
     }
     if (info.hasSourceManager())
+    {
         for (const auto& fix : info.getFixItHints())
         {
-            if (fix.RemoveRange.isInvalid()) continue;
+            if (fix.RemoveRange.isInvalid())
+            {
+                continue;
+            }
             const auto at = info.getSourceManager().getPresumedLoc(fix.RemoveRange.getBegin());
             CppSessionDiagnostic hint;
             hint.severity = CppSessionDiagnosticSeverity::Note;
             hint.message = fix.CodeToInsert.empty() ? "fix-it: remove this text"
                                                     : "fix-it: insert or replace with '" + fix.CodeToInsert + "'";
             if (at.isValid())
+            {
                 hint.location = CppSourcePoint{pathFromUtf8(at.getFilename()), at.getLine(), at.getColumn()};
+            }
             diagnostic.notes.push_back(std::move(hint));
         }
+    }
     if (info.hasSourceManager() && info.getLocation().isValid())
     {
         const auto location = info.getSourceManager().getPresumedLoc(info.getLocation());
         if (location.isValid())
-            diagnostic.location = CppSourcePoint{
-                pathFromUtf8(location.getFilename()), location.getLine(), location.getColumn()};
+        {
+            diagnostic.location =
+                CppSourcePoint{pathFromUtf8(location.getFilename()), location.getLine(), location.getColumn()};
+        }
         // EN: Item 1.8. The macro expansion chain and the include chain of the diagnostic, as Clang prints them.
         // ES: Item 1.8. La cadena de expansion de macros y la de includes del diagnostico, como las imprime Clang.
         if (level != clang::DiagnosticsEngine::Note)
@@ -282,7 +397,10 @@ void DiagnosticCollector::HandleDiagnostic(clang::DiagnosticsEngine::Level level
             const auto point = [&](clang::SourceLocation at) -> std::optional<CppSourcePoint>
             {
                 const auto presumed = sources.getPresumedLoc(at);
-                if (!presumed.isValid()) return std::nullopt;
+                if (!presumed.isValid())
+                {
+                    return std::nullopt;
+                }
                 return CppSourcePoint{pathFromUtf8(presumed.getFilename()), presumed.getLine(), presumed.getColumn()};
             };
             auto at = info.getLocation();
@@ -295,26 +413,36 @@ void DiagnosticCollector::HandleDiagnostic(clang::DiagnosticsEngine::Level level
                 note.message = "expanded from macro '" + name.str() + "'";
                 note.location = point(sources.getSpellingLoc(at));
                 at = sources.getImmediateMacroCallerLoc(at);
-                if (!name.empty()) diagnostic.notes.push_back(std::move(note));
+                if (!name.empty())
+                {
+                    diagnostic.notes.push_back(std::move(note));
+                }
             }
             auto include = location.isValid() ? location.getIncludeLoc() : clang::SourceLocation{};
             for (unsigned depth = 0; include.isValid() && depth < 64; ++depth)
             {
                 const auto presumed = sources.getPresumedLoc(include);
-                if (!presumed.isValid()) break;
+                if (!presumed.isValid())
+                {
+                    break;
+                }
                 CppSessionDiagnostic note;
                 note.severity = CppSessionDiagnosticSeverity::Note;
                 note.message = "in file included from here";
-                note.location = CppSourcePoint{
-                    pathFromUtf8(presumed.getFilename()), presumed.getLine(), presumed.getColumn()};
+                note.location =
+                    CppSourcePoint{pathFromUtf8(presumed.getFilename()), presumed.getLine(), presumed.getColumn()};
                 diagnostic.notes.push_back(std::move(note));
                 include = presumed.getIncludeLoc();
             }
         }
     }
     if (level == clang::DiagnosticsEngine::Note && !diagnostics_.empty())
+    {
         diagnostics_.back().notes.push_back(std::move(diagnostic));
+    }
     else
+    {
         diagnostics_.push_back(std::move(diagnostic));
+    }
 }
-}
+} // namespace nativesharp::interop::detail

@@ -15,4 +15,4 @@ struct StaticAssertEvaluationFrame final
     std::uint8_t stage = 0;
     std::optional<StaticAssertConstant> first;
 };
-}
+} // namespace nativesharp::frontend::internal

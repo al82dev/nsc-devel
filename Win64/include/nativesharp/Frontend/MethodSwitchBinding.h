@@ -48,4 +48,4 @@ struct MethodSwitchBinding final
     std::string governingTypeKey;
     std::vector<MethodSwitchSectionBinding> sections;
 };
-}
+} // namespace nativesharp::frontend

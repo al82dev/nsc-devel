@@ -30,75 +30,36 @@ namespace nativesharp::frontend
 class ComptimeEngine final
 {
 public:
-    explicit ComptimeEngine(
-        ComptimeLimits limits = {},
-        std::shared_ptr<ComptimeCache> cache = {},
-        ComptimeExecutionContext context = {}) noexcept;
+    explicit ComptimeEngine(ComptimeLimits limits = {}, std::shared_ptr<ComptimeCache> cache = {},
+                            ComptimeExecutionContext context = {}) noexcept;
     ComptimeResult execute(std::string_view source) const;
 
 private:
     enum class Scan;
 
-    bool initializeExecution(
-        std::string_view& source,
-        ComptimeResult& result) const;
+    bool initializeExecution(std::string_view& source, ComptimeResult& result) const;
     bool cancellationRequested(ComptimeResult& result) const;
-    static bool advanceScanState(
-        std::string_view source,
-        std::size_t& cursor,
-        Scan& state,
-        bool& escaped);
-    bool processCapabilityDirective(
-        std::string_view source,
-        std::size_t& cursor,
-        ComptimeResult& result,
-        bool& matched) const;
-    static bool processAuthoredDiagnosticDirective(
-        std::string_view source,
-        std::size_t& cursor,
-        ComptimeResult& result,
-        bool& matched);
-    static bool processAttributeDirective(
-        std::string_view source,
-        std::size_t& cursor,
-        ComptimeResult& result,
-        bool& matched);
-    bool locateRunExpression(
-        std::string_view source,
-        std::size_t cursor,
-        std::size_t& open,
-        std::size_t& end,
-        ComptimeResult& result) const;
-    bool resolveRunExpression(
-        std::string_view source,
-        std::string_view expression,
-        std::size_t cursor,
-        std::string& resolvedExpression,
-        std::string& dependencyDigest,
-        ComptimeResult& result) const;
-    bool evaluateRunExpression(
-        std::string_view source,
-        const std::string& resolvedExpression,
-        const std::string& dependencyDigest,
-        std::size_t cursor,
-        std::optional<std::int64_t>& value,
-        bool& cacheHit,
-        ComptimeResult& result) const;
-    static bool commitRunEvaluation(
-        std::size_t cursor,
-        std::size_t end,
-        const std::string& dependencyDigest,
-        std::int64_t value,
-        bool cacheHit,
-        ComptimeResult& result);
-    bool processRunDirective(
-        std::string_view source,
-        std::size_t& cursor,
-        ComptimeResult& result,
-        bool& matched) const;
+    static bool advanceScanState(std::string_view source, std::size_t& cursor, Scan& state, bool& escaped);
+    bool processCapabilityDirective(std::string_view source, std::size_t& cursor, ComptimeResult& result,
+                                    bool& matched) const;
+    static bool processAuthoredDiagnosticDirective(std::string_view source, std::size_t& cursor, ComptimeResult& result,
+                                                   bool& matched);
+    static bool processAttributeDirective(std::string_view source, std::size_t& cursor, ComptimeResult& result,
+                                          bool& matched);
+    bool locateRunExpression(std::string_view source, std::size_t cursor, std::size_t& open, std::size_t& end,
+                             ComptimeResult& result) const;
+    bool resolveRunExpression(std::string_view source, std::string_view expression, std::size_t cursor,
+                              std::string& resolvedExpression, std::string& dependencyDigest,
+                              ComptimeResult& result) const;
+    bool evaluateRunExpression(std::string_view source, const std::string& resolvedExpression,
+                               const std::string& dependencyDigest, std::size_t cursor,
+                               std::optional<std::int64_t>& value, bool& cacheHit, ComptimeResult& result) const;
+    static bool commitRunEvaluation(std::size_t cursor, std::size_t end, const std::string& dependencyDigest,
+                                    std::int64_t value, bool cacheHit, ComptimeResult& result);
+    bool processRunDirective(std::string_view source, std::size_t& cursor, ComptimeResult& result, bool& matched) const;
 
     ComptimeLimits limits_;
     std::shared_ptr<ComptimeCache> cache_;
     ComptimeExecutionContext context_;
 };
-}
+} // namespace nativesharp::frontend

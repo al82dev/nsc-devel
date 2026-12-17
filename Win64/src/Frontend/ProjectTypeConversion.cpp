@@ -18,17 +18,13 @@ namespace
 using Pair = std::pair<std::string_view, std::string_view>;
 
 constexpr std::array<std::string_view, 16> kNumericTypes = {
-    "builtin:sbyte",
-    "builtin:byte", "builtin:char", "builtin:short", "builtin:ushort",
-    "builtin:int", "builtin:uint", "builtin:long", "builtin:ulong",
-    "builtin:nint", "builtin:nuint", "builtin:i128", "builtin:u128",
-    "builtin:float", "builtin:double", "builtin:decimal"};
+    "builtin:sbyte", "builtin:byte",  "builtin:char",   "builtin:short",  "builtin:ushort", "builtin:int",
+    "builtin:uint",  "builtin:long",  "builtin:ulong",  "builtin:nint",   "builtin:nuint",  "builtin:i128",
+    "builtin:u128",  "builtin:float", "builtin:double", "builtin:decimal"};
 
 constexpr std::array<std::string_view, 13> kIntegralTypes = {
-    "builtin:sbyte",
-    "builtin:byte", "builtin:char", "builtin:short", "builtin:ushort",
-    "builtin:int", "builtin:uint", "builtin:long", "builtin:ulong",
-    "builtin:nint", "builtin:nuint", "builtin:i128", "builtin:u128"};
+    "builtin:sbyte", "builtin:byte",  "builtin:char", "builtin:short", "builtin:ushort", "builtin:int", "builtin:uint",
+    "builtin:long",  "builtin:ulong", "builtin:nint", "builtin:nuint", "builtin:i128",   "builtin:u128"};
 
 // ID 121. Ancho y signo de los tipos integrales, para la regla de promocion entera de mas abajo.
 //
@@ -46,44 +42,31 @@ const IntegralInfo* findIntegral(std::string_view typeKey) noexcept
     return findIntegerType(typeKey);
 }
 
-constexpr std::array<Pair, 59> kNumericWidenings = {{
-    // ID 89. `sbyte` ensancha SOLO a destinos con signo: los sin signo no pueden representar
-    // sus valores negativos, y meterlos aqui haria que `uint u = miSByte;` compilara y
-    // envolviera en silencio. Es la misma razon por la que `byte` no ensancha a `sbyte`: 200
-    // no cabe en un entero de 8 bits con signo.
-    {"builtin:sbyte", "builtin:short"}, {"builtin:sbyte", "builtin:int"},
-    {"builtin:sbyte", "builtin:long"}, {"builtin:sbyte", "builtin:nint"},
-    {"builtin:sbyte", "builtin:float"}, {"builtin:sbyte", "builtin:double"},
-    {"builtin:byte", "builtin:short"}, {"builtin:byte", "builtin:ushort"},
-    {"builtin:byte", "builtin:int"}, {"builtin:byte", "builtin:uint"},
-    {"builtin:byte", "builtin:long"}, {"builtin:byte", "builtin:ulong"},
-    {"builtin:byte", "builtin:nint"}, {"builtin:byte", "builtin:nuint"},
-    {"builtin:byte", "builtin:float"}, {"builtin:byte", "builtin:double"},
-    {"builtin:char", "builtin:ushort"}, {"builtin:char", "builtin:int"},
-    {"builtin:char", "builtin:uint"}, {"builtin:char", "builtin:long"},
-    {"builtin:char", "builtin:ulong"}, {"builtin:char", "builtin:nint"},
-    {"builtin:char", "builtin:nuint"}, {"builtin:char", "builtin:float"},
-    {"builtin:char", "builtin:double"},
-    {"builtin:short", "builtin:int"}, {"builtin:short", "builtin:long"},
-    {"builtin:short", "builtin:nint"}, {"builtin:short", "builtin:float"},
-    {"builtin:short", "builtin:double"},
-    {"builtin:ushort", "builtin:int"}, {"builtin:ushort", "builtin:uint"},
-    {"builtin:ushort", "builtin:long"}, {"builtin:ushort", "builtin:ulong"},
-    {"builtin:ushort", "builtin:nint"}, {"builtin:ushort", "builtin:nuint"},
-    {"builtin:ushort", "builtin:float"}, {"builtin:ushort", "builtin:double"},
-    {"builtin:int", "builtin:long"}, {"builtin:int", "builtin:nint"},
-    {"builtin:int", "builtin:float"}, {"builtin:int", "builtin:double"},
-    {"builtin:uint", "builtin:long"}, {"builtin:uint", "builtin:ulong"},
-    {"builtin:uint", "builtin:nuint"}, {"builtin:uint", "builtin:float"},
-    {"builtin:uint", "builtin:double"},
-    {"builtin:long", "builtin:float"}, {"builtin:long", "builtin:double"},
-    {"builtin:ulong", "builtin:float"}, {"builtin:ulong", "builtin:double"},
-    {"builtin:nint", "builtin:long"}, {"builtin:nint", "builtin:float"},
-    {"builtin:nint", "builtin:double"},
-    {"builtin:nuint", "builtin:ulong"}, {"builtin:nuint", "builtin:float"},
-    {"builtin:nuint", "builtin:double"},
-    {"builtin:float", "builtin:double"}
-}};
+constexpr std::array<Pair, 59> kNumericWidenings = {
+    {// ID 89. `sbyte` ensancha SOLO a destinos con signo: los sin signo no pueden representar
+     // sus valores negativos, y meterlos aqui haria que `uint u = miSByte;` compilara y
+     // envolviera en silencio. Es la misma razon por la que `byte` no ensancha a `sbyte`: 200
+     // no cabe en un entero de 8 bits con signo.
+     {"builtin:sbyte", "builtin:short"},  {"builtin:sbyte", "builtin:int"},     {"builtin:sbyte", "builtin:long"},
+     {"builtin:sbyte", "builtin:nint"},   {"builtin:sbyte", "builtin:float"},   {"builtin:sbyte", "builtin:double"},
+     {"builtin:byte", "builtin:short"},   {"builtin:byte", "builtin:ushort"},   {"builtin:byte", "builtin:int"},
+     {"builtin:byte", "builtin:uint"},    {"builtin:byte", "builtin:long"},     {"builtin:byte", "builtin:ulong"},
+     {"builtin:byte", "builtin:nint"},    {"builtin:byte", "builtin:nuint"},    {"builtin:byte", "builtin:float"},
+     {"builtin:byte", "builtin:double"},  {"builtin:char", "builtin:ushort"},   {"builtin:char", "builtin:int"},
+     {"builtin:char", "builtin:uint"},    {"builtin:char", "builtin:long"},     {"builtin:char", "builtin:ulong"},
+     {"builtin:char", "builtin:nint"},    {"builtin:char", "builtin:nuint"},    {"builtin:char", "builtin:float"},
+     {"builtin:char", "builtin:double"},  {"builtin:short", "builtin:int"},     {"builtin:short", "builtin:long"},
+     {"builtin:short", "builtin:nint"},   {"builtin:short", "builtin:float"},   {"builtin:short", "builtin:double"},
+     {"builtin:ushort", "builtin:int"},   {"builtin:ushort", "builtin:uint"},   {"builtin:ushort", "builtin:long"},
+     {"builtin:ushort", "builtin:ulong"}, {"builtin:ushort", "builtin:nint"},   {"builtin:ushort", "builtin:nuint"},
+     {"builtin:ushort", "builtin:float"}, {"builtin:ushort", "builtin:double"}, {"builtin:int", "builtin:long"},
+     {"builtin:int", "builtin:nint"},     {"builtin:int", "builtin:float"},     {"builtin:int", "builtin:double"},
+     {"builtin:uint", "builtin:long"},    {"builtin:uint", "builtin:ulong"},    {"builtin:uint", "builtin:nuint"},
+     {"builtin:uint", "builtin:float"},   {"builtin:uint", "builtin:double"},   {"builtin:long", "builtin:float"},
+     {"builtin:long", "builtin:double"},  {"builtin:ulong", "builtin:float"},   {"builtin:ulong", "builtin:double"},
+     {"builtin:nint", "builtin:long"},    {"builtin:nint", "builtin:float"},    {"builtin:nint", "builtin:double"},
+     {"builtin:nuint", "builtin:ulong"},  {"builtin:nuint", "builtin:float"},   {"builtin:nuint", "builtin:double"},
+     {"builtin:float", "builtin:double"}}};
 
 bool contains(std::span<const std::string_view> values, std::string_view value) noexcept
 {
@@ -100,8 +83,8 @@ bool contains(std::span<const std::string_view> values, std::string_view value) 
 bool isIntegralPromotion(std::string_view source, std::string_view target) noexcept
 {
     return target == "builtin:int" &&
-        (source == "builtin:sbyte" || source == "builtin:byte" || source == "builtin:char" ||
-         source == "builtin:short" || source == "builtin:ushort");
+           (source == "builtin:sbyte" || source == "builtin:byte" || source == "builtin:char" ||
+            source == "builtin:short" || source == "builtin:ushort");
 }
 
 bool isNumericWidening(std::string_view source, std::string_view target) noexcept
@@ -133,17 +116,22 @@ bool isNumericWidening(std::string_view source, std::string_view target) noexcep
     if (sourceInteger != nullptr && targetInteger != nullptr)
     {
         if (target == "builtin:nint" || target == "builtin:nuint")
+        {
             return false;
+        }
         if (sourceInteger->isSigned == targetInteger->isSigned)
+        {
             return sourceInteger->width < targetInteger->width;
+        }
         if (!sourceInteger->isSigned && targetInteger->isSigned)
+        {
             return sourceInteger->width < targetInteger->width;
+        }
     }
     return false;
 }
 
-bool constantFits(
-    std::uint64_t value, bool sourceUnsigned, bool sourceNegative, std::string_view target) noexcept
+bool constantFits(std::uint64_t value, bool sourceUnsigned, bool sourceNegative, std::string_view target) noexcept
 {
     // ID 119. Un literal NEGATIVO. Antes no llegaba nunca aqui, porque el analisis de `-` no
     // propagaba la constancia del operando: `short s = -3;` no compilaba y `short s = 3;` si.
@@ -154,13 +142,15 @@ bool constantFits(
     // que hace que `byte b = -1;` siga rechazandose.
     if (sourceNegative)
     {
-        if (target == "builtin:i128") return true;
+        if (target == "builtin:i128")
+        {
+            return true;
+        }
         // ID 89. `sbyte` llega hasta -128, uno mas que su maximo 127, igual que `short` llega a
         // -32768 con maximo 32767. La regla es la misma para los cuatro anchos con signo.
         if (target == "builtin:sbyte")
         {
-            return value <=
-                static_cast<std::uint64_t>(std::numeric_limits<std::int8_t>::max()) + 1U;
+            return value <= static_cast<std::uint64_t>(std::numeric_limits<std::int8_t>::max()) + 1U;
         }
         if (target == "builtin:short")
         {
@@ -223,15 +213,17 @@ bool constantFits(
     }
     if (target == "builtin:long" || target == "builtin:nint")
     {
-        return sourceUnsigned
-            ? value <= static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())
-            : value <= static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+        return sourceUnsigned ? value <= static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())
+                              : value <= static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
     }
     if (target == "builtin:ulong" || target == "builtin:nuint")
     {
         return true;
     }
-    if (target == "builtin:i128" || target == "builtin:u128") return true;
+    if (target == "builtin:i128" || target == "builtin:u128")
+    {
+        return true;
+    }
     return false;
 }
 
@@ -263,7 +255,10 @@ std::optional<std::string> integerPromotion(std::string_view left, std::string_v
 {
     const IntegralInfo* a = findIntegral(left);
     const IntegralInfo* b = findIntegral(right);
-    if (a == nullptr || b == nullptr) return std::nullopt;
+    if (a == nullptr || b == nullptr)
+    {
+        return std::nullopt;
+    }
 
     // ID 126. DOS OPERANDOS DEL MISMO TIPO cuyo rango NO es menor que `int`.
     //
@@ -276,8 +271,7 @@ std::optional<std::string> integerPromotion(std::string_view left, std::string_v
     }
     if (a->width == 128 || b->width == 128)
     {
-        return std::string((!a->isSigned || !b->isSigned)
-            ? "builtin:u128" : "builtin:i128");
+        return std::string((!a->isSigned || !b->isSigned) ? "builtin:u128" : "builtin:i128");
     }
 
     // `nint` y `nuint` CONSERVAN SU NOMBRE, y no es cosmetica.
@@ -292,12 +286,18 @@ std::optional<std::string> integerPromotion(std::string_view left, std::string_v
     // perder rango en ninguna plataforma y elegir `nuint` si podria.
     if ((a->width == 64 && !a->isSigned) || (b->width == 64 && !b->isSigned))
     {
-        if (left == "builtin:ulong" || right == "builtin:ulong") return std::string("builtin:ulong");
+        if (left == "builtin:ulong" || right == "builtin:ulong")
+        {
+            return std::string("builtin:ulong");
+        }
         return std::string("builtin:nuint");
     }
     if (a->width == 64 || b->width == 64)
     {
-        if (left == "builtin:long" || right == "builtin:long") return std::string("builtin:long");
+        if (left == "builtin:long" || right == "builtin:long")
+        {
+            return std::string("builtin:long");
+        }
         return std::string("builtin:nint");
     }
 
@@ -314,50 +314,52 @@ std::optional<std::string> integerPromotion(std::string_view left, std::string_v
     return std::string("builtin:int");
 }
 
-ProjectImplicitConversion makeConversion(
-    ProjectConversionKind kind,
-    int rank,
-    std::string_view source,
-    std::string_view target)
+ProjectImplicitConversion makeConversion(ProjectConversionKind kind, int rank, std::string_view source,
+                                         std::string_view target)
 {
     return ProjectImplicitConversion{kind, rank, std::string(source), std::string(target), std::nullopt};
 }
 
-std::optional<ProjectImplicitConversion> classifyTupleImplicitConversion(
-    std::string_view sourceTypeKey,
-    std::string_view targetTypeKey)
+std::optional<ProjectImplicitConversion> classifyTupleImplicitConversion(std::string_view sourceTypeKey,
+                                                                         std::string_view targetTypeKey)
 {
     const std::optional<std::vector<std::string>> sourceTuple =
         ProjectTypeConversion::tupleElementTypeKeys(sourceTypeKey);
     const std::optional<std::vector<std::string>> targetTuple =
         ProjectTypeConversion::tupleElementTypeKeys(targetTypeKey);
-    if (!sourceTuple.has_value() && !targetTuple.has_value()) return std::nullopt;
-    if (!sourceTuple.has_value() || !targetTuple.has_value() ||
-        sourceTuple->size() != targetTuple->size())
+    if (!sourceTuple.has_value() && !targetTuple.has_value())
+    {
+        return std::nullopt;
+    }
+    if (!sourceTuple.has_value() || !targetTuple.has_value() || sourceTuple->size() != targetTuple->size())
+    {
         return makeConversion(ProjectConversionKind::None, 1000, sourceTypeKey, targetTypeKey);
+    }
     int rank = 0;
     for (std::size_t index = 0; index < sourceTuple->size(); ++index)
     {
-        const ProjectImplicitConversion element = ProjectTypeConversion::classifyImplicit(
-            (*sourceTuple)[index], (*targetTuple)[index]);
+        const ProjectImplicitConversion element =
+            ProjectTypeConversion::classifyImplicit((*sourceTuple)[index], (*targetTuple)[index]);
         if (!element.exists())
+        {
             return makeConversion(ProjectConversionKind::None, 1000, sourceTypeKey, targetTypeKey);
+        }
         rank = std::max(rank, element.rank);
     }
     return makeConversion(ProjectConversionKind::Tuple, rank + 1, sourceTypeKey, targetTypeKey);
 }
 
-std::optional<ProjectImplicitConversion> classifyFunctionImplicitConversion(
-    std::string_view sourceTypeKey,
-    std::string_view targetTypeKey)
+std::optional<ProjectImplicitConversion> classifyFunctionImplicitConversion(std::string_view sourceTypeKey,
+                                                                            std::string_view targetTypeKey)
 {
     // EN: T19-002. `null` is not a function value: classifyNullImplicitConversion decides it.
     // ES: T19-002. `null` no es un valor funcion: lo decide classifyNullImplicitConversion.
-    if (sourceTypeKey == "builtin:null") return std::nullopt;
-    const std::optional<language::FunctionType> sourceFunction =
-        language::parseFunctionTypeIdentity(sourceTypeKey);
-    const std::optional<language::FunctionType> targetFunction =
-        language::parseFunctionTypeIdentity(targetTypeKey);
+    if (sourceTypeKey == "builtin:null")
+    {
+        return std::nullopt;
+    }
+    const std::optional<language::FunctionType> sourceFunction = language::parseFunctionTypeIdentity(sourceTypeKey);
+    const std::optional<language::FunctionType> targetFunction = language::parseFunctionTypeIdentity(targetTypeKey);
     const std::optional<language::AnonymousLambdaType> sourceLambda =
         language::parseAnonymousLambdaTypeIdentity(sourceTypeKey);
     if (sourceLambda.has_value() && targetFunction.has_value())
@@ -368,65 +370,74 @@ std::optional<ProjectImplicitConversion> classifyFunctionImplicitConversion(
         // which would violate the zero-size/no-hidden-allocation contract of F02.
         if (targetFunction->carrier != language::FunctionCarrier::Pointer ||
             !language::functionTypesAssignable(sourceLambda->signature, *targetFunction))
+        {
             return makeConversion(ProjectConversionKind::None, 1000, sourceTypeKey, targetTypeKey);
+        }
         return makeConversion(ProjectConversionKind::Function, 1, sourceTypeKey, targetTypeKey);
     }
-    if (!sourceFunction.has_value() && !targetFunction.has_value()) return std::nullopt;
+    if (!sourceFunction.has_value() && !targetFunction.has_value())
+    {
+        return std::nullopt;
+    }
     if (!sourceFunction.has_value() || !targetFunction.has_value() ||
         !language::functionTypesAssignable(*sourceFunction, *targetFunction))
+    {
         return makeConversion(ProjectConversionKind::None, 1000, sourceTypeKey, targetTypeKey);
+    }
     return makeConversion(ProjectConversionKind::Function, 1, sourceTypeKey, targetTypeKey);
 }
 
-std::optional<ProjectImplicitConversion> classifyNullImplicitConversion(
-    std::string_view sourceTypeKey,
-    std::string_view targetTypeKey,
-    bool targetIsClassReference)
+std::optional<ProjectImplicitConversion> classifyNullImplicitConversion(std::string_view sourceTypeKey,
+                                                                        std::string_view targetTypeKey,
+                                                                        bool targetIsClassReference)
 {
-    if (sourceTypeKey != "builtin:null") return std::nullopt;
+    if (sourceTypeKey != "builtin:null")
+    {
+        return std::nullopt;
+    }
     if (ProjectTypeConversion::isFunctionPointer(targetTypeKey))
     {
-        const std::optional<language::FunctionType> target =
-            language::parseFunctionTypeIdentity(targetTypeKey);
+        const std::optional<language::FunctionType> target = language::parseFunctionTypeIdentity(targetTypeKey);
         // EN: T19-002. A function pointer with a foreign calling convention (one written for C or imported
         //     from C/C++) is nullable as in C, so `null` converts to it like `NULL` does in C.
         // ES: T19-002. Un puntero a funcion con convencion extranjera (escrito para C o importado de C/C++)
         //     admite nulo como en C, asi que `null` se convierte en el como `NULL` en C.
-        const bool foreign = target.has_value() &&
-            target->callingConvention != language::CallingConvention::NativeSharp;
+        const bool foreign =
+            target.has_value() && target->callingConvention != language::CallingConvention::NativeSharp;
         return target.has_value() && (target->nullable || foreign)
-            ? makeConversion(ProjectConversionKind::NullPointer, 4, sourceTypeKey, targetTypeKey)
-            : makeConversion(ProjectConversionKind::None, 1000, sourceTypeKey, targetTypeKey);
+                   ? makeConversion(ProjectConversionKind::NullPointer, 4, sourceTypeKey, targetTypeKey)
+                   : makeConversion(ProjectConversionKind::None, 1000, sourceTypeKey, targetTypeKey);
     }
     if (ProjectTypeConversion::isFunctionReference(targetTypeKey))
     {
-        const std::optional<language::FunctionType> target =
-            language::parseFunctionTypeIdentity(targetTypeKey);
+        const std::optional<language::FunctionType> target = language::parseFunctionTypeIdentity(targetTypeKey);
         return target.has_value() && target->nullable
-            ? makeConversion(ProjectConversionKind::NullReference, 4, sourceTypeKey, targetTypeKey)
-            : makeConversion(ProjectConversionKind::None, 1000, sourceTypeKey, targetTypeKey);
+                   ? makeConversion(ProjectConversionKind::NullReference, 4, sourceTypeKey, targetTypeKey)
+                   : makeConversion(ProjectConversionKind::None, 1000, sourceTypeKey, targetTypeKey);
     }
     if (ProjectTypeConversion::isPointer(targetTypeKey))
+    {
         return makeConversion(ProjectConversionKind::NullPointer, 4, sourceTypeKey, targetTypeKey);
+    }
     if (targetIsClassReference || ProjectTypeConversion::isNativeCoreReference(targetTypeKey))
+    {
         return makeConversion(ProjectConversionKind::NullReference, 4, sourceTypeKey, targetTypeKey);
+    }
     return makeConversion(ProjectConversionKind::None, 1000, sourceTypeKey, targetTypeKey);
 }
-}
+} // namespace
 
 bool ProjectImplicitConversion::exists() const noexcept
 {
     return kind != ProjectConversionKind::None;
 }
 
-ProjectImplicitConversion ProjectTypeConversion::classifyImplicit(
-    std::string_view sourceTypeKey,
-    std::string_view targetTypeKey,
-    std::optional<ProjectIntegerConstant> integerConstant,
-    bool targetIsClassReference)
+ProjectImplicitConversion ProjectTypeConversion::classifyImplicit(std::string_view sourceTypeKey,
+                                                                  std::string_view targetTypeKey,
+                                                                  std::optional<ProjectIntegerConstant> integerConstant,
+                                                                  bool targetIsClassReference)
 {
-    if (sourceTypeKey.empty() || targetTypeKey.empty() ||
-        sourceTypeKey == "<error>" || targetTypeKey == "<error>")
+    if (sourceTypeKey.empty() || targetTypeKey.empty() || sourceTypeKey == "<error>" || targetTypeKey == "<error>")
     {
         return makeConversion(ProjectConversionKind::None, 1000, sourceTypeKey, targetTypeKey);
     }
@@ -447,10 +458,14 @@ ProjectImplicitConversion ProjectTypeConversion::classifyImplicit(
 
     if (const std::optional<ProjectImplicitConversion> tuple =
             classifyTupleImplicitConversion(sourceTypeKey, targetTypeKey))
+    {
         return *tuple;
+    }
     if (const std::optional<ProjectImplicitConversion> function =
             classifyFunctionImplicitConversion(sourceTypeKey, targetTypeKey))
+    {
         return *function;
+    }
 
     if (isIntegralPromotion(sourceTypeKey, targetTypeKey))
     {
@@ -463,18 +478,16 @@ ProjectImplicitConversion ProjectTypeConversion::classifyImplicit(
     }
 
     if (integerConstant.has_value() && isIntegral(targetTypeKey) &&
-        constantFits(
-            integerConstant->value,
-            integerConstant->isUnsigned,
-            integerConstant->isNegative,
-            targetTypeKey))
+        constantFits(integerConstant->value, integerConstant->isUnsigned, integerConstant->isNegative, targetTypeKey))
     {
         return makeConversion(ProjectConversionKind::ConstantInteger, 2, sourceTypeKey, targetTypeKey);
     }
 
     if (const std::optional<ProjectImplicitConversion> nullConversion =
             classifyNullImplicitConversion(sourceTypeKey, targetTypeKey, targetIsClassReference))
+    {
         return *nullConversion;
+    }
 
     if (isPointer(sourceTypeKey) && targetTypeKey == "builtin:void*")
     {
@@ -483,33 +496,24 @@ ProjectImplicitConversion ProjectTypeConversion::classifyImplicit(
 
     if (sourceTypeKey == "string-literal" && targetTypeKey == "builtin:char*")
     {
-        return makeConversion(
-            ProjectConversionKind::StringLiteralToCharPointer,
-            4,
-            sourceTypeKey,
-            targetTypeKey);
+        return makeConversion(ProjectConversionKind::StringLiteralToCharPointer, 4, sourceTypeKey, targetTypeKey);
     }
 
     if (sourceTypeKey == "string-literal" && targetTypeKey == "builtin:string")
     {
-        return makeConversion(
-            ProjectConversionKind::StringLiteralToNativeString,
-            4,
-            sourceTypeKey,
-            targetTypeKey);
+        return makeConversion(ProjectConversionKind::StringLiteralToNativeString, 4, sourceTypeKey, targetTypeKey);
     }
 
     return makeConversion(ProjectConversionKind::None, 1000, sourceTypeKey, targetTypeKey);
 }
 
-std::optional<std::string> ProjectTypeConversion::commonNumericType(
-    std::string_view leftTypeKey,
-    std::string_view rightTypeKey,
-    std::optional<ProjectIntegerConstant> leftIntegerConstant,
-    std::optional<ProjectIntegerConstant> rightIntegerConstant)
+std::optional<std::string>
+ProjectTypeConversion::commonNumericType(std::string_view leftTypeKey, std::string_view rightTypeKey,
+                                         std::optional<ProjectIntegerConstant> leftIntegerConstant,
+                                         std::optional<ProjectIntegerConstant> rightIntegerConstant)
 {
-    if (!isNumeric(leftTypeKey) || !isNumeric(rightTypeKey) ||
-        leftTypeKey == "builtin:bool" || rightTypeKey == "builtin:bool")
+    if (!isNumeric(leftTypeKey) || !isNumeric(rightTypeKey) || leftTypeKey == "builtin:bool" ||
+        rightTypeKey == "builtin:bool")
     {
         return std::nullopt;
     }
@@ -576,14 +580,13 @@ std::optional<std::string> ProjectTypeConversion::commonNumericType(
         //
         // Sin ella, `integerPromotion(uint, int)` contesta `long` --correcto para dos operandos de
         // verdad, porque ni `uint` ni `int` contienen al otro-- y `long` no vuelve a `uint`.
-        const auto constantAdaptsUpward = [](
-            std::string_view constantTypeKey,
-            const std::optional<ProjectIntegerConstant>& constant,
-            std::string_view otherTypeKey) noexcept
+        const auto constantAdaptsUpward = [](std::string_view constantTypeKey,
+                                             const std::optional<ProjectIntegerConstant>& constant,
+                                             std::string_view otherTypeKey) noexcept
         {
             return constantTypeKey == "builtin:int" && constant.has_value() &&
-                !isIntegralPromotion(otherTypeKey, "builtin:int") &&
-                classifyImplicit(constantTypeKey, otherTypeKey, constant).exists();
+                   !isIntegralPromotion(otherTypeKey, "builtin:int") &&
+                   classifyImplicit(constantTypeKey, otherTypeKey, constant).exists();
         };
         if (constantAdaptsUpward(leftTypeKey, leftIntegerConstant, rightTypeKey))
         {
@@ -602,7 +605,7 @@ std::optional<std::string> ProjectTypeConversion::commonNumericType(
         const auto bothReach = [&](std::string_view candidate) noexcept
         {
             return classifyImplicit(leftTypeKey, candidate, leftIntegerConstant).exists() &&
-                classifyImplicit(rightTypeKey, candidate, rightIntegerConstant).exists();
+                   classifyImplicit(rightTypeKey, candidate, rightIntegerConstant).exists();
         };
         if (bothReach(*promoted))
         {
@@ -634,10 +637,8 @@ std::optional<std::string> ProjectTypeConversion::commonNumericType(
         return std::string(leftTypeKey);
     }
 
-    const ProjectImplicitConversion leftToRight = classifyImplicit(
-        leftTypeKey, rightTypeKey, leftIntegerConstant);
-    const ProjectImplicitConversion rightToLeft = classifyImplicit(
-        rightTypeKey, leftTypeKey, rightIntegerConstant);
+    const ProjectImplicitConversion leftToRight = classifyImplicit(leftTypeKey, rightTypeKey, leftIntegerConstant);
+    const ProjectImplicitConversion rightToLeft = classifyImplicit(rightTypeKey, leftTypeKey, rightIntegerConstant);
     if (leftToRight.exists() && !rightToLeft.exists())
     {
         return std::string(rightTypeKey);
@@ -662,10 +663,9 @@ std::optional<std::string> ProjectTypeConversion::commonNumericType(
     // final no puede cambiar ninguna respuesta que la tabla ya daba. Solo contesta donde antes se
     // devolvia nullopt.
     constexpr std::array<std::string_view, 13> preference = {
-        "builtin:double", "builtin:float", "builtin:ulong", "builtin:long",
-        "builtin:nuint", "builtin:nint", "builtin:uint", "builtin:int",
-        "builtin:ushort", "builtin:short", "builtin:char", "builtin:byte",
-        "builtin:sbyte"};
+        "builtin:double", "builtin:float", "builtin:ulong", "builtin:long",   "builtin:nuint",
+        "builtin:nint",   "builtin:uint",  "builtin:int",   "builtin:ushort", "builtin:short",
+        "builtin:char",   "builtin:byte",  "builtin:sbyte"};
     for (const std::string_view candidate : preference)
     {
         if (classifyImplicit(leftTypeKey, candidate, leftIntegerConstant).exists() &&
@@ -694,15 +694,13 @@ bool ProjectTypeConversion::isPointer(std::string_view typeKey) noexcept
 
 bool ProjectTypeConversion::isFunctionPointer(std::string_view typeKey) noexcept
 {
-    const std::optional<language::FunctionType> type =
-        language::parseFunctionTypeIdentity(typeKey);
+    const std::optional<language::FunctionType> type = language::parseFunctionTypeIdentity(typeKey);
     return type.has_value() && type->carrier == language::FunctionCarrier::Pointer;
 }
 
 bool ProjectTypeConversion::isFunctionReference(std::string_view typeKey) noexcept
 {
-    const std::optional<language::FunctionType> type =
-        language::parseFunctionTypeIdentity(typeKey);
+    const std::optional<language::FunctionType> type = language::parseFunctionTypeIdentity(typeKey);
     return type.has_value() && type->carrier == language::FunctionCarrier::Reference;
 }
 
@@ -718,18 +716,35 @@ bool ProjectTypeConversion::isNativeArray(std::string_view typeKey) noexcept
 
 bool ProjectTypeConversion::isNativeRangeArray(std::string_view typeKey) noexcept
 {
-    if (typeKey.size() < 4 || typeKey.back() != ']') return false;
+    if (typeKey.size() < 4 || typeKey.back() != ']')
+    {
+        return false;
+    }
     const std::size_t open = typeKey.rfind('[');
-    if (open == std::string_view::npos || open == 0 || open + 2 >= typeKey.size()) return false;
+    if (open == std::string_view::npos || open == 0 || open + 2 >= typeKey.size())
+    {
+        return false;
+    }
     for (std::size_t index = open + 1; index + 1 < typeKey.size(); ++index)
-        if (typeKey[index] != ',') return false;
+    {
+        if (typeKey[index] != ',')
+        {
+            return false;
+        }
+    }
     return true;
 }
 
 std::size_t ProjectTypeConversion::nativeArrayRank(std::string_view typeKey) noexcept
 {
-    if (typeKey.size() >= 2 && typeKey.ends_with("[]")) return 1;
-    if (!isNativeRangeArray(typeKey)) return 0;
+    if (typeKey.size() >= 2 && typeKey.ends_with("[]"))
+    {
+        return 1;
+    }
+    if (!isNativeRangeArray(typeKey))
+    {
+        return 0;
+    }
     const std::size_t open = typeKey.rfind('[');
     return typeKey.size() - open - 1;
 }
@@ -741,7 +756,10 @@ bool ProjectTypeConversion::isNativeCoreReference(std::string_view typeKey) noex
 
 std::optional<std::string> ProjectTypeConversion::nativeArrayElementType(std::string_view typeKey)
 {
-    if (!isNativeArray(typeKey)) return std::nullopt;
+    if (!isNativeArray(typeKey))
+    {
+        return std::nullopt;
+    }
     return std::string(typeKey.substr(0, typeKey.rfind('[')));
 }
 
@@ -755,7 +773,10 @@ std::string ProjectTypeConversion::tupleTypeKey(std::span<const std::string> ele
     std::string result = "tuple:(";
     for (std::size_t index = 0; index < elementTypeKeys.size(); ++index)
     {
-        if (index != 0) result.push_back(',');
+        if (index != 0)
+        {
+            result.push_back(',');
+        }
         result += std::to_string(elementTypeKeys[index].size());
         result.push_back(':');
         result += elementTypeKeys[index];
@@ -764,10 +785,12 @@ std::string ProjectTypeConversion::tupleTypeKey(std::span<const std::string> ele
     return result;
 }
 
-std::optional<std::vector<std::string>> ProjectTypeConversion::tupleElementTypeKeys(
-    std::string_view typeKey)
+std::optional<std::vector<std::string>> ProjectTypeConversion::tupleElementTypeKeys(std::string_view typeKey)
 {
-    if (!isTuple(typeKey)) return std::nullopt;
+    if (!isTuple(typeKey))
+    {
+        return std::nullopt;
+    }
     std::vector<std::string> result;
     std::size_t cursor = 7; // immediately after "tuple:("
     const std::size_t close = typeKey.size() - 1;
@@ -777,16 +800,27 @@ std::optional<std::vector<std::string>> ProjectTypeConversion::tupleElementTypeK
         const char* first = typeKey.data() + cursor;
         const char* last = typeKey.data() + close;
         const auto parsed = std::from_chars(first, last, length);
-        if (parsed.ec != std::errc{} || parsed.ptr == first || parsed.ptr == last ||
-            *parsed.ptr != ':') return std::nullopt;
+        if (parsed.ec != std::errc{} || parsed.ptr == first || parsed.ptr == last || *parsed.ptr != ':')
+        {
+            return std::nullopt;
+        }
         cursor = static_cast<std::size_t>(parsed.ptr - typeKey.data()) + 1;
         // LKF-399: `cursor + length` wrapped for a length near SIZE_MAX; compare with what is left.
         // LKF-399: `cursor + length` desbordaba con una longitud cercana a SIZE_MAX; se compara con lo restante.
-        if (length == 0 || cursor > close || length > close - cursor) return std::nullopt;
+        if (length == 0 || cursor > close || length > close - cursor)
+        {
+            return std::nullopt;
+        }
         result.emplace_back(typeKey.substr(cursor, length));
         cursor += length;
-        if (cursor == close) break;
-        if (typeKey[cursor] != ',') return std::nullopt;
+        if (cursor == close)
+        {
+            break;
+        }
+        if (typeKey[cursor] != ',')
+        {
+            return std::nullopt;
+        }
         ++cursor;
     }
     // Arity is part of the structural identity, including the unit tuple `()` and the
@@ -799,31 +833,55 @@ const char* projectConversionKindName(ProjectConversionKind kind) noexcept
 {
     switch (kind)
     {
-        case ProjectConversionKind::None: return "none";
-        case ProjectConversionKind::Identity: return "identity";
-        case ProjectConversionKind::Never: return "never";
-        case ProjectConversionKind::IntegralPromotion: return "integral-promotion";
-        case ProjectConversionKind::ConstantInteger: return "constant-integer";
-        case ProjectConversionKind::Numeric: return "numeric";
-        case ProjectConversionKind::ForeignNumeric: return "foreign-numeric";
-        case ProjectConversionKind::Tuple: return "tuple";
-        case ProjectConversionKind::Function: return "function";
-        case ProjectConversionKind::NullPointer: return "null-pointer";
-        case ProjectConversionKind::NullReference: return "null-reference";
-        case ProjectConversionKind::ReferenceUpcast: return "reference-upcast";
-        case ProjectConversionKind::ReferenceInterface: return "reference-interface";
-        case ProjectConversionKind::PointerToVoid: return "pointer-to-void";
-        case ProjectConversionKind::CppPointerUpcast: return "cpp-pointer-upcast";
-        case ProjectConversionKind::CComplexValue: return "c-complex-value";
-        case ProjectConversionKind::CFlexibleArrayToPointer: return "c-flexible-array-to-pointer";
-        case ProjectConversionKind::StringLiteralToCharPointer: return "string-literal-to-char-pointer";
-        case ProjectConversionKind::StringToCharPointer: return "string-to-char-pointer";
-        case ProjectConversionKind::StringToWideCharPointer: return "string-to-wide-char-pointer";
-        case ProjectConversionKind::StringLiteralToNativeString: return "string-literal-to-native-string";
-        case ProjectConversionKind::View: return "view";
-        case ProjectConversionKind::UserDefinedImplicit: return "user-defined-implicit";
-        case ProjectConversionKind::UserDefinedExplicit: return "user-defined-explicit";
+    case ProjectConversionKind::None:
+        return "none";
+    case ProjectConversionKind::Identity:
+        return "identity";
+    case ProjectConversionKind::Never:
+        return "never";
+    case ProjectConversionKind::IntegralPromotion:
+        return "integral-promotion";
+    case ProjectConversionKind::ConstantInteger:
+        return "constant-integer";
+    case ProjectConversionKind::Numeric:
+        return "numeric";
+    case ProjectConversionKind::ForeignNumeric:
+        return "foreign-numeric";
+    case ProjectConversionKind::Tuple:
+        return "tuple";
+    case ProjectConversionKind::Function:
+        return "function";
+    case ProjectConversionKind::NullPointer:
+        return "null-pointer";
+    case ProjectConversionKind::NullReference:
+        return "null-reference";
+    case ProjectConversionKind::ReferenceUpcast:
+        return "reference-upcast";
+    case ProjectConversionKind::ReferenceInterface:
+        return "reference-interface";
+    case ProjectConversionKind::PointerToVoid:
+        return "pointer-to-void";
+    case ProjectConversionKind::CppPointerUpcast:
+        return "cpp-pointer-upcast";
+    case ProjectConversionKind::CComplexValue:
+        return "c-complex-value";
+    case ProjectConversionKind::CFlexibleArrayToPointer:
+        return "c-flexible-array-to-pointer";
+    case ProjectConversionKind::StringLiteralToCharPointer:
+        return "string-literal-to-char-pointer";
+    case ProjectConversionKind::StringToCharPointer:
+        return "string-to-char-pointer";
+    case ProjectConversionKind::StringToWideCharPointer:
+        return "string-to-wide-char-pointer";
+    case ProjectConversionKind::StringLiteralToNativeString:
+        return "string-literal-to-native-string";
+    case ProjectConversionKind::View:
+        return "view";
+    case ProjectConversionKind::UserDefinedImplicit:
+        return "user-defined-implicit";
+    case ProjectConversionKind::UserDefinedExplicit:
+        return "user-defined-explicit";
     }
     return "none";
 }
-}
+} // namespace nativesharp::frontend

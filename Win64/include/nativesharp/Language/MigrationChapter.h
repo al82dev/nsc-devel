@@ -12,4 +12,4 @@ struct MigrationChapter final
     bool hasAfterExample = false;
     bool identifiesManualDecisions = false;
 };
-}
+} // namespace nativesharp::language

@@ -12,4 +12,4 @@ enum class LibraryMetadataTypeKind : std::uint8_t
     Enum = 3,
     Delegate = 4
 };
-}
+} // namespace nativesharp::interop

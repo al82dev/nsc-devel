@@ -54,37 +54,30 @@ bool rangeMaterializesCollection() noexcept;
 
 bool comprehensionHasImplicitAllocation(BuilderStorage storage) noexcept;
 
-bool mutationAllowedDuringBorrowedIteration(
-    const IteratorProtocol& protocol,
-    SourceMutation mutation) noexcept;
+bool mutationAllowedDuringBorrowedIteration(const IteratorProtocol& protocol, SourceMutation mutation) noexcept;
 
-std::optional<GeneratorFrame> computeGeneratorFrame(
-    std::span<const GeneratorLocal> locals,
-    bool hasSelfReference) noexcept;
+std::optional<GeneratorFrame> computeGeneratorFrame(std::span<const GeneratorLocal> locals,
+                                                    bool hasSelfReference) noexcept;
 
 // Freezes the state-machine ABI after semantic liveness/borrow analysis. The result is directly
 // usable by HIR lowering: every suspension has a deterministic resume state and every local that
 // crosses a yield owns one stable frame slot. Storage policy is explicit and never upgraded to a
 // heap allocation by this planner.
-std::optional<SynchronousGeneratorPlan> buildSynchronousGeneratorPlan(
-    std::span<const GeneratorLocal> locals,
-    std::span<const GeneratorSuspension> suspensions,
-    GeneratorStorage storage,
-    bool hasSelfReference,
-    std::string& error) noexcept;
+std::optional<SynchronousGeneratorPlan> buildSynchronousGeneratorPlan(std::span<const GeneratorLocal> locals,
+                                                                      std::span<const GeneratorSuspension> suspensions,
+                                                                      GeneratorStorage storage, bool hasSelfReference,
+                                                                      std::string& error) noexcept;
 
 // Returns frame-slot ordinals, in destruction order, for cancellation at a suspended state.
 // Locals that are not live in that state are never dropped.
-std::vector<std::size_t> generatorCancellationDropOrder(
-    const SynchronousGeneratorPlan& plan,
-    std::size_t suspendedState) noexcept;
+std::vector<std::size_t> generatorCancellationDropOrder(const SynchronousGeneratorPlan& plan,
+                                                        std::size_t suspendedState) noexcept;
 
 // Entry state 0 resumes to the first yield. Each yield resumes to the following yield and the
 // final yield resumes to completedState. Completed/invalid states do not resume.
-std::optional<std::size_t> generatorResumeState(
-    const SynchronousGeneratorPlan& plan,
-    std::size_t currentState) noexcept;
+std::optional<std::size_t> generatorResumeState(const SynchronousGeneratorPlan& plan,
+                                                std::size_t currentState) noexcept;
 
 FusionDecision analyzeFusion(const FusionRequest& request) noexcept;
 bool mayFuse(const EvaluationContract& source, const EvaluationContract& adapter) noexcept;
-}
+} // namespace nativesharp::language

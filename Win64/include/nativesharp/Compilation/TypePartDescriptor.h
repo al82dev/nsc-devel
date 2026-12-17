@@ -25,4 +25,4 @@ struct TypePartDescriptor final
     std::uint32_t sourceOffset = 0;
     std::string sourcePath;
 };
-}
+} // namespace nativesharp::compilation

@@ -9,4 +9,4 @@ enum class ModuleUnloadPolicy : std::uint8_t
     RejectWhileObjectsLive,
     PinUntilObjectsDestroyed
 };
-}
+} // namespace nativesharp::language

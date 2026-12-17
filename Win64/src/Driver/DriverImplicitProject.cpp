@@ -31,10 +31,10 @@ namespace nativesharp::driver
 {
 namespace
 {
-std::optional<std::filesystem::path> findCoreLibrary(
-    llvm_backend::LlvmOptimizationLevel level, std::string& error)
+std::optional<std::filesystem::path> findCoreLibrary(llvm_backend::LlvmOptimizationLevel level, std::string& error)
 {
-    const auto valid = [](const std::filesystem::path& directory) {
+    const auto valid = [](const std::filesystem::path& directory)
+    {
         std::error_code ec;
         return std::filesystem::is_regular_file(directory / "NativeSharpCore.lib", ec) &&
                std::filesystem::is_regular_file(directory / "NativeSharpCore.nsmeta", ec);
@@ -43,23 +43,35 @@ std::optional<std::filesystem::path> findCoreLibrary(
         configured.has_value() && !configured->empty())
     {
         const std::filesystem::path directory = pathFromUtf8(*configured);
-        if (valid(directory)) return directory;
+        if (valid(directory))
+        {
+            return directory;
+        }
         error = "NSC_CORE_LIBRARY_ROOT must contain NativeSharpCore.lib and its metadata";
         return std::nullopt;
     }
-    const std::filesystem::path packageRoot = compilerExecutablePath().parent_path().parent_path() /
-        "packages" / "NativeSharp.Core";
+    const std::filesystem::path packageRoot =
+        compilerExecutablePath().parent_path().parent_path() / "packages" / "NativeSharp.Core";
     std::error_code ec;
-    if (!std::filesystem::is_directory(packageRoot, ec)) return std::nullopt;
-    const auto relative = std::filesystem::path("windows-x64") /
-        std::string(llvm_backend::llvmOptimizationLevelName(level));
-    if (valid(packageRoot / relative)) return packageRoot / relative;
+    if (!std::filesystem::is_directory(packageRoot, ec))
+    {
+        return std::nullopt;
+    }
+    const auto relative =
+        std::filesystem::path("windows-x64") / std::string(llvm_backend::llvmOptimizationLevelName(level));
+    if (valid(packageRoot / relative))
+    {
+        return packageRoot / relative;
+    }
     // Only search legacy installations when the requested pair is unavailable.
     std::optional<std::filesystem::path> result;
     for (std::filesystem::directory_iterator it(packageRoot, ec), end; !ec && it != end; it.increment(ec))
     {
         const auto candidate = it->path() / relative;
-        if (!valid(candidate)) continue;
+        if (!valid(candidate))
+        {
+            continue;
+        }
         if (result.has_value())
         {
             error = "multiple NativeSharp.Core packages match; select one with NSC_CORE_LIBRARY_ROOT";
@@ -67,9 +79,15 @@ std::optional<std::filesystem::path> findCoreLibrary(
         }
         result = candidate;
     }
-    if (ec) error = "cannot enumerate NativeSharp.Core packages: " + ec.message();
+    if (ec)
+    {
+        error = "cannot enumerate NativeSharp.Core packages: " + ec.message();
+    }
     else if (!result.has_value())
-        error = "NativeSharp.Core package is missing for " + std::string(llvm_backend::llvmOptimizationLevelName(level));
+    {
+        error =
+            "NativeSharp.Core package is missing for " + std::string(llvm_backend::llvmOptimizationLevelName(level));
+    }
     return result;
 }
 
@@ -80,12 +98,24 @@ std::string xmlEscaped(std::string_view text)
     {
         switch (character)
         {
-            case '&': escaped += "&amp;"; break;
-            case '<': escaped += "&lt;"; break;
-            case '>': escaped += "&gt;"; break;
-            case '"': escaped += "&quot;"; break;
-            case '\'': escaped += "&apos;"; break;
-            default: escaped += character; break;
+        case '&':
+            escaped += "&amp;";
+            break;
+        case '<':
+            escaped += "&lt;";
+            break;
+        case '>':
+            escaped += "&gt;";
+            break;
+        case '"':
+            escaped += "&quot;";
+            break;
+        case '\'':
+            escaped += "&apos;";
+            break;
+        default:
+            escaped += character;
+            break;
         }
     }
     return escaped;
@@ -99,9 +129,15 @@ std::string implicitModuleName(const std::filesystem::path& source)
     for (char& character : name)
     {
         const unsigned char value = static_cast<unsigned char>(character);
-        if (!std::isalnum(value) && character != '_') character = '_';
+        if (!std::isalnum(value) && character != '_')
+        {
+            character = '_';
+        }
     }
-    if (name.empty() || std::isdigit(static_cast<unsigned char>(name.front()))) name.insert(0, "_");
+    if (name.empty() || std::isdigit(static_cast<unsigned char>(name.front())))
+    {
+        name.insert(0, "_");
+    }
     return name;
 }
 
@@ -110,16 +146,45 @@ std::string implicitModuleName(const std::filesystem::path& source)
 std::string_view projectActionFor(std::string_view action) noexcept
 {
     if (action == "--check" || action == "--verify-llvm")
+    {
         return "--verify-project-oop-llvm";
-    if (action == "--dump-symbols") return "--dump-project-names";
-    if (action == "--dump-sema") return "--dump-project-method-bodies";
-    if (action == "--dump-hir") return "--dump-project-oop-hir";
-    if (action == "--verify-hir") return "--check-project-oop-hir";
-    if (action == "--dump-mir") return "--dump-project-oop-mir";
-    if (action == "--verify-mir") return "--check-project-oop-mir";
-    if (action == "--dump-llvm") return "--dump-project-oop-llvm";
-    if (action == "--dump-llvm-opt") return "--dump-project-oop-llvm-opt";
-    if (action == "--verify-llvm-opt") return "--verify-project-oop-llvm-opt";
+    }
+    if (action == "--dump-symbols")
+    {
+        return "--dump-project-names";
+    }
+    if (action == "--dump-sema")
+    {
+        return "--dump-project-method-bodies";
+    }
+    if (action == "--dump-hir")
+    {
+        return "--dump-project-oop-hir";
+    }
+    if (action == "--verify-hir")
+    {
+        return "--check-project-oop-hir";
+    }
+    if (action == "--dump-mir")
+    {
+        return "--dump-project-oop-mir";
+    }
+    if (action == "--verify-mir")
+    {
+        return "--check-project-oop-mir";
+    }
+    if (action == "--dump-llvm")
+    {
+        return "--dump-project-oop-llvm";
+    }
+    if (action == "--dump-llvm-opt")
+    {
+        return "--dump-project-oop-llvm-opt";
+    }
+    if (action == "--verify-llvm-opt")
+    {
+        return "--verify-project-oop-llvm-opt";
+    }
     return {};
 }
 
@@ -134,8 +199,7 @@ bool sameFile(const std::filesystem::path& left, const std::filesystem::path& ri
 //     its implicit project: the same lexer and parser (and comptime expansion) a build uses.
 // ES: `--dump-source`, `--dump-tokens` y `--dump-ast` leen la unidad sintactica del archivo dentro
 //     de su proyecto implicito: el mismo lexer y parser (y expansion comptime) que usa un build.
-ExitCode dumpSourceFileSyntax(std::string_view action, std::string_view path, std::ostream& output,
-                              std::ostream& error)
+ExitCode dumpSourceFileSyntax(std::string_view action, std::string_view path, std::ostream& output, std::ostream& error)
 {
     std::string loadError;
     const std::optional<std::filesystem::path> project = registerImplicitProject(path, false, loadError);
@@ -144,8 +208,7 @@ ExitCode dumpSourceFileSyntax(std::string_view action, std::string_view path, st
         error << "nsc: error: " << loadError << '\n';
         return ExitCode::CompilationError;
     }
-    std::optional<compilation::CompilationInputManifest> manifest =
-        loadCompilationInputManifest(*project, loadError);
+    std::optional<compilation::CompilationInputManifest> manifest = loadCompilationInputManifest(*project, loadError);
     if (!manifest.has_value())
     {
         error << "nsc: error: " << loadError << '\n';
@@ -157,7 +220,9 @@ ExitCode dumpSourceFileSyntax(std::string_view action, std::string_view path, st
     {
         error << "nsc: error: " << loadError << '\n';
         if (!compilation.diagnostics().diagnostics().empty())
+        {
             diagnostics::DiagnosticRenderer(compilation.sourceManager()).renderAll(compilation.diagnostics(), error);
+        }
         return ExitCode::CompilationError;
     }
     const bool success = compilation.compileProjectSyntax(*project, loadError);
@@ -171,7 +236,10 @@ ExitCode dumpSourceFileSyntax(std::string_view action, std::string_view path, st
     for (const std::unique_ptr<frontend::ProjectSyntaxUnit>& candidate : compilation.units())
     {
         const source::SourceFile* file = compilation.sourceManager().getFile(candidate->fileId());
-        if (file != nullptr && sameFile(file->path(), source)) unit = candidate.get();
+        if (file != nullptr && sameFile(file->path(), source))
+        {
+            unit = candidate.get();
+        }
     }
     if (unit != nullptr && action == "--dump-source")
     {
@@ -180,7 +248,9 @@ ExitCode dumpSourceFileSyntax(std::string_view action, std::string_view path, st
                << "bytes: " << file->size() << '\n'
                << "lines: " << file->lineCount() << '\n';
         for (std::uint32_t line = 1; line <= file->lineCount(); ++line)
+        {
             output << line << ": " << file->lineText(line) << '\n';
+        }
     }
     else if (unit != nullptr && action == "--dump-tokens")
     {
@@ -202,7 +272,10 @@ ExitCode dumpSourceFileSyntax(std::string_view action, std::string_view path, st
         // SF1: a failure without a message or an error diagnostic still says where it happened.
         std::string unreported;
         compilation.describeUnreportedFailure(unreported);
-        if (!unreported.empty()) error << "nsc: error: " << unreported << '\n';
+        if (!unreported.empty())
+        {
+            error << "nsc: error: " << unreported << '\n';
+        }
     }
     return success && unit != nullptr ? ExitCode::Success : ExitCode::CompilationError;
 }
@@ -216,33 +289,56 @@ ExitCode dumpSourceFileSyntax(std::string_view action, std::string_view path, st
 bool isLlvmGraphInspection(std::string_view action) noexcept
 {
     return action == "--dump-cfg" || action == "--verify-cfg" || action == "--dump-dominance" ||
-        action == "--verify-dominance" || action == "--dump-ssa" || action == "--verify-ssa";
+           action == "--verify-dominance" || action == "--dump-ssa" || action == "--verify-ssa";
 }
 
 ExitCode inspectSourceFileLlvm(std::string_view action, std::string_view path, std::ostream& output,
                                std::ostream& error, llvm_backend::LlvmOptimizationLevel optimizationLevel)
 {
     std::unique_ptr<llvm_backend::LlvmModule> module;
-    if (!lowerSourceFileModule(path, false, module, error, optimizationLevel)) return ExitCode::CompilationError;
+    if (!lowerSourceFileModule(path, false, module, error, optimizationLevel))
+    {
+        return ExitCode::CompilationError;
+    }
     using Inspector = llvm_backend::LlvmModuleInspector;
     std::string inspectionError;
     bool inspected = false;
-    if (action == "--dump-cfg") inspected = Inspector::dumpControlFlow(*module, output, inspectionError);
-    else if (action == "--verify-cfg") inspected = Inspector::verifyControlFlow(*module, output, inspectionError);
-    else if (action == "--dump-dominance") inspected = Inspector::dumpDominance(*module, output, inspectionError);
+    if (action == "--dump-cfg")
+    {
+        inspected = Inspector::dumpControlFlow(*module, output, inspectionError);
+    }
+    else if (action == "--verify-cfg")
+    {
+        inspected = Inspector::verifyControlFlow(*module, output, inspectionError);
+    }
+    else if (action == "--dump-dominance")
+    {
+        inspected = Inspector::dumpDominance(*module, output, inspectionError);
+    }
     else if (action == "--verify-dominance")
+    {
         inspected = Inspector::verifyDominance(*module, output, inspectionError);
-    else if (action == "--dump-ssa") inspected = Inspector::dumpSsa(*module, output, inspectionError);
-    else inspected = Inspector::verifySsa(*module, output, inspectionError);
-    if (inspected) return ExitCode::Success;
+    }
+    else if (action == "--dump-ssa")
+    {
+        inspected = Inspector::dumpSsa(*module, output, inspectionError);
+    }
+    else
+    {
+        inspected = Inspector::verifySsa(*module, output, inspectionError);
+    }
+    if (inspected)
+    {
+        return ExitCode::Success;
+    }
     error << "nsc: internal error: " << action << ": " << inspectionError << '\n';
     return ExitCode::CompilationError;
 }
-}
+} // namespace
 
-std::optional<std::filesystem::path> registerImplicitProject(
-    std::string_view sourcePath, bool executable, std::string& error,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel)
+std::optional<std::filesystem::path> registerImplicitProject(std::string_view sourcePath, bool executable,
+                                                             std::string& error,
+                                                             llvm_backend::LlvmOptimizationLevel optimizationLevel)
 {
     std::error_code filesystemError;
     const std::filesystem::path source = std::filesystem::absolute(pathFromUtf8(sourcePath), filesystemError);
@@ -257,35 +353,41 @@ std::optional<std::filesystem::path> registerImplicitProject(
         return std::nullopt;
     }
     const auto library = findCoreLibrary(optimizationLevel, error);
-    if (!error.empty()) return std::nullopt;
+    if (!error.empty())
+    {
+        return std::nullopt;
+    }
     if (!library.has_value())
     {
         error = "NativeSharp.Core package was not found; build and install NativeSharp Libraries "
                 "or set NSC_CORE_LIBRARY_ROOT";
         return std::nullopt;
     }
-    const std::filesystem::path project = source.parent_path() /
-        (source.stem().string() + (executable ? ".nsc-exe.nsproj" : ".nsc-lib.nsproj"));
-    const std::string reference =
-        "<LibraryReference Include=\"" + xmlEscaped((*library / "NativeSharpCore.lib").generic_string()) +
-        "\" Metadata=\"" + xmlEscaped((*library / "NativeSharpCore.nsmeta").generic_string()) + "\" />";
-    std::string text = "<Project>\n  <PropertyGroup>\n    <Name>" + implicitModuleName(source) +
-        "</Name>\n    <OutputType>" + (executable ? "Exe" : "Library") +
-        "</OutputType>\n  </PropertyGroup>\n  <ItemGroup>\n    <Compile Include=\"" +
+    const std::filesystem::path project =
+        source.parent_path() / (source.stem().string() + (executable ? ".nsc-exe.nsproj" : ".nsc-lib.nsproj"));
+    const std::string reference = "<LibraryReference Include=\"" +
+                                  xmlEscaped((*library / "NativeSharpCore.lib").generic_string()) + "\" Metadata=\"" +
+                                  xmlEscaped((*library / "NativeSharpCore.nsmeta").generic_string()) + "\" />";
+    std::string text =
+        "<Project>\n  <PropertyGroup>\n    <Name>" + implicitModuleName(source) + "</Name>\n    <OutputType>" +
+        (executable ? "Exe" : "Library") + "</OutputType>\n  </PropertyGroup>\n  <ItemGroup>\n    <Compile Include=\"" +
         xmlEscaped(source.filename().generic_string()) + "\" />\n    " + reference + "\n  </ItemGroup>\n</Project>\n";
     compilation::ImplicitProjectRegistry::add(project, std::move(text));
     return project;
 }
 
-bool lowerSourceFileModule(
-    std::string_view sourcePath, bool executable, std::unique_ptr<llvm_backend::LlvmModule>& llvmModule,
-    std::ostream& error, llvm_backend::LlvmOptimizationLevel optimizationLevel)
+bool lowerSourceFileModule(std::string_view sourcePath, bool executable,
+                           std::unique_ptr<llvm_backend::LlvmModule>& llvmModule, std::ostream& error,
+                           llvm_backend::LlvmOptimizationLevel optimizationLevel)
 {
     std::string loadError;
     const std::optional<std::filesystem::path> project =
         registerImplicitProject(sourcePath, executable, loadError, optimizationLevel);
     std::optional<compilation::CompilationInputManifest> manifest;
-    if (project.has_value()) manifest = loadCompilationInputManifest(*project, loadError);
+    if (project.has_value())
+    {
+        manifest = loadCompilationInputManifest(*project, loadError);
+    }
     if (!manifest.has_value())
     {
         error << "nsc: error: " << loadError << '\n';
@@ -297,12 +399,20 @@ bool lowerSourceFileModule(
     {
         error << "nsc: error: " << loadError << '\n';
         if (!compilation.diagnostics().diagnostics().empty())
+        {
             diagnostics::DiagnosticRenderer(compilation.sourceManager()).renderAll(compilation.diagnostics(), error);
+        }
         return false;
     }
     const bool success = compilation.compileProjectOopMir(*project, loadError);
-    if (!success) compilation.describeUnreportedFailure(loadError);
-    if (!loadError.empty()) error << "nsc: error: " << loadError << '\n';
+    if (!success)
+    {
+        compilation.describeUnreportedFailure(loadError);
+    }
+    if (!loadError.empty())
+    {
+        error << "nsc: error: " << loadError << '\n';
+    }
     if (!compilation.diagnostics().diagnostics().empty())
     {
         diagnostics::DiagnosticRenderer renderer(compilation.sourceManager());
@@ -317,15 +427,15 @@ bool lowerSourceFileModule(
     // EN: A program needs exactly one entry point, as the executable emission does.
     // ES: Un programa necesita exactamente un punto de entrada, como la emision del ejecutable.
     bool ambiguousEntryPoint = false;
-    if (executable &&
-        (compilation.namespaceFunctionModel() == nullptr ||
-         compilation.oopMirModel()->executableEntryPoint(*compilation.namespaceFunctionModel(),
-                                                         ambiguousEntryPoint) == nullptr ||
-         ambiguousEntryPoint))
+    if (executable && (compilation.namespaceFunctionModel() == nullptr ||
+                       compilation.oopMirModel()->executableEntryPoint(*compilation.namespaceFunctionModel(),
+                                                                       ambiguousEntryPoint) == nullptr ||
+                       ambiguousEntryPoint))
     {
-        error << "nsc: error: " << (ambiguousEntryPoint
-            ? "OOP executable has multiple int Main() entry points\n"
-            : "OOP executable requires exactly one int Main() or int Main(string[] args) function or static method\n");
+        error << "nsc: error: "
+              << (ambiguousEntryPoint ? "OOP executable has multiple int Main() entry points\n"
+                                      : "OOP executable requires exactly one int Main() or int Main(string[] args) "
+                                        "function or static method\n");
         return false;
     }
     // EN: Freeze (plan item 114): the module is lowered with the member model, without debug information, as
@@ -336,9 +446,8 @@ bool lowerSourceFileModule(
     //     struct con destructor fallaba con «value drop has no address/member model».
     llvm_backend::ProjectOopLlvmLowerer lowerer;
     llvmModule = lowerer.lower(llvm_backend::ProjectOopLlvmLoweringRequest::withDebug(
-        *compilation.nameLookup(), *compilation.memberModel(), *compilation.oopMirModel(),
-        compilation.sourceManager(), llvm_backend::DebugInformationKind::None,
-        llvm_backend::LlvmOptimizationLevel::O0));
+        *compilation.nameLookup(), *compilation.memberModel(), *compilation.oopMirModel(), compilation.sourceManager(),
+        llvm_backend::DebugInformationKind::None, llvm_backend::LlvmOptimizationLevel::O0));
     if (llvmModule == nullptr)
     {
         error << "nsc: error: " << lowerer.error() << '\n';
@@ -358,21 +467,32 @@ ExitCode Driver::runSourceFile(std::string_view action, std::string_view path,
                                std::ostream& error)
 {
     if (action == "--dump-source" || action == "--dump-tokens" || action == "--dump-ast")
+    {
         return dumpSourceFileSyntax(action, path, output, error);
+    }
     if (action == "--program")
     {
         std::unique_ptr<llvm_backend::LlvmModule> program;
-        if (!lowerSourceFileModule(path, true, program, error, optimizationLevel)) return ExitCode::CompilationError;
+        if (!lowerSourceFileModule(path, true, program, error, optimizationLevel))
+        {
+            return ExitCode::CompilationError;
+        }
         output << "program check: ok\n";
         return ExitCode::Success;
     }
-    if (isLlvmGraphInspection(action)) return inspectSourceFileLlvm(action, path, output, error, optimizationLevel);
+    if (isLlvmGraphInspection(action))
+    {
+        return inspectSourceFileLlvm(action, path, output, error, optimizationLevel);
+    }
     if (action == "--dump-pass-pipeline")
     {
         // EN: DEC-05: the pipeline that optimizes this file at the requested level.
         // ES: DEC-05: el pipeline que optimiza este archivo en el nivel pedido.
         std::unique_ptr<llvm_backend::LlvmModule> module;
-        if (!lowerSourceFileModule(path, false, module, error, optimizationLevel)) return ExitCode::CompilationError;
+        if (!lowerSourceFileModule(path, false, module, error, optimizationLevel))
+        {
+            return ExitCode::CompilationError;
+        }
         output << "pass.pipeline " << llvm_backend::kLlvmPassPipelineFormat << '\n';
         printLlvmPipeline(optimizationLevel, output);
         return ExitCode::Success;
@@ -382,34 +502,45 @@ ExitCode Driver::runSourceFile(std::string_view action, std::string_view path,
     // ES: DEC-05: --dump-opt y --verify-opt son el LLVM optimizado del proyecto implicito, el mismo
     //     modulo que producen --dump-llvm-opt y --verify-llvm-opt, con un encabezado versionado.
     const bool optimizedInspection = action == "--dump-opt" || action == "--verify-opt";
-    const std::string_view projectAction = optimizedInspection
-        ? (action == "--dump-opt" ? std::string_view("--dump-project-oop-llvm-opt")
-                                  : std::string_view("--verify-project-oop-llvm-opt"))
-        : projectActionFor(action);
+    const std::string_view projectAction =
+        optimizedInspection ? (action == "--dump-opt" ? std::string_view("--dump-project-oop-llvm-opt")
+                                                      : std::string_view("--verify-project-oop-llvm-opt"))
+                            : projectActionFor(action);
     if (projectAction.empty())
     {
         error << "nsc: error: unknown source-file action '" << action << "'\n";
         return ExitCode::CommandLineError;
     }
     std::string projectError;
-    const std::optional<std::filesystem::path> project = registerImplicitProject(path, false, projectError, optimizationLevel);
+    const std::optional<std::filesystem::path> project =
+        registerImplicitProject(path, false, projectError, optimizationLevel);
     if (!project.has_value())
     {
         error << "nsc: error: " << projectError << '\n';
         return ExitCode::CompilationError;
     }
     const std::string projectText = project->string();
-    if (!optimizedInspection) return runProject(projectAction, projectText, output, error, optimizationLevel);
+    if (!optimizedInspection)
+    {
+        return runProject(projectAction, projectText, output, error, optimizationLevel);
+    }
     std::ostringstream optimized;
     const ExitCode code = runProject(projectAction, projectText, optimized, error, optimizationLevel);
-    if (code != ExitCode::Success) return code;
+    if (code != ExitCode::Success)
+    {
+        return code;
+    }
     if (action == "--dump-opt")
+    {
         output << "; optimized.ssa.module " << llvm_backend::kLlvmOptimizedFormat << ' '
                << llvm_backend::llvmOptimizationLevelName(optimizationLevel) << '\n';
+    }
     else
+    {
         output << "Optimization verification: ok\n"
                << "format: " << llvm_backend::kLlvmOptimizedFormat << '\n';
+    }
     output << optimized.str();
     return ExitCode::Success;
 }
-}
+} // namespace nativesharp::driver

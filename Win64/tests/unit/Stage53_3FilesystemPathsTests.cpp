@@ -65,7 +65,10 @@ std::string diagnosticMessages(const ProjectCompilation& compilation)
     std::string result;
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (!result.empty()) result += " | ";
+        if (!result.empty())
+        {
+            result += " | ";
+        }
         result += diagnostic.message();
     }
     return result;
@@ -80,10 +83,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool commandAvailable(std::string_view command)
@@ -99,9 +101,18 @@ bool commandAvailable(std::string_view command)
 // the identical helper's comment in Stage52_4OwnedCleanupRuntimeTests.cpp for why.
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
@@ -109,19 +120,17 @@ std::string wineCommand()
 // `cd`s into it before invoking Wine -- see the file-level comment above for why THIS round
 // needs that (real file/directory creation, unlike Stage 53.1/53.2/53.2b which never touched the
 // filesystem).
-bool runUnderWine(
-    const std::string& wine,
-    const std::filesystem::path& workingDirectory,
-    const std::filesystem::path& exePath,
-    const std::filesystem::path& logPath,
-    int& exitCode,
-    bool& crashed)
+bool runUnderWine(const std::string& wine, const std::filesystem::path& workingDirectory,
+                  const std::filesystem::path& exePath, const std::filesystem::path& logPath, int& exitCode,
+                  bool& crashed)
 {
-    const std::string command = "cd " + workingDirectory.string() +
-        " && WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
+    const std::string command = "cd " + workingDirectory.string() + " && WINEDEBUG=-all " + wine + " " +
+                                exePath.string() + " >" + logPath.string() + " 2>&1";
     const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -131,8 +140,7 @@ bool runUnderWine(
     std::ostringstream logText;
     logText << logStream.rdbuf();
     const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
+    crashed = log.find("page fault") != std::string::npos || log.find("Unhandled exception") != std::string::npos;
     return true;
 }
 
@@ -184,24 +192,30 @@ class Program
     ProjectCompilation mir;
     const bool ok = mir.compileProjectOopMir(directory / "FileDirectoryCore.nsproj", error);
     tests.expect(ok && error.empty(), "File/Directory core-operation fixture reaches OOP MIR");
-    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(), "File/Directory core-operation fixture lowers to LLVM");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "File/Directory core-operation fixture LLVM verifies clean");
 
     const std::string llvm = module->text();
     tests.expect(llvm.find("call i1 @__nativesharp_file_exists") != std::string::npos,
-        "File.Exists(...) lowers to a direct call to __nativesharp_file_exists");
+                 "File.Exists(...) lowers to a direct call to __nativesharp_file_exists");
     tests.expect(llvm.find("call void @__nativesharp_file_delete") != std::string::npos,
-        "File.Delete(...) lowers to a direct call to __nativesharp_file_delete");
+                 "File.Delete(...) lowers to a direct call to __nativesharp_file_delete");
     tests.expect(llvm.find("call i1 @__nativesharp_directory_exists") != std::string::npos,
-        "Directory.Exists(...) lowers to a direct call to __nativesharp_directory_exists");
+                 "Directory.Exists(...) lowers to a direct call to __nativesharp_directory_exists");
     tests.expect(llvm.find("call void @__nativesharp_directory_create") != std::string::npos,
-        "Directory.CreateDirectory(...) lowers to a direct call to __nativesharp_directory_create");
+                 "Directory.CreateDirectory(...) lowers to a direct call to __nativesharp_directory_create");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -211,55 +225,63 @@ class Program
 //    earlier Stage 53 real-execution test.
 // ---------------------------------------------------------------------------------------
 
-void testPackagedExampleAtOptimizationLevel(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    nativesharp::llvm_backend::LlvmOptimizationLevel level,
-    std::string_view levelFlag,
-    std::string_view levelLabel)
+void testPackagedExampleAtOptimizationLevel(TestContext& tests, const std::filesystem::path& root,
+                                            nativesharp::llvm_backend::LlvmOptimizationLevel level,
+                                            std::string_view levelFlag, std::string_view levelLabel)
 {
     const std::filesystem::path project =
         std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage53_3/Stage53_3FilesystemPaths.nsproj";
     tests.expect(std::filesystem::exists(project),
-        "packaged Stage 53.3 Filesystem/Paths example project exists in the source tree");
-    if (!std::filesystem::exists(project)) return;
+                 "packaged Stage 53.3 Filesystem/Paths example project exists in the source tree");
+    if (!std::filesystem::exists(project))
+    {
+        return;
+    }
 
     std::string error;
     ProjectCompilation bodies;
     const bool bodiesOk = bodies.compileProjectMethodBodies(project, error);
-    tests.expect(bodiesOk,
-        std::string("packaged Stage 53.3 example (") + std::string(levelLabel) +
-            ") passes method-body ownership analysis (" + diagnosticMessages(bodies) + ")");
+    tests.expect(bodiesOk, std::string("packaged Stage 53.3 example (") + std::string(levelLabel) +
+                               ") passes method-body ownership analysis (" + diagnosticMessages(bodies) + ")");
     tests.expect(error.empty(), "packaged Stage 53.3 method-body analysis has no loader error");
 
     error.clear();
     ProjectCompilation mir;
     const bool mirOk = mir.compileProjectOopMir(project, error);
-    tests.expect(mirOk,
-        std::string("packaged Stage 53.3 example (") + std::string(levelLabel) +
-            ") lowers to OOP MIR (" + diagnosticMessages(mir) + ")");
+    tests.expect(mirOk, std::string("packaged Stage 53.3 example (") + std::string(levelLabel) +
+                            ") lowers to OOP MIR (" + diagnosticMessages(mir) + ")");
     tests.expect(error.empty(), "packaged Stage 53.3 MIR lowering has no loader/lowering error");
-    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(),
-        std::string("packaged Stage 53.3 example (") + std::string(levelLabel) + ") lowers to LLVM");
-    if (module == nullptr) return;
+                 std::string("packaged Stage 53.3 example (") + std::string(levelLabel) + ") lowers to LLVM");
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "packaged Stage 53.3 example LLVM verifies clean");
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(level, targetError);
-    tests.expect(target != nullptr && targetError.empty(),
-        std::string("Stage 53.3 example (") + std::string(levelLabel) + ") obtains Windows x64 target machine");
-    if (target == nullptr) return;
+    tests.expect(target != nullptr && targetError.empty(), std::string("Stage 53.3 example (") +
+                                                               std::string(levelLabel) +
+                                                               ") obtains Windows x64 target machine");
+    if (target == nullptr)
+    {
+        return;
+    }
     tests.expect(target->configureModuleForTarget(*module, targetError),
-        "Stage 53.3 example applies Windows x64 data layout");
+                 "Stage 53.3 example applies Windows x64 data layout");
 
     const auto object = root / (std::string("nativesharp_stage53_3_example_") + std::string(levelLabel) + ".obj");
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Stage 53.3 example emits Windows x64 COFF");
+                 "Stage 53.3 example emits Windows x64 COFF");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "Stage 53.3 example object passes structural COFF verification");
     tests.expect(verifier.info().machine == 0x8664, "Stage 53.3 example object machine is AMD64 / 0x8664");
@@ -271,25 +293,25 @@ void testPackagedExampleAtOptimizationLevel(
     const auto exePath = root / (std::string("Stage53_3FilesystemPaths_") + std::string(levelLabel) + ".exe");
     const std::string projectText = project.string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, levelFlag, "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, levelFlag, "-o", exeText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode driverResult = driver.run(args, out, err);
-    tests.expect(driverResult == ExitCode::Success,
-        std::string("Stage 53.3 example (") + std::string(levelLabel) +
-            "): Driver emits a real Windows x64 PE executable (" + err.str() + ")");
+    tests.expect(driverResult == ExitCode::Success, std::string("Stage 53.3 example (") + std::string(levelLabel) +
+                                                        "): Driver emits a real Windows x64 PE executable (" +
+                                                        err.str() + ")");
     tests.expect(err.str().empty(),
-        std::string("Stage 53.3 example (") + std::string(levelLabel) + "): no Driver diagnostics");
+                 std::string("Stage 53.3 example (") + std::string(levelLabel) + "): no Driver diagnostics");
     tests.expect(std::filesystem::is_regular_file(exePath),
-        std::string("Stage 53.3 example (") + std::string(levelLabel) + "): .exe file exists on disk");
+                 std::string("Stage 53.3 example (") + std::string(levelLabel) + "): .exe file exists on disk");
 
     const std::string wine = wineCommand();
     if (wine.empty())
     {
         tests.expect(true, std::string("Wine not available in this environment -- Stage 53.3 (") +
-            std::string(levelLabel) + ") real-execution check skipped, all structural checks above still ran");
+                               std::string(levelLabel) +
+                               ") real-execution check skipped, all structural checks above still ran");
         return;
     }
 
@@ -307,29 +329,30 @@ void testPackagedExampleAtOptimizationLevel(
 
     int exitCode = 0;
     bool crashed = false;
-    const bool ran = runUnderWine(
-        wine, workingDirectory, exePath,
-        root / (std::string("Stage53_3FilesystemPaths_") + std::string(levelLabel) + ".log"),
-        exitCode, crashed);
-    tests.expect(ran, std::string("Wine could be invoked on the Stage 53.3 (") + std::string(levelLabel) + ") executable");
-    tests.expect(!crashed, std::string("Stage 53.3 (") + std::string(levelLabel) + ") executable does not crash under real execution");
+    const bool ran = runUnderWine(wine, workingDirectory, exePath,
+                                  root / (std::string("Stage53_3FilesystemPaths_") + std::string(levelLabel) + ".log"),
+                                  exitCode, crashed);
+    tests.expect(ran,
+                 std::string("Wine could be invoked on the Stage 53.3 (") + std::string(levelLabel) + ") executable");
+    tests.expect(!crashed, std::string("Stage 53.3 (") + std::string(levelLabel) +
+                               ") executable does not crash under real execution");
     tests.expect(exitCode == 0,
-        std::string("Stage 53.3 (") + std::string(levelLabel) +
-            ") executable returns exit code 0 (all 20 Path/File/Directory runtime checks passed; "
-            "see examples/project_stage53_3/Main.ns for the check numbering)");
+                 std::string("Stage 53.3 (") + std::string(levelLabel) +
+                     ") executable returns exit code 0 (all 20 Path/File/Directory runtime checks passed; "
+                     "see examples/project_stage53_3/Main.ns for the check numbering)");
 
     // Independent confirmation, from the Linux side, that Directory.CreateDirectory/File.Delete
     // really did touch the real filesystem through Wine -- not just that the NativeSharp program
     // itself believed they worked (checks 17/20 already assert that from inside the program via
     // Directory.Exists/File.Exists, but this is a second, independent witness).
     tests.expect(std::filesystem::is_directory(workingDirectory / "nativesharp_stage53_3_new_dir"),
-        std::string("Stage 53.3 (") + std::string(levelLabel) +
-            "): Directory.CreateDirectory really created a directory on disk (confirmed from the Linux side)");
+                 std::string("Stage 53.3 (") + std::string(levelLabel) +
+                     "): Directory.CreateDirectory really created a directory on disk (confirmed from the Linux side)");
     tests.expect(!std::filesystem::exists(workingDirectory / "nativesharp_stage53_3_existing_file.txt"),
-        std::string("Stage 53.3 (") + std::string(levelLabel) +
-            "): File.Delete really removed the file from disk (confirmed from the Linux side)");
+                 std::string("Stage 53.3 (") + std::string(levelLabel) +
+                     "): File.Delete really removed the file from disk (confirmed from the Linux side)");
 }
-}
+} // namespace
 
 int main()
 {
@@ -340,10 +363,10 @@ int main()
     std::filesystem::create_directories(root);
 
     testFileDirectoryCoreOperationsLowerToRuntimeCalls(tests, root);
-    testPackagedExampleAtOptimizationLevel(
-        tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0", "O0");
-    testPackagedExampleAtOptimizationLevel(
-        tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, "-O2", "O2");
+    testPackagedExampleAtOptimizationLevel(tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0",
+                                           "O0");
+    testPackagedExampleAtOptimizationLevel(tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, "-O2",
+                                           "O2");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

@@ -13,4 +13,4 @@ struct HirTuplePatternFrame final
     std::string typeKey;
     std::uint64_t byteOffset = 0;
 };
-}
+} // namespace nativesharp::frontend

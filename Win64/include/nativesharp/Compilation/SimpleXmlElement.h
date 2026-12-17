@@ -13,4 +13,4 @@ struct SimpleXmlElement final
     std::string text;
     std::vector<SimpleXmlElement> children;
 };
-}
+} // namespace nativesharp::compilation

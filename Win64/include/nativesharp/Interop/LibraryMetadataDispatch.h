@@ -23,4 +23,4 @@ struct LibraryMetadataDispatch final
     std::vector<std::string> slotCalleeNames;
     std::vector<LibraryMetadataDispatchInterface> interfaces;
 };
-}
+} // namespace nativesharp::interop

@@ -10,4 +10,4 @@ enum class TypeDeclarationKind
     Interface,
     Delegate
 };
-}
+} // namespace nativesharp::compilation

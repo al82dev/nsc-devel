@@ -13,4 +13,4 @@ struct LibraryMetadataExport final
     std::vector<std::string> parameterTypeKeys;
     std::string nativeMangledName;
 };
-}
+} // namespace nativesharp::interop

@@ -22,4 +22,4 @@ struct ProjectFunctionCosts final
     std::uint64_t monomorphizations = 0;
     std::vector<std::string> causes;
 };
-}
+} // namespace nativesharp::frontend

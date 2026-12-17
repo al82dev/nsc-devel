@@ -40,11 +40,16 @@ void ProjectConstructionModel::readSnapshotConstruction()
     for (const PrecompiledSnapshotUnit& snapshot : precompiledSnapshots_)
     {
         const std::string* const payload = precompiledSnapshotSection(snapshot, kConstructionSection);
-        if (payload == nullptr) continue;
+        if (payload == nullptr)
+        {
+            continue;
+        }
         PrecompiledSnapshotReader reader(*payload, snapshot.index);
         const std::uint64_t count = reader.u64();
         for (std::uint64_t entry = 0; entry < count && !reader.failed(); ++entry)
+        {
             readSnapshotImplicitDefault(reader);
+        }
     }
 }
 
@@ -60,7 +65,9 @@ bool ProjectConstructionModel::readSnapshotImplicitDefault(PrecompiledSnapshotRe
         resolved;
     if (!resolved || !typeOrdinal.has_value() || reader.failed() ||
         snapshotOwningType(nameLookup_->namedTypes()[*typeOrdinal], precompiledSnapshots_) == nullptr)
+    {
         return false;
+    }
     binding.typeOrdinal = *typeOrdinal;
     binding.baseTypeOrdinal = inheritanceModel_->baseTypeOrdinal(*typeOrdinal);
     snapshotImplicitDefaults_.insert_or_assign(*typeOrdinal, std::move(binding));
@@ -70,7 +77,10 @@ bool ProjectConstructionModel::readSnapshotImplicitDefault(PrecompiledSnapshotRe
 bool ProjectConstructionModel::installSnapshotImplicitDefault(std::size_t typeOrdinal)
 {
     const auto found = snapshotImplicitDefaults_.find(typeOrdinal);
-    if (found == snapshotImplicitDefaults_.end()) return false;
+    if (found == snapshotImplicitDefaults_.end())
+    {
+        return false;
+    }
     implicitDefaultBindingByType_[typeOrdinal] = implicitDefaultConstructorBindings_.size();
     implicitDefaultConstructorBindings_.push_back(std::move(found->second));
     snapshotImplicitDefaults_.erase(found);
@@ -91,13 +101,16 @@ bool ProjectConstructionModel::writePrecompiledSnapshotConstruction(std::string&
     std::uint64_t count = 0;
     for (const ImplicitDefaultConstructorBinding& binding : implicitDefaultConstructorBindings_)
     {
-        if (!typePartsInFile(nameLookup_->namedTypes()[binding.typeOrdinal], *snapshotCaptureFile_)) continue;
+        if (!typePartsInFile(nameLookup_->namedTypes()[binding.typeOrdinal], *snapshotCaptureFile_))
+        {
+            continue;
+        }
         writeTypeReference(entries, *nameLookup_, binding.typeOrdinal, written);
         entries.byte(static_cast<std::uint8_t>(binding.resolution));
-        writeOptionalMemberReference(
-            entries, *nameLookup_, *memberModel_, binding.directBaseConstructorMemberOrdinal, written);
-        writeOptionalMemberReference(
-            entries, *nameLookup_, *memberModel_, binding.entryConstructorMemberOrdinal, written);
+        writeOptionalMemberReference(entries, *nameLookup_, *memberModel_, binding.directBaseConstructorMemberOrdinal,
+                                     written);
+        writeOptionalMemberReference(entries, *nameLookup_, *memberModel_, binding.entryConstructorMemberOrdinal,
+                                     written);
         ++count;
     }
     if (!written || entries.failed())
@@ -110,4 +123,4 @@ bool ProjectConstructionModel::writePrecompiledSnapshotConstruction(std::string&
     payload = header.take() + entries.take();
     return true;
 }
-}
+} // namespace nativesharp::frontend

@@ -12,18 +12,18 @@
 
 namespace
 {
+using nativesharp::compilation::CppConsumerVolatileMode;
 using nativesharp::compilation::DeclaredAccessibility;
+using nativesharp::compilation::irTextIdentitySymbolPrefix;
+using nativesharp::compilation::irTextSymbolReference;
 using nativesharp::compilation::PartialTypeAggregator;
-using nativesharp::compilation::ProjectSourceSet;
 using nativesharp::compilation::Project;
 using nativesharp::compilation::ProjectOutputKind;
-using nativesharp::compilation::CppConsumerVolatileMode;
-using nativesharp::compilation::TypeDeclarationKind;
-using nativesharp::compilation::TypeIdentity;
+using nativesharp::compilation::ProjectSourceSet;
 using nativesharp::compilation::symbolFragmentForIdentityKey;
 using nativesharp::compilation::symbolNeedsIrTextQuotes;
-using nativesharp::compilation::irTextSymbolReference;
-using nativesharp::compilation::irTextIdentitySymbolPrefix;
+using nativesharp::compilation::TypeDeclarationKind;
+using nativesharp::compilation::TypeIdentity;
 using nativesharp::compilation::TypeNameSegment;
 using nativesharp::compilation::TypePartDescriptor;
 using nativesharp::tests::TestContext;
@@ -36,41 +36,39 @@ TypeIdentity playerIdentity()
 void testCppConsumerVolatileMode(TestContext& tests)
 {
     const std::filesystem::path root = std::filesystem::temp_directory_path();
-    const auto makeProject = [&](std::optional<CppConsumerVolatileMode> mode) {
-        return Project(root / "mode.nsproj", "Mode", ProjectOutputKind::Library,
-            ProjectSourceSet(root), {}, {}, {}, nativesharp::language::PanicProfile::Abort,
-            {}, {}, {}, {}, mode);
+    const auto makeProject = [&](std::optional<CppConsumerVolatileMode> mode)
+    {
+        return Project(root / "mode.nsproj", "Mode", ProjectOutputKind::Library, ProjectSourceSet(root), {}, {}, {},
+                       nativesharp::language::PanicProfile::Abort, {}, {}, {}, {}, mode);
     };
     const Project unspecified = makeProject(std::nullopt);
     const Project microsoft = makeProject(CppConsumerVolatileMode::Microsoft);
     const Project iso = makeProject(CppConsumerVolatileMode::Iso);
     tests.expect(!unspecified.cppConsumerVolatileMode(), "consumer volatile mode remains unspecified");
     tests.expect(microsoft.cppConsumerVolatileMode() == CppConsumerVolatileMode::Microsoft,
-        "consumer Microsoft volatile mode is retained per project");
+                 "consumer Microsoft volatile mode is retained per project");
     tests.expect(iso.cppConsumerVolatileMode() == CppConsumerVolatileMode::Iso,
-        "consumer ISO volatile mode is retained independently");
+                 "consumer ISO volatile mode is retained independently");
 }
 
 TypePartDescriptor playerPart(std::size_t ordinal, bool isPartial = true)
 {
-    return TypePartDescriptor{
-        playerIdentity(),
-        TypeDeclarationKind::Class,
-        DeclaredAccessibility::Unspecified,
-        isPartial,
-        false,
-        false,
-        false,
-        std::nullopt,
-        ordinal,
-        10,
-        "Player" + std::to_string(ordinal) + ".ns"};
+    return TypePartDescriptor{playerIdentity(),
+                              TypeDeclarationKind::Class,
+                              DeclaredAccessibility::Unspecified,
+                              isPartial,
+                              false,
+                              false,
+                              false,
+                              std::nullopt,
+                              ordinal,
+                              10,
+                              "Player" + std::to_string(ordinal) + ".ns"};
 }
 
 void testProjectSources(TestContext& tests)
 {
-    const std::filesystem::path root =
-        std::filesystem::temp_directory_path() / "nativesharp_stage21_project_sources";
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / "nativesharp_stage21_project_sources";
     std::error_code errorCode;
     std::filesystem::remove_all(root, errorCode);
     std::filesystem::create_directories(root / "Models", errorCode);
@@ -88,12 +86,11 @@ void testProjectSources(TestContext& tests)
     tests.expect(sources.finalize(error), "project source set finalizes");
     tests.expect(sources.isFinalized(), "project source set records finalization");
     tests.expect(sources.sources().size() == 2, "project contains both source files");
-    tests.expect(
-        sources.sources().size() == 2 && sources.sources()[0].projectRelativePath.generic_string() == "Main.ns",
-        "source order is canonical rather than insertion order");
-    tests.expect(
-        sources.sources().size() == 2 && sources.sources()[1].ordinal == 1,
-        "canonical source order assigns stable ordinals");
+    tests.expect(sources.sources().size() == 2 &&
+                     sources.sources()[0].projectRelativePath.generic_string() == "Main.ns",
+                 "source order is canonical rather than insertion order");
+    tests.expect(sources.sources().size() == 2 && sources.sources()[1].ordinal == 1,
+                 "canonical source order assigns stable ordinals");
 
     std::string postFinalizeError;
     tests.expect(!sources.add("Main.ns", postFinalizeError), "project rejects additions after finalization");
@@ -123,12 +120,10 @@ void testTypeIdentity(TestContext& tests)
     tests.expect(player.isValid(), "module-qualified class identity is valid");
     tests.expect(player.fullyQualifiedName() == "Game.Entities.Player", "fully qualified type name is stable");
     tests.expect(player.key() == "Game::Game.Entities.Player", "module participates in type identity");
-    tests.expect(
-        player.fullyQualifiedNameView() == "Game.Entities.Player",
-        "fully qualified type identity exposes its cached internal view");
-    tests.expect(
-        player.keyView() == "Game::Game.Entities.Player",
-        "module-qualified type identity exposes its cached internal view");
+    tests.expect(player.fullyQualifiedNameView() == "Game.Entities.Player",
+                 "fully qualified type identity exposes its cached internal view");
+    tests.expect(player.keyView() == "Game::Game.Entities.Player",
+                 "module-qualified type identity exposes its cached internal view");
 
     const TypeIdentity movedPlayer("Game", {"Game", "Entities"}, {}, "Player");
     tests.expect(player == movedPlayer, "source path does not participate in type identity");
@@ -146,18 +141,14 @@ void testTypeIdentity(TestContext& tests)
     // Las dos comprobaciones cubren los dos pares que colapsaron, en ese orden historico. El
     // segundo es el que la primera correccion no separaba: codificaba `+` y dejaba `.` yendo a
     // `_`, que si puede venir de un identificador de usuario.
-    tests.expect(
-        symbolFragmentForIdentityKey("M::A+Item") != symbolFragmentForIdentityKey("M::A.Item"),
-        "nested-type separators cannot collide with namespace separators");
-    tests.expect(
-        symbolFragmentForIdentityKey("M::A.B") != symbolFragmentForIdentityKey("M::A_B"),
-        "namespace separators cannot collide with underscores in identifiers");
-    tests.expect(
-        symbolFragmentForIdentityKey("M::A_B") == "M$3A$3AA_B",
-        "an underscore written by the user survives as an underscore");
-    tests.expect(
-        symbolFragmentForIdentityKey("M::A.B") == "M$3A$3AA$2EB",
-        "every other separator becomes an escape, so the encoding is reversible");
+    tests.expect(symbolFragmentForIdentityKey("M::A+Item") != symbolFragmentForIdentityKey("M::A.Item"),
+                 "nested-type separators cannot collide with namespace separators");
+    tests.expect(symbolFragmentForIdentityKey("M::A.B") != symbolFragmentForIdentityKey("M::A_B"),
+                 "namespace separators cannot collide with underscores in identifiers");
+    tests.expect(symbolFragmentForIdentityKey("M::A_B") == "M$3A$3AA_B",
+                 "an underscore written by the user survives as an underscore");
+    tests.expect(symbolFragmentForIdentityKey("M::A.B") == "M$3A$3AA$2EB",
+                 "every other separator becomes an escape, so the encoding is reversible");
 
     // NSC-LIMIT-009, SEGUNDA MITAD: COMO SE VE ESE NOMBRE EN EL TEXTO DEL IR.
     //
@@ -172,33 +163,27 @@ void testTypeIdentity(TestContext& tests)
     // derivado de una identidad SI. Con solo el segundo, un ayudante que entrecomillara siempre
     // pasaria.
     tests.expect(!symbolNeedsIrTextQuotes("__nativesharp_alloc"),
-        "a fixed runtime symbol needs no quotes in the IR text");
-    tests.expect(irTextSymbolReference("__nativesharp_alloc") == "@__nativesharp_alloc",
-        "and it is referenced bare");
+                 "a fixed runtime symbol needs no quotes in the IR text");
+    tests.expect(irTextSymbolReference("__nativesharp_alloc") == "@__nativesharp_alloc", "and it is referenced bare");
     tests.expect(symbolNeedsIrTextQuotes("__nsc_method_M$3A$3AA$2EB__F"),
-        "a symbol built from an identity key always needs quotes: '$' is not an LLVM name char");
-    tests.expect(
-        irTextSymbolReference("__nsc_method_M$3A$3AA$2EB__F") ==
-            "@\"__nsc_method_M$3A$3AA$2EB__F\"",
-        "and it is referenced quoted, which is what an IR-text search has to look for");
+                 "a symbol built from an identity key always needs quotes: '$' is not an LLVM name char");
+    tests.expect(irTextSymbolReference("__nsc_method_M$3A$3AA$2EB__F") == "@\"__nsc_method_M$3A$3AA$2EB__F\"",
+                 "and it is referenced quoted, which is what an IR-text search has to look for");
     tests.expect(irTextIdentitySymbolPrefix("__nsc_method_") == "@\"__nsc_method_",
-        "the prefix helper carries the opening quote, because every identity key holds '::'");
+                 "the prefix helper carries the opening quote, because every identity key holds '::'");
     tests.expect(symbolNeedsIrTextQuotes("0leading"),
-        "a name starting with a digit needs quotes too, like LLVM's own rule");
+                 "a name starting with a digit needs quotes too, like LLVM's own rule");
     // LKF-242: the quoted form escapes like LLVM's printEscapedString; a raw copy of a quote, a
     // backslash or a byte outside printable ASCII would not match the printed module.
-    tests.expect(irTextSymbolReference("a\"b") == "@\"a\\22b\"",
-        "a quote inside a quoted IR name is escaped as \\22");
+    tests.expect(irTextSymbolReference("a\"b") == "@\"a\\22b\"", "a quote inside a quoted IR name is escaped as \\22");
     tests.expect(irTextSymbolReference("a\\b") == "@\"a\\5Cb\"",
-        "a backslash inside a quoted IR name is escaped as \\5C");
+                 "a backslash inside a quoted IR name is escaped as \\5C");
     tests.expect(irTextSymbolReference(std::string("a\x01\xC3\xA9", 4)) == "@\"a\\01\\C3\\A9\"",
-        "control and non-ASCII bytes inside a quoted IR name are escaped as \\HH");
+                 "control and non-ASCII bytes inside a quoted IR name are escaped as \\HH");
 
     // Y la aridad, que tambien viaja en la clave y tambien tiene que quedar separada.
-    tests.expect(
-        symbolFragmentForIdentityKey("M::Outer`2+Item") !=
-            symbolFragmentForIdentityKey("M::Outer2+Item"),
-        "the arity marker is not folded into the name it follows");
+    tests.expect(symbolFragmentForIdentityKey("M::Outer`2+Item") != symbolFragmentForIdentityKey("M::Outer2+Item"),
+                 "the arity marker is not folded into the name it follows");
 
     const TypeIdentity invalidModule("bad-module", {}, {}, "Player");
     tests.expect(!invalidModule.isValid(), "invalid module identifier is rejected");
@@ -229,9 +214,8 @@ void testPartialAggregationPositive(TestContext& tests)
         tests.expect(type.parts[0].sourceOrdinal == 0, "partial parts use canonical project order");
         tests.expect(type.accessibility == DeclaredAccessibility::Public, "explicit accessibility is merged");
         tests.expect(type.isSealed, "sealed modifier is the union of partial declarations");
-        tests.expect(
-            type.baseTypeKey == std::optional<std::string>("Game::Game.Entities.Entity"),
-            "one partial declaration may provide the common base class");
+        tests.expect(type.baseTypeKey == std::optional<std::string>("Game::Game.Entities.Entity"),
+                     "one partial declaration may provide the common base class");
     }
 
     PartialTypeAggregator single;
@@ -290,9 +274,8 @@ void testPartialAggregationNegative(TestContext& tests)
     abstractStaticPart.isAbstract = true;
     tests.expect(staticModifierConflict.addPart(staticPart, error), "static part is collected");
     tests.expect(staticModifierConflict.addPart(abstractStaticPart, error), "abstract static part is collected");
-    tests.expect(
-        !staticModifierConflict.finalize(error),
-        "static partial class cannot explicitly combine with abstract");
+    tests.expect(!staticModifierConflict.finalize(error),
+                 "static partial class cannot explicitly combine with abstract");
 
     PartialTypeAggregator duplicateLocation;
     TypePartDescriptor first = playerPart(0);
@@ -306,13 +289,13 @@ void testPartialAggregationNegative(TestContext& tests)
     editorPart.identity = TypeIdentity("Editor", {"Game", "Entities"}, {}, "Player");
     editorPart.sourcePath = "EditorPlayer.ns";
     tests.expect(crossModuleLocations.addPart(gamePart, error),
-        "first module may use source ordinal zero at offset ten");
+                 "first module may use source ordinal zero at offset ten");
     tests.expect(crossModuleLocations.addPart(editorPart, error),
-        "another module may reuse the same source ordinal and offset without a false collision");
+                 "another module may reuse the same source ordinal and offset without a false collision");
     tests.expect(crossModuleLocations.finalize(error),
-        "module identity separates equal source locations during aggregation");
+                 "module identity separates equal source locations during aggregation");
     tests.expect(crossModuleLocations.types().size() == 2,
-        "equal type spelling and source coordinates in distinct modules produce distinct types");
+                 "equal type spelling and source coordinates in distinct modules produce distinct types");
 
     PartialTypeAggregator crossTypeLocations;
     TypePartDescriptor firstType = playerPart(0, false);
@@ -320,15 +303,14 @@ void testPartialAggregationNegative(TestContext& tests)
     secondType.identity = TypeIdentity("Game", {"Game", "Entities"}, {}, "Enemy");
     secondType.sourcePath = "SyntheticSameLocation.ns";
     tests.expect(crossTypeLocations.addPart(firstType, error),
-        "first type identity may claim a synthetic source coordinate");
+                 "first type identity may claim a synthetic source coordinate");
     tests.expect(crossTypeLocations.addPart(secondType, error),
-        "a distinct type identity may reuse that coordinate without being mistaken for a duplicate part");
-    tests.expect(crossTypeLocations.finalize(error),
-        "full TypeIdentity participates in duplicate-part detection");
+                 "a distinct type identity may reuse that coordinate without being mistaken for a duplicate part");
+    tests.expect(crossTypeLocations.finalize(error), "full TypeIdentity participates in duplicate-part detection");
     tests.expect(crossTypeLocations.types().size() == 2,
-        "distinct type identities remain separate even with identical synthetic source coordinates");
+                 "distinct type identities remain separate even with identical synthetic source coordinates");
 }
-}
+} // namespace
 
 int main()
 {

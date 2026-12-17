@@ -16,4 +16,4 @@ struct StructFieldRequest
     std::optional<std::uint64_t> bitWidth{};
     bool isUnnamedBitField = false;
 };
-}
+} // namespace nativesharp::target

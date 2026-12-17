@@ -14,4 +14,4 @@ struct ProjectGenericModel::DependencyFrame final
     GenericLookupScope scope;
     std::vector<GenericTemplateSourceImport> sourceImports;
 };
-}
+} // namespace nativesharp::frontend

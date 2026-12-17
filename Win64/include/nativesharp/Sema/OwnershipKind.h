@@ -12,4 +12,4 @@ enum class OwnershipKind
 };
 
 std::string_view ownershipKindName(OwnershipKind kind) noexcept;
-}
+} // namespace nativesharp::sema

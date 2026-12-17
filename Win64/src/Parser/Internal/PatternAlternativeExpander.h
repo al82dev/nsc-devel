@@ -21,16 +21,10 @@ private:
 
     static Pattern copyWithoutChildren(const Pattern& source);
     static Frame makeFrame(const Pattern& source);
-    static void appendOrAlternatives(
-        Frame& frame,
-        std::vector<Pattern> alternatives);
-    static void appendChildAlternatives(
-        Frame& frame,
-        std::vector<Pattern> alternatives);
-    static void integrateCompletedChild(
-        Frame& frame,
-        std::vector<Pattern> alternatives);
+    static void appendOrAlternatives(Frame& frame, std::vector<Pattern> alternatives);
+    static void appendChildAlternatives(Frame& frame, std::vector<Pattern> alternatives);
+    static void integrateCompletedChild(Frame& frame, std::vector<Pattern> alternatives);
 
     const Pattern& root_;
 };
-}
+} // namespace nativesharp::parser

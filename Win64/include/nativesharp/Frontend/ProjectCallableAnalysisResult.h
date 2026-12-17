@@ -14,11 +14,9 @@ class ProjectMethodBodyModel;
 class ProjectCallableAnalysisResult final
 {
 public:
-    ProjectCallableAnalysisResult(
-        std::size_t callableOrdinal,
-        std::size_t waveOrdinal,
-        std::unique_ptr<ProjectMethodBodyModel> shard,
-        diagnostics::DiagnosticEngine diagnostics) noexcept;
+    ProjectCallableAnalysisResult(std::size_t callableOrdinal, std::size_t waveOrdinal,
+                                  std::unique_ptr<ProjectMethodBodyModel> shard,
+                                  diagnostics::DiagnosticEngine diagnostics) noexcept;
     ~ProjectCallableAnalysisResult();
 
     ProjectCallableAnalysisResult(ProjectCallableAnalysisResult&&) noexcept;
@@ -43,4 +41,4 @@ private:
     diagnostics::DiagnosticEngine diagnostics_;
     std::vector<std::size_t> discoveredCallables_;
 };
-}
+} // namespace nativesharp::frontend

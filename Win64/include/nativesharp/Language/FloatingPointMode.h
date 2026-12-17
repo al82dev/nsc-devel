@@ -2,5 +2,10 @@
 
 namespace nativesharp::language
 {
-enum class FloatingPointMode { Strict, Precise, Fast };
-}
+enum class FloatingPointMode
+{
+    Strict,
+    Precise,
+    Fast
+};
+} // namespace nativesharp::language

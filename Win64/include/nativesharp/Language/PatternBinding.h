@@ -12,4 +12,4 @@ struct PatternBinding final
     std::string typeKey;
     PatternBindingMode mode = PatternBindingMode::Value;
 };
-}
+} // namespace nativesharp::language

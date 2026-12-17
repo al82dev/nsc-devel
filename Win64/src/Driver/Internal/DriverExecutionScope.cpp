@@ -9,9 +9,9 @@
 
 namespace nativesharp::driver
 {
-thread_local DriverExecutionScope *activeExecutionScope = nullptr;
+thread_local DriverExecutionScope* activeExecutionScope = nullptr;
 
-DriverExecutionScope::DriverExecutionScope(std::ostream &destination, std::ostream &diagnosticDestination)
+DriverExecutionScope::DriverExecutionScope(std::ostream& destination, std::ostream& diagnosticDestination)
     : output(destination), error(diagnosticDestination), started(std::chrono::steady_clock::now())
 {
 }
@@ -22,7 +22,9 @@ DriverExecutionScope::~DriverExecutionScope()
     if (o2Budget.invocations() != 0)
     {
         if (reportTiming)
+        {
             output << o2Budget.report() << '\n';
+        }
         if (o2Budget.exceeded())
         {
             error << compilerText("nsc: warning: O2 optimization budget exceeded; ",
@@ -31,8 +33,10 @@ DriverExecutionScope::~DriverExecutionScope()
         }
     }
     if (!reportTiming)
+    {
         return;
-    for (const DriverPhaseTiming &timing : phaseTimings)
+    }
+    for (const DriverPhaseTiming& timing : phaseTimings)
     {
         output << "timing phase=" << timing.phase
                << " us=" << std::chrono::duration_cast<std::chrono::microseconds>(timing.elapsed).count()
@@ -46,7 +50,7 @@ DriverExecutionScope::~DriverExecutionScope()
     output << "timing project_descriptor_file_reads=" << projectStatistics.descriptorFileReads
            << " project_descriptor_cache_hits=" << projectStatistics.descriptorCacheHits << '\n';
     // AB0 S9 (T045): trace lines recorded by layers without access to this stream, in recording order.
-    for (const std::string &trace : basic::PhaseTraceLog::snapshot())
+    for (const std::string& trace : basic::PhaseTraceLog::snapshot())
     {
         output << "trace " << trace << '\n';
     }
@@ -55,29 +59,35 @@ DriverExecutionScope::~DriverExecutionScope()
     output << "heap checks=" << basic::HeapIntegrityCheck::checkCount()
            << " failures=" << basic::HeapIntegrityCheck::failureCount();
     if (const std::string failure = basic::HeapIntegrityCheck::lastFailure(); !failure.empty())
+    {
         output << " last=" << failure;
+    }
     output << '\n';
     // AB0 S0 (T013): the named event counters go last, one per line, sorted by name.
-    for (const basic::PhaseCounters::Entry &counter : basic::PhaseCounters::snapshot())
+    for (const basic::PhaseCounters::Entry& counter : basic::PhaseCounters::snapshot())
     {
         output << "counter " << counter.first << ' ' << counter.second << '\n';
     }
 }
 
-void DriverExecutionScope::writeProgress(const basic::CompilationEvent &event)
+void DriverExecutionScope::writeProgress(const basic::CompilationEvent& event)
 {
     if (!reportProgress)
+    {
         return;
+    }
     const std::lock_guard<std::mutex> lock(progressMutex);
     basic::CompilationEvent renderedEvent = event;
-    if (progressFormat == ProgressFormat::Files &&
-        event.kind == basic::CompilationEventKind::WorkFinished && event.phase == "syntax-read")
+    if (progressFormat == ProgressFormat::Files && event.kind == basic::CompilationEventKind::WorkFinished &&
+        event.phase == "syntax-read")
     {
         renderedEvent.current = ++reportedSourceCount;
     }
     const std::string rendered = renderCompilationEvent(renderedEvent, progressFormat);
     if (rendered.empty())
+    {
         return;
+    }
     output << rendered << '\n';
     output.flush();
 }
@@ -105,7 +115,9 @@ void DriverExecutionScope::writeDetailedProgress(const basic::CompilationEvent& 
 void DriverExecutionScope::recordPhase(std::string_view phase, std::chrono::nanoseconds elapsed)
 {
     if (!reportTiming)
+    {
         return;
+    }
     phaseTimings.push_back({std::string(phase), elapsed, currentProcessPeakWorkingSetBytes()});
 }
 

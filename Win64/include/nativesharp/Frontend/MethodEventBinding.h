@@ -60,4 +60,4 @@ struct MethodEventBinding final
     // invocar (en lugar de la storage sintetizada).
     std::optional<std::size_t> customAccessorMemberOrdinal;
 };
-}
+} // namespace nativesharp::frontend

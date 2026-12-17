@@ -54,8 +54,7 @@ bool SsaVerifier::verify(const SsaModule* module)
     }
     for (std::size_t index = 0; index < module->sourceModule()->functions().size(); ++index)
     {
-        if (module->sourceModule()->functions()[index]->symbol() !=
-            module->module()->functions()[index]->symbol())
+        if (module->sourceModule()->functions()[index]->symbol() != module->module()->functions()[index]->symbol())
         {
             return fail("SSA module must preserve function-symbol order and identity");
         }
@@ -81,7 +80,10 @@ bool SsaVerifier::verify(const SsaModule* module)
     return true;
 }
 
-const std::string& SsaVerifier::error() const noexcept { return error_; }
+const std::string& SsaVerifier::error() const noexcept
+{
+    return error_;
+}
 
 bool SsaVerifier::verifyFunction(const SsaFunction* function)
 {
@@ -111,9 +113,8 @@ bool SsaVerifier::verifyFunction(const SsaFunction* function)
             return fail("SSA function must preserve source local-symbol order and identity");
         }
     }
-    if (!verifyPromotionSet(function) || !verifyBlockMapping(function) ||
-        !collectDefinitions(function) || !verifyInstructions(function) ||
-        !verifyExpectedSymbolPhis(function) || !verifyVirtualMergeCounts(function))
+    if (!verifyPromotionSet(function) || !verifyBlockMapping(function) || !collectDefinitions(function) ||
+        !verifyInstructions(function) || !verifyExpectedSymbolPhis(function) || !verifyVirtualMergeCounts(function))
     {
         return false;
     }
@@ -126,8 +127,7 @@ bool SsaVerifier::verifyPromotionSet(const SsaFunction* function)
     for (sema::Symbol* symbol : function->sourceFunction()->locals())
     {
         if (symbol == nullptr ||
-            (symbol->kind() != sema::SymbolKind::Variable &&
-             symbol->kind() != sema::SymbolKind::Parameter))
+            (symbol->kind() != sema::SymbolKind::Variable && symbol->kind() != sema::SymbolKind::Parameter))
         {
             continue;
         }
@@ -224,8 +224,7 @@ bool SsaVerifier::verifyBlockMapping(const SsaFunction* function)
         ++outputIndex;
     }
     if (function->function()->entryBlock() == nullptr ||
-        function->findSourceBlock(function->function()->entryBlock()) !=
-            function->sourceFunction()->entryBlock())
+        function->findSourceBlock(function->function()->entryBlock()) != function->sourceFunction()->entryBlock())
     {
         return fail("SSA entry block must map to source MIR entry block");
     }
@@ -313,18 +312,14 @@ bool SsaVerifier::verifyInstructions(const SsaFunction* function)
     return true;
 }
 
-bool SsaVerifier::verifyInstruction(
-    const SsaFunction* function,
-    const mir::MirBlock* block,
-    const mir::MirInstruction* instruction,
-    std::size_t instructionIndex)
+bool SsaVerifier::verifyInstruction(const SsaFunction* function, const mir::MirBlock* block,
+                                    const mir::MirInstruction* instruction, std::size_t instructionIndex)
 {
     if (instruction == nullptr)
     {
         return fail("SSA block contains null instruction");
     }
-    if ((instruction->opcode() == mir::MirOpcode::LoadSymbol ||
-         instruction->opcode() == mir::MirOpcode::StoreSymbol ||
+    if ((instruction->opcode() == mir::MirOpcode::LoadSymbol || instruction->opcode() == mir::MirOpcode::StoreSymbol ||
          instruction->opcode() == mir::MirOpcode::AddressOfSymbol) &&
         isPromoted(function, instruction->symbol()))
     {
@@ -359,10 +354,8 @@ bool SsaVerifier::verifyInstruction(
     return true;
 }
 
-bool SsaVerifier::verifyPhi(
-    const SsaFunction* function,
-    const mir::MirBlock* block,
-    const mir::MirInstruction* instruction)
+bool SsaVerifier::verifyPhi(const SsaFunction* function, const mir::MirBlock* block,
+                            const mir::MirInstruction* instruction)
 {
     const cfg::CfgNode* cfgNode = sourceCfgNode(function, block);
     if (cfgNode == nullptr)
@@ -392,8 +385,8 @@ bool SsaVerifier::verifyPhi(
     std::unordered_set<const mir::MirBlock*> seen;
     for (const mir::MirPhiIncoming& incoming : instruction->phiIncoming())
     {
-        if (incoming.block == nullptr || incoming.value == nullptr ||
-            !expectedBlocks.contains(incoming.block) || !seen.insert(incoming.block).second)
+        if (incoming.block == nullptr || incoming.value == nullptr || !expectedBlocks.contains(incoming.block) ||
+            !seen.insert(incoming.block).second)
         {
             return fail("SSA PHI incoming predecessor set is invalid or duplicated");
         }
@@ -411,12 +404,8 @@ bool SsaVerifier::verifyPhi(
     return true;
 }
 
-bool SsaVerifier::verifyUseDominance(
-    const SsaFunction* function,
-    const mir::MirValue* value,
-    const mir::MirBlock* useBlock,
-    std::size_t useInstructionIndex,
-    bool edgeUse)
+bool SsaVerifier::verifyUseDominance(const SsaFunction* function, const mir::MirValue* value,
+                                     const mir::MirBlock* useBlock, std::size_t useInstructionIndex, bool edgeUse)
 {
     const auto found = definitions_.find(value);
     if (found == definitions_.end())
@@ -428,9 +417,8 @@ bool SsaVerifier::verifyUseDominance(
     {
         if (definition.instructionIndex >= useInstructionIndex)
         {
-            return fail(edgeUse
-                ? "SSA PHI edge-use must be defined before predecessor terminator"
-                : "SSA value must be defined earlier than its same-block use");
+            return fail(edgeUse ? "SSA PHI edge-use must be defined before predecessor terminator"
+                                : "SSA value must be defined earlier than its same-block use");
         }
         return true;
     }
@@ -438,12 +426,10 @@ bool SsaVerifier::verifyUseDominance(
     const cfg::CfgNode* definitionNode = sourceCfgNode(function, definition.block);
     const cfg::CfgNode* useNode = sourceCfgNode(function, useBlock);
     const dominance::DominatorTree* tree = function->dominanceFunction()->dominatorTree();
-    if (definitionNode == nullptr || useNode == nullptr || tree == nullptr ||
-        !tree->dominates(definitionNode, useNode))
+    if (definitionNode == nullptr || useNode == nullptr || tree == nullptr || !tree->dominates(definitionNode, useNode))
     {
-        return fail(edgeUse
-            ? "SSA PHI incoming definition must dominate its predecessor edge source"
-            : "SSA definition must dominate every ordinary use");
+        return fail(edgeUse ? "SSA PHI incoming definition must dominate its predecessor edge source"
+                            : "SSA definition must dominate every ordinary use");
     }
     return true;
 }
@@ -501,13 +487,13 @@ bool SsaVerifier::verifyVirtualMergeCounts(const SsaFunction* function)
         }
     }
     return actual == expectedVirtualPhiCount(function)
-        ? true
-        : fail("SSA virtual-value PHI count differs from source multi-definition IDF plan");
+               ? true
+               : fail("SSA virtual-value PHI count differs from source multi-definition IDF plan");
 }
 
-std::vector<const cfg::CfgNode*> SsaVerifier::expectedPhiNodes(
-    const SsaFunction* function,
-    const std::vector<const cfg::CfgNode*>& definitionNodes) const
+std::vector<const cfg::CfgNode*>
+SsaVerifier::expectedPhiNodes(const SsaFunction* function,
+                              const std::vector<const cfg::CfgNode*>& definitionNodes) const
 {
     std::vector<const cfg::CfgNode*> result;
     if (function == nullptr || function->dominanceFunction() == nullptr ||
@@ -535,8 +521,7 @@ std::vector<const cfg::CfgNode*> SsaVerifier::expectedPhiNodes(
         {
             continue;
         }
-        for (const cfg::CfgNode* frontierNode :
-             function->dominanceFunction()->dominanceFrontier()->frontier(node))
+        for (const cfg::CfgNode* frontierNode : function->dominanceFunction()->dominanceFrontier()->frontier(node))
         {
             if (frontierNode == nullptr || !frontierNode->reachable() || !seen.insert(frontierNode).second)
             {
@@ -552,9 +537,8 @@ std::vector<const cfg::CfgNode*> SsaVerifier::expectedPhiNodes(
     return result;
 }
 
-std::vector<const cfg::CfgNode*> SsaVerifier::symbolDefinitionNodes(
-    const SsaFunction* function,
-    const sema::Symbol* symbol) const
+std::vector<const cfg::CfgNode*> SsaVerifier::symbolDefinitionNodes(const SsaFunction* function,
+                                                                    const sema::Symbol* symbol) const
 {
     std::vector<const cfg::CfgNode*> result;
     if (function == nullptr || symbol == nullptr)
@@ -670,9 +654,8 @@ std::size_t SsaVerifier::expectedVirtualPhiCount(const SsaFunction* function) co
     return result;
 }
 
-const cfg::CfgNode* SsaVerifier::sourceCfgNode(
-    const SsaFunction* function,
-    const mir::MirBlock* outputBlock) const noexcept
+const cfg::CfgNode* SsaVerifier::sourceCfgNode(const SsaFunction* function,
+                                               const mir::MirBlock* outputBlock) const noexcept
 {
     if (function == nullptr || outputBlock == nullptr)
     {
@@ -682,16 +665,12 @@ const cfg::CfgNode* SsaVerifier::sourceCfgNode(
     return sourceBlock == nullptr ? nullptr : function->cfgFunction()->findNode(sourceBlock);
 }
 
-bool SsaVerifier::isPromoted(
-    const SsaFunction* function,
-    const sema::Symbol* symbol) const noexcept
+bool SsaVerifier::isPromoted(const SsaFunction* function, const sema::Symbol* symbol) const noexcept
 {
     return function != nullptr && symbol != nullptr && function->isPromoted(symbol);
 }
 
-bool SsaVerifier::containsNode(
-    const std::vector<const cfg::CfgNode*>& nodes,
-    const cfg::CfgNode* node) const noexcept
+bool SsaVerifier::containsNode(const std::vector<const cfg::CfgNode*>& nodes, const cfg::CfgNode* node) const noexcept
 {
     for (const cfg::CfgNode* candidate : nodes)
     {
@@ -711,4 +690,4 @@ bool SsaVerifier::fail(std::string message)
     }
     return false;
 }
-}
+} // namespace nativesharp::ssa

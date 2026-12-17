@@ -34,16 +34,13 @@ ExitCode run(std::span<const std::string_view> arguments, std::string& outText, 
     return result;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& project,
-    const std::filesystem::path& executable,
-    std::string_view optimization,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& project, const std::filesystem::path& executable,
+                   std::string_view optimization, std::string& diagnostic)
 {
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, optimization, "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, optimization, "-o",
+                                                       executableText};
     std::string out;
     std::string err;
     if (run(arguments, out, err) != ExitCode::Success)
@@ -59,13 +56,12 @@ bool compileAndRun(
     }
     return true;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "item347_integer_vectors_128";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "item347_integer_vectors_128";
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
@@ -73,11 +69,12 @@ int main()
     const std::string coreProject =
         (std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/NativeSharp.Core.nsproj")
             .generic_string();
-    writeFile(root / "IntegerVectors.nsproj",
-        "<Project><PropertyGroup><Name>IntegerVectors</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/>"
-        "<ProjectReference Include=\"" + coreProject + "\"/>"
-        "</ItemGroup></Project>");
+    writeFile(root / "IntegerVectors.nsproj", "<Project><PropertyGroup><Name>IntegerVectors</Name></PropertyGroup>"
+                                              "<ItemGroup><Compile Include=\"**/*.ns\"/>"
+                                              "<ProjectReference Include=\"" +
+                                                  coreProject +
+                                                  "\"/>"
+                                                  "</ItemGroup></Project>");
     writeFile(root / "Main.ns", R"NS(
 using NativeSharp.Core.Numerics;
 
@@ -107,38 +104,38 @@ public class Program
 )NS");
 
     std::string diagnostic;
-    const bool o0Passed = compileAndRun(
-        root / "IntegerVectors.nsproj", root / "IntegerVectorsO0.exe", "-O0", diagnostic);
-    tests.expect(o0Passed,
-        "128-bit integer vectors execute at O0 (" + diagnostic + ")");
+    const bool o0Passed =
+        compileAndRun(root / "IntegerVectors.nsproj", root / "IntegerVectorsO0.exe", "-O0", diagnostic);
+    tests.expect(o0Passed, "128-bit integer vectors execute at O0 (" + diagnostic + ")");
     diagnostic.clear();
-    const bool o2Passed = compileAndRun(
-        root / "IntegerVectors.nsproj", root / "IntegerVectorsO2.exe", "-O2", diagnostic);
-    tests.expect(o2Passed,
-        "128-bit integer vectors execute at O2 (" + diagnostic + ")");
+    const bool o2Passed =
+        compileAndRun(root / "IntegerVectors.nsproj", root / "IntegerVectorsO2.exe", "-O2", diagnostic);
+    tests.expect(o2Passed, "128-bit integer vectors execute at O2 (" + diagnostic + ")");
 
     const std::string projectText = (root / "IntegerVectors.nsproj").string();
-    const std::array<std::string_view, 2> irArguments = {
-        "--dump-project-oop-llvm", projectText};
+    const std::array<std::string_view, 2> irArguments = {"--dump-project-oop-llvm", projectText};
     std::string out;
     std::string err;
     const bool dumped = run(irArguments, out, err) == ExitCode::Success;
     tests.expect(dumped && out.find("add <4 x i32>") != std::string::npos,
-        "Int32x4.Add lowers to one four-lane LLVM instruction (" + err + ")");
+                 "Int32x4.Add lowers to one four-lane LLVM instruction (" + err + ")");
     tests.expect(dumped && out.find("sub <4 x i32>") != std::string::npos &&
-            out.find("add <2 x i64>") != std::string::npos && out.find("sub <2 x i64>") != std::string::npos,
-        "integer vector addition and subtraction preserve both lane widths");
+                     out.find("add <2 x i64>") != std::string::npos && out.find("sub <2 x i64>") != std::string::npos,
+                 "integer vector addition and subtraction preserve both lane widths");
     tests.expect(dumped && out.find("mul <2 x i64>") != std::string::npos,
-        "Int64x2.Multiply lowers to one two-lane LLVM instruction");
+                 "Int64x2.Multiply lowers to one two-lane LLVM instruction");
     // EN: item347. Add and Subtract of both carriers used to overflow the compiler stack in the iterative lowering.
     // ES: item347. Add y Subtract de ambos carriers desbordaban la pila del compilador en la bajada iterativa.
     tests.expect(dumped && out.find("sub <4 x i32>") != std::string::npos &&
-            out.find("add <2 x i64>") != std::string::npos && out.find("sub <2 x i64>") != std::string::npos,
-        "Int32x4.Subtract, Int64x2.Add and Int64x2.Subtract lower to one LLVM vector instruction each");
+                     out.find("add <2 x i64>") != std::string::npos && out.find("sub <2 x i64>") != std::string::npos,
+                 "Int32x4.Subtract, Int64x2.Add and Int64x2.Subtract lower to one LLVM vector instruction each");
     tests.expect(dumped && out.find("simd.int.result") != std::string::npos,
-        "integer SIMD preserves the public aggregate carrier through an explicit bridge");
+                 "integer SIMD preserves the public aggregate carrier through an explicit bridge");
 
     const int result = tests.result();
-    if (result == 0) std::filesystem::remove_all(root, filesystemError);
+    if (result == 0)
+    {
+        std::filesystem::remove_all(root, filesystemError);
+    }
     return result;
 }

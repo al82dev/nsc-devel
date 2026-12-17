@@ -29,4 +29,4 @@ struct ProjectComptimeRecord final
     std::vector<ComptimeAuthoredDiagnostic> authoredDiagnostics;
     std::vector<std::pair<std::string, std::string>> declaredCapabilities;
 };
-}
+} // namespace nativesharp::frontend

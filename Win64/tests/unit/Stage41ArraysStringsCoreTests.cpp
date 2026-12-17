@@ -37,42 +37,46 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view extraItems = {})
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view extraItems = {})
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup>" + std::string(extraItems) +
-            "<Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) + "</Name></PropertyGroup><ItemGroup>" +
+                  std::string(extraItems) + "<Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view text)
 {
-    return std::ranges::any_of(
-        compilation.diagnostics().diagnostics(),
-        [text](const auto& diagnostic) { return diagnostic.message().find(text) != std::string::npos; });
+    return std::ranges::any_of(compilation.diagnostics().diagnostics(),
+                               [text](const auto& diagnostic)
+                               {
+                                   return diagnostic.message().find(text) != std::string::npos;
+                               });
 }
 
 std::optional<std::size_t> findType(const ProjectCompilation& compilation, std::string_view simpleName)
 {
-    if (compilation.nameLookup() == nullptr) return std::nullopt;
+    if (compilation.nameLookup() == nullptr)
+    {
+        return std::nullopt;
+    }
     for (std::size_t ordinal = 0; ordinal < compilation.nameLookup()->namedTypes().size(); ++ordinal)
     {
         const auto& type = compilation.nameLookup()->namedTypes()[ordinal];
-        if (type.identity.name() == simpleName) return ordinal;
+        if (type.identity.name() == simpleName)
+        {
+            return ordinal;
+        }
     }
     return std::nullopt;
 }
 
-std::optional<std::size_t> findMember(
-    const ProjectCompilation& compilation,
-    std::size_t typeOrdinal,
-    std::string_view name)
+std::optional<std::size_t> findMember(const ProjectCompilation& compilation, std::size_t typeOrdinal,
+                                      std::string_view name)
 {
-    if (compilation.memberModel() == nullptr) return std::nullopt;
+    if (compilation.memberModel() == nullptr)
+    {
+        return std::nullopt;
+    }
     for (const std::size_t ordinal : compilation.memberModel()->membersOfType(typeOrdinal))
     {
         if (ordinal < compilation.memberModel()->members().size() &&
@@ -86,23 +90,37 @@ std::optional<std::size_t> findMember(
 
 std::size_t countCoreKind(const ProjectCompilation& compilation, MethodCoreOperationKind kind)
 {
-    if (compilation.methodBodyModel() == nullptr) return 0;
-    return static_cast<std::size_t>(std::ranges::count_if(
-        compilation.methodBodyModel()->coreBindings(),
-        [kind](const auto& binding) { return binding.kind == kind; }));
+    if (compilation.methodBodyModel() == nullptr)
+    {
+        return 0;
+    }
+    return static_cast<std::size_t>(std::ranges::count_if(compilation.methodBodyModel()->coreBindings(),
+                                                          [kind](const auto& binding)
+                                                          {
+                                                              return binding.kind == kind;
+                                                          }));
 }
 
 std::size_t countMirKind(const ProjectOopMirNode* node, ProjectOopMirNodeKind kind)
 {
-    if (node == nullptr) return 0;
+    if (node == nullptr)
+    {
+        return 0;
+    }
     std::size_t result = node->kind == kind ? 1U : 0U;
-    for (const auto& child : node->children) result += countMirKind(child.get(), kind);
+    for (const auto& child : node->children)
+    {
+        result += countMirKind(child.get(), kind);
+    }
     return result;
 }
 
 std::size_t countMirKind(const ProjectCompilation& compilation, ProjectOopMirNodeKind kind)
 {
-    if (compilation.oopMirModel() == nullptr) return 0;
+    if (compilation.oopMirModel() == nullptr)
+    {
+        return 0;
+    }
     std::size_t result = 0;
     for (const auto& function : compilation.oopMirModel()->functions())
     {
@@ -113,11 +131,20 @@ std::size_t countMirKind(const ProjectCompilation& compilation, ProjectOopMirNod
 
 const ProjectOopMirNode* findMirKind(const ProjectOopMirNode* node, ProjectOopMirNodeKind kind)
 {
-    if (node == nullptr) return nullptr;
-    if (node->kind == kind) return node;
+    if (node == nullptr)
+    {
+        return nullptr;
+    }
+    if (node->kind == kind)
+    {
+        return node;
+    }
     for (const auto& child : node->children)
     {
-        if (const ProjectOopMirNode* found = findMirKind(child.get(), kind); found != nullptr) return found;
+        if (const ProjectOopMirNode* found = findMirKind(child.get(), kind); found != nullptr)
+        {
+            return found;
+        }
     }
     return nullptr;
 }
@@ -195,22 +222,25 @@ namespace Demo
     tests.expect(compilation.objectLayoutModel() != nullptr, "Stage 41 retains physical object/value layouts");
     tests.expect(compilation.oopMirModel() != nullptr, "Stage 41 produces OOP MIR");
     if (!ok || compilation.methodBodyModel() == nullptr || compilation.objectLayoutModel() == nullptr ||
-        compilation.oopMirModel() == nullptr || compilation.memberModel() == nullptr) return;
+        compilation.oopMirModel() == nullptr || compilation.memberModel() == nullptr)
+    {
+        return;
+    }
 
     tests.expect(countCoreKind(compilation, MethodCoreOperationKind::ArrayAllocation) == 2,
-        "two new T[count] expressions become explicit array-allocation bindings");
+                 "two new T[count] expressions become explicit array-allocation bindings");
     tests.expect(countCoreKind(compilation, MethodCoreOperationKind::ArrayLength) == 2,
-        "array Length accesses are explicit compiler-core bindings");
+                 "array Length accesses are explicit compiler-core bindings");
     tests.expect(countCoreKind(compilation, MethodCoreOperationKind::StringLiteral) == 1,
-        "string literal is retained as a native string binding");
+                 "string literal is retained as a native string binding");
     tests.expect(countCoreKind(compilation, MethodCoreOperationKind::StringLength) == 1,
-        "string Length is retained as an intrinsic binding");
+                 "string Length is retained as an intrinsic binding");
     tests.expect(countCoreKind(compilation, MethodCoreOperationKind::StringElement) == 1,
-        "string indexing is retained as a bounds-checked intrinsic binding");
+                 "string indexing is retained as a bounds-checked intrinsic binding");
     tests.expect(countCoreKind(compilation, MethodCoreOperationKind::ConsoleWriteLine) == 1,
-        "NativeSharp.Core.Console.WriteLine resolves as the Stage 41 runtime bridge");
+                 "NativeSharp.Core.Console.WriteLine resolves as the Stage 41 runtime bridge");
     tests.expect(countCoreKind(compilation, MethodCoreOperationKind::ArrayElement) >= 7,
-        "array element accesses remain visible to HIR/MIR instead of decaying to raw pointers");
+                 "array element accesses remain visible to HIR/MIR instead of decaying to raw pointers");
 
     const auto holder = findType(compilation, "Holder");
     tests.expect(holder.has_value(), "Holder type resolves");
@@ -221,7 +251,7 @@ namespace Demo
         const auto name = findMember(compilation, *holder, "Name");
         const auto pairs = findMember(compilation, *holder, "Pairs");
         tests.expect(fixed.has_value() && dynamic.has_value() && name.has_value() && pairs.has_value(),
-            "fixed array, dynamic array, string and struct-array fields coexist");
+                     "fixed array, dynamic array, string and struct-array fields coexist");
         if (fixed && dynamic && name && pairs)
         {
             const auto* fixedLayout = compilation.objectLayoutModel()->fieldLayoutForMember(*fixed);
@@ -229,32 +259,32 @@ namespace Demo
             const auto* nameLayout = compilation.objectLayoutModel()->fieldLayoutForMember(*name);
             const auto* pairsLayout = compilation.objectLayoutModel()->fieldLayoutForMember(*pairs);
             tests.expect(fixedLayout != nullptr && fixedLayout->size == 16 && fixedLayout->alignment == 4,
-                "historical int[4] remains a 16-byte inline fixed array");
+                         "historical int[4] remains a 16-byte inline fixed array");
             tests.expect(dynamicLayout != nullptr && dynamicLayout->size == 8 && dynamicLayout->alignment == 8,
-                "int[] is a native reference-sized dynamic array handle");
+                         "int[] is a native reference-sized dynamic array handle");
             tests.expect(nameLayout != nullptr && nameLayout->size == 8 && nameLayout->alignment == 8,
-                "string is a native reference-sized immutable handle");
+                         "string is a native reference-sized immutable handle");
             tests.expect(pairsLayout != nullptr && pairsLayout->size == 8 && pairsLayout->alignment == 8,
-                "Pair[] stores a native array reference, not the Pair payload inline in the field");
+                         "Pair[] stores a native array reference, not the Pair payload inline in the field");
         }
     }
 
     tests.expect(countMirKind(compilation, ProjectOopMirNodeKind::ArrayAllocate) == 2,
-        "MIR has two first-class array allocation operations");
+                 "MIR has two first-class array allocation operations");
     tests.expect(countMirKind(compilation, ProjectOopMirNodeKind::ArrayElementAddress) >= 4,
-        "mutable and struct receiver array accesses preserve element addresses");
+                 "mutable and struct receiver array accesses preserve element addresses");
     tests.expect(countMirKind(compilation, ProjectOopMirNodeKind::ArrayElementLoad) >= 3,
-        "read contexts load array values explicitly");
+                 "read contexts load array values explicitly");
     tests.expect(countMirKind(compilation, ProjectOopMirNodeKind::StringLiteral) == 1,
-        "MIR retains one pooled string literal operation");
+                 "MIR retains one pooled string literal operation");
     tests.expect(countMirKind(compilation, ProjectOopMirNodeKind::StringLength) == 1,
-        "MIR preserves native string length load");
+                 "MIR preserves native string length load");
     tests.expect(countMirKind(compilation, ProjectOopMirNodeKind::StringElementLoad) == 1,
-        "MIR preserves native string byte indexing");
+                 "MIR preserves native string byte indexing");
     tests.expect(countMirKind(compilation, ProjectOopMirNodeKind::CoreConsoleWriteLine) == 1,
-        "MIR makes the Console bridge explicit");
+                 "MIR makes the Console bridge explicit");
     tests.expect(countMirKind(compilation, ProjectOopMirNodeKind::Deallocate) == 2,
-        "delete[] becomes direct release of two dynamic array headers");
+                 "delete[] becomes direct release of two dynamic array headers");
 
     const ProjectOopMirNode* intArray = nullptr;
     const ProjectOopMirNode* pairArray = nullptr;
@@ -263,26 +293,44 @@ namespace Demo
         const ProjectOopMirNode* candidate = findMirKind(function.body.get(), ProjectOopMirNodeKind::ArrayAllocate);
         if (candidate != nullptr)
         {
-            if (candidate->elementTypeKey == "builtin:int") intArray = candidate;
-            if (candidate->elementTypeKey.ends_with(".Pair")) pairArray = candidate;
+            if (candidate->elementTypeKey == "builtin:int")
+            {
+                intArray = candidate;
+            }
+            if (candidate->elementTypeKey.ends_with(".Pair"))
+            {
+                pairArray = candidate;
+            }
         }
         // The first-only helper above may encounter int[] first; recursively walk children for Pair[] below.
         const auto collect = [&](const auto& self, const ProjectOopMirNode* node) -> void
         {
-            if (node == nullptr) return;
+            if (node == nullptr)
+            {
+                return;
+            }
             if (node->kind == ProjectOopMirNodeKind::ArrayAllocate)
             {
-                if (node->elementTypeKey == "builtin:int") intArray = node;
-                if (node->elementTypeKey.ends_with(".Pair")) pairArray = node;
+                if (node->elementTypeKey == "builtin:int")
+                {
+                    intArray = node;
+                }
+                if (node->elementTypeKey.ends_with(".Pair"))
+                {
+                    pairArray = node;
+                }
             }
-            for (const auto& child : node->children) self(self, child.get());
+            for (const auto& child : node->children)
+            {
+                self(self, child.get());
+            }
         };
         collect(collect, function.body.get());
     }
     tests.expect(intArray != nullptr && intArray->immediate == 4 && intArray->alignment == 4,
-        "int[] MIR records element size/alignment 4/4");
+                 "int[] MIR records element size/alignment 4/4");
     tests.expect(pairArray != nullptr && pairArray->immediate == 8 && pairArray->alignment == 4,
-        "Pair[] MIR reuses Stage 40 struct layout size/alignment 8/4");
+                 "Pair[] MIR reuses Stage 40 struct layout size/alignment 8/4");
 }
 
 void testLlvmBoundsPoolRuntimeAndCoff(TestContext& tests, const std::filesystem::path& root)
@@ -312,51 +360,59 @@ namespace Demo
     std::string error;
     const bool ok = compilation.compileProjectOopMir(directory / "Stage41Llvm.nsproj", error);
     tests.expect(ok && error.empty(), "Stage 41 LLVM fixture reaches MIR");
-    if (!ok || compilation.nameLookup() == nullptr || compilation.oopMirModel() == nullptr) return;
+    if (!ok || compilation.nameLookup() == nullptr || compilation.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*compilation.nameLookup(), *compilation.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(), "Stage 41 native arrays/strings lower to LLVM");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "Stage 41 LLVM verifies before optimization");
     const std::string llvm = module->text();
     tests.expect(llvm.find("call ptr @__nativesharp_alloc") != std::string::npos,
-        "dynamic array allocation uses the existing native allocator hook");
+                 "dynamic array allocation uses the existing native allocator hook");
     tests.expect(llvm.find("call void @llvm.memset.p0.i64") != std::string::npos,
-        "dynamic array payload is zero-initialized explicitly");
+                 "dynamic array payload is zero-initialized explicitly");
     tests.expect(llvm.find("store i64 3") != std::string::npos,
-        "array header stores the 64-bit physical length metadata");
+                 "array header stores the 64-bit physical length metadata");
     tests.expect(llvm.find("icmp ult i64") != std::string::npos,
-        "array/string indexing emits unsigned upper-bound checks");
+                 "array/string indexing emits unsigned upper-bound checks");
     tests.expect(llvm.find("icmp sge i64") != std::string::npos,
-        "signed runtime index emits an explicit non-negative check");
+                 "signed runtime index emits an explicit non-negative check");
     tests.expect(llvm.find("call void @__nativesharp_trap(i32 4)") != std::string::npos,
-        "bounds failure uses the established BoundsViolation trap reason 4");
+                 "bounds failure uses the established BoundsViolation trap reason 4");
     tests.expect(llvm.find("getelementptr i8") != std::string::npos,
-        "array data addressing is byte-offset based from the native header");
+                 "array data addressing is byte-offset based from the native header");
     tests.expect(llvm.find("i64 3, [4 x i8] c\"h\\00i\\00\"") != std::string::npos,
-        "string pool preserves embedded NUL using explicit length plus terminal byte");
-    tests.expect(llvm.find("native.length64") != std::string::npos &&
-            llvm.find("trunc i64") != std::string::npos,
-        "source Length is int while physical metadata stays i64");
+                 "string pool preserves embedded NUL using explicit length plus terminal byte");
+    tests.expect(llvm.find("native.length64") != std::string::npos && llvm.find("trunc i64") != std::string::npos,
+                 "source Length is int while physical metadata stays i64");
     tests.expect(llvm.find("call void @__nativesharp_free") != std::string::npos,
-        "delete[] releases the array header through the native free hook");
+                 "delete[] releases the array header through the native free hook");
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(
         nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError);
     tests.expect(target != nullptr && targetError.empty(), "Stage 41 obtains Windows x64 target machine");
-    if (target == nullptr) return;
-    tests.expect(target->configureModuleForTarget(*module, targetError),
-        "Stage 41 applies Windows x64 data layout");
+    if (target == nullptr)
+    {
+        return;
+    }
+    tests.expect(target->configureModuleForTarget(*module, targetError), "Stage 41 applies Windows x64 data layout");
     nativesharp::llvm_backend::LlvmOptimizer optimizer;
-    tests.expect(optimizer.optimize(*module, *target, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError),
+    tests.expect(
+        optimizer.optimize(*module, *target, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError),
         "Stage 41 array/string lowering survives LLVM O2");
     tests.expect(module->verify(verifyError), "optimized Stage 41 LLVM remains verifier-clean");
     const auto object = directory / "stage41.obj";
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Stage 41 emits Windows x64 COFF");
+                 "Stage 41 emits Windows x64 COFF");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "Stage 41 object passes structural COFF verification");
     tests.expect(verifier.info().machine == 0x8664, "Stage 41 object machine is AMD64 / 0x8664");
@@ -368,7 +424,10 @@ void testCoreRuntimeBridge(TestContext& tests)
     std::string error;
     auto runtime = builder.build(error);
     tests.expect(runtime != nullptr && error.empty(), "Windows runtime builds with NativeSharp.Core Console bridge");
-    if (runtime == nullptr) return;
+    if (runtime == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(runtime->verify(verifyError), "Windows runtime remains LLVM-verifier clean");
     const std::string llvm = runtime->text();
@@ -385,23 +444,22 @@ void testCoreRuntimeBridge(TestContext& tests)
     // ARIDAD y que el descriptor se elige con un `select` sobre el bit del canal. Un renombre que
     // dejara la aridad vieja pasaria la comprobacion anterior.
     tests.expect(llvm.find("define void @__nativesharp_console_write(ptr") != std::string::npos,
-        "runtime exports __nativesharp_console_write");
+                 "runtime exports __nativesharp_console_write");
     tests.expect(llvm.find("and i32 %1, 2") != std::string::npos,
-        "Console bridge reads the channel bit from the second parameter");
+                 "Console bridge reads the channel bit from the second parameter");
     tests.expect(llvm.find("and i32 %1, 1") != std::string::npos,
-        "Console bridge reads the newline bit from the second parameter");
+                 "Console bridge reads the newline bit from the second parameter");
     tests.expect(llvm.find("select i1") != std::string::npos,
-        "Console bridge picks STD_OUTPUT_HANDLE / STD_ERROR_HANDLE from the channel bit");
+                 "Console bridge picks STD_OUTPUT_HANDLE / STD_ERROR_HANDLE from the channel bit");
     tests.expect(llvm.find("i32 -11") != std::string::npos && llvm.find("i32 -12") != std::string::npos,
-        "Console bridge names both standard handles, not just stdout");
+                 "Console bridge names both standard handles, not just stdout");
     tests.expect(llvm.find("%length64 = load i64") != std::string::npos,
-        "Console bridge reads the native string length header");
+                 "Console bridge reads the native string length header");
     tests.expect(llvm.find("getelementptr i8, ptr %0, i64 8") != std::string::npos,
-        "Console bridge reads UTF-8 bytes at fixed string data offset 8");
+                 "Console bridge reads UTF-8 bytes at fixed string data offset 8");
     tests.expect(llvm.find("@WriteFile") != std::string::npos,
-        "Console bridge writes through the existing Win32 WriteFile runtime import");
-    tests.expect(llvm.find("i32 2") != std::string::npos,
-        "Console bridge emits CRLF after exact-length string bytes");
+                 "Console bridge writes through the existing Win32 WriteFile runtime import");
+    tests.expect(llvm.find("i32 2") != std::string::npos, "Console bridge emits CRLF after exact-length string bytes");
 }
 
 void testNullAndNegativeBoundaries(TestContext& tests, const std::filesystem::path& root)
@@ -421,14 +479,12 @@ class H
 )NS");
         ProjectCompilation compilation;
         std::string error;
-        const bool ok = compilation.compileProjectOopMir(
-            directory / "StringNullEquality.nsproj", error);
-        tests.expect(ok && error.empty(),
-            "string/null equality is accepted in both orders for == and !=");
+        const bool ok = compilation.compileProjectOopMir(directory / "StringNullEquality.nsproj", error);
+        tests.expect(ok && error.empty(), "string/null equality is accepted in both orders for == and !=");
         tests.expect(countCoreKind(compilation, MethodCoreOperationKind::StringEquals) == 1,
-            "only string/string content equality binds StringEquals; null comparisons use identity");
+                     "only string/string content equality binds StringEquals; null comparisons use identity");
         tests.expect(countMirKind(compilation, ProjectOopMirNodeKind::StringEquals) == 1,
-            "string/null comparisons do not reach the dereferencing StringEquals MIR node");
+                     "string/null comparisons do not reach the dereferencing StringEquals MIR node");
     }
 
     {
@@ -471,7 +527,7 @@ class H
         const bool ok = compilation.compileProjectMethodBodies(directory / "StringImmutable.nsproj", error);
         tests.expect(!ok, "string element assignment is rejected");
         tests.expect(hasDiagnosticText(compilation, "not assignable"),
-            "string immutability is diagnosed at semantic assignment checking");
+                     "string immutability is diagnosed at semantic assignment checking");
     }
 
     {
@@ -491,8 +547,7 @@ class H
         std::string error;
         const bool ok = compilation.compileProjectMethodBodies(directory / "LengthImmutable.nsproj", error);
         tests.expect(!ok, "array Length assignment is rejected");
-        tests.expect(hasDiagnosticText(compilation, "not assignable"),
-            "Length is a read-only intrinsic property");
+        tests.expect(hasDiagnosticText(compilation, "not assignable"), "Length is a read-only intrinsic property");
     }
 
     {
@@ -512,7 +567,7 @@ class H
         const bool ok = compilation.compileProjectMethodBodies(directory / "FloatIndex.nsproj", error);
         tests.expect(!ok, "floating array index is rejected statically");
         tests.expect(hasDiagnosticText(compilation, "exactly one integral index"),
-            "array index diagnostic names the integral-index contract");
+                     "array index diagnostic names the integral-index contract");
     }
 
     {
@@ -532,7 +587,7 @@ class H
         const bool ok = compilation.compileProjectMethodBodies(directory / "FloatCount.nsproj", error);
         tests.expect(!ok, "floating array allocation count is rejected statically");
         tests.expect(hasDiagnosticText(compilation, "integral element count"),
-            "new T[count] diagnostic names the integral-count contract");
+                     "new T[count] diagnostic names the integral-count contract");
     }
 
     {
@@ -572,8 +627,9 @@ class H
         if (ok && compilation.oopMirModel() != nullptr)
         {
             const std::string dump = nativesharp::frontend::ProjectOopMirModelDumper::dump(*compilation.oopMirModel());
-            tests.expect(dump.find("element=type:ClassReferenceArray::Payload element-size=8 element-align=8") != std::string::npos,
-                "class-reference arrays use the native pointer element layout");
+            tests.expect(dump.find("element=type:ClassReferenceArray::Payload element-size=8 element-align=8") !=
+                             std::string::npos,
+                         "class-reference arrays use the native pointer element layout");
         }
     }
 
@@ -594,7 +650,7 @@ class H
         const bool ok = compilation.compileProjectOopHir(directory / "WrongDeleteArray.nsproj", error);
         tests.expect(!ok, "delete[] on a raw pointer is outside the Stage 41 dynamic-array ownership contract");
         tests.expect(error.find("delete[] requires a native dynamic array reference") != std::string::npos,
-            "wrong delete[] lowering boundary is explicit");
+                     "wrong delete[] lowering boundary is explicit");
     }
 }
 
@@ -602,31 +658,29 @@ void testExplicitInitializerCount(TestContext& tests, const std::filesystem::pat
 {
     const auto positive = root / "ExplicitInitializer";
     writeProject(positive, "ExplicitInitializer");
-    writeFile(positive / "Main.ns",
-        "class H { public static void F() { int[] a = new int[2] { 7, 9 }; "
-        "int[] b = new int[] { 7, 9 }; delete[] a; delete[] b; } }");
+    writeFile(positive / "Main.ns", "class H { public static void F() { int[] a = new int[2] { 7, 9 }; "
+                                    "int[] b = new int[] { 7, 9 }; delete[] a; delete[] b; } }");
     ProjectCompilation accepted;
     std::string error;
     tests.expect(accepted.compileProjectOopMir(positive / "ExplicitInitializer.nsproj", error),
-        "matching explicit and inferred array initializers reach MIR");
+                 "matching explicit and inferred array initializers reach MIR");
     const auto negative = root / "WrongInitializerCount";
     writeProject(negative, "WrongInitializerCount");
-    writeFile(negative / "Main.ns",
-        "class H { public static void F() { int[] a = new int[2] { 7, 9, 11 }; } }");
+    writeFile(negative / "Main.ns", "class H { public static void F() { int[] a = new int[2] { 7, 9, 11 }; } }");
     ProjectCompilation rejected;
     error.clear();
     tests.expect(!rejected.compileProjectMethodBodies(negative / "WrongInitializerCount.nsproj", error) &&
-            hasDiagnosticText(rejected, "array initializer count must be constant and match its elements"),
-        "mismatched explicit array initializer count is diagnosed");
+                     hasDiagnosticText(rejected, "array initializer count must be constant and match its elements"),
+                 "mismatched explicit array initializer count is diagnosed");
     const auto dynamic = root / "DynamicInitializerCount";
     writeProject(dynamic, "DynamicInitializerCount");
     writeFile(dynamic / "Main.ns",
-        "class H { public static void F(int count) { int[] a = new int[count] { 7, 9 }; } }");
+              "class H { public static void F(int count) { int[] a = new int[count] { 7, 9 }; } }");
     ProjectCompilation dynamicCount;
     error.clear();
     tests.expect(!dynamicCount.compileProjectMethodBodies(dynamic / "DynamicInitializerCount.nsproj", error) &&
-            hasDiagnosticText(dynamicCount, "array initializer count must be constant and match its elements"),
-        "runtime array count is rejected when an initializer fixes the length");
+                     hasDiagnosticText(dynamicCount, "array initializer count must be constant and match its elements"),
+                 "runtime array count is rejected when an initializer fixes the length");
 }
 
 void testUtf8CodeUnitContract(TestContext& tests, const std::filesystem::path& root)
@@ -648,7 +702,10 @@ class H
     std::string error;
     const bool ok = compilation.compileProjectOopMir(directory / "Utf8.nsproj", error);
     tests.expect(ok && error.empty(), "UTF-8 string fixture reaches MIR");
-    if (!ok || compilation.nameLookup() == nullptr || compilation.oopMirModel() == nullptr) return;
+    if (!ok || compilation.nameLookup() == nullptr || compilation.oopMirModel() == nullptr)
+    {
+        return;
+    }
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*compilation.nameLookup(), *compilation.oopMirModel());
     tests.expect(module != nullptr, "UTF-8 literal lowers to native pooled storage");
@@ -656,10 +713,10 @@ class H
     {
         const std::string llvm = module->text();
         tests.expect(llvm.find("i64 2, [3 x i8]") != std::string::npos,
-            "Stage 41 string Length counts UTF-8 code units/bytes, so é has length 2");
+                     "Stage 41 string Length counts UTF-8 code units/bytes, so é has length 2");
     }
 }
-}
+} // namespace
 
 int main()
 {

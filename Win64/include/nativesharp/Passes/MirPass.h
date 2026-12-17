@@ -24,4 +24,4 @@ public:
     virtual PreservedAnalyses preservedAnalyses() const noexcept = 0;
     virtual PassRunResult run(PassContext& context, std::string& error) = 0;
 };
-}
+} // namespace nativesharp::passes

@@ -44,4 +44,4 @@ enum class MethodDelegateOperationKind
     Create,
     Invoke
 };
-}
+} // namespace nativesharp::frontend

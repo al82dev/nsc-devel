@@ -45,4 +45,4 @@ enum class MethodRuntimeTypeOperationKind
     SafeCast,
     CheckedCast
 };
-}
+} // namespace nativesharp::frontend

@@ -17,4 +17,4 @@ struct AnonymousLambdaType final
     std::size_t lambdaOrdinal = 0;
     FunctionType signature;
 };
-}
+} // namespace nativesharp::language

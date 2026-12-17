@@ -20,23 +20,29 @@
 namespace nativesharp::parser
 {
 using lexer::TokenKind;
+
 ast::AstNode* Parser::ParseContinuationCoordinator::parseCatchHeader(std::size_t beginIndex)
 {
     parser_.consume();
-    ast::AstNode* clause = parser_.arena_.make<ast::AstNode>(
-        ast::AstNodeKind::CatchClause,
-        parser_.tokenRangeFrom(beginIndex));
+    ast::AstNode* clause =
+        parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::CatchClause, parser_.tokenRangeFrom(beginIndex));
     if (!parser_.consumeIf(TokenKind::LeftParen))
     {
         clause->setFlag(true);
         return clause;
     }
     if (parser_.canStartTypeAt(parser_.index_))
+    {
         clause->setTypeSyntax(parser_.parseType());
+    }
     else
+    {
         parser_.expect(TokenKind::Identifier, "exception type");
+    }
     if (parser_.at(TokenKind::Identifier))
+    {
         clause->setText(std::string(parser_.consume().lexeme()));
+    }
     parser_.expect(TokenKind::RightParen, "')' after catch declaration");
     return clause;
 }
@@ -47,9 +53,8 @@ void Parser::ParseContinuationCoordinator::startTry(const Work& work)
     const std::size_t frameIndex = tryFrames_.size();
     const std::size_t beginIndex = parser_.index_;
     parser_.consume();
-    ast::AstNode* node = parser_.arena_.make<ast::AstNode>(
-        ast::AstNodeKind::TryStatement,
-        parser_.tokenRangeFrom(beginIndex));
+    ast::AstNode* node =
+        parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::TryStatement, parser_.tokenRangeFrom(beginIndex));
     tryFrames_.push_back({beginIndex, work.resultSlot, 0, node, nullptr, false});
     if (!parser_.at(TokenKind::LeftBrace))
     {
@@ -148,9 +153,7 @@ void Parser::ParseContinuationCoordinator::finishTryCatchBlock(const Work& work)
 }
 
 // Finalizes one pending catch without changing child ordering or range construction.
-void Parser::ParseContinuationCoordinator::attachPendingCatch(
-    TryFrame& frame,
-    ast::AstNode* body)
+void Parser::ParseContinuationCoordinator::attachPendingCatch(TryFrame& frame, ast::AstNode* body)
 {
     frame.pendingCatch->setFirst(body);
     frame.pendingCatch->setRange(parser_.tokenRangeFrom(frame.pendingCatchBeginIndex));
@@ -188,11 +191,10 @@ void Parser::ParseContinuationCoordinator::finishTryFinallyBlock(const Work& wor
 void Parser::ParseContinuationCoordinator::completeTry(TryFrame& frame)
 {
     if (frame.node->children().empty() && !frame.hasFinally)
-        parser_.diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedToken,
-            diagnostics::DiagnosticSeverity::Error,
-            parser_.current().range(),
-            "expected 'catch' or 'finally' after try block");
+    {
+        parser_.diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                                    parser_.current().range(), "expected 'catch' or 'finally' after try block");
+    }
     frame.node->setRange(parser_.tokenRangeFrom(frame.beginIndex));
     complete(frame.resultSlot, frame.node);
 }
@@ -255,4 +257,4 @@ void Parser::ParseContinuationCoordinator::finishStandaloneCatchBlock(const Work
 }
 
 // Parses the resource header and schedules its initializer on the shared expression worklist.
-}
+} // namespace nativesharp::parser

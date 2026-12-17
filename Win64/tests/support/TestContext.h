@@ -33,17 +33,14 @@ inline void configureNonInteractiveErrorHandling() noexcept
     char* nonInteractive = nullptr;
     std::size_t nonInteractiveLength = 0;
     const bool requestedByEnvironment =
-        _dupenv_s(
-            &nonInteractive, &nonInteractiveLength, "NSC_TEST_NONINTERACTIVE") == 0 &&
-        nonInteractive != nullptr;
+        _dupenv_s(&nonInteractive, &nonInteractiveLength, "NSC_TEST_NONINTERACTIVE") == 0 && nonInteractive != nullptr;
     std::free(nonInteractive);
     if (!requestedByEnvironment)
     {
         return;
     }
 
-    constexpr UINT requested =
-        SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX;
+    constexpr UINT requested = SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX;
     const UINT previous = ::SetErrorMode(requested);
     ::SetErrorMode(previous | requested);
 
@@ -57,8 +54,7 @@ inline void configureNonInteractiveErrorHandling() noexcept
     using WerSetFlagsFunction = HRESULT(WINAPI*)(DWORD);
     if (HMODULE wer = ::LoadLibraryW(L"wer.dll"); wer != nullptr)
     {
-        const auto setFlags = reinterpret_cast<WerSetFlagsFunction>(
-            ::GetProcAddress(wer, "WerSetFlags"));
+        const auto setFlags = reinterpret_cast<WerSetFlagsFunction>(::GetProcAddress(wer, "WerSetFlags"));
         if (setFlags != nullptr)
         {
             constexpr DWORD werFaultReportingNoUi = 0x20;
@@ -176,4 +172,4 @@ private:
     int checks_ = 0;
     int failures_ = 0;
 };
-}
+} // namespace nativesharp::tests

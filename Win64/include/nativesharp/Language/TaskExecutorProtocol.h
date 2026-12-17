@@ -13,4 +13,4 @@ struct TaskExecutorProtocol final
     bool staticDispatch = true;
     bool supportsNoHeap = false;
 };
-}
+} // namespace nativesharp::language

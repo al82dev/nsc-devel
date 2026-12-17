@@ -38,13 +38,15 @@ std::optional<std::string> expressionQualifiedName(const ast::AstNode* expressio
     const ast::AstNode* current = expression;
     while (current != nullptr && current->kind() == ast::AstNodeKind::MemberExpression)
     {
-        if (current->first() == nullptr || current->text().empty()) return std::nullopt;
+        if (current->first() == nullptr || current->text().empty())
+        {
+            return std::nullopt;
+        }
         members.push_back(current->text());
         resultSize += current->text().size() + 1U;
         current = current->first();
     }
-    if (current == nullptr || current->kind() != ast::AstNodeKind::IdentifierExpression ||
-        current->text().empty())
+    if (current == nullptr || current->kind() != ast::AstNodeKind::IdentifierExpression || current->text().empty())
     {
         return std::nullopt;
     }
@@ -60,7 +62,7 @@ std::optional<std::string> expressionQualifiedName(const ast::AstNode* expressio
     }
     return result;
 }
-}
+} // namespace
 
 void ProjectNameLookup::bindExpressionTypeReceiver(const ProjectSyntaxUnit& unit, const ast::AstNode* expression,
                                                    const std::vector<std::string>& namespaceSegments,
@@ -89,4 +91,4 @@ void ProjectNameLookup::bindExpressionTypeReceiver(const ProjectSyntaxUnit& unit
     index.expressionTypeBindingBySyntax.emplace(expression, ordinal);
 }
 
-}
+} // namespace nativesharp::frontend

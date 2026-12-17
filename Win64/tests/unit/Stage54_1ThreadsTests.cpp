@@ -69,10 +69,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool commandAvailable(std::string_view command)
@@ -87,9 +86,18 @@ bool commandAvailable(std::string_view command)
 // Same fallback order as every other Stage 52/53 real-execution test file in this repo.
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
@@ -99,19 +107,17 @@ std::string wineCommand()
 // though this test suite is built both on this Linux/Wine sandbox and on a Windows/clang-cl
 // toolchain -- see claude/05_metodo_de_trabajo_y_archivo_historico.md's "no Unix/Linux code"
 // section.
-bool runUnderWine(
-    const std::string& wine,
-    const std::filesystem::path& workingDirectory,
-    const std::filesystem::path& exePath,
-    const std::filesystem::path& logPath,
-    int& exitCode,
-    bool& crashed)
+bool runUnderWine(const std::string& wine, const std::filesystem::path& workingDirectory,
+                  const std::filesystem::path& exePath, const std::filesystem::path& logPath, int& exitCode,
+                  bool& crashed)
 {
-    const std::string command = "cd " + workingDirectory.string() +
-        " && WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
+    const std::string command = "cd " + workingDirectory.string() + " && WINEDEBUG=-all " + wine + " " +
+                                exePath.string() + " >" + logPath.string() + " 2>&1";
     const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -121,8 +127,7 @@ bool runUnderWine(
     std::ostringstream logText;
     logText << logStream.rdbuf();
     const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
+    crashed = log.find("page fault") != std::string::npos || log.find("Unhandled exception") != std::string::npos;
     return true;
 }
 
@@ -174,22 +179,28 @@ class Program
     ProjectCompilation mir;
     const bool ok = mir.compileProjectOopMir(directory / "ThreadCore.nsproj", error);
     tests.expect(ok && error.empty(), "Thread core-operation fixture reaches OOP MIR");
-    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(), "Thread core-operation fixture lowers to LLVM");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "Thread core-operation fixture LLVM verifies clean");
 
     const std::string llvm = module->text();
     tests.expect(llvm.find("call i64 @__nativesharp_thread_create") != std::string::npos,
-        "Thread.ThreadCreate(...) lowers to a direct call to __nativesharp_thread_create");
+                 "Thread.ThreadCreate(...) lowers to a direct call to __nativesharp_thread_create");
     tests.expect(llvm.find("call void @__nativesharp_thread_join") != std::string::npos,
-        "Thread.ThreadJoin(...) lowers to a direct call to __nativesharp_thread_join");
+                 "Thread.ThreadJoin(...) lowers to a direct call to __nativesharp_thread_join");
     tests.expect(llvm.find("call void @__nativesharp_thread_detach") != std::string::npos,
-        "Thread.ThreadDetach(...) lowers to a direct call to __nativesharp_thread_detach");
+                 "Thread.ThreadDetach(...) lowers to a direct call to __nativesharp_thread_detach");
     // NOTE: __nativesharp_thread_trampoline itself is deliberately NOT checked here. Unlike
     // __nativesharp_thread_create/join/detach (declared `extern` and called FROM the PROGRAM
     // module lowered above), the trampoline is built entirely inside the separate RUNTIME module
@@ -213,52 +224,62 @@ class Program
 // on some interleavings, so a single green run (or even two or three) is not enough evidence.
 constexpr int kWineRunsPerLevel = 5;
 
-void testPackagedExampleAtOptimizationLevel(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    nativesharp::llvm_backend::LlvmOptimizationLevel level,
-    std::string_view levelFlag,
-    std::string_view levelLabel)
+void testPackagedExampleAtOptimizationLevel(TestContext& tests, const std::filesystem::path& root,
+                                            nativesharp::llvm_backend::LlvmOptimizationLevel level,
+                                            std::string_view levelFlag, std::string_view levelLabel)
 {
     const std::filesystem::path project =
         std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage54_1/Stage54_1Threads.nsproj";
     tests.expect(std::filesystem::exists(project),
-        "packaged Stage 54.1 threads example project exists in the source tree");
-    if (!std::filesystem::exists(project)) return;
+                 "packaged Stage 54.1 threads example project exists in the source tree");
+    if (!std::filesystem::exists(project))
+    {
+        return;
+    }
 
     std::string error;
     ProjectCompilation bodies;
-    tests.expect(bodies.compileProjectMethodBodies(project, error),
-        std::string("packaged Stage 54.1 example (") + std::string(levelLabel) +
-            ") passes method-body ownership analysis");
+    tests.expect(bodies.compileProjectMethodBodies(project, error), std::string("packaged Stage 54.1 example (") +
+                                                                        std::string(levelLabel) +
+                                                                        ") passes method-body ownership analysis");
     tests.expect(error.empty(), "packaged Stage 54.1 method-body analysis has no loader error");
 
     error.clear();
     ProjectCompilation mir;
     tests.expect(mir.compileProjectOopMir(project, error),
-        std::string("packaged Stage 54.1 example (") + std::string(levelLabel) + ") lowers to OOP MIR");
+                 std::string("packaged Stage 54.1 example (") + std::string(levelLabel) + ") lowers to OOP MIR");
     tests.expect(error.empty(), "packaged Stage 54.1 MIR lowering has no loader/lowering error");
-    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(),
-        std::string("packaged Stage 54.1 example (") + std::string(levelLabel) + ") lowers to LLVM");
-    if (module == nullptr) return;
+                 std::string("packaged Stage 54.1 example (") + std::string(levelLabel) + ") lowers to LLVM");
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "packaged Stage 54.1 example LLVM verifies clean");
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(level, targetError);
-    tests.expect(target != nullptr && targetError.empty(),
-        std::string("Stage 54.1 example (") + std::string(levelLabel) + ") obtains Windows x64 target machine");
-    if (target == nullptr) return;
+    tests.expect(target != nullptr && targetError.empty(), std::string("Stage 54.1 example (") +
+                                                               std::string(levelLabel) +
+                                                               ") obtains Windows x64 target machine");
+    if (target == nullptr)
+    {
+        return;
+    }
     tests.expect(target->configureModuleForTarget(*module, targetError),
-        "Stage 54.1 example applies Windows x64 data layout");
+                 "Stage 54.1 example applies Windows x64 data layout");
 
     const auto object = root / (std::string("nativesharp_stage54_1_example_") + std::string(levelLabel) + ".obj");
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Stage 54.1 example emits Windows x64 COFF");
+                 "Stage 54.1 example emits Windows x64 COFF");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "Stage 54.1 example object passes structural COFF verification");
     tests.expect(verifier.info().machine == 0x8664, "Stage 54.1 example object machine is AMD64 / 0x8664");
@@ -266,25 +287,25 @@ void testPackagedExampleAtOptimizationLevel(
     const auto exePath = root / (std::string("Stage54_1Threads_") + std::string(levelLabel) + ".exe");
     const std::string projectText = project.string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, levelFlag, "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, levelFlag, "-o", exeText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode driverResult = driver.run(args, out, err);
-    tests.expect(driverResult == ExitCode::Success,
-        std::string("Stage 54.1 example (") + std::string(levelLabel) +
-            "): Driver emits a real Windows x64 PE executable (" + err.str() + ")");
+    tests.expect(driverResult == ExitCode::Success, std::string("Stage 54.1 example (") + std::string(levelLabel) +
+                                                        "): Driver emits a real Windows x64 PE executable (" +
+                                                        err.str() + ")");
     tests.expect(err.str().empty(),
-        std::string("Stage 54.1 example (") + std::string(levelLabel) + "): no Driver diagnostics");
+                 std::string("Stage 54.1 example (") + std::string(levelLabel) + "): no Driver diagnostics");
     tests.expect(std::filesystem::is_regular_file(exePath),
-        std::string("Stage 54.1 example (") + std::string(levelLabel) + "): .exe file exists on disk");
+                 std::string("Stage 54.1 example (") + std::string(levelLabel) + "): .exe file exists on disk");
 
     const std::string wine = wineCommand();
     if (wine.empty())
     {
         tests.expect(true, std::string("Wine not available in this environment -- Stage 54.1 (") +
-            std::string(levelLabel) + ") real-execution check skipped, all structural checks above still ran");
+                               std::string(levelLabel) +
+                               ") real-execution check skipped, all structural checks above still ran");
         return;
     }
 
@@ -301,24 +322,23 @@ void testPackagedExampleAtOptimizationLevel(
     {
         int exitCode = 0;
         bool crashed = false;
-        const auto logPath = root /
-            (std::string("Stage54_1Threads_") + std::string(levelLabel) + "_run" +
-                std::to_string(iteration) + ".log");
+        const auto logPath = root / (std::string("Stage54_1Threads_") + std::string(levelLabel) + "_run" +
+                                     std::to_string(iteration) + ".log");
         const bool ran = runUnderWine(wine, workingDirectory, exePath, logPath, exitCode, crashed);
-        const std::string runLabel = std::string(levelLabel) + " run " + std::to_string(iteration + 1) +
-            "/" + std::to_string(kWineRunsPerLevel);
+        const std::string runLabel =
+            std::string(levelLabel) + " run " + std::to_string(iteration + 1) + "/" + std::to_string(kWineRunsPerLevel);
         tests.expect(ran, "Wine could be invoked on the Stage 54.1 (" + runLabel + ") executable");
         tests.expect(!crashed, "Stage 54.1 (" + runLabel + ") executable does not crash under real execution");
         tests.expect(exitCode == 0,
-            "Stage 54.1 (" + runLabel +
-                ") executable returns exit code 0 (all 9 threading runtime checks passed -- static "
-                "method/instance method/lambda thread bodies, 3 concurrent threads each on their own "
-                "field, RAII auto-Join() on scope exit, Join()/Detach() idempotency, Detach()-first, "
-                "and the untouched-field negative control; see examples/project_stage54_1/Main.ns for "
-                "the check numbering)");
+                     "Stage 54.1 (" + runLabel +
+                         ") executable returns exit code 0 (all 9 threading runtime checks passed -- static "
+                         "method/instance method/lambda thread bodies, 3 concurrent threads each on their own "
+                         "field, RAII auto-Join() on scope exit, Join()/Detach() idempotency, Detach()-first, "
+                         "and the untouched-field negative control; see examples/project_stage54_1/Main.ns for "
+                         "the check numbering)");
     }
 }
-}
+} // namespace
 
 int main()
 {
@@ -329,10 +349,10 @@ int main()
     std::filesystem::create_directories(root);
 
     testThreadCoreOperationsLowerToRuntimeCalls(tests, root);
-    testPackagedExampleAtOptimizationLevel(
-        tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0", "O0");
-    testPackagedExampleAtOptimizationLevel(
-        tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, "-O2", "O2");
+    testPackagedExampleAtOptimizationLevel(tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0",
+                                           "O0");
+    testPackagedExampleAtOptimizationLevel(tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, "-O2",
+                                           "O2");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

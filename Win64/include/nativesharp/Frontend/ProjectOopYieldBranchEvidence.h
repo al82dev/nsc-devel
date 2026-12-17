@@ -9,4 +9,4 @@ enum class ProjectOopYieldBranchEvidence
     SemanticFreshOwnedTransfer,
     StaticFieldNonOwning
 };
-}
+} // namespace nativesharp::frontend

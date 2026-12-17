@@ -15,8 +15,7 @@ namespace nativesharp::driver
 namespace
 {
 // AB0 S9 (T050): an optional number, or "-" when the index does not carry it.
-template <typename Value>
-std::string optionalNumber(const std::optional<Value>& value)
+template <typename Value> std::string optionalNumber(const std::optional<Value>& value)
 {
     return value ? std::to_string(*value) : std::string("-");
 }
@@ -36,8 +35,8 @@ const char* recordKindName(interop::CppRecordKind kind)
 }
 
 // AB0 S9 (T052): the keys of a .nscppinc, sorted so two dumps compare line by line.
-ExitCode dumpIncrementalCache(std::string_view inputPath, const std::filesystem::path& cachePath,
-                              std::ostream& output, std::ostream& error)
+ExitCode dumpIncrementalCache(std::string_view inputPath, const std::filesystem::path& cachePath, std::ostream& output,
+                              std::ostream& error)
 {
     interop::CppIncrementalTemplateCache cache;
     basic::Sha256Digest configHash{};
@@ -55,7 +54,10 @@ ExitCode dumpIncrementalCache(std::string_view inputPath, const std::filesystem:
         instantiations.push_back(&entry);
     }
     std::sort(instantiations.begin(), instantiations.end(),
-              [](const auto* left, const auto* right) { return left->first < right->first; });
+              [](const auto* left, const auto* right)
+              {
+                  return left->first < right->first;
+              });
     output << "instantiations " << instantiations.size() << "\n";
     for (const auto* entry : instantiations)
     {
@@ -70,7 +72,10 @@ ExitCode dumpIncrementalCache(std::string_view inputPath, const std::filesystem:
         constants.push_back(&entry);
     }
     std::sort(constants.begin(), constants.end(),
-              [](const auto* left, const auto* right) { return left->first < right->first; });
+              [](const auto* left, const auto* right)
+              {
+                  return left->first < right->first;
+              });
     output << "integer-constants " << constants.size() << "\n";
     for (const auto* entry : constants)
     {
@@ -90,8 +95,8 @@ ExitCode dumpIncrementalCache(std::string_view inputPath, const std::filesystem:
 #endif
 
 // AB0 S9 (T050, T052): `nsc --dump-cpp-index <file>` prints what a .nscppidx (or a .nscppinc) holds, one line per
-// entry, so an audit can say whether the index carries what a query asked for. The file is opened without identity checks (no compiler,
-// Clang or configuration hash is expected): this is a reading tool, never a reuse decision.
+// entry, so an audit can say whether the index carries what a query asked for. The file is opened without identity
+// checks (no compiler, Clang or configuration hash is expected): this is a reading tool, never a reuse decision.
 ExitCode Driver::runDumpCppIndex(std::string_view inputPath, std::ostream& output, std::ostream& error)
 {
 #ifndef NSC_ENABLE_CPP_INTEROP

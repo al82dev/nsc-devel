@@ -10,4 +10,4 @@ struct BorrowPlace final
     std::string root;
     std::vector<std::string> projections;
 };
-}
+} // namespace nativesharp::language

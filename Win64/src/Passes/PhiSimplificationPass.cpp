@@ -17,8 +17,7 @@ namespace nativesharp::passes
 {
 namespace
 {
-using DefinitionMap =
-    std::unordered_map<const mir::MirValue*, const mir::MirInstruction*>;
+using DefinitionMap = std::unordered_map<const mir::MirValue*, const mir::MirInstruction*>;
 
 DefinitionMap collectDefinitions(const mir::MirFunction* function)
 {
@@ -41,17 +40,14 @@ DefinitionMap collectDefinitions(const mir::MirFunction* function)
     return definitions;
 }
 
-bool incomingConstantsEqual(
-    const mir::MirInstruction* phi,
-    const DefinitionMap& definitions,
-    sema::ConstantValue& value)
+bool incomingConstantsEqual(const mir::MirInstruction* phi, const DefinitionMap& definitions,
+                            sema::ConstantValue& value)
 {
     bool first = true;
     for (const mir::MirPhiIncoming& incoming : phi->phiIncoming())
     {
         const auto found = definitions.find(incoming.value);
-        if (found == definitions.end() ||
-            found->second->opcode() != mir::MirOpcode::Constant ||
+        if (found == definitions.end() || found->second->opcode() != mir::MirOpcode::Constant ||
             !found->second->hasConstant())
         {
             return false;
@@ -70,11 +66,8 @@ bool incomingConstantsEqual(
     return !first;
 }
 
-void simplifyPhiBlock(
-    mir::MirBlock* block,
-    const DefinitionMap& definitions,
-    PassContext& context,
-    PassRunResult& result)
+void simplifyPhiBlock(mir::MirBlock* block, const DefinitionMap& definitions, PassContext& context,
+                      PassRunResult& result)
 {
     std::vector<mir::MirInstruction*> phis;
     std::vector<mir::MirInstruction*> replacements;
@@ -100,9 +93,7 @@ void simplifyPhiBlock(
             }
             if (sameValue && common != nullptr && common != instruction->result())
             {
-                mir::MirInstruction* copy = context.arena().makeInstruction(
-                    mir::MirOpcode::Copy,
-                    instruction->range());
+                mir::MirInstruction* copy = context.arena().makeInstruction(mir::MirOpcode::Copy, instruction->range());
                 copy->setResult(instruction->result());
                 copy->addOperand(common);
                 replacements.push_back(copy);
@@ -113,9 +104,8 @@ void simplifyPhiBlock(
             sema::ConstantValue constant;
             if (incomingConstantsEqual(instruction, definitions, constant))
             {
-                mir::MirInstruction* folded = context.arena().makeInstruction(
-                    mir::MirOpcode::Constant,
-                    instruction->range());
+                mir::MirInstruction* folded =
+                    context.arena().makeInstruction(mir::MirOpcode::Constant, instruction->range());
                 folded->setResult(instruction->result());
                 folded->setConstant(constant);
                 replacements.push_back(folded);
@@ -129,7 +119,10 @@ void simplifyPhiBlock(
         inPhiPrefix = false;
         body.push_back(instruction);
     }
-    if (replacements.empty()) return;
+    if (replacements.empty())
+    {
+        return;
+    }
     std::vector<mir::MirInstruction*> instructions;
     instructions.reserve(phis.size() + replacements.size() + body.size());
     instructions.insert(instructions.end(), phis.begin(), phis.end());
@@ -137,7 +130,7 @@ void simplifyPhiBlock(
     instructions.insert(instructions.end(), body.begin(), body.end());
     block->replaceInstructions(std::move(instructions));
 }
-}
+} // namespace
 
 std::string_view PhiSimplificationPass::name() const noexcept
 {
@@ -154,9 +147,7 @@ PreservedAnalyses PhiSimplificationPass::preservedAnalyses() const noexcept
     return PreservedAnalyses::cfgAndDominance();
 }
 
-PassRunResult PhiSimplificationPass::run(
-    PassContext& context,
-    std::string& error)
+PassRunResult PhiSimplificationPass::run(PassContext& context, std::string& error)
 {
     (void)error;
     PassRunResult result;
@@ -181,4 +172,4 @@ PassRunResult PhiSimplificationPass::run(
     }
     return result;
 }
-}
+} // namespace nativesharp::passes

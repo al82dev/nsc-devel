@@ -18,7 +18,7 @@ namespace nativesharp::mir
 {
 class MirBlock;
 class MirFunction;
-}
+} // namespace nativesharp::mir
 
 namespace nativesharp::sema
 {
@@ -30,11 +30,8 @@ namespace nativesharp::ssa
 class SsaFunction final
 {
 public:
-    SsaFunction(
-        const mir::MirFunction* sourceFunction,
-        mir::MirFunction* function,
-        const cfg::CfgFunction* cfgFunction,
-        const dominance::DominanceFunction* dominanceFunction);
+    SsaFunction(const mir::MirFunction* sourceFunction, mir::MirFunction* function, const cfg::CfgFunction* cfgFunction,
+                const dominance::DominanceFunction* dominanceFunction);
 
     const mir::MirFunction* sourceFunction() const noexcept;
     mir::MirFunction* function() const noexcept;
@@ -62,4 +59,4 @@ private:
     std::unordered_map<const mir::MirBlock*, const mir::MirBlock*> sourceBlocks_;
     std::size_t excludedUnreachableBlocks_ = 0;
 };
-}
+} // namespace nativesharp::ssa

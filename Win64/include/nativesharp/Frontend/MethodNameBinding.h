@@ -61,4 +61,4 @@ struct MethodNameBinding final
     std::optional<std::size_t> recordedLambdaOrdinal = std::nullopt;
     bool analysisContextRecorded = false;
 };
-}
+} // namespace nativesharp::frontend

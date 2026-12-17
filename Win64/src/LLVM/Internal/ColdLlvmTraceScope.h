@@ -12,12 +12,8 @@ class ColdLlvmTrace;
 class ColdLlvmTraceScope final
 {
 public:
-    ColdLlvmTraceScope(
-        ColdLlvmTrace& trace,
-        const CodeUnitTelemetry& telemetry,
-        const std::uint8_t& hit,
-        const std::uint8_t& miss,
-        const std::string& error);
+    ColdLlvmTraceScope(ColdLlvmTrace& trace, const CodeUnitTelemetry& telemetry, const std::uint8_t& hit,
+                       const std::uint8_t& miss, const std::string& error);
 
     ~ColdLlvmTraceScope();
 
@@ -31,4 +27,4 @@ private:
     const std::uint8_t& miss_;
     const std::string& error_;
 };
-}
+} // namespace nativesharp::llvm_backend

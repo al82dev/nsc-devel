@@ -31,4 +31,4 @@ struct StaticDeriveInfo final
     std::vector<std::string> participatingFields;
     std::vector<std::string> generatedMembers;
 };
-}
+} // namespace nativesharp::frontend

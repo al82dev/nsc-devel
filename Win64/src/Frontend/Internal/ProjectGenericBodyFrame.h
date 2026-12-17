@@ -13,4 +13,4 @@ struct ProjectGenericModel::BodyFrame final
     std::string ownerName;
     GenericLookupScope scope;
 };
-}
+} // namespace nativesharp::frontend

@@ -14,4 +14,4 @@ struct MonitorCoreCallFrameState final
     const ast::AstNode* timeoutSyntax = nullptr;
     MonitorCoreCallFrameStage stage = MonitorCoreCallFrameStage::Receiver;
 };
-}
+} // namespace nativesharp::frontend::internal

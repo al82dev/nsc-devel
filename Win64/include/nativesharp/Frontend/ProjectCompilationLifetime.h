@@ -19,7 +19,12 @@ public:
     void reset() noexcept;
     void setWorkerCount(std::size_t workerCount) noexcept;
     driver::CompilationWorkerPool& workerPool();
-    driver::CompilationWorkerPool* workerPoolIfCreated() const noexcept { return workerPool_.get(); }
+
+    driver::CompilationWorkerPool* workerPoolIfCreated() const noexcept
+    {
+        return workerPool_.get();
+    }
+
     driver::CompilationGraphScheduler& scheduler() noexcept;
     ProjectCompilationIndexes& indexes() noexcept;
     const ProjectCompilationIndexes& indexes() const noexcept;
@@ -37,4 +42,4 @@ private:
     TemplateParseCache templateParseCache_;
     TemplateParseCache precompiledSyntaxCache_;
 };
-}
+} // namespace nativesharp::frontend

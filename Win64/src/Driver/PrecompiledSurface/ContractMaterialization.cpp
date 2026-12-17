@@ -19,43 +19,55 @@ static bool isPublishedDispatchSlotMethod(const interop::LibraryMetadata& metada
     constexpr std::uint32_t kExportedC = 1U << 9U;
     constexpr std::uint32_t kCompilerGenerated = 1U << 10U;
     constexpr std::uint32_t kImportedC = 1U << 20U;
-    if (member.kind != kMethodKind || member.mangledName.empty() ||
-        (member.flags & (kVirtual | kOverride)) == 0U ||
+    if (member.kind != kMethodKind || member.mangledName.empty() || (member.flags & (kVirtual | kOverride)) == 0U ||
         (member.flags & (kAbstract | kCompilerGenerated | kImportedC)) != 0U ||
         ((member.flags & kExternC) != 0U && (member.flags & kExportedC) == 0U))
+    {
         return false;
+    }
     const interop::LibraryMetadataType* declaringType = metadataTypeForKey(metadata, member.declaringTypeKey);
     if (declaringType == nullptr || declaringType->accessibility != kPublicAccessibility ||
         !isPubliclyReachableMetadataType(metadata, *declaringType))
+    {
         return false;
+    }
     return canMaterializePrecompiledDeclaration(metadata, member);
 }
 
 static bool isInternalTemplateDependency(const interop::LibraryMetadata& metadata,
                                          const interop::LibraryMetadataMember& member)
 {
-    if (member.accessibility != 2U || member.kind != 2U) return false;
-    return std::ranges::any_of(metadata.genericTemplates, [&](const auto& generic)
+    if (member.accessibility != 2U || member.kind != 2U)
     {
-        const std::string& source = generic.sourceText;
-        std::size_t pos = 0;
-        while ((pos = source.find(member.name, pos)) != std::string::npos)
-        {
-            const std::size_t end = pos + member.name.size();
-            const auto identifierPart = [](char c)
-            {
-                return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                    (c >= '0' && c <= '9') || c == '_';
-            };
-            std::size_t before = pos;
-            while (before > 0 && (source[before - 1] == ' ' || source[before - 1] == '\t' ||
-                                  source[before - 1] == '\r' || source[before - 1] == '\n')) --before;
-            if (before > 0 && source[before - 1] == '.' &&
-                (end == source.size() || !identifierPart(source[end]))) return true;
-            pos = end;
-        }
         return false;
-    });
+    }
+    return std::ranges::any_of(
+        metadata.genericTemplates,
+        [&](const auto& generic)
+        {
+            const std::string& source = generic.sourceText;
+            std::size_t pos = 0;
+            while ((pos = source.find(member.name, pos)) != std::string::npos)
+            {
+                const std::size_t end = pos + member.name.size();
+                const auto identifierPart = [](char c)
+                {
+                    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+                };
+                std::size_t before = pos;
+                while (before > 0 && (source[before - 1] == ' ' || source[before - 1] == '\t' ||
+                                      source[before - 1] == '\r' || source[before - 1] == '\n'))
+                {
+                    --before;
+                }
+                if (before > 0 && source[before - 1] == '.' && (end == source.size() || !identifierPart(source[end])))
+                {
+                    return true;
+                }
+                pos = end;
+            }
+            return false;
+        });
 }
 
 bool isPubliclyReachableNamedType(std::span<const frontend::NamedTypeDeclaration> types,
@@ -63,38 +75,48 @@ bool isPubliclyReachableNamedType(std::span<const frontend::NamedTypeDeclaration
 {
     while (typeOrdinal < types.size())
     {
-        const frontend::NamedTypeDeclaration &type = types[typeOrdinal];
+        const frontend::NamedTypeDeclaration& type = types[typeOrdinal];
         if (type.accessibility != frontend::NamedTypeAccessibility::Public)
+        {
             return false;
+        }
         if (!type.containingTypeOrdinal.has_value())
+        {
             return true;
+        }
         typeOrdinal = *type.containingTypeOrdinal;
     }
     return false;
 }
 
-bool isPubliclyReachableMetadataType(const interop::LibraryMetadata &metadata,
-                                     const interop::LibraryMetadataType &type) noexcept
+bool isPubliclyReachableMetadataType(const interop::LibraryMetadata& metadata,
+                                     const interop::LibraryMetadataType& type) noexcept
 {
     constexpr std::uint8_t kPublicAccessibility = 3U;
-    const interop::LibraryMetadataType *current = &type;
+    const interop::LibraryMetadataType* current = &type;
     while (current != nullptr)
     {
         if (current->accessibility != kPublicAccessibility)
+        {
             return false;
+        }
         const std::size_t separator = current->fullyQualifiedName.find_last_of('+');
         if (separator == std::string::npos)
+        {
             return true;
+        }
         const std::string parentName = current->fullyQualifiedName.substr(0, separator);
         current = metadataTypeForKey(metadata, "type:" + metadata.moduleName + "::" + parentName);
         if (current == nullptr)
+        {
             return false;
+        }
     }
     return false;
 }
 
-bool isPublishedNativeConstructor(const interop::LibraryMetadata &metadata,
-                                  const interop::LibraryMetadataMember &member) noexcept
+bool isPublishedNativeConstructor(const interop::LibraryMetadata& metadata,
+                                  const interop::LibraryMetadataMember& member) noexcept
 {
     constexpr std::uint8_t kConstructorKind = 3U;
     constexpr std::uint8_t kPublicAccessibility = 3U;
@@ -103,18 +125,20 @@ bool isPublishedNativeConstructor(const interop::LibraryMetadata &metadata,
     {
         return false;
     }
-    const interop::LibraryMetadataType *declaringType = metadataTypeForKey(metadata, member.declaringTypeKey);
+    const interop::LibraryMetadataType* declaringType = metadataTypeForKey(metadata, member.declaringTypeKey);
     return declaringType != nullptr && declaringType->accessibility == kPublicAccessibility &&
            isPubliclyReachableMetadataType(metadata, *declaringType);
 }
 
-bool canMaterializeContractType(const interop::LibraryMetadata &metadata, const std::string &typeKey,
-                                std::unordered_set<std::string> &visiting)
+bool canMaterializeContractType(const interop::LibraryMetadata& metadata, const std::string& typeKey,
+                                std::unordered_set<std::string>& visiting)
 {
     const std::string base = metadataBaseTypeKey(typeKey);
     if (base.starts_with("builtin:"))
+    {
         return true;
-    const interop::LibraryMetadataType *type = metadataTypeForKey(metadata, base);
+    }
+    const interop::LibraryMetadataType* type = metadataTypeForKey(metadata, base);
     if (type == nullptr)
     {
         // A public signature may name a type owned by another LibraryReference. NSMETA keeps
@@ -136,7 +160,9 @@ bool canMaterializeContractType(const interop::LibraryMetadata &metadata, const 
         return false;
     }
     if (type->kind == interop::LibraryMetadataTypeKind::Enum)
+    {
         return true;
+    }
     if (type->kind == interop::LibraryMetadataTypeKind::Delegate)
     {
         const bool externC = (type->delegateFlags & 1U) != 0U;
@@ -154,12 +180,18 @@ bool canMaterializeContractType(const interop::LibraryMetadata &metadata, const 
         // NSMETA methods disappear from the materialized contract and left their physical DLL
         // exports looking unexpected.
         if (!visiting.insert(type->identityKey).second)
+        {
             return true;
+        }
         bool valid = canMaterializeContractType(metadata, type->delegateReturnTypeKey, visiting);
         if (!type->delegateErrorTypeKey.empty())
+        {
             valid = canMaterializeContractType(metadata, type->delegateErrorTypeKey, visiting) && valid;
-        for (const std::string &parameterTypeKey : type->delegateParameterTypeKeys)
+        }
+        for (const std::string& parameterTypeKey : type->delegateParameterTypeKeys)
+        {
             valid = canMaterializeContractType(metadata, parameterTypeKey, visiting) && valid;
+        }
         visiting.erase(type->identityKey);
         return valid;
     }
@@ -188,8 +220,10 @@ bool canMaterializeContractType(const interop::LibraryMetadata &metadata, const 
         return true;
     }
     if (!visiting.insert(type->identityKey).second)
+    {
         return true;
-    for (const interop::LibraryMetadataField &field : type->fields)
+    }
+    for (const interop::LibraryMetadataField& field : type->fields)
     {
         if (!canMaterializeContractType(metadata, field.typeKey, visiting))
         {
@@ -201,22 +235,26 @@ bool canMaterializeContractType(const interop::LibraryMetadata &metadata, const 
     return true;
 }
 
-bool canMaterializeContractType(const interop::LibraryMetadata &metadata, const std::string &typeKey)
+bool canMaterializeContractType(const interop::LibraryMetadata& metadata, const std::string& typeKey)
 {
     std::unordered_set<std::string> visiting;
     return canMaterializeContractType(metadata, typeKey, visiting);
 }
 
-bool canMaterializeNativeMethod(const interop::LibraryMetadata &metadata, const interop::LibraryMetadataMember &member)
+bool canMaterializeNativeMethod(const interop::LibraryMetadata& metadata, const interop::LibraryMetadataMember& member)
 {
     if (!isConsumerCallableNativeMethod(member))
+    {
         return false;
+    }
     constexpr std::uint32_t kStatic = 1U << 0U;
     constexpr std::uint8_t kPublicAccessibility = 3U;
-    const interop::LibraryMetadataType *declaringType = metadataTypeForKey(metadata, member.declaringTypeKey);
+    const interop::LibraryMetadataType* declaringType = metadataTypeForKey(metadata, member.declaringTypeKey);
     if (declaringType == nullptr || declaringType->accessibility != kPublicAccessibility ||
         !isPubliclyReachableMetadataType(metadata, *declaringType))
+    {
         return false;
+    }
     if ((member.flags & kStatic) == 0U && declaringType->kind != interop::LibraryMetadataTypeKind::Struct &&
         declaringType->kind != interop::LibraryMetadataTypeKind::Class &&
         declaringType->kind != interop::LibraryMetadataTypeKind::Interface)
@@ -228,18 +266,25 @@ bool canMaterializeNativeMethod(const interop::LibraryMetadata &metadata, const 
     // a method only when every nominal type in its signature can be reconstructed
     // under those exact rules.
     if (!canMaterializeContractType(metadata, member.declaredTypeKey))
+    {
         return false;
+    }
     if (!member.declaredErrorTypeKey.empty() && !canMaterializeContractType(metadata, member.declaredErrorTypeKey))
+    {
         return false;
-    if (std::ranges::any_of(member.parameters, [&](const auto &parameter)
-                            { return !canMaterializeContractType(metadata, parameter.typeKey); }))
+    }
+    if (std::ranges::any_of(member.parameters,
+                            [&](const auto& parameter)
+                            {
+                                return !canMaterializeContractType(metadata, parameter.typeKey);
+                            }))
     {
         return false;
     }
     return true;
 }
 
-bool canMaterializeConstructor(const interop::LibraryMetadata &metadata, const interop::LibraryMetadataMember &member)
+bool canMaterializeConstructor(const interop::LibraryMetadata& metadata, const interop::LibraryMetadataMember& member)
 {
     constexpr std::uint8_t kConstructorKind = 3U;
     if (member.kind != kConstructorKind || !hasConsumerCallableAccessibility(member.accessibility) ||
@@ -247,7 +292,7 @@ bool canMaterializeConstructor(const interop::LibraryMetadata &metadata, const i
     {
         return false;
     }
-    const interop::LibraryMetadataType *declaringType = metadataTypeForKey(metadata, member.declaringTypeKey);
+    const interop::LibraryMetadataType* declaringType = metadataTypeForKey(metadata, member.declaringTypeKey);
     if (declaringType == nullptr || (declaringType->kind != interop::LibraryMetadataTypeKind::Class &&
                                      declaringType->kind != interop::LibraryMetadataTypeKind::Struct))
     {
@@ -259,11 +304,17 @@ bool canMaterializeConstructor(const interop::LibraryMetadata &metadata, const i
         // class allocation it does not require a descriptor accessor, so rejecting
         // it here silently removed a constructor that was already present in NSMETA
         // and in the producer's physical export set.
-        return std::ranges::all_of(member.parameters, [&](const auto &parameter)
-                                   { return canMaterializeContractType(metadata, parameter.typeKey); });
+        return std::ranges::all_of(member.parameters,
+                                   [&](const auto& parameter)
+                                   {
+                                       return canMaterializeContractType(metadata, parameter.typeKey);
+                                   });
     }
-    const auto dispatch = std::ranges::find_if(metadata.dispatchTables, [&](const auto &candidate)
-                                               { return candidate.typeKey == member.declaringTypeKey; });
+    const auto dispatch = std::ranges::find_if(metadata.dispatchTables,
+                                               [&](const auto& candidate)
+                                               {
+                                                   return candidate.typeKey == member.declaringTypeKey;
+                                               });
     if (dispatch == metadata.dispatchTables.end() || dispatch->descriptorAccessorName.empty())
     {
         // NSMETA remains readable and its ordinary methods remain consumable,
@@ -271,12 +322,15 @@ bool canMaterializeConstructor(const interop::LibraryMetadata &metadata, const i
         // `new` is intentionally not materialized for that predecessor.
         return false;
     }
-    return std::ranges::all_of(member.parameters, [&](const auto &parameter)
-                               { return canMaterializeContractType(metadata, parameter.typeKey); });
+    return std::ranges::all_of(member.parameters,
+                               [&](const auto& parameter)
+                               {
+                                   return canMaterializeContractType(metadata, parameter.typeKey);
+                               });
 }
 
-bool canMaterializePrecompiledDeclaration(const interop::LibraryMetadata &metadata,
-                                          const interop::LibraryMetadataMember &member)
+bool canMaterializePrecompiledDeclaration(const interop::LibraryMetadata& metadata,
+                                          const interop::LibraryMetadataMember& member)
 {
     constexpr std::uint8_t kFieldKind = 0U;
     constexpr std::uint8_t kEventKind = 1U;
@@ -289,19 +343,26 @@ bool canMaterializePrecompiledDeclaration(const interop::LibraryMetadata &metada
     constexpr std::uint32_t kCompilerGenerated = 1U << 10U;
     constexpr std::uint32_t kImportedC = 1U << 20U;
 
-    const interop::LibraryMetadataType *declaringType = metadataTypeForKey(metadata, member.declaringTypeKey);
+    const interop::LibraryMetadataType* declaringType = metadataTypeForKey(metadata, member.declaringTypeKey);
     if (declaringType == nullptr)
+    {
         return false;
+    }
     const auto isTemplateOwner = [&]()
     {
-        return std::ranges::any_of(metadata.genericTemplates, [&](const auto &generic)
-        {
-            constexpr std::uint8_t kGenericMethodKind = 3U;
-            if (generic.kind != kGenericMethodKind || generic.ownerName.empty()) return false;
-            const std::string owner = generic.namespaceName.empty()
-                ? generic.ownerName : generic.namespaceName + "." + generic.ownerName;
-            return "type:" + generic.moduleName + "::" + owner == member.declaringTypeKey;
-        });
+        return std::ranges::any_of(metadata.genericTemplates,
+                                   [&](const auto& generic)
+                                   {
+                                       constexpr std::uint8_t kGenericMethodKind = 3U;
+                                       if (generic.kind != kGenericMethodKind || generic.ownerName.empty())
+                                       {
+                                           return false;
+                                       }
+                                       const std::string owner = generic.namespaceName.empty()
+                                                                     ? generic.ownerName
+                                                                     : generic.namespaceName + "." + generic.ownerName;
+                                       return "type:" + generic.moduleName + "::" + owner == member.declaringTypeKey;
+                                   });
     };
 
     if (member.kind == kFieldKind)
@@ -311,7 +372,9 @@ bool canMaterializePrecompiledDeclaration(const interop::LibraryMetadata &metada
         const bool materializable = (hasConsumerCallableAccessibility(member.accessibility) || isTemplateOwner()) &&
                                     canMaterializeContractType(metadata, member.declaredTypeKey);
         if ((member.flags & kConst) != 0U)
+        {
             return materializable && member.constantKind != 0U;
+        }
         return materializable && (member.flags & kStatic) != 0U && !member.mangledName.empty();
     }
     if (member.kind == kEventKind)
@@ -320,7 +383,9 @@ bool canMaterializePrecompiledDeclaration(const interop::LibraryMetadata &metada
                canMaterializeContractType(metadata, member.declaredTypeKey);
     }
     if (member.kind == kConstructorKind)
+    {
         return canMaterializeConstructor(metadata, member);
+    }
     if (member.kind == kDestructorKind)
     {
         return declaringType->kind == interop::LibraryMetadataTypeKind::Class && !member.mangledName.empty();
@@ -345,20 +410,28 @@ bool canMaterializePrecompiledDeclaration(const interop::LibraryMetadata &metada
     constexpr std::uint32_t kOverride = 1U << 4U;
     const bool isDispatchSlotMethod = (member.flags & (kVirtual | kOverride | kAbstract)) != 0U;
     if (!hasConsumerCallableAccessibility(member.accessibility) && !isTemplateOwner() &&
-        !isInternalTemplateDependency(metadata, member) &&
-        !isDispatchSlotMethod &&
+        !isInternalTemplateDependency(metadata, member) && !isDispatchSlotMethod &&
         declaringType->kind != interop::LibraryMetadataTypeKind::Interface)
     {
         return false;
     }
     if ((member.flags & kAbstract) == 0U && member.mangledName.empty())
+    {
         return false;
+    }
     if (!canMaterializeContractType(metadata, member.declaredTypeKey))
+    {
         return false;
+    }
     if (!member.declaredErrorTypeKey.empty() && !canMaterializeContractType(metadata, member.declaredErrorTypeKey))
+    {
         return false;
-    return std::ranges::all_of(member.parameters, [&](const auto &parameter)
-                               { return canMaterializeContractType(metadata, parameter.typeKey); });
+    }
+    return std::ranges::all_of(member.parameters,
+                               [&](const auto& parameter)
+                               {
+                                   return canMaterializeContractType(metadata, parameter.typeKey);
+                               });
 }
 
 std::string_view sourceAccessibility(std::uint8_t accessibility) noexcept
@@ -378,52 +451,64 @@ std::string_view sourceAccessibility(std::uint8_t accessibility) noexcept
     }
 }
 
-const interop::LibraryMetadataMember *metadataFieldMember(const interop::LibraryMetadata &metadata,
-                                                          const interop::LibraryMetadataType &type,
+const interop::LibraryMetadataMember* metadataFieldMember(const interop::LibraryMetadata& metadata,
+                                                          const interop::LibraryMetadataType& type,
                                                           std::string_view name)
 {
     constexpr std::uint8_t kFieldKind = 0U;
     const std::string typeKey = "type:" + type.identityKey;
     auto found = std::lower_bound(metadata.members.begin(), metadata.members.end(), typeKey,
-                                  [](const interop::LibraryMetadataMember &member, const std::string &value)
-                                  { return member.declaringTypeKey < value; });
+                                  [](const interop::LibraryMetadataMember& member, const std::string& value)
+                                  {
+                                      return member.declaringTypeKey < value;
+                                  });
     for (; found != metadata.members.end() && found->declaringTypeKey == typeKey; ++found)
     {
         if (found->kind == kFieldKind && found->name == name)
+        {
             return &*found;
+        }
     }
     return nullptr;
 }
 
-const interop::LibraryMetadataMember *metadataEventForBacking(const interop::LibraryMetadata &metadata,
-                                                              const interop::LibraryMetadataType &type,
-                                                              const interop::LibraryMetadataField &field)
+const interop::LibraryMetadataMember* metadataEventForBacking(const interop::LibraryMetadata& metadata,
+                                                              const interop::LibraryMetadataType& type,
+                                                              const interop::LibraryMetadataField& field)
 {
     constexpr std::uint8_t kEventKind = 1U;
     constexpr std::uint32_t kCompilerGenerated = 1U << 10U;
     if ((field.flags & kCompilerGenerated) == 0U)
+    {
         return nullptr;
+    }
     const std::string declaringTypeKey = "type:" + type.identityKey;
     auto found = std::lower_bound(metadata.members.begin(), metadata.members.end(), declaringTypeKey,
-                                  [](const interop::LibraryMetadataMember &member, const std::string &value)
-                                  { return member.declaringTypeKey < value; });
+                                  [](const interop::LibraryMetadataMember& member, const std::string& value)
+                                  {
+                                      return member.declaringTypeKey < value;
+                                  });
     for (; found != metadata.members.end() && found->declaringTypeKey == declaringTypeKey; ++found)
     {
         if (found->kind == kEventKind && found->declaredTypeKey == field.typeKey &&
             field.name == "__nsc_event_" + found->name + "$stage42")
+        {
             return &*found;
+        }
     }
     return nullptr;
 }
 
-std::string enumConstantSource(const interop::LibraryMetadataType &type, std::uint64_t bits)
+std::string enumConstantSource(const interop::LibraryMetadataType& type, std::uint64_t bits)
 {
     const bool signedUnderlying =
         type.enumUnderlyingTypeKey == "builtin:sbyte" || type.enumUnderlyingTypeKey == "builtin:short" ||
         type.enumUnderlyingTypeKey == "builtin:int" || type.enumUnderlyingTypeKey == "builtin:long" ||
         type.enumUnderlyingTypeKey == "builtin:nint";
     if (signedUnderlying)
+    {
         return std::to_string(std::bit_cast<std::int64_t>(bits));
+    }
     return std::to_string(bits);
 }
 
@@ -433,25 +518,30 @@ std::string enumConstantSource(const interop::LibraryMetadataType &type, std::ui
 // ES: LKF-261: escribe una constante flotante sin depender del locale global ni de valores no finitos. El
 //     locale clásico mantiene '.' como separador decimal; infinito y NaN no tienen literal, así que se
 //     escriben como las divisiones constantes que el front-end pliega al mismo valor IEEE.
-template <typename Floating>
-std::string floatingConstantSource(const Floating value, const char *suffix)
+template <typename Floating> std::string floatingConstantSource(const Floating value, const char* suffix)
 {
     const std::string one = std::string("1.0") + suffix;
     const std::string zero = std::string("0.0") + suffix;
     if (std::isnan(value))
+    {
         return "(" + zero + " / " + zero + ")";
+    }
     if (std::isinf(value))
+    {
         return std::string(value < 0 ? "(-" : "(") + one + " / " + zero + ")";
+    }
     std::ostringstream stream;
     stream.imbue(std::locale::classic());
     stream << std::setprecision(std::numeric_limits<Floating>::max_digits10) << value;
     std::string source = stream.str();
     if (source.find_first_of(".eE") == std::string::npos)
+    {
         source += ".0";
+    }
     return source + suffix;
 }
 
-bool metadataConstantSource(const interop::LibraryMetadataMember &member, std::string &source, std::string &error)
+bool metadataConstantSource(const interop::LibraryMetadataMember& member, std::string& source, std::string& error)
 {
     switch (member.constantKind)
     {
@@ -460,27 +550,41 @@ bool metadataConstantSource(const interop::LibraryMetadataMember &member, std::s
         const auto signedValue = [&](const unsigned width)
         {
             if (width == 64U)
+            {
                 return std::bit_cast<std::int64_t>(member.constantBits);
+            }
             const std::uint64_t sign = std::uint64_t{1} << (width - 1U);
             const std::uint64_t mask = (std::uint64_t{1} << width) - 1U;
             const std::uint64_t value = member.constantBits & mask;
             return static_cast<std::int64_t>((value ^ sign) - sign);
         };
         if (member.declaredTypeKey == "builtin:sbyte")
+        {
             source = std::to_string(signedValue(8));
+        }
         else if (member.declaredTypeKey == "builtin:short")
+        {
             source = std::to_string(signedValue(16));
+        }
         else if (member.declaredTypeKey == "builtin:int")
+        {
             source = std::to_string(signedValue(32));
+        }
         else if (member.declaredTypeKey == "builtin:long" || member.declaredTypeKey == "builtin:nint")
+        {
             source = std::to_string(signedValue(64)) + "l";
+        }
         else
         {
             source = std::to_string(member.constantBits);
             if (member.declaredTypeKey == "builtin:uint")
+            {
                 source += 'u';
+            }
             else if (member.declaredTypeKey == "builtin:ulong" || member.declaredTypeKey == "builtin:nuint")
+            {
                 source += "ul";
+            }
         }
         return true;
     }
@@ -509,45 +613,85 @@ bool metadataConstantSource(const interop::LibraryMetadataMember &member, std::s
 std::string_view metadataOperatorToken(std::string_view name) noexcept
 {
     if (name == "op_UnaryPlus" || name == "op_Addition")
+    {
         return "+";
+    }
     if (name == "op_UnaryNegation" || name == "op_Subtraction")
+    {
         return "-";
+    }
     if (name == "op_Increment")
+    {
         return "++";
+    }
     if (name == "op_Decrement")
+    {
         return "--";
+    }
     if (name == "op_Multiply")
+    {
         return "*";
+    }
     if (name == "op_Division")
+    {
         return "/";
+    }
     if (name == "op_Modulus")
+    {
         return "%";
+    }
     if (name == "op_LogicalNot")
+    {
         return "!";
+    }
     if (name == "op_OnesComplement")
+    {
         return "~";
+    }
     if (name == "op_BitwiseAnd")
+    {
         return "&";
+    }
     if (name == "op_BitwiseOr")
+    {
         return "|";
+    }
     if (name == "op_ExclusiveOr")
+    {
         return "^";
+    }
     if (name == "op_LeftShift")
+    {
         return "<<";
+    }
     if (name == "op_RightShift")
+    {
         return ">>";
+    }
     if (name == "op_Equality")
+    {
         return "==";
+    }
     if (name == "op_Inequality")
+    {
         return "!=";
+    }
     if (name == "op_LessThan")
+    {
         return "<";
+    }
     if (name == "op_LessThanOrEqual")
+    {
         return "<=";
+    }
     if (name == "op_GreaterThan")
+    {
         return ">";
+    }
     if (name == "op_GreaterThanOrEqual")
+    {
         return ">=";
+    }
     return {};
 }
 
@@ -573,10 +717,10 @@ std::string parameterPassPrefix(interop::LibraryMetadataParameterPassKind passKi
     return result;
 }
 
-std::vector<std::string> publishedNativeSymbols(const interop::LibraryMetadata &metadata)
+std::vector<std::string> publishedNativeSymbols(const interop::LibraryMetadata& metadata)
 {
     std::vector<std::string> symbols;
-    for (const interop::LibraryMetadataMember &member : metadata.members)
+    for (const interop::LibraryMetadataMember& member : metadata.members)
     {
         // Physical validation and source materialization answer different
         // questions. The verifier must account for every symbol the producer
@@ -597,7 +741,7 @@ std::vector<std::string> publishedNativeSymbols(const interop::LibraryMetadata &
                  hasConsumerCallableAccessibility(member.accessibility) && !member.mangledName.empty())
         {
             constexpr std::uint8_t kPublicAccessibility = 3U;
-            const interop::LibraryMetadataType *declaringType = metadataTypeForKey(metadata, member.declaringTypeKey);
+            const interop::LibraryMetadataType* declaringType = metadataTypeForKey(metadata, member.declaringTypeKey);
             // A member cannot be more visible than its declaring type. Public fields inside an
             // internal or privately nested type remain producer implementation details and must
             // not become required archive/DLL symbols for consumers.
@@ -608,7 +752,7 @@ std::vector<std::string> publishedNativeSymbols(const interop::LibraryMetadata &
             }
         }
     }
-    for (const interop::LibraryMetadataNamespaceFunction &function : metadata.namespaceFunctions)
+    for (const interop::LibraryMetadataNamespaceFunction& function : metadata.namespaceFunctions)
     {
         constexpr std::uint8_t kPublicAccessibility = 1U;
         constexpr std::uint8_t kExternC = 1U << 2U;
@@ -619,16 +763,16 @@ std::vector<std::string> publishedNativeSymbols(const interop::LibraryMetadata &
         }
     }
     constexpr std::uint8_t kPublicAccessibility = 3U;
-    for (const interop::LibraryMetadataDispatch &dispatch : metadata.dispatchTables)
+    for (const interop::LibraryMetadataDispatch& dispatch : metadata.dispatchTables)
     {
-        const interop::LibraryMetadataType *type = metadataTypeForKey(metadata, dispatch.typeKey);
+        const interop::LibraryMetadataType* type = metadataTypeForKey(metadata, dispatch.typeKey);
         if (type != nullptr && type->accessibility == kPublicAccessibility && (type->flags & (1U << 3U)) == 0U &&
             isPubliclyReachableMetadataType(metadata, *type) && !dispatch.descriptorAccessorName.empty())
         {
             symbols.push_back(dispatch.descriptorAccessorName);
         }
     }
-    for (const interop::LibraryMetadataNamespaceState &state : metadata.namespaceStates)
+    for (const interop::LibraryMetadataNamespaceState& state : metadata.namespaceStates)
     {
         if (state.accessibility == 1U && (state.flags & 1U) == 0U && !state.accessorName.empty())
         {
@@ -640,11 +784,11 @@ std::vector<std::string> publishedNativeSymbols(const interop::LibraryMetadata &
     return symbols;
 }
 
-std::vector<std::string> metadataRequiredSymbols(const interop::LibraryMetadata &metadata)
+std::vector<std::string> metadataRequiredSymbols(const interop::LibraryMetadata& metadata)
 {
     std::vector<std::string> symbols = publishedNativeSymbols(metadata);
     symbols.reserve(symbols.size() + metadata.exports.size());
-    for (const interop::LibraryMetadataExport &exportRecord : metadata.exports)
+    for (const interop::LibraryMetadataExport& exportRecord : metadata.exports)
     {
         symbols.push_back(exportRecord.cAbiName);
     }
@@ -657,10 +801,12 @@ std::vector<std::string> missingSymbols(std::span<const std::string> expected, s
 {
     const std::unordered_set<std::string> actualSet(actual.begin(), actual.end());
     std::vector<std::string> missing;
-    for (const std::string &symbol : expected)
+    for (const std::string& symbol : expected)
     {
         if (!actualSet.contains(symbol))
+        {
             missing.push_back(symbol);
+        }
     }
     return missing;
 }
@@ -673,15 +819,19 @@ std::string describeSymbols(std::span<const std::string> symbols)
     for (std::size_t index = 0; index < displayed; ++index)
     {
         if (index != 0)
+        {
             description << ", ";
+        }
         description << '\'' << symbols[index] << '\'';
     }
     if (symbols.size() > displayed)
+    {
         description << ", ... (" << (symbols.size() - displayed) << " more)";
+    }
     return description.str();
 }
 
-void printMetadataAbiContract(const interop::LibraryMetadata &metadata, std::ostream &output)
+void printMetadataAbiContract(const interop::LibraryMetadata& metadata, std::ostream& output)
 {
     output << "native-abi: " << metadata.nativeAbiMajor << '.' << metadata.nativeAbiMinor << '\n'
            << "runtime-abi: " << metadata.runtimeAbiMajor << '.' << metadata.runtimeAbiMinor << '\n'
@@ -692,7 +842,7 @@ void printMetadataAbiContract(const interop::LibraryMetadata &metadata, std::ost
            << "exception-abi: " << metadata.exceptionAbiVersion << '\n';
 }
 
-bool sourceDefaultValue(const interop::LibraryMetadataParameter &parameter, std::string &source, std::string &error)
+bool sourceDefaultValue(const interop::LibraryMetadataParameter& parameter, std::string& source, std::string& error)
 {
     using Kind = interop::LibraryMetadataDefaultValueKind;
     switch (parameter.defaultValueKind)
@@ -719,17 +869,29 @@ bool sourceDefaultValue(const interop::LibraryMetadataParameter &parameter, std:
     {
         const std::uint64_t value = parameter.defaultValueBits;
         if (value == '\\')
+        {
             source = "'\\\\'";
+        }
         else if (value == '\'')
+        {
             source = "'\\\''";
+        }
         else if (value == '\n')
+        {
             source = "'\\n'";
+        }
         else if (value == '\r')
+        {
             source = "'\\r'";
+        }
         else if (value == '\t')
+        {
             source = "'\\t'";
+        }
         else if (value >= 32 && value <= 126)
+        {
             source = std::string("'") + static_cast<char>(value) + "'";
+        }
         else if (value <= 0xFFU)
         {
             // EN: LKF-260: a char is one byte; any other byte (controls, DEL, 0x80..0xFF) is spelled with

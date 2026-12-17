@@ -33,4 +33,4 @@ enum class NamedTypeDeclarationKind
     Enum,
     Delegate
 };
-}
+} // namespace nativesharp::frontend

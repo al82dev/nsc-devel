@@ -25,118 +25,114 @@ bool conversionMayTrap(const mir::MirInstruction* instruction) noexcept
 
     switch (destination)
     {
-        case sema::TypeKind::Byte:
-        case sema::TypeKind::Char:
-        case sema::TypeKind::Short:
-        case sema::TypeKind::UShort:
-        case sema::TypeKind::Int:
-        case sema::TypeKind::UInt:
-        case sema::TypeKind::Long:
-        case sema::TypeKind::ULong:
-        case sema::TypeKind::NInt:
-        case sema::TypeKind::NUInt:
-        case sema::TypeKind::Enum:
-            return sourceFloating;
-        default:
-            return false;
+    case sema::TypeKind::Byte:
+    case sema::TypeKind::Char:
+    case sema::TypeKind::Short:
+    case sema::TypeKind::UShort:
+    case sema::TypeKind::Int:
+    case sema::TypeKind::UInt:
+    case sema::TypeKind::Long:
+    case sema::TypeKind::ULong:
+    case sema::TypeKind::NInt:
+    case sema::TypeKind::NUInt:
+    case sema::TypeKind::Enum:
+        return sourceFloating;
+    default:
+        return false;
     }
 }
 
-bool classifyValueEffect(
-    const mir::MirInstruction* instruction,
-    MirEffectInfo& result) noexcept
+bool classifyValueEffect(const mir::MirInstruction* instruction, MirEffectInfo& result) noexcept
 {
     using mir::MirOpcode;
     switch (instruction->opcode())
     {
-        case MirOpcode::Parameter:
-            result.structural = true;
-            return true;
-        case MirOpcode::Undef:
-        case MirOpcode::Phi:
-        case MirOpcode::Constant:
-        case MirOpcode::Copy:
-        case MirOpcode::Negate:
-        case MirOpcode::BitNot:
-        case MirOpcode::LogicalNot:
-        case MirOpcode::Add:
-        case MirOpcode::Subtract:
-        case MirOpcode::Multiply:
-        case MirOpcode::BitAnd:
-        case MirOpcode::BitOr:
-        case MirOpcode::BitXor:
-        case MirOpcode::CompareEqual:
-        case MirOpcode::CompareNotEqual:
-        case MirOpcode::CompareLess:
-        case MirOpcode::CompareLessEqual:
-        case MirOpcode::CompareGreater:
-        case MirOpcode::CompareGreaterEqual:
-        case MirOpcode::PointerAdd:
-        case MirOpcode::PointerSubtract:
-        case MirOpcode::PointerDifference:
-        case MirOpcode::AddressOfSymbol:
-        case MirOpcode::FieldAddress:
-        case MirOpcode::IndexAddress:
-        case MirOpcode::ExtractField:
-            return true;
-        case MirOpcode::Convert:
-            result.mayTrap = conversionMayTrap(instruction);
-            return true;
-        case MirOpcode::Divide:
-        case MirOpcode::Remainder:
-        case MirOpcode::ShiftLeft:
-        case MirOpcode::ShiftRight:
-        case MirOpcode::BoundsCheck:
-            result.mayTrap = true;
-            return true;
-        default:
-            return false;
+    case MirOpcode::Parameter:
+        result.structural = true;
+        return true;
+    case MirOpcode::Undef:
+    case MirOpcode::Phi:
+    case MirOpcode::Constant:
+    case MirOpcode::Copy:
+    case MirOpcode::Negate:
+    case MirOpcode::BitNot:
+    case MirOpcode::LogicalNot:
+    case MirOpcode::Add:
+    case MirOpcode::Subtract:
+    case MirOpcode::Multiply:
+    case MirOpcode::BitAnd:
+    case MirOpcode::BitOr:
+    case MirOpcode::BitXor:
+    case MirOpcode::CompareEqual:
+    case MirOpcode::CompareNotEqual:
+    case MirOpcode::CompareLess:
+    case MirOpcode::CompareLessEqual:
+    case MirOpcode::CompareGreater:
+    case MirOpcode::CompareGreaterEqual:
+    case MirOpcode::PointerAdd:
+    case MirOpcode::PointerSubtract:
+    case MirOpcode::PointerDifference:
+    case MirOpcode::AddressOfSymbol:
+    case MirOpcode::FieldAddress:
+    case MirOpcode::IndexAddress:
+    case MirOpcode::ExtractField:
+        return true;
+    case MirOpcode::Convert:
+        result.mayTrap = conversionMayTrap(instruction);
+        return true;
+    case MirOpcode::Divide:
+    case MirOpcode::Remainder:
+    case MirOpcode::ShiftLeft:
+    case MirOpcode::ShiftRight:
+    case MirOpcode::BoundsCheck:
+        result.mayTrap = true;
+        return true;
+    default:
+        return false;
     }
 }
 
-bool classifyMemoryEffect(
-    const mir::MirInstruction* instruction,
-    MirEffectInfo& result) noexcept
+bool classifyMemoryEffect(const mir::MirInstruction* instruction, MirEffectInfo& result) noexcept
 {
     using mir::MirOpcode;
     switch (instruction->opcode())
     {
-        case MirOpcode::LoadSymbol:
-        case MirOpcode::Load:
-            result.readsMemory = true;
-            return true;
-        case MirOpcode::StoreSymbol:
-        case MirOpcode::Store:
-            result.hasSideEffects = true;
-            result.writesMemory = true;
-            return true;
-        case MirOpcode::Call:
-            result.hasSideEffects = true;
-            return true;
-        case MirOpcode::Allocate:
-        case MirOpcode::AllocateArray:
-        case MirOpcode::StackAllocate:
-            result.hasSideEffects = true;
-            result.mayTrap = instruction->opcode() == MirOpcode::AllocateArray ||
-                instruction->opcode() == MirOpcode::StackAllocate;
-            return true;
-        case MirOpcode::Deallocate:
-        case MirOpcode::DeallocateArray:
-            result.hasSideEffects = true;
-            result.writesMemory = true;
-            return true;
-        case MirOpcode::Jump:
-        case MirOpcode::Branch:
-        case MirOpcode::Return:
-        case MirOpcode::Unreachable:
-            result.hasSideEffects = true;
-            result.structural = true;
-            return true;
-        default:
-            return false;
+    case MirOpcode::LoadSymbol:
+    case MirOpcode::Load:
+        result.readsMemory = true;
+        return true;
+    case MirOpcode::StoreSymbol:
+    case MirOpcode::Store:
+        result.hasSideEffects = true;
+        result.writesMemory = true;
+        return true;
+    case MirOpcode::Call:
+        result.hasSideEffects = true;
+        return true;
+    case MirOpcode::Allocate:
+    case MirOpcode::AllocateArray:
+    case MirOpcode::StackAllocate:
+        result.hasSideEffects = true;
+        result.mayTrap =
+            instruction->opcode() == MirOpcode::AllocateArray || instruction->opcode() == MirOpcode::StackAllocate;
+        return true;
+    case MirOpcode::Deallocate:
+    case MirOpcode::DeallocateArray:
+        result.hasSideEffects = true;
+        result.writesMemory = true;
+        return true;
+    case MirOpcode::Jump:
+    case MirOpcode::Branch:
+    case MirOpcode::Return:
+    case MirOpcode::Unreachable:
+        result.hasSideEffects = true;
+        result.structural = true;
+        return true;
+    default:
+        return false;
     }
 }
-}
+} // namespace
 
 MirEffectInfo MirEffectClassifier::classify(const mir::MirInstruction* instruction) noexcept
 {
@@ -147,8 +143,7 @@ MirEffectInfo MirEffectClassifier::classify(const mir::MirInstruction* instructi
         return result;
     }
 
-    if (classifyValueEffect(instruction, result) ||
-        classifyMemoryEffect(instruction, result))
+    if (classifyValueEffect(instruction, result) || classifyMemoryEffect(instruction, result))
     {
         return result;
     }
@@ -157,8 +152,7 @@ MirEffectInfo MirEffectClassifier::classify(const mir::MirInstruction* instructi
     return result;
 }
 
-bool MirEffectClassifier::removableWhenUnused(
-    const mir::MirInstruction* instruction) noexcept
+bool MirEffectClassifier::removableWhenUnused(const mir::MirInstruction* instruction) noexcept
 {
     if (instruction == nullptr || instruction->result() == nullptr)
     {
@@ -166,7 +160,7 @@ bool MirEffectClassifier::removableWhenUnused(
     }
 
     const MirEffectInfo effect = classify(instruction);
-    return !effect.hasSideEffects && !effect.mayTrap && !effect.readsMemory &&
-        !effect.writesMemory && !effect.structural;
+    return !effect.hasSideEffects && !effect.mayTrap && !effect.readsMemory && !effect.writesMemory &&
+           !effect.structural;
 }
-}
+} // namespace nativesharp::passes

@@ -19,4 +19,4 @@ enum class PrecompiledSnapshotReferenceKind : std::uint8_t
     Specialization = 6,
     UnitOrdinal = 7
 };
-}
+} // namespace nativesharp::frontend

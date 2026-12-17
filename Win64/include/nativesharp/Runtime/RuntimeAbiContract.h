@@ -85,8 +85,10 @@ inline constexpr std::array kRuntimeAbiSymbols = {
     RuntimeAbiSymbol{"__nativesharp_get_current_thread_id", RuntimeAbiSymbolKind::Function, "i32()"},
     RuntimeAbiSymbol{"__nativesharp_interlocked_add_int32", RuntimeAbiSymbolKind::Function, "i32(ptr,i32)"},
     RuntimeAbiSymbol{"__nativesharp_interlocked_add_int64", RuntimeAbiSymbolKind::Function, "i64(ptr,i64)"},
-    RuntimeAbiSymbol{"__nativesharp_interlocked_compare_exchange_int32", RuntimeAbiSymbolKind::Function, "i32(ptr,i32,i32)"},
-    RuntimeAbiSymbol{"__nativesharp_interlocked_compare_exchange_int64", RuntimeAbiSymbolKind::Function, "i64(ptr,i64,i64)"},
+    RuntimeAbiSymbol{"__nativesharp_interlocked_compare_exchange_int32", RuntimeAbiSymbolKind::Function,
+                     "i32(ptr,i32,i32)"},
+    RuntimeAbiSymbol{"__nativesharp_interlocked_compare_exchange_int64", RuntimeAbiSymbolKind::Function,
+                     "i64(ptr,i64,i64)"},
     RuntimeAbiSymbol{"__nativesharp_interlocked_decrement_int32", RuntimeAbiSymbolKind::Function, "i32(ptr)"},
     RuntimeAbiSymbol{"__nativesharp_interlocked_decrement_int64", RuntimeAbiSymbolKind::Function, "i64(ptr)"},
     RuntimeAbiSymbol{"__nativesharp_interlocked_exchange_int32", RuntimeAbiSymbolKind::Function, "i32(ptr,i32)"},
@@ -121,11 +123,13 @@ inline constexpr std::array kRuntimeAbiSymbols = {
     RuntimeAbiSymbol{"__nativesharp_semaphore_release", RuntimeAbiSymbolKind::Function, "void(i64)"},
     RuntimeAbiSymbol{"__nativesharp_start", RuntimeAbiSymbolKind::Function, "void()"},
     RuntimeAbiSymbol{"__nativesharp_system_info_get_allocation_granularity", RuntimeAbiSymbolKind::Function, "i64()"},
-    RuntimeAbiSymbol{"__nativesharp_system_info_get_available_physical_memory_bytes", RuntimeAbiSymbolKind::Function, "i64()"},
+    RuntimeAbiSymbol{"__nativesharp_system_info_get_available_physical_memory_bytes", RuntimeAbiSymbolKind::Function,
+                     "i64()"},
     RuntimeAbiSymbol{"__nativesharp_system_info_get_memory_load_percent", RuntimeAbiSymbolKind::Function, "i64()"},
     RuntimeAbiSymbol{"__nativesharp_system_info_get_page_size", RuntimeAbiSymbolKind::Function, "i64()"},
     RuntimeAbiSymbol{"__nativesharp_system_info_get_processor_architecture", RuntimeAbiSymbolKind::Function, "i64()"},
-    RuntimeAbiSymbol{"__nativesharp_system_info_get_total_physical_memory_bytes", RuntimeAbiSymbolKind::Function, "i64()"},
+    RuntimeAbiSymbol{"__nativesharp_system_info_get_total_physical_memory_bytes", RuntimeAbiSymbolKind::Function,
+                     "i64()"},
     RuntimeAbiSymbol{"__nativesharp_thread_at_exit", RuntimeAbiSymbolKind::Function, "void(ptr)"},
     RuntimeAbiSymbol{"__nativesharp_thread_at_exit_run", RuntimeAbiSymbolKind::Function, "void()"},
     RuntimeAbiSymbol{"__nativesharp_thread_create", RuntimeAbiSymbolKind::Function, "i64(ptr)"},
@@ -148,8 +152,5 @@ bool verifyRuntimeAbiContractFile(const std::filesystem::path& source, std::stri
 
 // Verifies both directions: every contracted symbol has the exact type and no
 // uncontracted NativeSharp-prefixed definition leaks from the runtime image.
-bool verifyRuntimeAbiContract(
-    std::string_view llvmIr,
-    RuntimeAbiImageKind imageKind,
-    std::string& error);
-}
+bool verifyRuntimeAbiContract(std::string_view llvmIr, RuntimeAbiImageKind imageKind, std::string& error);
+} // namespace nativesharp::runtime

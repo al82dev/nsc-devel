@@ -30,16 +30,13 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-void collectNodes(
-    const ProjectOopHirNode* node,
-    std::vector<const ProjectOopHirNode*>& output)
+void collectNodes(const ProjectOopHirNode* node, std::vector<const ProjectOopHirNode*>& output)
 {
     if (node == nullptr)
     {
@@ -52,30 +49,28 @@ void collectNodes(
     }
 }
 
-std::size_t countKind(
-    const std::vector<const ProjectOopHirNode*>& nodes,
-    ProjectOopHirNodeKind kind)
+std::size_t countKind(const std::vector<const ProjectOopHirNode*>& nodes, ProjectOopHirNodeKind kind)
 {
-    return static_cast<std::size_t>(std::ranges::count_if(nodes, [kind](const ProjectOopHirNode* node) {
-        return node != nullptr && node->kind == kind;
-    }));
+    return static_cast<std::size_t>(std::ranges::count_if(nodes,
+                                                          [kind](const ProjectOopHirNode* node)
+                                                          {
+                                                              return node != nullptr && node->kind == kind;
+                                                          }));
 }
 
-const ProjectOopHirNode* findNode(
-    const std::vector<const ProjectOopHirNode*>& nodes,
-    ProjectOopHirNodeKind kind,
-    const auto& predicate)
+const ProjectOopHirNode* findNode(const std::vector<const ProjectOopHirNode*>& nodes, ProjectOopHirNodeKind kind,
+                                  const auto& predicate)
 {
-    const auto found = std::ranges::find_if(nodes, [&](const ProjectOopHirNode* node) {
-        return node != nullptr && node->kind == kind && predicate(*node);
-    });
+    const auto found = std::ranges::find_if(nodes,
+                                            [&](const ProjectOopHirNode* node)
+                                            {
+                                                return node != nullptr && node->kind == kind && predicate(*node);
+                                            });
     return found == nodes.end() ? nullptr : *found;
 }
 
-bool cleanupPathKinds(
-    const ProjectOopHirNode& node,
-    const nativesharp::frontend::ProjectMethodBodyModel& methodBody,
-    std::initializer_list<MethodCleanupRegionKind> expected)
+bool cleanupPathKinds(const ProjectOopHirNode& node, const nativesharp::frontend::ProjectMethodBodyModel& methodBody,
+                      std::initializer_list<MethodCleanupRegionKind> expected)
 {
     if (node.cleanupRegionOrdinals.size() != expected.size())
     {
@@ -85,8 +80,7 @@ bool cleanupPathKinds(
     for (const MethodCleanupRegionKind kind : expected)
     {
         const std::size_t ordinal = node.cleanupRegionOrdinals[index++];
-        if (ordinal >= methodBody.cleanupRegions().size() ||
-            methodBody.cleanupRegions()[ordinal].kind != kind)
+        if (ordinal >= methodBody.cleanupRegions().size() || methodBody.cleanupRegions()[ordinal].kind != kind)
         {
             return false;
         }
@@ -167,7 +161,7 @@ class Runner
     tests.expect(ok, "Stage 45.6 exception/cleanup sample lowers through project OOP HIR");
     tests.expect(error.empty(), "Stage 45.6 OOP HIR reports no internal lowering error");
     tests.expect(compilation.oopHirModel() != nullptr && compilation.methodBodyModel() != nullptr,
-        "Stage 45.6 retains semantic cleanup bindings and the lowered OOP HIR");
+                 "Stage 45.6 retains semantic cleanup bindings and the lowered OOP HIR");
     if (!ok || compilation.oopHirModel() == nullptr || compilation.methodBodyModel() == nullptr)
     {
         return;
@@ -182,116 +176,127 @@ class Runner
     }
 
     tests.expect(countKind(nodes, ProjectOopHirNodeKind::TryRegion) == 2,
-        "two try statements become explicit HIR try regions");
+                 "two try statements become explicit HIR try regions");
     tests.expect(countKind(nodes, ProjectOopHirNodeKind::CatchRegion) == 3,
-        "typed and catch-all handlers become explicit HIR catch regions");
+                 "typed and catch-all handlers become explicit HIR catch regions");
     tests.expect(countKind(nodes, ProjectOopHirNodeKind::FinallyRegion) == 2,
-        "two finally clauses become explicit HIR cleanup regions");
+                 "two finally clauses become explicit HIR cleanup regions");
     tests.expect(countKind(nodes, ProjectOopHirNodeKind::UsingRegion) == 2,
-        "two using statements become explicit HIR using cleanup regions");
+                 "two using statements become explicit HIR using cleanup regions");
     tests.expect(countKind(nodes, ProjectOopHirNodeKind::Throw) == 2,
-        "throw expressions remain first-class exceptional HIR exits");
+                 "throw expressions remain first-class exceptional HIR exits");
     tests.expect(countKind(nodes, ProjectOopHirNodeKind::Rethrow) == 1,
-        "throw semicolon becomes an explicit rethrow HIR exit");
+                 "throw semicolon becomes an explicit rethrow HIR exit");
     tests.expect(countKind(nodes, ProjectOopHirNodeKind::CleanupContinuation) == 4,
-        "each finally/using region carries an explicit normal cleanup continuation");
+                 "each finally/using region carries an explicit normal cleanup continuation");
 
-    const ProjectOopHirNode* tryWithHandlers = findNode(
-        nodes, ProjectOopHirNodeKind::TryRegion, [](const ProjectOopHirNode& node) {
-            return node.cleanupRegionOrdinal.has_value() && node.hirRegionOrdinal.has_value();
-        });
+    const ProjectOopHirNode* tryWithHandlers =
+        findNode(nodes, ProjectOopHirNodeKind::TryRegion,
+                 [](const ProjectOopHirNode& node)
+                 {
+                     return node.cleanupRegionOrdinal.has_value() && node.hirRegionOrdinal.has_value();
+                 });
     tests.expect(tryWithHandlers != nullptr,
-        "try/finally HIR freezes both handler identity and cleanup-region identity");
+                 "try/finally HIR freezes both handler identity and cleanup-region identity");
 
-    const ProjectOopHirNode* typedCatch = findNode(
-        nodes, ProjectOopHirNodeKind::CatchRegion, [](const ProjectOopHirNode& node) {
-            return !node.catchAll && node.exceptionTypeOrdinal.has_value() && node.localOrdinal.has_value();
-        });
-    tests.expect(typedCatch != nullptr,
-        "typed catch HIR freezes exception RTTI ordinal and catch-local ordinal");
-    const ProjectOopHirNode* catchAll = findNode(
-        nodes, ProjectOopHirNodeKind::CatchRegion, [](const ProjectOopHirNode& node) {
-            return node.catchAll && !node.exceptionTypeOrdinal.has_value();
-        });
-    tests.expect(catchAll != nullptr,
-        "catch-all HIR is distinct from a fabricated typed catch");
+    const ProjectOopHirNode* typedCatch =
+        findNode(nodes, ProjectOopHirNodeKind::CatchRegion,
+                 [](const ProjectOopHirNode& node)
+                 {
+                     return !node.catchAll && node.exceptionTypeOrdinal.has_value() && node.localOrdinal.has_value();
+                 });
+    tests.expect(typedCatch != nullptr, "typed catch HIR freezes exception RTTI ordinal and catch-local ordinal");
+    const ProjectOopHirNode* catchAll = findNode(nodes, ProjectOopHirNodeKind::CatchRegion,
+                                                 [](const ProjectOopHirNode& node)
+                                                 {
+                                                     return node.catchAll && !node.exceptionTypeOrdinal.has_value();
+                                                 });
+    tests.expect(catchAll != nullptr, "catch-all HIR is distinct from a fabricated typed catch");
 
-    const ProjectOopHirNode* usingRegion = findNode(
-        nodes, ProjectOopHirNodeKind::UsingRegion, [](const ProjectOopHirNode& node) {
-            return node.cleanupRegionOrdinal.has_value() && node.localOrdinal.has_value() &&
-                node.disposeContractMemberOrdinal.has_value();
-        });
+    const ProjectOopHirNode* usingRegion = findNode(nodes, ProjectOopHirNodeKind::UsingRegion,
+                                                    [](const ProjectOopHirNode& node)
+                                                    {
+                                                        return node.cleanupRegionOrdinal.has_value() &&
+                                                               node.localOrdinal.has_value() &&
+                                                               node.disposeContractMemberOrdinal.has_value();
+                                                    });
     tests.expect(usingRegion != nullptr,
-        "using HIR freezes resource local, cleanup region, and compile-time Dispose contract");
+                 "using HIR freezes resource local, cleanup region, and compile-time Dispose contract");
     tests.expect(usingRegion != nullptr && usingRegion->disposeImplementationMemberOrdinal.has_value() &&
-            !usingRegion->interfaceCleanupDispatch,
-        "class-typed using HIR freezes the concrete Dispose implementation without reflection");
+                     !usingRegion->interfaceCleanupDispatch,
+                 "class-typed using HIR freezes the concrete Dispose implementation without reflection");
 
-    const ProjectOopHirNode* throwToCatch = findNode(
-        nodes, ProjectOopHirNodeKind::Throw, [&](const ProjectOopHirNode& node) {
-            return node.exceptionTargetRegionOrdinal.has_value() &&
-                cleanupPathKinds(node, methodBody, {MethodCleanupRegionKind::UsingDispose});
-        });
+    const ProjectOopHirNode* throwToCatch =
+        findNode(nodes, ProjectOopHirNodeKind::Throw,
+                 [&](const ProjectOopHirNode& node)
+                 {
+                     return node.exceptionTargetRegionOrdinal.has_value() &&
+                            cleanupPathKinds(node, methodBody, {MethodCleanupRegionKind::UsingDispose});
+                 });
     tests.expect(throwToCatch != nullptr,
-        "throw inside using unwinds Dispose before transferring to the enclosing catch dispatch");
-    tests.expect(throwToCatch != nullptr && throwToCatch->cleanupContinuationKind ==
-            MethodCleanupContinuationKind::Exception,
-        "throw HIR marks its cleanup continuation reason as exceptional");
+                 "throw inside using unwinds Dispose before transferring to the enclosing catch dispatch");
+    tests.expect(throwToCatch != nullptr &&
+                     throwToCatch->cleanupContinuationKind == MethodCleanupContinuationKind::Exception,
+                 "throw HIR marks its cleanup continuation reason as exceptional");
 
-    const ProjectOopHirNode* directThrowToCatch = findNode(
-        nodes, ProjectOopHirNodeKind::Throw, [](const ProjectOopHirNode& node) {
-            return node.exceptionTargetRegionOrdinal.has_value() && node.cleanupRegionOrdinals.empty();
-        });
+    const ProjectOopHirNode* directThrowToCatch =
+        findNode(nodes, ProjectOopHirNodeKind::Throw,
+                 [](const ProjectOopHirNode& node)
+                 {
+                     return node.exceptionTargetRegionOrdinal.has_value() && node.cleanupRegionOrdinals.empty();
+                 });
     tests.expect(directThrowToCatch != nullptr,
-        "throw directly in try transfers to sibling catch before executing that try's finally");
+                 "throw directly in try transfers to sibling catch before executing that try's finally");
 
-    const ProjectOopHirNode* rethrow = findNode(
-        nodes, ProjectOopHirNodeKind::Rethrow, [&](const ProjectOopHirNode& node) {
-            return !node.exceptionTargetRegionOrdinal.has_value() &&
-                cleanupPathKinds(node, methodBody,
-                    {MethodCleanupRegionKind::UsingDispose, MethodCleanupRegionKind::Finally});
-        });
+    const ProjectOopHirNode* rethrow =
+        findNode(nodes, ProjectOopHirNodeKind::Rethrow,
+                 [&](const ProjectOopHirNode& node)
+                 {
+                     return !node.exceptionTargetRegionOrdinal.has_value() &&
+                            cleanupPathKinds(node, methodBody,
+                                             {MethodCleanupRegionKind::UsingDispose, MethodCleanupRegionKind::Finally});
+                 });
     tests.expect(rethrow != nullptr,
-        "rethrow from catch unwinds nested using then enclosing finally when no local handler remains");
+                 "rethrow from catch unwinds nested using then enclosing finally when no local handler remains");
 
-    const ProjectOopHirNode* returnThroughUsing = findNode(
-        nodes, ProjectOopHirNodeKind::Return, [&](const ProjectOopHirNode& node) {
-            return cleanupPathKinds(node, methodBody,
-                {MethodCleanupRegionKind::UsingDispose, MethodCleanupRegionKind::Finally});
-        });
+    const ProjectOopHirNode* returnThroughUsing =
+        findNode(nodes, ProjectOopHirNodeKind::Return,
+                 [&](const ProjectOopHirNode& node)
+                 {
+                     return cleanupPathKinds(node, methodBody,
+                                             {MethodCleanupRegionKind::UsingDispose, MethodCleanupRegionKind::Finally});
+                 });
     tests.expect(returnThroughUsing != nullptr,
-        "return inside using/try HIR carries the frozen inner-to-outer cleanup path");
-    const ProjectOopHirNode* catchReturn = findNode(
-        nodes, ProjectOopHirNodeKind::Return, [&](const ProjectOopHirNode& node) {
-            return cleanupPathKinds(node, methodBody, {MethodCleanupRegionKind::Finally});
-        });
-    tests.expect(catchReturn != nullptr,
-        "return from catch HIR still traverses the enclosing finally cleanup");
+                 "return inside using/try HIR carries the frozen inner-to-outer cleanup path");
+    const ProjectOopHirNode* catchReturn =
+        findNode(nodes, ProjectOopHirNodeKind::Return,
+                 [&](const ProjectOopHirNode& node)
+                 {
+                     return cleanupPathKinds(node, methodBody, {MethodCleanupRegionKind::Finally});
+                 });
+    tests.expect(catchReturn != nullptr, "return from catch HIR still traverses the enclosing finally cleanup");
 
     const std::string dump = nativesharp::frontend::ProjectOopHirModelDumper::dump(hir);
-    tests.expect(dump.find("try-region") != std::string::npos &&
-            dump.find("catch-region") != std::string::npos &&
-            dump.find("finally-region") != std::string::npos,
-        "Stage 45.6 HIR dump exposes protected, handler, and finally regions");
-    tests.expect(dump.find("using-region") != std::string::npos &&
-            dump.find("dispose-contract=#") != std::string::npos,
-        "Stage 45.6 HIR dump exposes deterministic using/Dispose metadata");
+    tests.expect(dump.find("try-region") != std::string::npos && dump.find("catch-region") != std::string::npos &&
+                     dump.find("finally-region") != std::string::npos,
+                 "Stage 45.6 HIR dump exposes protected, handler, and finally regions");
+    tests.expect(dump.find("using-region") != std::string::npos && dump.find("dispose-contract=#") != std::string::npos,
+                 "Stage 45.6 HIR dump exposes deterministic using/Dispose metadata");
     tests.expect(dump.find("exception-target=#") != std::string::npos &&
-            dump.find("cleanup-path=#") != std::string::npos,
-        "Stage 45.6 HIR dump makes exceptional targets and cleanup edges inspectable");
+                     dump.find("cleanup-path=#") != std::string::npos,
+                 "Stage 45.6 HIR dump makes exceptional targets and cleanup edges inspectable");
     tests.expect(dump.find("continuation=exception") != std::string::npos &&
-            dump.find("continuation=normal") != std::string::npos,
-        "Stage 45.6 HIR dump distinguishes exceptional and normal cleanup continuations");
+                     dump.find("continuation=normal") != std::string::npos,
+                 "Stage 45.6 HIR dump distinguishes exceptional and normal cleanup continuations");
 
     ProjectCompilation mirBoundary;
     error.clear();
     const bool mirOk = mirBoundary.compileProjectOopMir(directory / "ExceptionalHir.nsproj", error);
-    tests.expect(mirOk,
-        "Stage 45.7 consumes the frozen Stage 45.6 exceptional HIR without changing its semantics");
+    tests.expect(mirOk, "Stage 45.7 consumes the frozen Stage 45.6 exceptional HIR without changing its semantics");
     tests.expect(error.empty() && mirBoundary.oopMirModel() != nullptr,
-        "Stage 45.6 HIR remains a valid input contract for Stage 45.7 MIR lowering");
+                 "Stage 45.6 HIR remains a valid input contract for Stage 45.7 MIR lowering");
 }
-}
+} // namespace
 
 int main()
 {

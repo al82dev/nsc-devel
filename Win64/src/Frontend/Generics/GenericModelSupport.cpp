@@ -44,27 +44,24 @@
 #include <unordered_set>
 #include <utility>
 #include "GenericModelSupport.h"
+
 namespace nativesharp::frontend
 {
-ProjectGenericModel::ProjectGenericModel(
-    std::size_t maximumInstantiationDepth,
-    std::size_t maximumInstantiationCount) noexcept
-    : indexes_(&ownedIndexes_),
-      instantiationBudget_(maximumInstantiationDepth, maximumInstantiationCount)
+ProjectGenericModel::ProjectGenericModel(std::size_t maximumInstantiationDepth,
+                                         std::size_t maximumInstantiationCount) noexcept
+    : indexes_(&ownedIndexes_), instantiationBudget_(maximumInstantiationDepth, maximumInstantiationCount)
 {
 }
 
-ProjectGenericModel::ProjectGenericModel(
-    ProjectCompilationIndexes& indexes,
-    std::size_t maximumInstantiationDepth,
-    std::size_t maximumInstantiationCount) noexcept
-    : indexes_(&indexes),
-      instantiationBudget_(maximumInstantiationDepth, maximumInstantiationCount)
+ProjectGenericModel::ProjectGenericModel(ProjectCompilationIndexes& indexes, std::size_t maximumInstantiationDepth,
+                                         std::size_t maximumInstantiationCount) noexcept
+    : indexes_(&indexes), instantiationBudget_(maximumInstantiationDepth, maximumInstantiationCount)
 {
 }
+
 namespace internal
 {
-#if 0 // INSTRUMENTATION CODE: preserved diagnostic breadcrumbs; disabled in normal builds.
+#if 0  // INSTRUMENTATION CODE: preserved diagnostic breadcrumbs; disabled in normal builds.
 GenericWorkProgress::GenericWorkProgress(
     GenericTelemetry& telemetry,
     std::string_view phase,
@@ -125,5 +122,5 @@ std::string genericTypeDetail(const ast::TypeSyntax& syntax)
         " function=" + (syntax.isFunction() ? "1" : "0");
 }
 #endif // INSTRUMENTATION CODE
-}
-}
+} // namespace internal
+} // namespace nativesharp::frontend

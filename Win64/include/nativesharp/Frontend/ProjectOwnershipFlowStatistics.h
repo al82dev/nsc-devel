@@ -16,4 +16,4 @@ struct ProjectOwnershipFlowStatistics final
     std::size_t partialPlaceEntriesCopied = 0;
     std::size_t legacyOrdinalHashEntriesCopied = 0;
 };
-}
+} // namespace nativesharp::frontend

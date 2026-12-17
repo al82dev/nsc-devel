@@ -15,4 +15,4 @@ struct ColdLlvmPreambleTelemetry final
     std::uint64_t staticFieldMaskMicros = 0;
     std::uint64_t workerWallMicros = 0;
 };
-}
+} // namespace nativesharp::llvm_backend

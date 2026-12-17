@@ -22,4 +22,4 @@ public:
 private:
     std::vector<TestCase> cases_;
 };
-}
+} // namespace nsc::test

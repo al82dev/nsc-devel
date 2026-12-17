@@ -10,4 +10,4 @@ enum class ReferenceQualifierSyntaxKind
     Ref,
     RefMut
 };
-}
+} // namespace nativesharp::ast

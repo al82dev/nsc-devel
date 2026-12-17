@@ -35,12 +35,12 @@ ExitCode run(std::span<const std::string_view> arguments, std::string& outText, 
 }
 
 bool compileAndRun(const std::filesystem::path& project, const std::filesystem::path& executable,
-    std::string_view optimization, std::string& diagnostic)
+                   std::string_view optimization, std::string& diagnostic)
 {
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, optimization, "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, optimization, "-o",
+                                                       executableText};
     std::string out;
     std::string err;
     if (run(arguments, out, err) != ExitCode::Success)
@@ -56,24 +56,24 @@ bool compileAndRun(const std::filesystem::path& project, const std::filesystem::
     }
     return true;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "item348_floating_vectors_256";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "item348_floating_vectors_256";
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
     const std::string coreProject =
         (std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/NativeSharp.Core.nsproj")
             .generic_string();
-    writeFile(root / "FloatingVectors.nsproj",
-        "<Project><PropertyGroup><Name>FloatingVectors</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/>"
-        "<ProjectReference Include=\"" + coreProject + "\"/>"
-        "</ItemGroup></Project>");
+    writeFile(root / "FloatingVectors.nsproj", "<Project><PropertyGroup><Name>FloatingVectors</Name></PropertyGroup>"
+                                               "<ItemGroup><Compile Include=\"**/*.ns\"/>"
+                                               "<ProjectReference Include=\"" +
+                                                   coreProject +
+                                                   "\"/>"
+                                                   "</ItemGroup></Project>");
     writeFile(root / "Main.ns", R"NS(
 using NativeSharp.Core.Numerics;
 
@@ -101,28 +101,30 @@ public class Program
 )NS");
 
     std::string diagnostic;
-    const bool o0Passed = compileAndRun(
-        root / "FloatingVectors.nsproj", root / "FloatingVectorsO0.exe", "-O0", diagnostic);
+    const bool o0Passed =
+        compileAndRun(root / "FloatingVectors.nsproj", root / "FloatingVectorsO0.exe", "-O0", diagnostic);
     tests.expect(o0Passed, "256-bit floating vectors execute at O0 (" + diagnostic + ")");
     diagnostic.clear();
-    const bool o2Passed = compileAndRun(
-        root / "FloatingVectors.nsproj", root / "FloatingVectorsO2.exe", "-O2", diagnostic);
+    const bool o2Passed =
+        compileAndRun(root / "FloatingVectors.nsproj", root / "FloatingVectorsO2.exe", "-O2", diagnostic);
     tests.expect(o2Passed, "256-bit floating vectors execute at O2 (" + diagnostic + ")");
 
     const std::string projectText = (root / "FloatingVectors.nsproj").string();
-    const std::array<std::string_view, 2> irArguments = {
-        "--dump-project-oop-llvm", projectText};
+    const std::array<std::string_view, 2> irArguments = {"--dump-project-oop-llvm", projectText};
     std::string out;
     std::string err;
     const bool dumped = run(irArguments, out, err) == ExitCode::Success;
     tests.expect(dumped && out.find("fadd <8 x float>") != std::string::npos,
-        "Float32x8.Add lowers to one eight-lane LLVM operation (" + err + ")");
+                 "Float32x8.Add lowers to one eight-lane LLVM operation (" + err + ")");
     tests.expect(dumped && out.find("fmul <4 x double>") != std::string::npos,
-        "Float64x4.Multiply lowers to one four-lane LLVM operation");
+                 "Float64x4.Multiply lowers to one four-lane LLVM operation");
     tests.expect(dumped && out.find("simd.fp256.result") != std::string::npos,
-        "256-bit floating SIMD explicitly bridges back to the public carrier");
+                 "256-bit floating SIMD explicitly bridges back to the public carrier");
 
     const int result = tests.result();
-    if (result == 0) std::filesystem::remove_all(root, filesystemError);
+    if (result == 0)
+    {
+        std::filesystem::remove_all(root, filesystemError);
+    }
     return result;
 }

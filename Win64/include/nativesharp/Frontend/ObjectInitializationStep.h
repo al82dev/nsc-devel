@@ -33,4 +33,4 @@ struct ObjectInitializationStep final
     ObjectInitializationStepKind kind = ObjectInitializationStepKind::RequestStorage;
     std::optional<std::size_t> constructorMemberOrdinal;
 };
-}
+} // namespace nativesharp::frontend

@@ -17,4 +17,4 @@ struct SmartPointerFamilyContract final
     bool explicitClone;
     bool weak;
 };
-}
+} // namespace nativesharp::language

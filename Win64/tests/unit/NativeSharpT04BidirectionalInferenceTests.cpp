@@ -14,8 +14,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -25,25 +25,19 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+std::filesystem::path writeProject(const std::filesystem::path& directory, std::string_view name,
+                                   std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><OutputType>Exe</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-        "</ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name><OutputType>Exe</OutputType>"
+                  "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                  "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return directory / (std::string(name) + ".nsproj");
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -54,18 +48,14 @@ ExitCode runDriver(
     return result;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source,
-    int expected,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& directory, std::string_view name, std::string_view source, int expected,
+                   std::string& diagnostic)
 {
     const auto project = writeProject(directory, name, source);
     const std::string projectText = project.string();
     const std::string executableText = (directory / (std::string(name) + ".exe")).string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, "-O0", "-o",
+                                                       executableText};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
@@ -76,40 +66,38 @@ bool compileAndRun(
         return false;
     }
     const int observed = std::system(("\"" + executableText + "\"").c_str());
-    if (observed == expected) return true;
-    diagnostic += "process exit code " + std::to_string(observed) +
-        ", expected " + std::to_string(expected);
+    if (observed == expected)
+    {
+        return true;
+    }
+    diagnostic += "process exit code " + std::to_string(observed) + ", expected " + std::to_string(expected);
     std::cerr << diagnostic << '\n';
     return false;
 }
 
-bool rejected(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejected(const std::filesystem::path& directory, std::string_view name, std::string_view source,
+              std::string_view expected, std::string& diagnostic)
 {
     const auto project = writeProject(directory, name, source);
     const std::string projectText = project.string();
-    const std::array<std::string_view, 3> arguments = {
-        "--check-project-oop-hir", projectText, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--check-project-oop-hir", projectText, "-O0"};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
-    const bool accepted = result != ExitCode::Success &&
-        diagnostic.find(expected) != std::string::npos;
-    if (!accepted) std::cerr << diagnostic << '\n';
+    const bool accepted = result != ExitCode::Success && diagnostic.find(expected) != std::string::npos;
+    if (!accepted)
+    {
+        std::cerr << diagnostic << '\n';
+    }
     return accepted;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t04_bidirectional_inference";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t04_bidirectional_inference";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
@@ -158,9 +146,11 @@ class Program
         return 42;
     }
 }
-)NS", 42, diagnostic),
-        "exact expected types flow through nested calls, tuples, lambdas, method groups, variants, "
-        "const parameters and irrelevant overloads in O0/NSLink (" + diagnostic + ")");
+)NS",
+                               42, diagnostic),
+                 "exact expected types flow through nested calls, tuples, lambdas, method groups, variants, "
+                 "const parameters and irrelevant overloads in O0/NSLink (" +
+                     diagnostic + ")");
 
     diagnostic.clear();
     tests.expect(compileAndRun(root / "structural-context", "StructuralContext", R"NS(
@@ -175,9 +165,10 @@ class Program
         return left == 0 && right == 0 && conditional == 0 ? 42 : 1;
     }
 }
-)NS", 42, diagnostic),
-        "one exact context propagates structurally into tuple elements and conditional branches (" +
-        diagnostic + ")");
+)NS",
+                               42, diagnostic),
+                 "one exact context propagates structurally into tuple elements and conditional branches (" +
+                     diagnostic + ")");
 
     diagnostic.clear();
     tests.expect(compileAndRun(root / "candidate-order", "CandidateOrder", R"NS(
@@ -194,9 +185,10 @@ class Program
         return first == 0 && second == 0 ? 42 : 1;
     }
 }
-)NS", 42, diagnostic),
-        "an irrelevant non-generic candidate cannot change inference by declaration order (" +
-        diagnostic + ")");
+)NS",
+                               42, diagnostic),
+                 "an irrelevant non-generic candidate cannot change inference by declaration order (" + diagnostic +
+                     ")");
 
     diagnostic.clear();
     tests.expect(rejected(root / "conversion", "NoConversionGuess", R"NS(
@@ -205,8 +197,9 @@ class Program
     private static T Identity<T>(T value) { return value; }
     public static int Main() { long value = Identity(1); return (int)value; }
 }
-)NS", "write them explicitly", diagnostic),
-        "expected-type inference does not guess through an integer conversion (" + diagnostic + ")");
+)NS",
+                          "write them explicitly", diagnostic),
+                 "expected-type inference does not guess through an integer conversion (" + diagnostic + ")");
 
     diagnostic.clear();
     tests.expect(rejected(root / "conflict", "ConflictingEvidence", R"NS(
@@ -215,8 +208,9 @@ class Program
     private static T Same<T>(T left, T right) { return left; }
     public static int Main() { return Same(1, 2L); }
 }
-)NS", "cannot be inferred", diagnostic),
-        "conflicting evidence is deterministic and requires explicit arguments (" + diagnostic + ")");
+)NS",
+                          "cannot be inferred", diagnostic),
+                 "conflicting evidence is deterministic and requires explicit arguments (" + diagnostic + ")");
 
     diagnostic.clear();
     tests.expect(rejected(root / "lambda-ambiguity", "LambdaAmbiguity", R"NS(
@@ -228,8 +222,9 @@ class Program
     private static int Use<T>(Second callback, T value) { return callback(value); }
     public static int Main() { return Use(value => value, 42); }
 }
-)NS", "requires an explicit type for every parameter", diagnostic),
-        "an untyped lambda with two exact delegate targets remains ambiguous (" + diagnostic + ")");
+)NS",
+                          "requires an explicit type for every parameter", diagnostic),
+                 "an untyped lambda with two exact delegate targets remains ambiguous (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

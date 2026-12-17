@@ -13,4 +13,4 @@ struct LifetimeParameterSyntax
     std::string name;
     SourceRange range;
 };
-}
+} // namespace nativesharp::ast

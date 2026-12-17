@@ -22,52 +22,26 @@ namespace nativesharp::frontend
 //     su posición en la lista de miembros de ese tipo; se lee solo si el tipo resuelve, la posición
 //     existe y el miembro ahí tiene la misma firma. Un `written` en false hace que el productor
 //     descarte la sección.
-void writeTypeReference(
-    PrecompiledSnapshotWriter& writer,
-    const ProjectNameLookup& names,
-    std::size_t typeOrdinal,
-    bool& written);
+void writeTypeReference(PrecompiledSnapshotWriter& writer, const ProjectNameLookup& names, std::size_t typeOrdinal,
+                        bool& written);
 std::optional<std::size_t> readTypeReference(PrecompiledSnapshotReader& reader, const ProjectNameLookup& names);
-void writeTypeReferences(
-    PrecompiledSnapshotWriter& writer,
-    const ProjectNameLookup& names,
-    std::span<const std::size_t> typeOrdinals,
-    bool& written);
-bool readTypeReferences(
-    PrecompiledSnapshotReader& reader,
-    const ProjectNameLookup& names,
-    std::vector<std::size_t>& typeOrdinals);
+void writeTypeReferences(PrecompiledSnapshotWriter& writer, const ProjectNameLookup& names,
+                         std::span<const std::size_t> typeOrdinals, bool& written);
+bool readTypeReferences(PrecompiledSnapshotReader& reader, const ProjectNameLookup& names,
+                        std::vector<std::size_t>& typeOrdinals);
 
-void writeMemberReference(
-    PrecompiledSnapshotWriter& writer,
-    const ProjectNameLookup& names,
-    const ProjectMemberModel& members,
-    std::size_t memberOrdinal,
-    bool& written);
-std::optional<std::size_t> readMemberReference(
-    PrecompiledSnapshotReader& reader,
-    const ProjectNameLookup& names,
-    const ProjectMemberModel& members);
-void writeMemberReferences(
-    PrecompiledSnapshotWriter& writer,
-    const ProjectNameLookup& names,
-    const ProjectMemberModel& members,
-    std::span<const std::size_t> memberOrdinals,
-    bool& written);
-bool readMemberReferences(
-    PrecompiledSnapshotReader& reader,
-    const ProjectNameLookup& names,
-    const ProjectMemberModel& members,
-    std::vector<std::size_t>& memberOrdinals);
-void writeOptionalMemberReference(
-    PrecompiledSnapshotWriter& writer,
-    const ProjectNameLookup& names,
-    const ProjectMemberModel& members,
-    const std::optional<std::size_t>& memberOrdinal,
-    bool& written);
-bool readOptionalMemberReference(
-    PrecompiledSnapshotReader& reader,
-    const ProjectNameLookup& names,
-    const ProjectMemberModel& members,
-    std::optional<std::size_t>& memberOrdinal);
-}
+void writeMemberReference(PrecompiledSnapshotWriter& writer, const ProjectNameLookup& names,
+                          const ProjectMemberModel& members, std::size_t memberOrdinal, bool& written);
+std::optional<std::size_t> readMemberReference(PrecompiledSnapshotReader& reader, const ProjectNameLookup& names,
+                                               const ProjectMemberModel& members);
+void writeMemberReferences(PrecompiledSnapshotWriter& writer, const ProjectNameLookup& names,
+                           const ProjectMemberModel& members, std::span<const std::size_t> memberOrdinals,
+                           bool& written);
+bool readMemberReferences(PrecompiledSnapshotReader& reader, const ProjectNameLookup& names,
+                          const ProjectMemberModel& members, std::vector<std::size_t>& memberOrdinals);
+void writeOptionalMemberReference(PrecompiledSnapshotWriter& writer, const ProjectNameLookup& names,
+                                  const ProjectMemberModel& members, const std::optional<std::size_t>& memberOrdinal,
+                                  bool& written);
+bool readOptionalMemberReference(PrecompiledSnapshotReader& reader, const ProjectNameLookup& names,
+                                 const ProjectMemberModel& members, std::optional<std::size_t>& memberOrdinal);
+} // namespace nativesharp::frontend

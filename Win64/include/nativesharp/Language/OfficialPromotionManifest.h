@@ -19,4 +19,4 @@ struct OfficialPromotionManifest final
     bool samplesPassed = false;
     bool artifactsVerified = false;
 };
-}
+} // namespace nativesharp::language

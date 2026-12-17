@@ -33,9 +33,6 @@ namespace nativesharp::linker
 ///     Motivo: un cache que restaura un producto de enlace sustituye al enlace, asi que su llave
 ///     debe cambiar cuando cambia el linker, el bibliotecario o un archivo del toolchain que lee
 ///     (2026-10-24: un NSLink nuevo no se ejecutaba con entradas sin cambios).
-bool appendLinkToolIdentity(
-    std::string_view role,
-    const std::filesystem::path& tool,
-    std::string& material,
-    std::string& error);
-}
+bool appendLinkToolIdentity(std::string_view role, const std::filesystem::path& tool, std::string& material,
+                            std::string& error);
+} // namespace nativesharp::linker

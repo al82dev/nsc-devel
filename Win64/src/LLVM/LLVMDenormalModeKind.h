@@ -9,4 +9,4 @@ enum LLVMDenormalModeKind
     LLVMDenormalModeKindPositiveZero = 2,
     LLVMDenormalModeKindDynamic = 3
 };
-}
+} // namespace nativesharp::llvm_api

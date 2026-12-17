@@ -12,6 +12,7 @@ namespace nativesharp::interop
 struct LibraryMetadataGenericTemplate final
 {
     using ParameterContract = LibraryMetadataGenericParameterContract;
+
     struct SourceImport final
     {
         std::string namespaceName;
@@ -48,4 +49,4 @@ struct LibraryMetadataGenericTemplate final
     // NSMETA: candidate nominal receiver types needed for source reconstruction.
     std::vector<std::string> candidateReceiverTypeKeys;
 };
-}
+} // namespace nativesharp::interop

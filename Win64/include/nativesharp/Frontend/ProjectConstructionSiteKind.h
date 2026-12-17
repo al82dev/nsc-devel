@@ -12,4 +12,4 @@ enum class ProjectConstructionSiteKind
     // `allocator.Allocate(size)` + placement construction on the returned pointer.
     Allocator
 };
-}
+} // namespace nativesharp::frontend

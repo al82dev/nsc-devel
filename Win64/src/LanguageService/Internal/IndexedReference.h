@@ -13,4 +13,4 @@ struct IndexedReference final
     std::vector<std::size_t> targetSymbolIndices;
     bool exactIdentifierRange = false;
 };
-}
+} // namespace nativesharp::language_service

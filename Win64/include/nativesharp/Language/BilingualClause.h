@@ -19,4 +19,4 @@ struct BilingualClause final
     bool codeSamplesCompile = true;
     bool presentInFinalIndexes = true;
 };
-}
+} // namespace nativesharp::language

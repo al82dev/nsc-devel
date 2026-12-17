@@ -20,4 +20,4 @@ private:
     CfgNode* target_;
     CfgEdgeKind kind_;
 };
-}
+} // namespace nativesharp::cfg

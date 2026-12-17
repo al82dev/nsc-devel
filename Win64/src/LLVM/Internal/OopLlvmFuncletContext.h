@@ -17,4 +17,4 @@ struct FuncletContext final
     LLVMValueRef caughtException = nullptr;
     LLVMBasicBlockRef unwindDestination = nullptr;
 };
-}
+} // namespace nativesharp::llvm_backend

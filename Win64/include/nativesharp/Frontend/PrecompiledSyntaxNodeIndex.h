@@ -11,7 +11,7 @@ namespace nativesharp::ast
 {
 class AstNode;
 class TypeSyntax;
-}
+} // namespace nativesharp::ast
 
 namespace nativesharp::frontend
 {
@@ -59,4 +59,4 @@ private:
     std::string kindStream_;
     std::string kindDigest_;
 };
-}
+} // namespace nativesharp::frontend

@@ -8,10 +8,27 @@
 
 namespace nativesharp::interop
 {
-enum class CppLanguageMode { C, Cpp };
-enum class CppIncludeKind { User, System };
-enum class CppMacroAction { Define, Undefine };
-enum class CppVolatileMode { Default, Microsoft, Iso };
+enum class CppLanguageMode
+{
+    C,
+    Cpp
+};
+enum class CppIncludeKind
+{
+    User,
+    System
+};
+enum class CppMacroAction
+{
+    Define,
+    Undefine
+};
+enum class CppVolatileMode
+{
+    Default,
+    Microsoft,
+    Iso
+};
 
 struct CppIncludePath
 {
@@ -94,4 +111,4 @@ inline bool cppSessionUsesMsvcDllRuntime(const CppSessionOptions& options) noexc
 {
     return options.targetTriple.find("-windows-msvc") != std::string::npos;
 }
-}
+} // namespace nativesharp::interop

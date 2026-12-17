@@ -19,4 +19,4 @@ struct PrecompiledProjectDescriptor final
     //     sus namespaces.
     std::vector<std::filesystem::path> sourceDependencies{};
 };
-}
+} // namespace nativesharp::compilation

@@ -50,4 +50,4 @@ struct MethodCleanupContinuation final
     std::optional<std::size_t> nextCleanupRegionOrdinal;
     std::optional<std::size_t> targetScopeOrdinal;
 };
-}
+} // namespace nativesharp::frontend

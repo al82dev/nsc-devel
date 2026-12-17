@@ -21,4 +21,4 @@ std::size_t HirArena::size() const noexcept
 {
     return nodes_.size();
 }
-}
+} // namespace nativesharp::hir

@@ -16,4 +16,4 @@ struct HirAggregateSlot final
     std::uint64_t storageAlignment = 1;
     bool volatileAccess = false;
 };
-}
+} // namespace nativesharp::frontend::internal

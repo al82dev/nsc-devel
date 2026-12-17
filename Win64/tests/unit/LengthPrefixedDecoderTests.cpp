@@ -27,14 +27,15 @@ int main()
     // LKF-399
     const auto tuple = frontend::ProjectTypeConversion::tupleElementTypeKeys("tuple:(11:builtin:int,12:builtin:long)");
     tests.expect(tuple.has_value() && tuple->size() == 2 && (*tuple)[1] == "builtin:long",
-        "a well-formed tuple key yields its element keys");
+                 "a well-formed tuple key yields its element keys");
     tests.expect(!frontend::ProjectTypeConversion::tupleElementTypeKeys("tuple:(" + huge + ":builtin:int)").has_value(),
-        "a tuple element length that wraps the cursor is rejected");
+                 "a tuple element length that wraps the cursor is rejected");
     // EN: 2^64 - 22 moves the wrapped cursor back onto the first comma, so the old reader parsed the
     //     second element again forever.
     // ES: 2^64 - 22 lleva el cursor desbordado de vuelta a la primera coma, así que el lector anterior
     //     volvía a leer el segundo elemento sin fin.
-    tests.expect(!frontend::ProjectTypeConversion::tupleElementTypeKeys("tuple:(1:a,18446744073709551594:b)").has_value(),
+    tests.expect(
+        !frontend::ProjectTypeConversion::tupleElementTypeKeys("tuple:(1:a,18446744073709551594:b)").has_value(),
         "a tuple element length that wraps back onto an earlier comma is rejected");
 
     // LKF-413
@@ -43,29 +44,32 @@ int main()
     function.result = "builtin:int";
     const std::string identity = language::functionTypeIdentity(function);
     tests.expect(language::parseFunctionTypeIdentity(identity).has_value(),
-        "a well-formed function type identity round-trips");
+                 "a well-formed function type identity round-trips");
     std::string corrupt = identity;
     const std::size_t parameter = corrupt.find("11#builtin:int");
-    if (parameter != std::string::npos) corrupt.replace(parameter, 2, huge);
+    if (parameter != std::string::npos)
+    {
+        corrupt.replace(parameter, 2, huge);
+    }
     tests.expect(parameter != std::string::npos && !language::parseFunctionTypeIdentity(corrupt).has_value(),
-        "a function type field length that wraps the cursor is rejected");
+                 "a function type field length that wraps the cursor is rejected");
 
     // LKF-423
     language::EscapeSummary summary;
     std::string error;
     tests.expect(language::decodeEscapeSummary("escape-v1|3:abc|0,", summary, error) &&
-            summary.functionIdentity == "abc" && summary.parameters.size() == 1,
-        "a well-formed escape summary decodes");
+                     summary.functionIdentity == "abc" && summary.parameters.size() == 1,
+                 "a well-formed escape summary decodes");
     tests.expect(!language::decodeEscapeSummary("escape-v1|" + huge + ":abc|0,", summary, error) &&
-            error == "corrupt escape summary length",
-        "an escape summary name length that wraps is rejected");
+                     error == "corrupt escape summary length",
+                 "an escape summary name length that wraps is rejected");
 
     // LKF-412
     tests.expect(language::validateSimd(language::SimdContract{32, 16, false}, error),
-        "a 512-bit SIMD contract is accepted");
+                 "a 512-bit SIMD contract is accepted");
     tests.expect(!language::validateSimd(language::SimdContract{8, std::size_t{1} << 61, false}, error),
-        "a SIMD lane count whose total width wraps is rejected");
+                 "a SIMD lane count whose total width wraps is rejected");
     tests.expect(!language::parsePortableSimdType("simd<builtin:byte,2305843009213693952>").has_value(),
-        "a parsed SIMD identity with a wrapping lane count is rejected");
+                 "a parsed SIMD identity with a wrapping lane count is rejected");
     return tests.result();
 }

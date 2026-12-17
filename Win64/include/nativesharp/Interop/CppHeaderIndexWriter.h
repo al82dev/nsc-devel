@@ -57,20 +57,14 @@ class CppHeaderIndexWriter
 {
 public:
     // Serializes `input` into a complete .nscppidx binary image in memory.
-    static bool serialize(const CppHeaderIndexInput& input,
-                          std::vector<std::uint8_t>& outBytes,
-                          std::string& error);
+    static bool serialize(const CppHeaderIndexInput& input, std::vector<std::uint8_t>& outBytes, std::string& error);
 
     // Serializes `input` and publishes atomically to `outputPath` (.tmp.<pid>.<ord> + atomic rename).
-    static bool writeToFile(const CppHeaderIndexInput& input,
-                            const std::filesystem::path& outputPath,
+    static bool writeToFile(const CppHeaderIndexInput& input, const std::filesystem::path& outputPath,
                             std::string& error);
 
     // Captures all snapshots from a live CppInteropSession and writes .nscppidx atomically.
-    static bool writeFromSession(const CppInteropSession& session,
-                                 const std::filesystem::path& outputPath,
-                                 std::string_view compilerBuildId,
-                                 std::string_view clangVersion,
-                                 std::string& error);
+    static bool writeFromSession(const CppInteropSession& session, const std::filesystem::path& outputPath,
+                                 std::string_view compilerBuildId, std::string_view clangVersion, std::string& error);
 };
-}
+} // namespace nativesharp::interop

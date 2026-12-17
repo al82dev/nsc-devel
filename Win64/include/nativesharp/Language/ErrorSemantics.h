@@ -20,10 +20,8 @@ bool errorConversionIsExplicit(std::string_view source, std::string_view target,
 
 bool validateThrowContract(const ThrowContract& contract, std::string& error);
 
-bool catchesAllDeclaredErrors(
-    std::span<const std::string> declared,
-    std::span<const std::string> caught,
-    bool hasRethrow) noexcept;
+bool catchesAllDeclaredErrors(std::span<const std::string> declared, std::span<const std::string> caught,
+                              bool hasRethrow) noexcept;
 
 bool neverCoercesTo(std::string_view targetType) noexcept;
 std::optional<std::string> unifyLoopBreakTypes(std::span<const std::string> breakTypes);
@@ -33,4 +31,4 @@ std::string_view panicProfileName(PanicProfile profile) noexcept;
 PanicContract panicContract(PanicProfile profile) noexcept;
 
 bool assertionRequiresUnsafe(AssertionKind kind) noexcept;
-}
+} // namespace nativesharp::language

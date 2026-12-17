@@ -47,11 +47,8 @@ void clearDriverObservation()
 std::string observedFailureMessage(std::string_view message)
 {
     std::ostringstream detail;
-    detail << message << "\n  driver-exit: "
-           << static_cast<int>(lastDriverExitCode)
-           << "\n  driver-stdout:\n"
-           << (lastDriverOutput.empty() ? "<empty>" : lastDriverOutput)
-           << "\n  driver-stderr:\n"
+    detail << message << "\n  driver-exit: " << static_cast<int>(lastDriverExitCode) << "\n  driver-stdout:\n"
+           << (lastDriverOutput.empty() ? "<empty>" : lastDriverOutput) << "\n  driver-stderr:\n"
            << (lastDriverError.empty() ? "<empty>" : lastDriverError);
     return detail.str();
 }
@@ -87,7 +84,10 @@ private:
 #ifdef _WIN32
     char* value = nullptr;
     std::size_t length = 0;
-    if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) return false;
+    if (_dupenv_s(&value, &length, name) != 0 || value == nullptr)
+    {
+        return false;
+    }
     const bool enabled = std::string_view(value) == "1";
     std::free(value);
     return enabled;
@@ -107,9 +107,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 std::vector<std::uint8_t> readBytes(const std::filesystem::path& path)
 {
     std::ifstream stream(path, std::ios::binary);
-    return std::vector<std::uint8_t>(
-        std::istreambuf_iterator<char>(stream),
-        std::istreambuf_iterator<char>());
+    return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
 }
 
 void writeBytes(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes)
@@ -126,8 +124,7 @@ std::uint16_t readU16(const std::vector<std::uint8_t>& bytes, std::size_t offset
 
 std::uint32_t readU32(const std::vector<std::uint8_t>& bytes, std::size_t offset)
 {
-    return static_cast<std::uint32_t>(bytes[offset]) |
-           (static_cast<std::uint32_t>(bytes[offset + 1]) << 8U) |
+    return static_cast<std::uint32_t>(bytes[offset]) | (static_cast<std::uint32_t>(bytes[offset + 1]) << 8U) |
            (static_cast<std::uint32_t>(bytes[offset + 2]) << 16U) |
            (static_cast<std::uint32_t>(bytes[offset + 3]) << 24U);
 }
@@ -138,26 +135,18 @@ void writeU16(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint16_
     bytes[offset + 1] = static_cast<std::uint8_t>((value >> 8U) & 0xffU);
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view outputType,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view outputType,
+                  std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name><OutputType>" + std::string(outputType) +
+    writeFile(directory / (std::string(name) + ".nsproj"), "<Project><PropertyGroup><Name>" + std::string(name) +
+                                                               "</Name><OutputType>" + std::string(outputType) +
                                                                "</OutputType></PropertyGroup><ItemGroup><Compile "
                                                                "Include=\"**/*.ns\" />"
-            "</ItemGroup></Project>");
+                                                               "</ItemGroup></Project>");
     writeFile(directory / "Api.ns", source);
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> args,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> args, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -172,23 +161,17 @@ ExitCode runDriver(
     return code;
 }
 
-ExitCode emitMetadata(
-    const std::filesystem::path& project,
-    const std::filesystem::path& destination,
-    std::string& output,
-    std::string& error)
+ExitCode emitMetadata(const std::filesystem::path& project, const std::filesystem::path& destination,
+                      std::string& output, std::string& error)
 {
     const std::string projectText = project.string();
     const std::string destinationText = destination.string();
-    const std::array<std::string_view, 4> args = {
-        "--emit-project-library-metadata", projectText, "-o", destinationText};
+    const std::array<std::string_view, 4> args = {"--emit-project-library-metadata", projectText, "-o",
+                                                  destinationText};
     return runDriver(args, output, error);
 }
 
-ExitCode verifyMetadata(
-    const std::filesystem::path& source,
-    std::string& output,
-    std::string& error)
+ExitCode verifyMetadata(const std::filesystem::path& source, std::string& output, std::string& error)
 {
     const std::string sourceText = source.string();
     const std::array<std::string_view, 2> args = {"--verify-library-metadata", sourceText};
@@ -210,12 +193,8 @@ ExitCode verifyArtifacts(const std::filesystem::path& metadata, const std::files
     return runDriver(args, output, error);
 }
 
-ExitCode emitProduct(
-    std::string_view action,
-    const std::filesystem::path& project,
-    const std::filesystem::path& destination,
-    std::string& output,
-    std::string& error)
+ExitCode emitProduct(std::string_view action, const std::filesystem::path& project,
+                     const std::filesystem::path& destination, std::string& output, std::string& error)
 {
     const std::string projectText = project.string();
     const std::string destinationText = destination.string();
@@ -225,9 +204,12 @@ ExitCode emitProduct(
 
 const LibraryMetadataType* findType(const LibraryMetadata& metadata, std::string_view suffix)
 {
-    const auto found = std::find_if(metadata.types.begin(), metadata.types.end(), [suffix](const auto& type) {
-        return type.identityKey.size() >= suffix.size() && type.identityKey.ends_with(suffix);
-    });
+    const auto found =
+        std::find_if(metadata.types.begin(), metadata.types.end(),
+                     [suffix](const auto& type)
+                     {
+                         return type.identityKey.size() >= suffix.size() && type.identityKey.ends_with(suffix);
+                     });
     return found == metadata.types.end() ? nullptr : &*found;
 }
 
@@ -319,43 +301,45 @@ void testExplicitRoundTrip(TestContext& tests, const std::filesystem::path& root
     std::string output;
     std::string error;
     tests.expect(emitMetadata(directory / "MetaLib.nsproj", metadataPath, output, error) == ExitCode::Success,
-        "Stage 48.2 emits .nsmeta explicitly without linking the binary product");
+                 "Stage 48.2 emits .nsmeta explicitly without linking the binary product");
     tests.expect(error.empty() && std::filesystem::is_regular_file(metadataPath),
                  "explicit metadata generation creates parent directories and "
                  "keeps stderr empty");
     tests.expect(output.find("format: NSMETA\n") != std::string::npos &&
-            output.find("abi-fingerprint:") != std::string::npos,
-        "explicit metadata emission reports format and ABI fingerprint");
+                     output.find("abi-fingerprint:") != std::string::npos,
+                 "explicit metadata emission reports format and ABI fingerprint");
 
     LibraryMetadataCodec codec;
     LibraryMetadata metadata;
-    tests.expect(codec.read(metadataPath, metadata, error), "generated metadata round-trips through the Stage 48.2 reader");
+    tests.expect(codec.read(metadataPath, metadata, error),
+                 "generated metadata round-trips through the Stage 48.2 reader");
     tests.expect(error.empty() && codec.verifyCurrentCompiler(metadata, error),
-        "round-tripped metadata is compatible with the current compiler/target");
+                 "round-tripped metadata is compatible with the current compiler/target");
     tests.expect(metadata.producerVersion == nativesharp::kCompilerVersion && metadata.moduleName == "MetaLib",
-        "metadata persists exact producer and module identity");
-    tests.expect(metadata.targetTriple == "x86_64-pc-windows-msvc" && metadata.pointerSize == 8 && metadata.pointerAlignment == 8,
-        "metadata preserves the NativeSharp Windows x64 target contract");
+                 "metadata persists exact producer and module identity");
+    tests.expect(metadata.targetTriple == "x86_64-pc-windows-msvc" && metadata.pointerSize == 8 &&
+                     metadata.pointerAlignment == 8,
+                 "metadata preserves the NativeSharp Windows x64 target contract");
     tests.expect(metadata.types.size() == 10, "all root-module named types are persisted as compiler metadata");
     tests.expect(metadata.exports.size() == 3, "three explicit Stage47 C ABI exports are persisted");
     tests.expect(LibraryMetadataCodec::fingerprintHex(metadata.abiFingerprint).size() == 64,
-        "ABI fingerprint is a full 256-bit SHA-256 value");
+                 "ABI fingerprint is a full 256-bit SHA-256 value");
     tests.expect(metadata.nativeAbiMajor == nativesharp::interop::kNativeAbiMajor &&
-            metadata.nativeAbiMinor == nativesharp::interop::kNativeAbiMinor &&
-            metadata.runtimeAbiMajor == nativesharp::interop::kRuntimeAbiMajor &&
-            metadata.runtimeAbiMinor == nativesharp::interop::kRuntimeAbiMinor &&
-            metadata.manglingAbiVersion == 1 && metadata.objectAbiVersion == 3 &&
-            metadata.delegateAbiVersion == 1 && metadata.exceptionAbiVersion == 1 &&
-            metadata.managedDelegateCellSize == 32,
+                     metadata.nativeAbiMinor == nativesharp::interop::kNativeAbiMinor &&
+                     metadata.runtimeAbiMajor == nativesharp::interop::kRuntimeAbiMajor &&
+                     metadata.runtimeAbiMinor == nativesharp::interop::kRuntimeAbiMinor &&
+                     metadata.manglingAbiVersion == 1 && metadata.objectAbiVersion == 3 &&
+                     metadata.delegateAbiVersion == 1 && metadata.exceptionAbiVersion == 1 &&
+                     metadata.managedDelegateCellSize == 32,
                  "metadata preserves the NativeSharp/runtime ABI contract");
 
     const LibraryMetadataType* pair = findType(metadata, "::Meta.Pair");
     tests.expect(pair != nullptr && pair->kind == LibraryMetadataTypeKind::Struct,
-        "struct type identity survives metadata serialization");
+                 "struct type identity survives metadata serialization");
     tests.expect(pair != nullptr && pair->size == 8 && pair->alignment == 4 && pair->fields.size() == 2,
-        "struct physical layout survives metadata serialization");
+                 "struct physical layout survives metadata serialization");
     tests.expect(pair != nullptr && pair->fields[0].name == "X" && pair->fields[0].offset == 0 &&
-            pair->fields[1].name == "Y" && pair->fields[1].offset == 4,
+                     pair->fields[1].name == "Y" && pair->fields[1].offset == 4,
                  "field names and exact offsets are preserved for compile-time "
                  "layout semantics");
 
@@ -366,10 +350,10 @@ void testExplicitRoundTrip(TestContext& tests, const std::filesystem::path& root
     // se mira.
     const LibraryMetadataType* mode = findType(metadata, "::Meta.Mode");
     tests.expect(mode != nullptr && mode->size == 4 && mode->alignment == 4,
-        "an enum with no declared underlying type stays 4/4 in metadata");
+                 "an enum with no declared underlying type stays 4/4 in metadata");
     const LibraryMetadataType* narrow = findType(metadata, "::Meta.Narrow");
     tests.expect(narrow != nullptr && narrow->size == 1 && narrow->alignment == 1,
-        "`enum Narrow : byte` is persisted as 1/1, not 4/4");
+                 "`enum Narrow : byte` is persisted as 1/1, not 4/4");
     // EL SIGNO, que el tamano NO lleva. `enum : byte` y `enum : sbyte` miden los
     // dos un byte: un generador de host que solo leyera el tamano no podria
     // distinguirlos, y elegir el signo contrario convertiria un 200 en un -56.
@@ -380,73 +364,94 @@ void testExplicitRoundTrip(TestContext& tests, const std::filesystem::path& root
                  "an enum with no declared underlying type records builtin:int "
                  "explicitly");
     const LibraryMetadataType* wide = findType(metadata, "::Meta.Wide");
-    tests.expect(wide != nullptr && wide->size == 8 && wide->alignment == 8,
-        "`enum Wide : long` is persisted as 8/8");
+    tests.expect(wide != nullptr && wide->size == 8 && wide->alignment == 8, "`enum Wide : long` is persisted as 8/8");
     tests.expect(wide != nullptr && wide->enumUnderlyingTypeKey == "builtin:long",
-        "`enum Wide : long` records builtin:long as its underlying type");
-    tests.expect(pair != nullptr && pair->enumUnderlyingTypeKey.empty(),
-        "a struct records no enum underlying type");
+                 "`enum Wide : long` records builtin:long as its underlying type");
+    tests.expect(pair != nullptr && pair->enumUnderlyingTypeKey.empty(), "a struct records no enum underlying type");
 
     const LibraryMetadataType* transform = findType(metadata, "::Meta.Transform");
     tests.expect(transform != nullptr && transform->kind == LibraryMetadataTypeKind::Delegate &&
-            transform->delegateFlags == 1U && transform->delegateReturnTypeKey == "builtin:int" &&
-            transform->delegateParameterTypeKeys == std::vector<std::string>{"builtin:int"},
+                     transform->delegateFlags == 1U && transform->delegateReturnTypeKey == "builtin:int" &&
+                     transform->delegateParameterTypeKeys == std::vector<std::string>{"builtin:int"},
                  "NSMETA preserves the complete extern C delegate signature "
                  "introduced in 1.5");
     const LibraryMetadataType* managedTransform = findType(metadata, "::Meta.ManagedTransform");
     tests.expect(managedTransform != nullptr && managedTransform->kind == LibraryMetadataTypeKind::Delegate &&
-            managedTransform->delegateFlags == 0U && managedTransform->referenceSize == 8 &&
-            managedTransform->referenceAlignment == 8 &&
-            managedTransform->delegateReturnTypeKey == "builtin:int",
+                     managedTransform->delegateFlags == 0U && managedTransform->referenceSize == 8 &&
+                     managedTransform->referenceAlignment == 8 &&
+                     managedTransform->delegateReturnTypeKey == "builtin:int",
                  "NSMETA distinguishes a managed delegate cell from a raw "
                  "callback and freezes its pointer carrier");
 
     const LibraryMetadataType* derived = findType(metadata, "::Meta.Derived");
     tests.expect(derived != nullptr && derived->kind == LibraryMetadataTypeKind::Class &&
-            derived->baseTypeKey.find("Meta.Base") != std::string::npos,
-        "class base identity is persisted");
+                     derived->baseTypeKey.find("Meta.Base") != std::string::npos,
+                 "class base identity is persisted");
     tests.expect(derived != nullptr && !derived->interfaceTypeKeys.empty() &&
-            derived->interfaceTypeKeys.front().find("Meta.IValue") != std::string::npos,
-        "class interface contracts are persisted");
+                     derived->interfaceTypeKeys.front().find("Meta.IValue") != std::string::npos,
+                 "class interface contracts are persisted");
     tests.expect(derived != nullptr && derived->size != 0 && derived->referenceSize == 8,
                  "class object layout and reference ABI are both persisted "
                  "without exposing them as C structs");
 
-    tests.expect(std::ranges::any_of(metadata.members, [](const auto& member) {
-        return member.name == "Answer" && member.constantKind == 1 && member.constantBits == 42;
-    }), "compile-time integral const values survive precompiled metadata");
-    tests.expect(std::ranges::any_of(metadata.members, [](const auto& member) {
-        return member.name == "Label" && member.constantKind == 6 && member.constantText == "NativeSharp";
-    }), "NSMETA preserves the UTF-8 payload of a compile-time string constant");
-    tests.expect(std::ranges::any_of(metadata.members, [](const auto& member) {
-        return member.name == "GetCurrentThreadId" && member.importDllName == "kernel32.dll" &&
-            (member.flags & (1U << 20U)) != 0U;
-    }), "NSMETA preserves the owning DLL of a public imported C declaration");
-    tests.expect(std::ranges::any_of(metadata.members, [](const auto& member) {
-        return member.name == "Add" && !member.mangledName.empty() && member.cAbiName == "Add";
-    }),
+    tests.expect(std::ranges::any_of(metadata.members,
+                                     [](const auto& member)
+                                     {
+                                         return member.name == "Answer" && member.constantKind == 1 &&
+                                                member.constantBits == 42;
+                                     }),
+                 "compile-time integral const values survive precompiled metadata");
+    tests.expect(std::ranges::any_of(metadata.members,
+                                     [](const auto& member)
+                                     {
+                                         return member.name == "Label" && member.constantKind == 6 &&
+                                                member.constantText == "NativeSharp";
+                                     }),
+                 "NSMETA preserves the UTF-8 payload of a compile-time string constant");
+    tests.expect(std::ranges::any_of(metadata.members,
+                                     [](const auto& member)
+                                     {
+                                         return member.name == "GetCurrentThreadId" &&
+                                                member.importDllName == "kernel32.dll" &&
+                                                (member.flags & (1U << 20U)) != 0U;
+                                     }),
+                 "NSMETA preserves the owning DLL of a public imported C declaration");
+    tests.expect(std::ranges::any_of(metadata.members,
+                                     [](const auto& member)
+                                     {
+                                         return member.name == "Add" && !member.mangledName.empty() &&
+                                                member.cAbiName == "Add";
+                                     }),
                  "metadata records both NativeSharp binary symbol identity and "
                  "stable C ABI name");
-    const auto mutate = std::ranges::find_if(metadata.members, [](const auto& member) {
-        return member.name == "Mutate";
-    });
-    const auto assign = std::ranges::find_if(metadata.members, [](const auto& member) {
-        return member.name == "Assign";
-    });
-    const auto read = std::ranges::find_if(metadata.members, [](const auto& member) {
-        return member.name == "Read";
-    });
+    const auto mutate = std::ranges::find_if(metadata.members,
+                                             [](const auto& member)
+                                             {
+                                                 return member.name == "Mutate";
+                                             });
+    const auto assign = std::ranges::find_if(metadata.members,
+                                             [](const auto& member)
+                                             {
+                                                 return member.name == "Assign";
+                                             });
+    const auto read = std::ranges::find_if(metadata.members,
+                                           [](const auto& member)
+                                           {
+                                               return member.name == "Read";
+                                           });
     tests.expect(mutate != metadata.members.end() && mutate->parameters.size() == 1 &&
-            mutate->parameters[0].passKind == LibraryMetadataParameterPassKind::Ref &&
-            assign != metadata.members.end() && assign->parameters.size() == 1 &&
-            assign->parameters[0].passKind == LibraryMetadataParameterPassKind::Out &&
-            read != metadata.members.end() && read->parameters.size() == 1 &&
-            read->parameters[0].passKind == LibraryMetadataParameterPassKind::In,
+                     mutate->parameters[0].passKind == LibraryMetadataParameterPassKind::Ref &&
+                     assign != metadata.members.end() && assign->parameters.size() == 1 &&
+                     assign->parameters[0].passKind == LibraryMetadataParameterPassKind::Out &&
+                     read != metadata.members.end() && read->parameters.size() == 1 &&
+                     read->parameters[0].passKind == LibraryMetadataParameterPassKind::In,
                  "NSMETA preserves ref, out, and in independently from their pointer "
                  "carrier");
-    const auto defaults = std::ranges::find_if(metadata.members, [](const auto& member) {
-        return member.name == "Defaults";
-    });
+    const auto defaults = std::ranges::find_if(metadata.members,
+                                               [](const auto& member)
+                                               {
+                                                   return member.name == "Defaults";
+                                               });
     tests.expect(defaults != metadata.members.end() && defaults->parameters.size() == 7,
                  "precompiled metadata preserves the complete optional-parameter "
                  "contract");
@@ -454,31 +459,34 @@ void testExplicitRoundTrip(TestContext& tests, const std::filesystem::path& root
     {
         const auto& parameters = defaults->parameters;
         tests.expect(parameters[0].defaultValueKind == LibraryMetadataDefaultValueKind::None,
-            "required parameters remain distinguishable from optional parameters");
+                     "required parameters remain distinguishable from optional parameters");
         tests.expect(parameters[1].defaultValueKind == LibraryMetadataDefaultValueKind::Integer &&
-                parameters[1].defaultValueFlags == 1U && parameters[1].defaultValueBits == 7U,
-            "negative integer defaults preserve sign and magnitude");
+                         parameters[1].defaultValueFlags == 1U && parameters[1].defaultValueBits == 7U,
+                     "negative integer defaults preserve sign and magnitude");
         tests.expect(parameters[2].defaultValueKind == LibraryMetadataDefaultValueKind::Floating &&
-                std::bit_cast<double>(parameters[2].defaultValueBits) == -0.5,
-            "floating defaults preserve their exact parsed IEEE-754 value");
+                         std::bit_cast<double>(parameters[2].defaultValueBits) == -0.5,
+                     "floating defaults preserve their exact parsed IEEE-754 value");
         tests.expect(parameters[3].defaultValueKind == LibraryMetadataDefaultValueKind::Character &&
-                parameters[3].defaultValueBits == static_cast<std::uint64_t>('x'),
-            "character defaults survive the library boundary");
+                         parameters[3].defaultValueBits == static_cast<std::uint64_t>('x'),
+                     "character defaults survive the library boundary");
         tests.expect(parameters[4].defaultValueKind == LibraryMetadataDefaultValueKind::Boolean &&
-                parameters[4].defaultValueBits == 1U,
-            "boolean defaults survive the library boundary");
+                         parameters[4].defaultValueBits == 1U,
+                     "boolean defaults survive the library boundary");
         tests.expect(parameters[5].defaultValueKind == LibraryMetadataDefaultValueKind::String &&
-                parameters[5].defaultValueText == "meta",
+                         parameters[5].defaultValueText == "meta",
                      "string defaults survive the library boundary without "
                      "retaining source spelling");
         tests.expect(parameters[6].defaultValueKind == LibraryMetadataDefaultValueKind::Null,
                      "null defaults survive the library boundary without an "
                      "invented payload");
     }
-    tests.expect(std::ranges::any_of(metadata.dispatchTables, [](const auto& dispatch) {
-        return dispatch.typeKey.find("Meta.Derived") != std::string::npos &&
-            !dispatch.descriptorAccessorName.empty() && !dispatch.slotSignatures.empty();
-    }),
+    tests.expect(std::ranges::any_of(metadata.dispatchTables,
+                                     [](const auto& dispatch)
+                                     {
+                                         return dispatch.typeKey.find("Meta.Derived") != std::string::npos &&
+                                                !dispatch.descriptorAccessorName.empty() &&
+                                                !dispatch.slotSignatures.empty();
+                                     }),
                  "virtual dispatch metadata includes the producer-owned descriptor "
                  "accessor and its slots");
 }
@@ -492,17 +500,18 @@ void testDeterminismAndAbiSensitivity(TestContext& tests, const std::filesystem:
     const auto first = directory / "first.nsmeta";
     const auto second = directory / "second.nsmeta";
     tests.expect(emitMetadata(directory / "Stable.nsproj", first, output, error) == ExitCode::Success,
-        "first deterministic metadata emission succeeds");
-    output.clear(); error.clear();
+                 "first deterministic metadata emission succeeds");
+    output.clear();
+    error.clear();
     tests.expect(emitMetadata(directory / "Stable.nsproj", second, output, error) == ExitCode::Success,
-        "second deterministic metadata emission succeeds");
+                 "second deterministic metadata emission succeeds");
     tests.expect(readBytes(first) == readBytes(second), "same semantic input produces byte-for-byte identical .nsmeta");
 
     LibraryMetadataCodec codec;
     LibraryMetadata a;
     LibraryMetadata b;
     tests.expect(codec.read(first, a, error) && codec.read(second, b, error) && a.abiFingerprint == b.abiFingerprint,
-        "same semantic input produces the same ABI fingerprint");
+                 "same semantic input produces the same ABI fingerprint");
 
     const auto changed = root / "AbiChanged";
     writeProject(changed, "Stable", "StaticLibrary", R"NS(
@@ -512,9 +521,10 @@ public class Api
 }
 )NS");
     const auto changedMetadata = changed / "changed.nsmeta";
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     tests.expect(emitMetadata(changed / "Stable.nsproj", changedMetadata, output, error) == ExitCode::Success,
-        "ABI-changed comparison metadata emits successfully");
+                 "ABI-changed comparison metadata emits successfully");
     LibraryMetadata c;
     tests.expect(codec.read(changedMetadata, c, error) && c.abiFingerprint != a.abiFingerprint,
                  "changing an exported ABI signature changes the metadata ABI "
@@ -530,16 +540,13 @@ public class Api
     golden.targetTriple = "x86_64-pc-windows-msvc";
     const auto goldenPath = directory / "golden-abi-1.0.nsmeta";
     error.clear();
-    tests.expect(codec.writeModel(golden, goldenPath, error),
-        "the ABI 1.0 golden metadata model serializes");
+    tests.expect(codec.writeModel(golden, goldenPath, error), "the ABI 1.0 golden metadata model serializes");
     LibraryMetadata goldenDecoded;
     error.clear();
-    tests.expect(codec.read(goldenPath, goldenDecoded, error),
-        "the ABI 1.0 golden metadata model round-trips");
+    tests.expect(codec.read(goldenPath, goldenDecoded, error), "the ABI 1.0 golden metadata model round-trips");
     const std::string goldenHex = LibraryMetadataCodec::fingerprintHex(goldenDecoded.abiFingerprint);
     tests.expect(goldenHex == "74bd8bcabadb073599c7deca1671595760126f33886f7f0c1bd9ce5eb660a94a",
-        "ABI root contract retains its reviewed golden fingerprint (" +
-            goldenHex + ")");
+                 "ABI root contract retains its reviewed golden fingerprint (" + goldenHex + ")");
 }
 
 void testDefaultValueContractSensitivity(TestContext& tests, const std::filesystem::path& root)
@@ -563,21 +570,20 @@ public class Api
     std::string error;
     const auto firstPath = firstDirectory / "DefaultContract.nsmeta";
     const auto secondPath = secondDirectory / "DefaultContract.nsmeta";
-    tests.expect(emitMetadata(
-            firstDirectory / "DefaultContract.nsproj", firstPath, output, error) == ExitCode::Success,
-        "the first optional-parameter contract emits metadata");
+    tests.expect(emitMetadata(firstDirectory / "DefaultContract.nsproj", firstPath, output, error) == ExitCode::Success,
+                 "the first optional-parameter contract emits metadata");
     output.clear();
     error.clear();
-    tests.expect(emitMetadata(
-            secondDirectory / "DefaultContract.nsproj", secondPath, output, error) == ExitCode::Success,
-        "the changed optional-parameter contract emits metadata");
+    tests.expect(emitMetadata(secondDirectory / "DefaultContract.nsproj", secondPath, output, error) ==
+                     ExitCode::Success,
+                 "the changed optional-parameter contract emits metadata");
 
     LibraryMetadataCodec codec;
     LibraryMetadata first;
     LibraryMetadata second;
     error.clear();
     tests.expect(codec.read(firstPath, first, error) && codec.read(secondPath, second, error),
-        "both default-value contracts round-trip through current NSMETA");
+                 "both default-value contracts round-trip through current NSMETA");
     tests.expect(first.abiFingerprint != second.abiFingerprint,
                  "changing only a parameter default changes the published "
                  "library contract fingerprint");
@@ -589,16 +595,16 @@ void testAutomaticProducts(TestContext& tests, const std::filesystem::path& root
     writeProject(shared, "SharedMeta", "SharedLibrary", richSource());
     std::string output;
     std::string error;
-    tests.expect(emitProduct("--emit-project-oop-dll", shared / "SharedMeta.nsproj", shared / "SharedMeta.dll", output, error) == ExitCode::Success,
+    tests.expect(emitProduct("--emit-project-oop-dll", shared / "SharedMeta.nsproj", shared / "SharedMeta.dll", output,
+                             error) == ExitCode::Success,
                  "SharedLibrary product now composes DLL, import LIB, generated "
                  "header and metadata");
     tests.expect(std::filesystem::is_regular_file(shared / "SharedMeta.dll") &&
-            std::filesystem::is_regular_file(shared / "SharedMeta.lib") &&
-            std::filesystem::is_regular_file(shared / "SharedMeta.h") &&
-            std::filesystem::is_regular_file(shared / "SharedMeta.nsmeta"),
-        "all four SharedLibrary artifacts exist after one product command");
-    tests.expect(output.find("library-metadata:") != std::string::npos,
-        "DLL product reports its metadata sidecar");
+                     std::filesystem::is_regular_file(shared / "SharedMeta.lib") &&
+                     std::filesystem::is_regular_file(shared / "SharedMeta.h") &&
+                     std::filesystem::is_regular_file(shared / "SharedMeta.nsmeta"),
+                 "all four SharedLibrary artifacts exist after one product command");
+    tests.expect(output.find("library-metadata:") != std::string::npos, "DLL product reports its metadata sidecar");
 
     output.clear();
     error.clear();
@@ -638,10 +644,13 @@ namespace GenericDll
     error.clear();
     tests.expect(genericCodec.read(genericShared / "GenericShared.nsmeta", genericMetadata, error),
                  "the concrete generic DLL metadata reads successfully");
-    tests.expect(std::ranges::any_of(genericMetadata.members, [](const auto& member) {
-        return member.kind == 3U && member.accessibility == 3U &&
-               member.mangledName.starts_with("__nsc_ctor_");
-    }), "NSMETA records the public constructor of the concrete Box<int> specialization");
+    tests.expect(std::ranges::any_of(genericMetadata.members,
+                                     [](const auto& member)
+                                     {
+                                         return member.kind == 3U && member.accessibility == 3U &&
+                                                member.mangledName.starts_with("__nsc_ctor_");
+                                     }),
+                 "NSMETA records the public constructor of the concrete Box<int> specialization");
     output.clear();
     error.clear();
     tests.expect(verifyArtifacts(genericShared / "GenericShared.nsmeta", genericShared / "GenericShared.lib",
@@ -654,13 +663,15 @@ namespace GenericDll
 public struct Vec2 { public float X; public float Y; }
 public class Math { public static int Internal(int value) { return value; } }
 )NS");
-    output.clear(); error.clear();
-    tests.expect(emitProduct("--emit-project-oop-lib", statik / "StaticMeta.nsproj", statik / "StaticMeta.lib", output, error) == ExitCode::Success,
+    output.clear();
+    error.clear();
+    tests.expect(emitProduct("--emit-project-oop-lib", statik / "StaticMeta.nsproj", statik / "StaticMeta.lib", output,
+                             error) == ExitCode::Success,
                  "NativeSharp-only static libraries receive metadata even with "
                  "no C exports");
     tests.expect(std::filesystem::is_regular_file(statik / "StaticMeta.lib") &&
-            std::filesystem::is_regular_file(statik / "StaticMeta.h") &&
-            std::filesystem::is_regular_file(statik / "StaticMeta.nsmeta"),
+                     std::filesystem::is_regular_file(statik / "StaticMeta.h") &&
+                     std::filesystem::is_regular_file(statik / "StaticMeta.nsmeta"),
                  "static library product composes archive, empty/usable host header and "
                  "NativeSharp metadata");
 
@@ -697,8 +708,8 @@ public class Math { public static int Internal(int value) { return value; } }
     writeBytes(truncatedArchivePath, truncatedArchive);
     output.clear();
     error.clear();
-    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", truncatedArchivePath, shared / "SharedMeta.dll",
-                                 output, error) == ExitCode::CompilationError &&
+    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", truncatedArchivePath, shared / "SharedMeta.dll", output,
+                                 error) == ExitCode::CompilationError &&
                      error.find("COFF archive") != std::string::npos && error.find("truncated") != std::string::npos,
                  "P6 rejects a physically truncated import archive before inspecting the DLL");
 
@@ -714,17 +725,23 @@ public class Math { public static int Internal(int value) { return value; } }
     writeBytes(corruptIndexPath, corruptIndex);
     output.clear();
     error.clear();
-    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", corruptIndexPath, shared / "SharedMeta.dll",
-                                 output, error) == ExitCode::CompilationError &&
+    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", corruptIndexPath, shared / "SharedMeta.dll", output,
+                                 error) == ExitCode::CompilationError &&
                      error.find("COFF archive") != std::string::npos &&
                      (error.find("symbol-offset table") != std::string::npos ||
                       error.find("symbol-count safety limit") != std::string::npos),
                  "P6 rejects an archive whose linker-member index claims an unsafe or unreadable symbol table");
 
     const std::vector<std::uint8_t> validDll = readBytes(shared / "SharedMeta.dll");
-    if (validDll.size() < 0x40U) return;
+    if (validDll.size() < 0x40U)
+    {
+        return;
+    }
     const std::size_t peOffset = static_cast<std::size_t>(readU32(validDll, 0x3c));
-    if (peOffset > validDll.size() || validDll.size() - peOffset < 24U) return;
+    if (peOffset > validDll.size() || validDll.size() - peOffset < 24U)
+    {
+        return;
+    }
 
     std::vector<std::uint8_t> executableImage = validDll;
     const std::size_t characteristicsOffset = peOffset + 4U + 18U;
@@ -734,8 +751,8 @@ public class Math { public static int Internal(int value) { return value; } }
     writeBytes(notDllPath, executableImage);
     output.clear();
     error.clear();
-    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", shared / "SharedMeta.lib", notDllPath,
-                                 output, error) == ExitCode::CompilationError &&
+    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", shared / "SharedMeta.lib", notDllPath, output, error) ==
+                         ExitCode::CompilationError &&
                      error.find("not marked as a DLL") != std::string::npos,
                  "P6 rejects a valid PE image whose physical characteristics do not identify a DLL");
 
@@ -745,8 +762,8 @@ public class Math { public static int Internal(int value) { return value; } }
     writeBytes(wrongMachinePath, wrongMachine);
     output.clear();
     error.clear();
-    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", shared / "SharedMeta.lib", wrongMachinePath,
-                                 output, error) == ExitCode::CompilationError &&
+    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", shared / "SharedMeta.lib", wrongMachinePath, output,
+                                 error) == ExitCode::CompilationError &&
                      error.find("machine is not AMD64") != std::string::npos,
                  "P6 rejects a runtime DLL that advertises the wrong COFF machine before export comparison");
 }
@@ -776,31 +793,44 @@ namespace GenericMeta
     std::string error;
     const auto metadataPath = directory / "GenericMeta.nsmeta";
     tests.expect(emitMetadata(directory / "GenericMeta.nsproj", metadataPath, output, error) == ExitCode::Success,
-        "metadata can be emitted after generic AOT monomorphization");
+                 "metadata can be emitted after generic AOT monomorphization");
     LibraryMetadataCodec codec;
     LibraryMetadata metadata;
     tests.expect(codec.read(metadataPath, metadata, error), "generic metadata reads successfully");
     tests.expect(metadata.genericTemplates.size() == 3,
                  "public generic roots and their private materialization dependency are persisted");
-    tests.expect(std::ranges::all_of(metadata.genericTemplates, [](const auto& item) {
-        return item.accessibility <= 3U && !item.sourceText.empty();
-    }), "generic templates carry a valid materializable declaration slice");
-    tests.expect(std::ranges::any_of(metadata.genericTemplates, [](const auto& item) {
-        return item.name == "IdentityCore" && item.accessibility == 0U;
-    }), "private generic helper retains private accessibility in NSMETA");
-    tests.expect(std::ranges::none_of(metadata.genericTemplates, [](const auto& item) {
-        return item.name == "Unused";
-    }), "unreachable private generic implementation is not leaked into NSMETA");
-    const auto identity = std::ranges::find_if(metadata.genericTemplates, [](const auto& item) {
-        return item.name == "Identity";
-    });
+    tests.expect(std::ranges::all_of(metadata.genericTemplates,
+                                     [](const auto& item)
+                                     {
+                                         return item.accessibility <= 3U && !item.sourceText.empty();
+                                     }),
+                 "generic templates carry a valid materializable declaration slice");
+    tests.expect(std::ranges::any_of(metadata.genericTemplates,
+                                     [](const auto& item)
+                                     {
+                                         return item.name == "IdentityCore" && item.accessibility == 0U;
+                                     }),
+                 "private generic helper retains private accessibility in NSMETA");
+    tests.expect(std::ranges::none_of(metadata.genericTemplates,
+                                      [](const auto& item)
+                                      {
+                                          return item.name == "Unused";
+                                      }),
+                 "unreachable private generic implementation is not leaked into NSMETA");
+    const auto identity = std::ranges::find_if(metadata.genericTemplates,
+                                               [](const auto& item)
+                                               {
+                                                   return item.name == "Identity";
+                                               });
     tests.expect(identity != metadata.genericTemplates.end() && identity->dependencies.size() == 1U &&
                      identity->dependencies.front().find("IdentityCore") != std::string::npos,
                  "public generic root records its private closure edge");
     LibraryMetadata incompleteClosure = metadata;
-    std::erase_if(incompleteClosure.genericTemplates, [](const auto& item) {
-        return item.name == "IdentityCore";
-    });
+    std::erase_if(incompleteClosure.genericTemplates,
+                  [](const auto& item)
+                  {
+                      return item.name == "IdentityCore";
+                  });
     error.clear();
     tests.expect(!codec.verifyCurrentCompiler(incompleteClosure, error) &&
                      error.find("reusable template closure is incomplete") != std::string::npos &&
@@ -810,17 +840,21 @@ namespace GenericMeta
     tests.expect(metadata.genericSpecializations.size() == 3,
                  "concrete Box<int>, Identity<int>, and private IdentityCore<int> "
                  "specialization identities are persisted");
-    tests.expect(std::ranges::any_of(metadata.genericSpecializations, [](const auto& item) {
-        return item.specializationKey.find("Box`1<int>") != std::string::npos;
-    }), "generic type specialization key survives metadata");
-    tests.expect(std::ranges::any_of(metadata.genericSpecializations, [](const auto& item) {
-        return item.specializationKey.find("Identity``1<int>") != std::string::npos;
-    }), "generic method specialization key survives metadata");
+    tests.expect(std::ranges::any_of(metadata.genericSpecializations,
+                                     [](const auto& item)
+                                     {
+                                         return item.specializationKey.find("Box`1<int>") != std::string::npos;
+                                     }),
+                 "generic type specialization key survives metadata");
+    tests.expect(std::ranges::any_of(metadata.genericSpecializations,
+                                     [](const auto& item)
+                                     {
+                                         return item.specializationKey.find("Identity``1<int>") != std::string::npos;
+                                     }),
+                 "generic method specialization key survives metadata");
 }
 
-void testStructuralFutureDoesNotBecomeReusableTemplateDependency(
-    TestContext& tests,
-    const std::filesystem::path& root)
+void testStructuralFutureDoesNotBecomeReusableTemplateDependency(TestContext& tests, const std::filesystem::path& root)
 {
     const auto directory = root / "StructuralFutureClosure";
     writeProject(directory, "StructuralFutureClosure", "StaticLibrary", R"NS(
@@ -841,29 +875,25 @@ namespace StructuralFutureClosure
 
     std::string output;
     std::string error;
-    const std::string project =
-        (directory / "StructuralFutureClosure.nsproj").string();
-    const std::string library =
-        (directory / "StructuralFutureClosure.lib").string();
-    const std::array<std::string_view, 5> args = {
-        "-O0", "--emit-project-oop-lib", project, "-o", library};
-    tests.expect(
-        runDriver(args, output, error) == ExitCode::Success,
-        "public reusable templates preserve structural Future<T> surfaces and mixed-readonly "
-        "indexers (" + error + ")");
+    const std::string project = (directory / "StructuralFutureClosure.nsproj").string();
+    const std::string library = (directory / "StructuralFutureClosure.lib").string();
+    const std::array<std::string_view, 5> args = {"-O0", "--emit-project-oop-lib", project, "-o", library};
+    tests.expect(runDriver(args, output, error) == ExitCode::Success,
+                 "public reusable templates preserve structural Future<T> surfaces and mixed-readonly "
+                 "indexers (" +
+                     error + ")");
 
     LibraryMetadataCodec codec;
     LibraryMetadata metadata;
     error.clear();
-    const bool read = codec.read(
-        directory / "StructuralFutureClosure.nsmeta", metadata, error);
-    const auto scope = std::ranges::find_if(
-        metadata.genericTemplates,
-        [](const auto& candidate) { return candidate.name == "Scope"; });
-    tests.expect(
-        read && scope != metadata.genericTemplates.end() && scope->dependencies.empty(),
-        "structural Future<T> does not publish a nominal reusable-template dependency (" +
-            error + ")");
+    const bool read = codec.read(directory / "StructuralFutureClosure.nsmeta", metadata, error);
+    const auto scope = std::ranges::find_if(metadata.genericTemplates,
+                                            [](const auto& candidate)
+                                            {
+                                                return candidate.name == "Scope";
+                                            });
+    tests.expect(read && scope != metadata.genericTemplates.end() && scope->dependencies.empty(),
+                 "structural Future<T> does not publish a nominal reusable-template dependency (" + error + ")");
 }
 
 void testPrecompiledClosedGenericSurface(TestContext& tests, const std::filesystem::path& root)
@@ -890,11 +920,11 @@ namespace ClosedGenericContracts
 
     const auto producer = root / "ClosedGenericProducer";
     writeFile(producer / "ClosedGenericProducer.nsproj",
-        "<Project><PropertyGroup><Name>ClosedGenericProducer</Name><OutputType>StaticLibrary</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + (genericOwner / "ClosedGenericOwner.lib").generic_string() +
-        "\" Metadata=\"" + (genericOwner / "ClosedGenericOwner.nsmeta").generic_string() +
-        "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>ClosedGenericProducer</Name><OutputType>StaticLibrary</OutputType>"
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+              "<LibraryReference Include=\"" +
+                  (genericOwner / "ClosedGenericOwner.lib").generic_string() + "\" Metadata=\"" +
+                  (genericOwner / "ClosedGenericOwner.nsmeta").generic_string() + "\" /></ItemGroup></Project>");
     writeFile(producer / "Producer.ns", R"NS(
 using ClosedGenericContracts;
 
@@ -937,21 +967,28 @@ namespace ClosedGenericProducerApi
                  "producer closed-generic metadata reads successfully (" + error + ")");
     const auto publishedBucket = std::ranges::find_if(
         producerMetadata.genericSpecializations,
-        [](const auto& specialization) {
+        [](const auto& specialization)
+        {
             return specialization.templateKey.find("ClosedGenericContracts.Bucket`1") != std::string::npos;
         });
     tests.expect(publishedBucket != producerMetadata.genericSpecializations.end(),
                  "NSMETA publishes the external closed specialization named by the producer API");
     tests.expect(publishedBucket != producerMetadata.genericSpecializations.end() &&
-                     std::ranges::any_of(publishedBucket->typeArguments, [](const std::string& argument) {
-                         return argument.find("type:ClosedGenericProducer::ClosedGenericProducerApi.ProducerValue") == 0U;
-                     }),
+                     std::ranges::any_of(
+                         publishedBucket->typeArguments,
+                         [](const std::string& argument)
+                         {
+                             return argument.find(
+                                        "type:ClosedGenericProducer::ClosedGenericProducerApi.ProducerValue") == 0U;
+                         }),
                  "the specialization records the producer-owned argument by canonical module identity");
 
     LibraryMetadata incomplete = producerMetadata;
-    std::erase_if(incomplete.genericSpecializations, [](const auto& specialization) {
-        return specialization.templateKey.find("ClosedGenericContracts.Bucket`1") != std::string::npos;
-    });
+    std::erase_if(incomplete.genericSpecializations,
+                  [](const auto& specialization)
+                  {
+                      return specialization.templateKey.find("ClosedGenericContracts.Bucket`1") != std::string::npos;
+                  });
     error.clear();
     tests.expect(!codec.verifyCurrentCompiler(incomplete, error) &&
                      error.find("refers to closed generic type") != std::string::npos &&
@@ -960,13 +997,15 @@ namespace ClosedGenericProducerApi
 
     const auto consumer = root / "ClosedGenericConsumer";
     writeFile(consumer / "ClosedGenericConsumer.nsproj",
-        "<Project><PropertyGroup><Name>ClosedGenericConsumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + (genericOwner / "ClosedGenericOwner.lib").generic_string() +
-        "\" Metadata=\"" + (genericOwner / "ClosedGenericOwner.nsmeta").generic_string() + "\" />"
-        "<LibraryReference Include=\"" + (producer / "ClosedGenericProducer.lib").generic_string() +
-        "\" Metadata=\"" + (producer / "ClosedGenericProducer.nsmeta").generic_string() +
-        "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>ClosedGenericConsumer</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+              "<LibraryReference Include=\"" +
+                  (genericOwner / "ClosedGenericOwner.lib").generic_string() + "\" Metadata=\"" +
+                  (genericOwner / "ClosedGenericOwner.nsmeta").generic_string() +
+                  "\" />"
+                  "<LibraryReference Include=\"" +
+                  (producer / "ClosedGenericProducer.lib").generic_string() + "\" Metadata=\"" +
+                  (producer / "ClosedGenericProducer.nsmeta").generic_string() + "\" /></ItemGroup></Project>");
     writeFile(consumer / "Consumer.ns", R"NS(
 using ClosedGenericProducerApi;
 using ClosedGenericContracts;
@@ -991,8 +1030,8 @@ class Program
                  "source-free consumer materializes the producer's closed generic API (" + error + ")");
 
     const std::string executable = (consumer / "ClosedGenericConsumer.exe").string();
-    const std::array<std::string_view, 5> executableArgs = {
-        "-O0", "--emit-project-oop-exe", consumerProject, "-o", executable};
+    const std::array<std::string_view, 5> executableArgs = {"-O0", "--emit-project-oop-exe", consumerProject, "-o",
+                                                            executable};
     output.clear();
     error.clear();
     const bool emitted = runDriver(executableArgs, output, error) == ExitCode::Success;
@@ -1006,8 +1045,7 @@ class Program
     }
 }
 
-void testPrecompiledCallableKeepsNominalParameterIdentity(
-    TestContext& tests, const std::filesystem::path& root)
+void testPrecompiledCallableKeepsNominalParameterIdentity(TestContext& tests, const std::filesystem::path& root)
 {
     const auto dependency = root / "NominalExternalKeys";
     writeProject(dependency, "NominalExternalKeys", "StaticLibrary", R"NS(
@@ -1028,11 +1066,11 @@ namespace NativeSharp.Glfw
 
     const auto producer = root / "NominalProducer";
     writeFile(producer / "NominalProducer.nsproj",
-        "<Project><PropertyGroup><Name>NominalProducer</Name><OutputType>StaticLibrary</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + (dependency / "NominalExternalKeys.lib").generic_string() +
-        "\" Metadata=\"" + (dependency / "NominalExternalKeys.nsmeta").generic_string() +
-        "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>NominalProducer</Name><OutputType>StaticLibrary</OutputType>"
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+              "<LibraryReference Include=\"" +
+                  (dependency / "NominalExternalKeys.lib").generic_string() + "\" Metadata=\"" +
+                  (dependency / "NominalExternalKeys.nsmeta").generic_string() + "\" /></ItemGroup></Project>");
     writeFile(producer / "Api.ns", R"NS(
 public enum Keys
 {
@@ -1058,7 +1096,8 @@ public class GlfwKeyBridge
 }
 )NS");
 
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     tests.expect(emitProduct("--emit-project-oop-lib", producer / "NominalProducer.nsproj",
                              producer / "NominalProducer.lib", output, error) == ExitCode::Success,
                  "producer emits local and external Keys identities together (" + error + ")");
@@ -1068,23 +1107,31 @@ public class GlfwKeyBridge
     error.clear();
     const bool read = codec.read(producer / "NominalProducer.nsmeta", metadata, error);
     tests.expect(read, "nominal producer NSMETA can be decoded (" + error + ")");
-    if (!read) return;
-    const auto constructor = std::ranges::find_if(metadata.members, [](const LibraryMetadataMember& member) {
-        return member.declaringTypeKey == "type:NominalProducer::InputKeyEventArgs" &&
-               member.signatureKey == "InputKeyEventArgs(type:NominalProducer::Keys)";
-    });
+    if (!read)
+    {
+        return;
+    }
+    const auto constructor =
+        std::ranges::find_if(metadata.members,
+                             [](const LibraryMetadataMember& member)
+                             {
+                                 return member.declaringTypeKey == "type:NominalProducer::InputKeyEventArgs" &&
+                                        member.signatureKey == "InputKeyEventArgs(type:NominalProducer::Keys)";
+                             });
     tests.expect(constructor != metadata.members.end() && !constructor->mangledName.empty(),
                  "public constructor publishes the producer-local enum identity and a physical symbol");
 
     const auto consumer = root / "NominalConsumer";
     writeFile(consumer / "NominalConsumer.nsproj",
-        "<Project><PropertyGroup><Name>NominalConsumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + (dependency / "NominalExternalKeys.lib").generic_string() +
-        "\" Metadata=\"" + (dependency / "NominalExternalKeys.nsmeta").generic_string() + "\" />"
-        "<LibraryReference Include=\"" + (producer / "NominalProducer.lib").generic_string() +
-        "\" Metadata=\"" + (producer / "NominalProducer.nsmeta").generic_string() +
-        "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>NominalConsumer</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+              "<LibraryReference Include=\"" +
+                  (dependency / "NominalExternalKeys.lib").generic_string() + "\" Metadata=\"" +
+                  (dependency / "NominalExternalKeys.nsmeta").generic_string() +
+                  "\" />"
+                  "<LibraryReference Include=\"" +
+                  (producer / "NominalProducer.lib").generic_string() + "\" Metadata=\"" +
+                  (producer / "NominalProducer.nsmeta").generic_string() + "\" /></ItemGroup></Project>");
     writeFile(consumer / "Program.ns", R"NS(
 class Program
 {
@@ -1099,12 +1146,11 @@ class Program
 
     const std::string consumerProject = (consumer / "NominalConsumer.nsproj").string();
     const std::string executable = (consumer / "NominalConsumer.exe").string();
-    const std::array<std::string_view, 5> args = {
-        "-O0", "--emit-project-oop-exe", consumerProject, "-o", executable};
-    output.clear(); error.clear();
+    const std::array<std::string_view, 5> args = {"-O0", "--emit-project-oop-exe", consumerProject, "-o", executable};
+    output.clear();
+    error.clear();
     tests.expect(runDriver(args, output, error) == ExitCode::Success,
-                 "consumer binds the constructor to producer-local Keys instead of the imported enum (" +
-                     error + ")");
+                 "consumer binds the constructor to producer-local Keys instead of the imported enum (" + error + ")");
 }
 
 void testPrecompiledExternalTypeClosure(TestContext& tests, const std::filesystem::path& root)
@@ -1149,11 +1195,11 @@ namespace ExternalContracts
 
     const auto facade = root / "ExternalTypeFacade";
     writeFile(facade / "ExternalTypeFacade.nsproj",
-        "<Project><PropertyGroup><Name>ExternalTypeFacade</Name><OutputType>StaticLibrary</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + (provider / "ExternalTypeProvider.lib").generic_string() +
-        "\" Metadata=\"" + (provider / "ExternalTypeProvider.nsmeta").generic_string() +
-        "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>ExternalTypeFacade</Name><OutputType>StaticLibrary</OutputType>"
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+              "<LibraryReference Include=\"" +
+                  (provider / "ExternalTypeProvider.lib").generic_string() + "\" Metadata=\"" +
+                  (provider / "ExternalTypeProvider.nsmeta").generic_string() + "\" /></ItemGroup></Project>");
     writeFile(facade / "Facade.ns", R"NS(
 using ExternalContracts;
 
@@ -1200,48 +1246,61 @@ public struct ExternalConversions
 }
 )NS");
 
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     tests.expect(emitProduct("--emit-project-oop-lib", facade / "ExternalTypeFacade.nsproj",
                              facade / "ExternalTypeFacade.lib", output, error) == ExitCode::Success,
-                 "facade emits methods, events, and conversions containing provider-owned nominal types (" +
-                     error + ")");
+                 "facade emits methods, events, and conversions containing provider-owned nominal types (" + error +
+                     ")");
 
     LibraryMetadataCodec codec;
     LibraryMetadata metadata;
     error.clear();
     const bool read = codec.read(facade / "ExternalTypeFacade.nsmeta", metadata, error);
     tests.expect(read, "external facade NSMETA can be decoded (" + error + ")");
-    if (!read) return;
+    if (!read)
+    {
+        return;
+    }
     const auto eventHandlerDependencies = std::ranges::count_if(
-        metadata.externalTypeKeys, [](const std::string& typeKey) {
-        return typeKey.find("ExternalTypeProvider::ExternalContracts.EventHandler__g1__") != std::string::npos;
-    });
-    const auto mathDependencies = std::ranges::count_if(
-        metadata.externalTypeKeys, [](const std::string& typeKey) {
-        return typeKey == "type:ExternalTypeProvider::ExternalContracts.Mat4" ||
-               typeKey == "type:ExternalTypeProvider::ExternalContracts.Quat" ||
-               typeKey == "type:ExternalTypeProvider::ExternalContracts.Vec2" ||
-               typeKey == "type:ExternalTypeProvider::ExternalContracts.Vec3" ||
-               typeKey == "type:ExternalTypeProvider::ExternalContracts.Vec4";
-    });
+        metadata.externalTypeKeys,
+        [](const std::string& typeKey)
+        {
+            return typeKey.find("ExternalTypeProvider::ExternalContracts.EventHandler__g1__") != std::string::npos;
+        });
+    const auto mathDependencies =
+        std::ranges::count_if(metadata.externalTypeKeys,
+                              [](const std::string& typeKey)
+                              {
+                                  return typeKey == "type:ExternalTypeProvider::ExternalContracts.Mat4" ||
+                                         typeKey == "type:ExternalTypeProvider::ExternalContracts.Quat" ||
+                                         typeKey == "type:ExternalTypeProvider::ExternalContracts.Vec2" ||
+                                         typeKey == "type:ExternalTypeProvider::ExternalContracts.Vec3" ||
+                                         typeKey == "type:ExternalTypeProvider::ExternalContracts.Vec4";
+                              });
     tests.expect(eventHandlerDependencies == 7,
-        "all seven provider-owned EventHandler<T> specializations remain external nominal dependencies");
-    tests.expect(mathDependencies == 5,
-                 "Mat4, Quat, Vec2, Vec3, and Vec4 remain provider-owned nominal dependencies");
-    tests.expect(std::ranges::none_of(metadata.genericSpecializations, [](const auto& specialization) {
-        return specialization.templateKey.find("ExternalTypeProvider::ExternalContracts.EventHandler`1") !=
-            std::string::npos;
-    }), "facade does not republish closed delegate specializations already materialized by its provider");
+                 "all seven provider-owned EventHandler<T> specializations remain external nominal dependencies");
+    tests.expect(mathDependencies == 5, "Mat4, Quat, Vec2, Vec3, and Vec4 remain provider-owned nominal dependencies");
+    tests.expect(std::ranges::none_of(metadata.genericSpecializations,
+                                      [](const auto& specialization)
+                                      {
+                                          return specialization.templateKey.find(
+                                                     "ExternalTypeProvider::ExternalContracts.EventHandler`1") !=
+                                                 std::string::npos;
+                                      }),
+                 "facade does not republish closed delegate specializations already materialized by its provider");
 
     const auto consumer = root / "ExternalTypeConsumer";
     writeFile(consumer / "ExternalTypeConsumer.nsproj",
-        "<Project><PropertyGroup><Name>ExternalTypeConsumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + (provider / "ExternalTypeProvider.lib").generic_string() +
-        "\" Metadata=\"" + (provider / "ExternalTypeProvider.nsmeta").generic_string() + "\" />"
-        "<LibraryReference Include=\"" + (facade / "ExternalTypeFacade.lib").generic_string() +
-        "\" Metadata=\"" + (facade / "ExternalTypeFacade.nsmeta").generic_string() +
-        "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>ExternalTypeConsumer</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+              "<LibraryReference Include=\"" +
+                  (provider / "ExternalTypeProvider.lib").generic_string() + "\" Metadata=\"" +
+                  (provider / "ExternalTypeProvider.nsmeta").generic_string() +
+                  "\" />"
+                  "<LibraryReference Include=\"" +
+                  (facade / "ExternalTypeFacade.lib").generic_string() + "\" Metadata=\"" +
+                  (facade / "ExternalTypeFacade.nsmeta").generic_string() + "\" /></ItemGroup></Project>");
     writeFile(consumer / "Program.ns", R"NS(
 class Program
 {
@@ -1250,33 +1309,33 @@ class Program
 )NS");
     const std::string consumerProject = (consumer / "ExternalTypeConsumer.nsproj").string();
     const std::array<std::string_view, 2> hirArgs = {"--check-project-oop-hir", consumerProject};
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     tests.expect(runDriver(hirArgs, output, error) == ExitCode::Success,
-                  "combined LibraryReference set reconstructs qualified external event and conversion types (" +
-                      error + ")");
+                 "combined LibraryReference set reconstructs qualified external event and conversion types (" + error +
+                     ")");
 
     const auto incomplete = root / "ExternalTypeConsumerMissingProvider";
     writeFile(incomplete / "ExternalTypeConsumerMissingProvider.nsproj",
-        "<Project><PropertyGroup><Name>ExternalTypeConsumerMissingProvider</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + (facade / "ExternalTypeFacade.lib").generic_string() +
-        "\" Metadata=\"" + (facade / "ExternalTypeFacade.nsmeta").generic_string() +
-        "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>ExternalTypeConsumerMissingProvider</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+              "<LibraryReference Include=\"" +
+                  (facade / "ExternalTypeFacade.lib").generic_string() + "\" Metadata=\"" +
+                  (facade / "ExternalTypeFacade.nsmeta").generic_string() + "\" /></ItemGroup></Project>");
     writeFile(incomplete / "Program.ns", "class Program { public static int Main() { return 0; } }");
-    const std::string incompleteProject =
-        (incomplete / "ExternalTypeConsumerMissingProvider.nsproj").string();
+    const std::string incompleteProject = (incomplete / "ExternalTypeConsumerMissingProvider.nsproj").string();
     const std::array<std::string_view, 2> incompleteArgs = {"--check-project-oop-hir", incompleteProject};
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     tests.expect(runDriver(incompleteArgs, output, error) == ExitCode::CompilationError &&
                      error.find("binary closure for module 'ExternalTypeFacade'") != std::string::npos &&
                      error.find("cannot resolve dependency 'ExternalTypeProvider'") != std::string::npos &&
                      error.find("ExternalTypeProvider.lib + ExternalTypeProvider.nsmeta") != std::string::npos,
-                 "missing provider is rejected by the binary closure with its required artifacts named (" +
-                     error + ")");
+                 "missing provider is rejected by the binary closure with its required artifacts named (" + error +
+                     ")");
 }
 
-void testLibraryMaterializesCompletePublicClosedGenericSurface(
-    TestContext& tests, const std::filesystem::path& root)
+void testLibraryMaterializesCompletePublicClosedGenericSurface(TestContext& tests, const std::filesystem::path& root)
 {
     const auto producer = root / "ClosedGenericCallableProducer";
     writeProject(producer, "ClosedGenericCallableProducer", "StaticLibrary", R"NS(
@@ -1332,22 +1391,33 @@ public class PhysicsLists
     error.clear();
     const bool read = codec.read(producer / "ClosedGenericCallableProducer.nsmeta", metadata, error);
     tests.expect(read, "closed generic callable metadata can be decoded (" + error + ")");
-    if (!read) return;
-    const auto specializedType = std::ranges::find_if(metadata.types, [](const LibraryMetadataType& type) {
-        return type.fullyQualifiedName.find("ReferenceList__g1__IPhysicsObject__h") != std::string::npos;
-    });
+    if (!read)
+    {
+        return;
+    }
+    const auto specializedType = std::ranges::find_if(
+        metadata.types,
+        [](const LibraryMetadataType& type)
+        {
+            return type.fullyQualifiedName.find("ReferenceList__g1__IPhysicsObject__h") != std::string::npos;
+        });
     tests.expect(specializedType != metadata.types.end(),
                  "the producer publishes the closed ReferenceList<IPhysicsObject> nominal type");
-    if (specializedType == metadata.types.end()) return;
+    if (specializedType == metadata.types.end())
+    {
+        return;
+    }
 
     const std::string declaringTypeKey = "type:" + specializedType->identityKey;
-    const std::array<std::string_view, 4> publicSurfaceNames = {
-        "RemoveAt", "get_Count", "Kind", "Shift"};
+    const std::array<std::string_view, 4> publicSurfaceNames = {"RemoveAt", "get_Count", "Kind", "Shift"};
     for (const std::string_view name : publicSurfaceNames)
     {
-        const auto member = std::ranges::find_if(metadata.members, [&](const LibraryMetadataMember& candidate) {
-            return candidate.declaringTypeKey == declaringTypeKey && candidate.name == name;
-        });
+        const auto member =
+            std::ranges::find_if(metadata.members,
+                                 [&](const LibraryMetadataMember& candidate)
+                                 {
+                                     return candidate.declaringTypeKey == declaringTypeKey && candidate.name == name;
+                                 });
         tests.expect(member != metadata.members.end() && !member->mangledName.empty(),
                      "closed generic public/protected callable '" + std::string(name) +
                          "' has a physical identity without producer-side use");
@@ -1355,12 +1425,11 @@ public class PhysicsLists
 
     const auto consumer = root / "ClosedGenericCallableConsumer";
     writeFile(consumer / "ClosedGenericCallableConsumer.nsproj",
-        "<Project><PropertyGroup><Name>ClosedGenericCallableConsumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" +
-        (producer / "ClosedGenericCallableProducer.lib").generic_string() + "\" Metadata=\"" +
-        (producer / "ClosedGenericCallableProducer.nsmeta").generic_string() +
-        "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>ClosedGenericCallableConsumer</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+              "<LibraryReference Include=\"" +
+                  (producer / "ClosedGenericCallableProducer.lib").generic_string() + "\" Metadata=\"" +
+                  (producer / "ClosedGenericCallableProducer.nsmeta").generic_string() + "\" /></ItemGroup></Project>");
     writeFile(consumer / "Program.ns", R"NS(
 class Program
 {
@@ -1375,9 +1444,9 @@ class Program
 
     const std::string consumerProject = (consumer / "ClosedGenericCallableConsumer.nsproj").string();
     const std::string executable = (consumer / "ClosedGenericCallableConsumer.exe").string();
-    const std::array<std::string_view, 5> args = {
-        "-O0", "--emit-project-oop-exe", consumerProject, "-o", executable};
-    output.clear(); error.clear();
+    const std::array<std::string_view, 5> args = {"-O0", "--emit-project-oop-exe", consumerProject, "-o", executable};
+    output.clear();
+    error.clear();
     tests.expect(runDriver(args, output, error) == ExitCode::Success,
                  "consumer links uncalled producer methods from the closed generic public API (" + error + ")");
 }
@@ -1390,7 +1459,7 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
     std::string output;
     std::string error;
     tests.expect(emitMetadata(directory / "Integrity.nsproj", validPath, output, error) == ExitCode::Success,
-        "integrity fixture metadata emits successfully");
+                 "integrity fixture metadata emits successfully");
 
     LibraryMetadataCodec codec;
     LibraryMetadata metadata;
@@ -1406,28 +1475,39 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
         const auto historicalPath = directory / ("header-sample-" + std::to_string(sample) + ".nsmeta");
         const auto unlabelledPath = directory / ("content-sample-" + std::to_string(sample) + ".nsmeta");
         error.clear();
-        const bool wrote = codec.writeModel(historical, historicalPath, error) &&
-            codec.writeModel(unlabelled, unlabelledPath, error);
-        tests.expect(wrote,
-                     "metadata content sample writes (" + error + ")");
+        const bool wrote =
+            codec.writeModel(historical, historicalPath, error) && codec.writeModel(unlabelled, unlabelledPath, error);
+        tests.expect(wrote, "metadata content sample writes (" + error + ")");
         tests.expect(wrote && readBytes(historicalPath) == readBytes(unlabelledPath),
                      "identical content produces identical bytes");
-        tests.expect(wrote && nativesharp::tests::metadataSurvivesReservedBytes(
-                codec, historical, sample, historicalPath, error),
-            "metadata content survives varied reserved bytes (" + error + ")");
+        tests.expect(wrote && nativesharp::tests::metadataSurvivesReservedBytes(codec, historical, sample,
+                                                                                historicalPath, error),
+                     "metadata content survives varied reserved bytes (" + error + ")");
         LibraryMetadata decoded;
         error.clear();
         const bool read = wrote && codec.read(historicalPath, decoded, error);
         std::vector<std::string> expectedTypes;
         std::vector<std::string> decodedTypes;
-        for (const auto& type : historical.types) expectedTypes.push_back(type.identityKey);
-        for (const auto& type : decoded.types) decodedTypes.push_back(type.identityKey);
+        for (const auto& type : historical.types)
+        {
+            expectedTypes.push_back(type.identityKey);
+        }
+        for (const auto& type : decoded.types)
+        {
+            decodedTypes.push_back(type.identityKey);
+        }
         std::sort(expectedTypes.begin(), expectedTypes.end());
         std::sort(decodedTypes.begin(), decodedTypes.end());
         std::vector<std::string> expectedTemplates;
         std::vector<std::string> decodedTemplates;
-        for (const auto& entry : historical.genericTemplates) expectedTemplates.push_back(entry.canonicalKey);
-        for (const auto& entry : decoded.genericTemplates) decodedTemplates.push_back(entry.canonicalKey);
+        for (const auto& entry : historical.genericTemplates)
+        {
+            expectedTemplates.push_back(entry.canonicalKey);
+        }
+        for (const auto& entry : decoded.genericTemplates)
+        {
+            decodedTemplates.push_back(entry.canonicalKey);
+        }
         tests.expect(read && expectedTypes == decodedTypes && expectedTemplates == decodedTemplates &&
                          decoded.members.size() == historical.members.size() &&
                          decoded.namespaceFunctions.size() == historical.namespaceFunctions.size() &&
@@ -1444,18 +1524,22 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
     std::size_t goldenCount = 0;
     for (const auto& entry : std::filesystem::directory_iterator(goldenDirectory))
     {
-        if (entry.path().extension() != ".nsmeta") continue;
+        if (entry.path().extension() != ".nsmeta")
+        {
+            continue;
+        }
         ++goldenCount;
         LibraryMetadata golden;
         error.clear();
         const bool goldenRead = codec.read(entry.path(), golden, error);
-        const bool structural = error.find("metadata") != std::string::npos &&
+        const bool structural =
+            error.find("metadata") != std::string::npos &&
             (error.find("invalid") != std::string::npos || error.find("truncated") != std::string::npos) &&
             error.find("magic") == std::string::npos && error.find("version") == std::string::npos &&
             error.find("format") == std::string::npos;
-        tests.expect(!goldenRead && structural,
-                     "archived " + entry.path().filename().string() +
-                         " is refused for a malformed record, not for its label (" + error + ")");
+        tests.expect(!goldenRead && structural, "archived " + entry.path().filename().string() +
+                                                    " is refused for a malformed record, not for its label (" + error +
+                                                    ")");
     }
     tests.expect(goldenCount == 40, "all forty archived NSMETA files are still checked");
 
@@ -1483,7 +1567,7 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
     LibraryMetadata ignored;
     error.clear();
     tests.expect(!codec.read(corruptedPath, ignored, error) && error.find("checksum mismatch") != std::string::npos,
-        "single-byte payload corruption is detected before metadata is accepted");
+                 "single-byte payload corruption is detected before metadata is accepted");
 
     std::vector<std::uint8_t> firstReservedSample = readBytes(validPath);
     firstReservedSample[8] = 2;
@@ -1492,7 +1576,7 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
     writeBytes(firstSamplePath, firstReservedSample);
     error.clear();
     tests.expect(codec.read(firstSamplePath, ignored, error) && codec.verifyCurrentCompiler(ignored, error),
-        "metadata with varied reserved bytes is accepted when its payload is compatible");
+                 "metadata with varied reserved bytes is accepted when its payload is compatible");
 
     std::vector<std::uint8_t> secondReservedSample = readBytes(validPath);
     secondReservedSample[10] = 0xfeU;
@@ -1500,8 +1584,7 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
     const auto secondSamplePath = directory / "reserved-second.nsmeta";
     writeBytes(secondSamplePath, secondReservedSample);
     error.clear();
-    tests.expect(codec.read(secondSamplePath, ignored, error) &&
-                     codec.verifyCurrentCompiler(ignored, error),
+    tests.expect(codec.read(secondSamplePath, ignored, error) && codec.verifyCurrentCompiler(ignored, error),
                  "other reserved bytes are accepted when the payload remains compatible");
 
     std::vector<std::uint8_t> badMagic = readBytes(validPath);
@@ -1510,7 +1593,7 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
     writeBytes(magicPath, badMagic);
     error.clear();
     tests.expect(!codec.read(magicPath, ignored, error) && error.find("magic") != std::string::npos,
-        "wrong NSMETA magic is rejected explicitly");
+                 "wrong NSMETA magic is rejected explicitly");
 
     std::vector<std::uint8_t> badTerminator = readBytes(validPath);
     const auto terminatorPath = directory / "bad-signature-terminator.nsmeta";
@@ -1522,14 +1605,14 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
         writeBytes(terminatorPath, badTerminator);
     }
     tests.expect(hasTerminator && !codec.read(terminatorPath, ignored, error) &&
-            error.find("magic") != std::string::npos,
-        "a corrupted signature terminator is rejected even when reserved bytes are ignored");
+                     error.find("magic") != std::string::npos,
+                 "a corrupted signature terminator is rejected even when reserved bytes are ignored");
 
     const auto truncatedPath = directory / "truncated.nsmeta";
     writeBytes(truncatedPath, std::vector<std::uint8_t>(20, 0));
     error.clear();
     tests.expect(!codec.read(truncatedPath, ignored, error) && error.find("truncated") != std::string::npos,
-        "truncated fixed header is rejected safely");
+                 "truncated fixed header is rejected safely");
 
     LibraryMetadata incompatible = metadata;
     incompatible.producerVersion = "0.2.0-dev-old";
@@ -1537,17 +1620,17 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
     tests.expect(codec.verifyCurrentCompiler(incompatible, error),
                  "producer identity does not override compatible metadata contents");
     incompatible = metadata;
-    incompatible.producerVersion = std::string(nativesharp::kCompilerReleaseVersion) +
-        "+build.20000101T000000Z.0000000000000000";
+    incompatible.producerVersion =
+        std::string(nativesharp::kCompilerReleaseVersion) + "+build.20000101T000000Z.0000000000000000";
     error.clear();
     tests.expect(codec.verifyCurrentCompiler(incompatible, error),
                  "SemVer build metadata identifies the producer without breaking "
                  "release compatibility");
-    incompatible.producerVersion = std::string(nativesharp::kCompilerReleaseVersion) +
-        "-dev+build.20000101T000000Z.0000000000000000";
+    incompatible.producerVersion =
+        std::string(nativesharp::kCompilerReleaseVersion) + "-dev+build.20000101T000000Z.0000000000000000";
     error.clear();
     tests.expect(codec.verifyCurrentCompiler(incompatible, error),
-                  "a prerelease suffix does not block content-compatible metadata");
+                 "a prerelease suffix does not block content-compatible metadata");
     incompatible = metadata;
     incompatible.pointerSize = 4;
     error.clear();
@@ -1557,13 +1640,15 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
     incompatible = metadata;
     incompatible.delegateAbiVersion += 1;
     error.clear();
-    tests.expect(!codec.verifyCurrentCompiler(incompatible, error) && error.find("delegate ABI expected 1, found 2") != std::string::npos,
+    tests.expect(!codec.verifyCurrentCompiler(incompatible, error) &&
+                     error.find("delegate ABI expected 1, found 2") != std::string::npos,
                  "a different managed-delegate representation is rejected before "
                  "compilation or link");
     incompatible = metadata;
     incompatible.exceptionAbiVersion += 1;
     error.clear();
-    tests.expect(!codec.verifyCurrentCompiler(incompatible, error) && error.find("exception ABI expected 1, found 2") != std::string::npos,
+    tests.expect(!codec.verifyCurrentCompiler(incompatible, error) &&
+                     error.find("exception ABI expected 1, found 2") != std::string::npos,
                  "a different exception transport/RTTI contract is rejected "
                  "before compilation or link");
 
@@ -1629,7 +1714,9 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
                  "artifact checks");
     incompatible = metadata;
     if (!incompatible.dispatchTables.empty())
+    {
         incompatible.dispatchTables.front().slotCalleeNames.push_back("extra-callee");
+    }
     error.clear();
     tests.expect(!incompatible.dispatchTables.empty() && !codec.verifyCurrentCompiler(incompatible, error) &&
                      error.find("slot signatures") != std::string::npos && error.find("callees") != std::string::npos,
@@ -1641,7 +1728,10 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
     bool clearedSlotSignature = false;
     for (auto& dispatch : incompatible.dispatchTables)
     {
-        if (dispatch.slotSignatures.empty()) continue;
+        if (dispatch.slotSignatures.empty())
+        {
+            continue;
+        }
         dispatch.slotSignatures.front().clear();
         clearedSlotSignature = true;
         break;
@@ -1652,11 +1742,17 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
                  "DLL-P4 rejects a dispatch slot that cannot identify its semantic member");
 
     incompatible = metadata;
-    const auto overrideMember = std::ranges::find_if(incompatible.members, [](const auto& member) {
-        constexpr std::uint32_t kOverride = 1U << 4U;
-        return (member.flags & kOverride) != 0U && !member.mangledName.empty();
-    });
-    if (overrideMember != incompatible.members.end()) overrideMember->mangledName += "_wrong";
+    const auto overrideMember =
+        std::ranges::find_if(incompatible.members,
+                             [](const auto& member)
+                             {
+                                 constexpr std::uint32_t kOverride = 1U << 4U;
+                                 return (member.flags & kOverride) != 0U && !member.mangledName.empty();
+                             });
+    if (overrideMember != incompatible.members.end())
+    {
+        overrideMember->mangledName += "_wrong";
+    }
     error.clear();
     tests.expect(overrideMember != incompatible.members.end() && !codec.verifyCurrentCompiler(incompatible, error) &&
                      error.find("concrete virtual member") != std::string::npos &&
@@ -1664,11 +1760,15 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
                  "DLL-P4 rejects a concrete override whose NSMETA member and dispatch callee disagree");
 
     incompatible = metadata;
-    const auto virtualMember = std::ranges::find_if(incompatible.members, [](const auto& member) {
-        constexpr std::uint32_t kVirtual = 1U << 3U;
-        constexpr std::uint32_t kOverride = 1U << 4U;
-        return (member.flags & kVirtual) != 0U && (member.flags & kOverride) == 0U && !member.mangledName.empty();
-    });
+    const auto virtualMember = std::ranges::find_if(incompatible.members,
+                                                    [](const auto& member)
+                                                    {
+                                                        constexpr std::uint32_t kVirtual = 1U << 3U;
+                                                        constexpr std::uint32_t kOverride = 1U << 4U;
+                                                        return (member.flags & kVirtual) != 0U &&
+                                                               (member.flags & kOverride) == 0U &&
+                                                               !member.mangledName.empty();
+                                                    });
     if (virtualMember != incompatible.members.end())
     {
         constexpr std::uint32_t kAbstract = 1U << 5U;
@@ -1689,14 +1789,23 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
         {
             for (std::size_t slot = 0; slot < interface.implementationSignatures.size(); ++slot)
             {
-                if (interface.calleeNames[slot].empty()) continue;
+                if (interface.calleeNames[slot].empty())
+                {
+                    continue;
+                }
                 interface.implementationSignatures[slot] = "wrong-interface-implementation";
                 changedInterfaceImplementation = true;
                 break;
             }
-            if (changedInterfaceImplementation) break;
+            if (changedInterfaceImplementation)
+            {
+                break;
+            }
         }
-        if (changedInterfaceImplementation) break;
+        if (changedInterfaceImplementation)
+        {
+            break;
+        }
     }
     error.clear();
     tests.expect(changedInterfaceImplementation && !codec.verifyCurrentCompiler(incompatible, error) &&
@@ -1708,22 +1817,23 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
     error.clear();
     tests.expect(!inconsistentParallelTables.dispatchTables.empty() &&
                      codec.writeModel(inconsistentParallelTables, inconsistentPath, error),
-                 "P6 writes a checksum-valid negative NSMETA fixture with inconsistent parallel tables (" +
-                     error + ")");
+                 "P6 writes a checksum-valid negative NSMETA fixture with inconsistent parallel tables (" + error +
+                     ")");
     LibraryMetadata inconsistentDecoded;
     error.clear();
     const bool inconsistentRead = codec.read(inconsistentPath, inconsistentDecoded, error);
     tests.expect(inconsistentRead,
-                 "P6 checksum-valid inconsistent NSMETA passes byte-integrity and ABI fingerprint checks (" +
-                     error + ")");
+                 "P6 checksum-valid inconsistent NSMETA passes byte-integrity and ABI fingerprint checks (" + error +
+                     ")");
     error.clear();
     tests.expect(inconsistentRead && !codec.verifyCurrentCompiler(inconsistentDecoded, error) &&
                      error.find("slot signatures") != std::string::npos && error.find("callees") != std::string::npos,
                  "P6 rejects the decoded model for structural incoherence after checksum validation");
 
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     tests.expect(verifyMetadata(validPath, output, error) == ExitCode::Success &&
-            output.find("NativeSharp library metadata: valid") != std::string::npos &&
+                     output.find("NativeSharp library metadata: valid") != std::string::npos &&
                      output.find("format: NSMETA\n") != std::string::npos &&
                      output.find("native-abi: 1.0") != std::string::npos &&
                      output.find("runtime-abi: 1.2") != std::string::npos &&
@@ -1731,9 +1841,10 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
                      output.find("delegate-cell-size: 32") != std::string::npos,
                  "driver verification prints the complete frozen ABI contract, "
                  "not only its fingerprint");
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     tests.expect(verifyMetadata(corruptedPath, output, error) == ExitCode::CompilationError &&
-            error.find("checksum mismatch") != std::string::npos,
+                     error.find("checksum mismatch") != std::string::npos,
                  "driver verification command rejects corrupted metadata with a "
                  "useful diagnostic");
 }
@@ -1746,18 +1857,19 @@ void testScopeAndFailureBehavior(TestContext& tests, const std::filesystem::path
     std::string error;
     const auto metadataPath = executable / "App.nsmeta";
     tests.expect(emitMetadata(executable / "App.nsproj", metadataPath, output, error) == ExitCode::CompilationError,
-        "explicit .nsmeta emission rejects executable projects");
+                 "explicit .nsmeta emission rejects executable projects");
     tests.expect(!std::filesystem::exists(metadataPath),
-        "failed explicit metadata emission leaves no partial destination");
+                 "failed explicit metadata emission leaves no partial destination");
 
     const auto invalid = root / "Invalid";
     writeProject(invalid, "Bad", "StaticLibrary", "public class Bad { public int F() { return Missing; } }");
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     const auto invalidMetadata = invalid / "Bad.nsmeta";
     tests.expect(emitMetadata(invalid / "Bad.nsproj", invalidMetadata, output, error) == ExitCode::CompilationError,
-        "metadata emission preserves normal semantic compilation failures");
+                 "metadata emission preserves normal semantic compilation failures");
     tests.expect(!std::filesystem::exists(invalidMetadata),
-        "semantic failure cannot leave a stale or partial .nsmeta artifact");
+                 "semantic failure cannot leave a stale or partial .nsmeta artifact");
 }
 
 void testInterfaceContractsUseDeclaringTypeKind(TestContext& tests, const std::filesystem::path& root)
@@ -1795,7 +1907,8 @@ namespace Contracts.Api
     std::string error;
     tests.expect(emitProduct("--emit-project-oop-lib", project, library, output, error) == ExitCode::Success,
                  "interface contract producer emits a static library (" + error + ")");
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     tests.expect(emitMetadata(project, metadataPath, output, error) == ExitCode::Success,
                  "interface contract producer emits NSMETA (" + error + ")");
 
@@ -1807,7 +1920,10 @@ namespace Contracts.Api
     const LibraryMetadataType* interfaceType = findType(metadata, "::Contracts.Api.IIndexed");
     tests.expect(interfaceType != nullptr && interfaceType->kind == LibraryMetadataTypeKind::Interface,
                  "interface declaring kind is preserved independently of member flags");
-    if (!read || interfaceType == nullptr) return;
+    if (!read || interfaceType == nullptr)
+    {
+        return;
+    }
 
     constexpr std::uint32_t kVirtual = 1U << 3U;
     constexpr std::uint32_t kAbstract = 1U << 5U;
@@ -1815,21 +1931,24 @@ namespace Contracts.Api
     std::size_t rewrittenMembers = 0;
     for (LibraryMetadataMember& member : metadata.members)
     {
-        if (member.declaringTypeKey != declaringTypeKey) continue;
+        if (member.declaringTypeKey != declaringTypeKey)
+        {
+            continue;
+        }
         member.flags = (member.flags & ~kAbstract) | kVirtual;
         ++rewrittenMembers;
     }
-    tests.expect(rewrittenMembers == 4,
-                 "method, property getter, and indexer accessors are present in the fixture");
+    tests.expect(rewrittenMembers == 4, "method, property getter, and indexer accessors are present in the fixture");
 
     const auto rewrittenMetadata = directory / "InterfaceContractsWithoutAbstract.nsmeta";
     error.clear();
     tests.expect(codec.writeModel(metadata, rewrittenMetadata, error),
                  "checksum-valid interface metadata without abstract member flags is written (" + error + ")");
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     tests.expect(verifyArtifacts(rewrittenMetadata, library, {}, output, error) == ExitCode::Success,
-                 "public interface methods, properties, and indexers materialize from declaring type kind (" +
-                     error + ")");
+                 "public interface methods, properties, and indexers materialize from declaring type kind (" + error +
+                     ")");
 }
 
 void testPublicFieldInsideInternalTypeIsNotRequired(TestContext& tests, const std::filesystem::path& root)
@@ -1853,7 +1972,8 @@ namespace HiddenSurface
     std::string error;
     tests.expect(emitProduct("--emit-project-oop-lib", project, library, output, error) == ExitCode::Success,
                  "internal producer emits its static library (" + error + ")");
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     tests.expect(emitMetadata(project, metadataPath, output, error) == ExitCode::Success,
                  "internal producer emits NSMETA (" + error + ")");
 
@@ -1863,16 +1983,18 @@ namespace HiddenSurface
     const bool read = codec.read(metadataPath, metadata, error);
     tests.expect(read, "internal producer NSMETA can be decoded (" + error + ")");
     const LibraryMetadataType* hiddenType = findType(metadata, "::HiddenSurface.VertexSkinData");
-    tests.expect(read && hiddenType == nullptr,
-                 "internal containers are omitted from the public NSMETA type surface");
-    const bool publishesHiddenField = std::ranges::any_of(metadata.members, [](const LibraryMetadataMember& member) {
-        return member.name == "Rigid" &&
-            member.declaringTypeKey.ends_with("::HiddenSurface.VertexSkinData");
-    });
+    tests.expect(read && hiddenType == nullptr, "internal containers are omitted from the public NSMETA type surface");
+    const bool publishesHiddenField = std::ranges::any_of(
+        metadata.members,
+        [](const LibraryMetadataMember& member)
+        {
+            return member.name == "Rigid" && member.declaringTypeKey.ends_with("::HiddenSurface.VertexSkinData");
+        });
     tests.expect(read && !publishesHiddenField,
                  "public fields of an internal container are omitted from public NSMETA");
 
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     tests.expect(verifyArtifacts(metadataPath, library, {}, output, error) == ExitCode::Success,
                  "artifact verification does not require public members of an internal container (" + error + ")");
 }
@@ -1911,9 +2033,10 @@ namespace HiddenMemberSurface
     const bool read = codec.read(metadataPath, metadata, error);
     tests.expect(read, "private static field NSMETA can be decoded (" + error + ")");
     const bool publishesPrivateField = std::ranges::any_of(
-        metadata.members, [](const LibraryMetadataMember& member) {
-            return member.name == "callback" &&
-                member.declaringTypeKey.ends_with("::HiddenMemberSurface.Api");
+        metadata.members,
+        [](const LibraryMetadataMember& member)
+        {
+            return member.name == "callback" && member.declaringTypeKey.ends_with("::HiddenMemberSurface.Api");
         });
     tests.expect(read && !publishesPrivateField,
                  "private static implementation fields are omitted from public NSMETA members");
@@ -1921,14 +2044,16 @@ namespace HiddenMemberSurface
     tests.expect(read && hiddenDelegate == nullptr,
                  "a type referenced only by a private static field is not promoted into public NSMETA");
     const bool publishesPublicMethod = std::ranges::any_of(
-        metadata.members, [](const LibraryMetadataMember& member) {
-            return member.name == "Set" &&
-                member.declaringTypeKey.ends_with("::HiddenMemberSurface.Api");
+        metadata.members,
+        [](const LibraryMetadataMember& member)
+        {
+            return member.name == "Set" && member.declaringTypeKey.ends_with("::HiddenMemberSurface.Api");
         });
     tests.expect(read && publishesPublicMethod,
                  "filtering private fields preserves public members of the same container");
 
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     tests.expect(verifyArtifacts(metadataPath, library, runtime, output, error) == ExitCode::Success,
                  "artifacts verify without private static implementation members (" + error + ")");
 }
@@ -1962,10 +2087,10 @@ namespace PublicInterfaceSurface
     std::string error;
     tests.expect(emitProduct("--emit-project-oop-dll", project, runtime, output, error) == ExitCode::Success,
                  "DLL with a public interface in parameter and return positions is emitted (" + error + ")");
-    output.clear(); error.clear();
+    output.clear();
+    error.clear();
     tests.expect(verifyArtifacts(metadata, library, runtime, output, error) == ExitCode::Success,
-                 "NSMETA publication and the DLL export table agree for public interface signatures (" +
-                     error + ")");
+                 "NSMETA publication and the DLL export table agree for public interface signatures (" + error + ")");
 }
 
 void testPublicReferenceArraysMatchDllExports(TestContext& tests, const std::filesystem::path& root)
@@ -2011,17 +2136,14 @@ namespace PublicReferenceArraySurface
     std::string output;
     std::string error;
     tests.expect(emitProduct("--emit-project-oop-dll", project, runtime, output, error) == ExitCode::Success,
-                 "DLL with public class and interface arrays in methods and properties is emitted (" +
-                     error + ")");
-    output.clear(); error.clear();
+                 "DLL with public class and interface arrays in methods and properties is emitted (" + error + ")");
+    output.clear();
+    error.clear();
     tests.expect(verifyArtifacts(metadata, library, runtime, output, error) == ExitCode::Success,
-                 "NSMETA publication and DLL exports agree for arrays of public reference types (" +
-                     error + ")");
+                 "NSMETA publication and DLL exports agree for arrays of public reference types (" + error + ")");
 }
 
-void testDelegateAggregateSignaturesPublishCompleteDllContract(
-    TestContext& tests,
-    const std::filesystem::path& root)
+void testDelegateAggregateSignaturesPublishCompleteDllContract(TestContext& tests, const std::filesystem::path& root)
 {
     const auto producer = root / "DelegateAggregateProducer";
     writeProject(producer, "DelegateAggregateProducer", "SharedLibrary", R"NS(
@@ -2105,8 +2227,8 @@ namespace DelegateAggregateContracts
     std::string error;
     const std::string producerProject = project.string();
     const std::string producerRuntime = runtime.string();
-    const std::array<std::string_view, 5> producerArgs = {
-        "-O0", "--emit-project-oop-dll", producerProject, "-o", producerRuntime};
+    const std::array<std::string_view, 5> producerArgs = {"-O0", "--emit-project-oop-dll", producerProject, "-o",
+                                                          producerRuntime};
     tests.expect(runDriver(producerArgs, output, error) == ExitCode::Success,
                  "delegate-aggregate producer emits DLL/LIB/NSMETA (" + error + ")");
 
@@ -2115,41 +2237,35 @@ namespace DelegateAggregateContracts
     error.clear();
     const bool read = codec.read(metadataPath, metadata, error);
     tests.expect(read, "delegate-aggregate NSMETA decodes (" + error + ")");
-    const LibraryMetadataType* callbackA =
-        findType(metadata, "::DelegateAggregateContracts.CallbackA");
-    const LibraryMetadataType* callbackB =
-        findType(metadata, "::DelegateAggregateContracts.CallbackB");
-    const LibraryMetadataType* configuration =
-        findType(metadata, "::DelegateAggregateContracts.Configuration");
-    const LibraryMetadataType* callbackPayload =
-        findType(metadata, "::DelegateAggregateContracts.CallbackPayload");
+    const LibraryMetadataType* callbackA = findType(metadata, "::DelegateAggregateContracts.CallbackA");
+    const LibraryMetadataType* callbackB = findType(metadata, "::DelegateAggregateContracts.CallbackB");
+    const LibraryMetadataType* configuration = findType(metadata, "::DelegateAggregateContracts.Configuration");
+    const LibraryMetadataType* callbackPayload = findType(metadata, "::DelegateAggregateContracts.CallbackPayload");
     tests.expect(read && callbackA != nullptr && callbackB != nullptr &&
                      callbackA->kind == LibraryMetadataTypeKind::Delegate &&
-                     callbackB->kind == LibraryMetadataTypeKind::Delegate &&
-                     callbackA->delegateFlags == 1U && callbackB->delegateFlags == 1U,
+                     callbackB->kind == LibraryMetadataTypeKind::Delegate && callbackA->delegateFlags == 1U &&
+                     callbackB->delegateFlags == 1U,
                  "NSMETA preserves both extern C delegate identities and calling conventions");
-    tests.expect(read && configuration != nullptr &&
-                     configuration->kind == LibraryMetadataTypeKind::Struct &&
+    tests.expect(read && configuration != nullptr && configuration->kind == LibraryMetadataTypeKind::Struct &&
                      configuration->fields.size() == 3U &&
-                     configuration->fields[0].typeKey.ends_with(
-                         "::DelegateAggregateContracts.CallbackA") &&
-                     configuration->fields[1].typeKey.ends_with(
-                         "::DelegateAggregateContracts.CallbackB"),
+                     configuration->fields[0].typeKey.ends_with("::DelegateAggregateContracts.CallbackA") &&
+                     configuration->fields[1].typeKey.ends_with("::DelegateAggregateContracts.CallbackB"),
                  "NSMETA preserves delegate fields in the public struct layout");
-    tests.expect(read && callbackPayload != nullptr &&
-                     callbackPayload->kind == LibraryMetadataTypeKind::Struct,
+    tests.expect(read && callbackPayload != nullptr && callbackPayload->kind == LibraryMetadataTypeKind::Struct,
                  "delegate signature closure publishes its non-root payload type");
     const std::array<std::string_view, 8> expectedMethods = {
-        "AcceptDelegate", "AcceptStructPointer", "ReturnStruct", "ReturnStructPointer", "Create",
-        "AcceptRecursive", "ReturnRecursive", "AcceptPayload"};
+        "AcceptDelegate", "AcceptStructPointer", "ReturnStruct",    "ReturnStructPointer",
+        "Create",         "AcceptRecursive",     "ReturnRecursive", "AcceptPayload"};
     for (const std::string_view name : expectedMethods)
     {
-        tests.expect(std::ranges::any_of(metadata.members, [&](const LibraryMetadataMember& member) {
-                         return member.name == name &&
-                             member.declaringTypeKey.ends_with(
-                                 "::DelegateAggregateContracts.Api") &&
-                             !member.mangledName.empty();
-                     }),
+        tests.expect(std::ranges::any_of(metadata.members,
+                                         [&](const LibraryMetadataMember& member)
+                                         {
+                                             return member.name == name &&
+                                                    member.declaringTypeKey.ends_with(
+                                                        "::DelegateAggregateContracts.Api") &&
+                                                    !member.mangledName.empty();
+                                         }),
                      "NSMETA publishes delegate-reachable method '" + std::string(name) + "'");
     }
 
@@ -2160,12 +2276,12 @@ namespace DelegateAggregateContracts
 
     const auto consumer = root / "DelegateAggregateConsumer";
     writeFile(consumer / "DelegateAggregateConsumer.nsproj",
-        "<Project><PropertyGroup><Name>DelegateAggregateConsumer</Name>"
-        "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-        "<Compile Include=\"**/*.ns\" />"
-        "<LibraryReference Include=\"" + library.generic_string() + "\" Metadata=\"" +
-        metadataPath.generic_string() + "\" Runtime=\"" + runtime.generic_string() +
-        "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>DelegateAggregateConsumer</Name>"
+              "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+              "<Compile Include=\"**/*.ns\" />"
+              "<LibraryReference Include=\"" +
+                  library.generic_string() + "\" Metadata=\"" + metadataPath.generic_string() + "\" Runtime=\"" +
+                  runtime.generic_string() + "\" /></ItemGroup></Project>");
     writeFile(consumer / "Program.ns", R"NS(
 using DelegateAggregateContracts;
 
@@ -2201,25 +2317,22 @@ class Program
 }
 )NS");
 
-    const std::string consumerProject =
-        (consumer / "DelegateAggregateConsumer.nsproj").string();
+    const std::string consumerProject = (consumer / "DelegateAggregateConsumer.nsproj").string();
     const std::string executable = (consumer / "DelegateAggregateConsumer.exe").string();
-    const std::array<std::string_view, 5> consumerArgs = {
-        "-O0", "--emit-project-oop-exe", consumerProject, "-o", executable};
+    const std::array<std::string_view, 5> consumerArgs = {"-O0", "--emit-project-oop-exe", consumerProject, "-o",
+                                                          executable};
     output.clear();
     error.clear();
     tests.expect(runDriver(consumerArgs, output, error) == ExitCode::Success,
-                 "source-free LibraryReference consumer compiles every delegate-reachable method (" +
-                     error + ")");
+                 "source-free LibraryReference consumer compiles every delegate-reachable method (" + error + ")");
 }
-void testPrecompiledStoreGenericKeepsModuleQualifier(
-    TestContext& tests,
-    const std::filesystem::path& root)
+
+void testPrecompiledStoreGenericKeepsModuleQualifier(TestContext& tests, const std::filesystem::path& root)
 {
     const auto store = root / "ModuleQualifiedStore";
     writeFile(store / "ModuleQualifiedStore.nsproj",
-        "<Project><PropertyGroup><Name>ModuleQualifiedStore</Name><OutputType>StaticLibrary</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>ModuleQualifiedStore</Name><OutputType>StaticLibrary</OutputType>"
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(store / "Store.ns", R"NS(
 namespace NativeSharp.Core
 {
@@ -2237,10 +2350,10 @@ namespace NativeSharp.Core
 
     const auto producer = root / "ModuleQualifiedProducer";
     writeFile(producer / "ModuleQualifiedProducer.nsproj",
-        "<Project><PropertyGroup><Name>ModuleQualifiedProducer</Name><OutputType>StaticLibrary</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-        "<ProjectReference Include=\"" + (store / "ModuleQualifiedStore.nsproj").generic_string() +
-        "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>ModuleQualifiedProducer</Name><OutputType>StaticLibrary</OutputType>"
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+              "<ProjectReference Include=\"" +
+                  (store / "ModuleQualifiedStore.nsproj").generic_string() + "\" /></ItemGroup></Project>");
     writeFile(producer / "Producer.ns", R"NS(
 namespace Foundation.Binary
 {
@@ -2263,11 +2376,10 @@ namespace Foundation.Binary
     std::string error;
     const std::string producerProject = (producer / "ModuleQualifiedProducer.nsproj").string();
     const std::string producerLibrary = (producer / "ModuleQualifiedProducer.lib").string();
-    const std::array<std::string_view, 5> producerArgs = {
-        "-O0", "--emit-project-oop-lib", producerProject, "-o", producerLibrary};
+    const std::array<std::string_view, 5> producerArgs = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                          producerLibrary};
     tests.expect(runDriver(producerArgs, output, error) == ExitCode::Success,
-        "producer emits O0 metadata whose public surface uses two store-owned generic types (" +
-            error + ")");
+                 "producer emits O0 metadata whose public surface uses two store-owned generic types (" + error + ")");
 
     LibraryMetadataCodec codec;
     LibraryMetadata metadata;
@@ -2275,46 +2387,43 @@ namespace Foundation.Binary
     const bool read = codec.read(producer / "ModuleQualifiedProducer.nsmeta", metadata, error);
     tests.expect(read, "producer metadata with store-owned generic types can be decoded (" + error + ")");
     const bool keepsStoreTemplateIdentity = std::ranges::any_of(
-        metadata.genericSpecializations, [](const auto& specialization) {
-            return specialization.templateKey ==
-                       "ModuleQualifiedStore::NativeSharp.Core.ReadOnlySpan`1" ||
-                   specialization.templateKey ==
-                       "ModuleQualifiedStore::NativeSharp.Core.Span`1";
+        metadata.genericSpecializations,
+        [](const auto& specialization)
+        {
+            return specialization.templateKey == "ModuleQualifiedStore::NativeSharp.Core.ReadOnlySpan`1" ||
+                   specialization.templateKey == "ModuleQualifiedStore::NativeSharp.Core.Span`1";
         });
     tests.expect(read && keepsStoreTemplateIdentity,
-        "NSMETA keeps the canonical store module on closed generic template identities");
+                 "NSMETA keeps the canonical store module on closed generic template identities");
 
     const auto consumer = root / "ModuleQualifiedConsumer";
     writeFile(consumer / "ModuleQualifiedConsumer.nsproj",
-        "<Project><PropertyGroup><Name>ModuleQualifiedConsumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" />"
-        "<ProjectReference Include=\"" + (store / "ModuleQualifiedStore.nsproj").generic_string() +
-        "\" />"
-        "<LibraryReference Include=\"" + (producer / "ModuleQualifiedProducer.lib").generic_string() +
-        "\" Metadata=\"" + (producer / "ModuleQualifiedProducer.nsmeta").generic_string() +
-        "\" /></ItemGroup></Project>");
-    writeFile(consumer / "Program.ns",
-        "class Program { public static int Main() { return 0; } }");
+              "<Project><PropertyGroup><Name>ModuleQualifiedConsumer</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" />"
+              "<ProjectReference Include=\"" +
+                  (store / "ModuleQualifiedStore.nsproj").generic_string() +
+                  "\" />"
+                  "<LibraryReference Include=\"" +
+                  (producer / "ModuleQualifiedProducer.lib").generic_string() + "\" Metadata=\"" +
+                  (producer / "ModuleQualifiedProducer.nsmeta").generic_string() + "\" /></ItemGroup></Project>");
+    writeFile(consumer / "Program.ns", "class Program { public static int Main() { return 0; } }");
 
     const std::string consumerProject = (consumer / "ModuleQualifiedConsumer.nsproj").string();
-    const std::array<std::string_view, 2> consumerArgs = {
-        "--check-project-oop-hir", consumerProject};
+    const std::array<std::string_view, 2> consumerArgs = {"--check-project-oop-hir", consumerProject};
     output.clear();
     error.clear();
     tests.expect(runDriver(consumerArgs, output, error) == ExitCode::Success,
-        "LibraryReference public source resolves store generics by their NSMETA module identity (" +
-            error + ")");
+                 "LibraryReference public source resolves store generics by their NSMETA module identity (" + error +
+                     ")");
 }
 
-void testTypedParameterPackRoundTrip(
-    TestContext& tests,
-    const std::filesystem::path& root)
+void testTypedParameterPackRoundTrip(TestContext& tests, const std::filesystem::path& root)
 {
     const auto producer = root / "TypedParameterPackProducer";
     writeFile(producer / "TypedParameterPackProducer.nsproj",
-        "<Project><PropertyGroup><Name>TypedParameterPackProducer</Name>"
-        "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>TypedParameterPackProducer</Name>"
+              "<OutputType>StaticLibrary</OutputType></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(producer / "Api.ns", R"NS(
 namespace TypedPacks
 {
@@ -2343,29 +2452,25 @@ namespace TypedPacks
 
     std::string output;
     std::string error;
-    const std::string producerProject =
-        (producer / "TypedParameterPackProducer.nsproj").string();
-    const std::string producerLibrary =
-        (producer / "TypedParameterPackProducer.lib").string();
-    const std::array<std::string_view, 5> producerArgs = {
-        "-O0", "--emit-project-oop-lib", producerProject, "-o", producerLibrary};
+    const std::string producerProject = (producer / "TypedParameterPackProducer.nsproj").string();
+    const std::string producerLibrary = (producer / "TypedParameterPackProducer.lib").string();
+    const std::array<std::string_view, 5> producerArgs = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                          producerLibrary};
     tests.expect(runDriver(producerArgs, output, error) == ExitCode::Success,
-        "producer emits an O0 library with a typed parameter pack (" + error + ")");
+                 "producer emits an O0 library with a typed parameter pack (" + error + ")");
 
     LibraryMetadataCodec codec;
     LibraryMetadata metadata;
     error.clear();
-    const bool read = codec.read(
-        producer / "TypedParameterPackProducer.nsmeta", metadata, error);
-    const auto member = std::ranges::find_if(
-        metadata.members, [](const LibraryMetadataMember& candidate) {
-            return candidate.name == "Sum";
-        });
-    tests.expect(read &&
-                     member != metadata.members.end() && member->parameters.size() == 1U &&
+    const bool read = codec.read(producer / "TypedParameterPackProducer.nsmeta", metadata, error);
+    const auto member = std::ranges::find_if(metadata.members,
+                                             [](const LibraryMetadataMember& candidate)
+                                             {
+                                                 return candidate.name == "Sum";
+                                             });
+    tests.expect(read && member != metadata.members.end() && member->parameters.size() == 1U &&
                      member->parameters.front().isParameterPack,
-        "NSMETA preserves params on the public signature (" +
-            error + ")");
+                 "NSMETA preserves params on the public signature (" + error + ")");
 
     // Vary the reserved bytes and verify the decoded parameter-pack contract, rather than
     // comparing two files whose headers were never changed.
@@ -2373,25 +2478,26 @@ namespace TypedPacks
     error.clear();
     const auto relabelledPath = producer / "TypedParameterPackProducer-sample-23.nsmeta";
     LibraryMetadata relabelled;
-    const bool relabelledRead = nativesharp::tests::metadataSurvivesReservedBytes(
-            codec, downlevel, 23U, relabelledPath, error) &&
+    const bool relabelledRead =
+        nativesharp::tests::metadataSurvivesReservedBytes(codec, downlevel, 23U, relabelledPath, error) &&
         codec.read(relabelledPath, relabelled, error);
-    const auto relabelledMember = std::ranges::find_if(
-        relabelled.members, [](const LibraryMetadataMember& candidate) {
-            return candidate.name == "Sum";
-        });
+    const auto relabelledMember = std::ranges::find_if(relabelled.members,
+                                                       [](const LibraryMetadataMember& candidate)
+                                                       {
+                                                           return candidate.name == "Sum";
+                                                       });
     tests.expect(relabelledRead && relabelledMember != relabelled.members.end() &&
-            relabelledMember->parameters.size() == 1U && relabelledMember->parameters.front().isParameterPack,
-        "varied reserved header bytes preserve the typed parameter-pack contract (" + error + ")");
+                     relabelledMember->parameters.size() == 1U && relabelledMember->parameters.front().isParameterPack,
+                 "varied reserved header bytes preserve the typed parameter-pack contract (" + error + ")");
 
     const auto consumer = root / "TypedParameterPackConsumer";
     writeFile(consumer / "TypedParameterPackConsumer.nsproj",
-        "<Project><PropertyGroup><Name>TypedParameterPackConsumer</Name>"
-        "</PropertyGroup><ItemGroup>"
-        "<Compile Include=\"**/*.ns\" />"
-        "<LibraryReference Include=\"" + producerLibrary + "\" Metadata=\"" +
-        (producer / "TypedParameterPackProducer.nsmeta").generic_string() +
-        "\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>TypedParameterPackConsumer</Name>"
+              "</PropertyGroup><ItemGroup>"
+              "<Compile Include=\"**/*.ns\" />"
+              "<LibraryReference Include=\"" +
+                  producerLibrary + "\" Metadata=\"" +
+                  (producer / "TypedParameterPackProducer.nsmeta").generic_string() + "\" /></ItemGroup></Project>");
     writeFile(consumer / "Program.ns", R"NS(
 using TypedPacks;
 class Program
@@ -2403,16 +2509,14 @@ class Program
 }
 )NS");
 
-    const std::string consumerProject =
-        (consumer / "TypedParameterPackConsumer.nsproj").string();
-    const std::array<std::string_view, 2> consumerArgs = {
-        "--check-project-oop-hir", consumerProject};
+    const std::string consumerProject = (consumer / "TypedParameterPackConsumer.nsproj").string();
+    const std::array<std::string_view, 2> consumerArgs = {"--check-project-oop-hir", consumerProject};
     output.clear();
     error.clear();
     tests.expect(runDriver(consumerArgs, output, error) == ExitCode::Success,
-        "LibraryReference rehydrates params and accepts an expanded typed pack (" + error + ")");
+                 "LibraryReference rehydrates params and accepts an expanded typed pack (" + error + ")");
 }
-}
+} // namespace
 
 int main()
 {

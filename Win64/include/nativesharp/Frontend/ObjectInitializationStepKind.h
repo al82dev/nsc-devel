@@ -37,4 +37,4 @@ enum class ObjectInitializationStepKind
     InvokeConstructor,
     ReturnReference
 };
-}
+} // namespace nativesharp::frontend

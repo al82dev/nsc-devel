@@ -39,4 +39,4 @@ struct ClassObjectLayout final
     std::uint64_t referenceAlignment = 1;
     std::vector<ObjectFieldLayout> fields;
 };
-}
+} // namespace nativesharp::frontend

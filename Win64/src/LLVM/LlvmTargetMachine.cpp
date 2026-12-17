@@ -43,34 +43,25 @@ llvm_api::LLVMCodeGenOptLevel codeGenerationLevel(LlvmOptimizationLevel level)
 {
     switch (level)
     {
-        case LlvmOptimizationLevel::O0:
-            return llvm_api::LLVMCodeGenLevelNone;
-        case LlvmOptimizationLevel::O1:
-            return llvm_api::LLVMCodeGenLevelLess;
-        case LlvmOptimizationLevel::O2:
-            return llvm_api::LLVMCodeGenLevelDefault;
-        case LlvmOptimizationLevel::O3:
-            return llvm_api::LLVMCodeGenLevelAggressive;
+    case LlvmOptimizationLevel::O0:
+        return llvm_api::LLVMCodeGenLevelNone;
+    case LlvmOptimizationLevel::O1:
+        return llvm_api::LLVMCodeGenLevelLess;
+    case LlvmOptimizationLevel::O2:
+        return llvm_api::LLVMCodeGenLevelDefault;
+    case LlvmOptimizationLevel::O3:
+        return llvm_api::LLVMCodeGenLevelAggressive;
     }
     return llvm_api::LLVMCodeGenLevelNone;
 }
-}
+} // namespace
 
-LlvmTargetMachine::LlvmTargetMachine(
-    void* targetMachine,
-    std::string triple,
-    std::string dataLayout,
-    std::string cpuName,
-    std::string featureString,
-    bool usedCpuFeatureFallback,
-    LlvmOptimizationLevel optimizationLevel) noexcept
-    : targetMachine_(targetMachine),
-      triple_(std::move(triple)),
-      dataLayout_(std::move(dataLayout)),
-      cpuName_(std::move(cpuName)),
-      featureString_(std::move(featureString)),
-      usedCpuFeatureFallback_(usedCpuFeatureFallback),
-      optimizationLevel_(optimizationLevel)
+LlvmTargetMachine::LlvmTargetMachine(void* targetMachine, std::string triple, std::string dataLayout,
+                                     std::string cpuName, std::string featureString, bool usedCpuFeatureFallback,
+                                     LlvmOptimizationLevel optimizationLevel) noexcept
+    : targetMachine_(targetMachine), triple_(std::move(triple)), dataLayout_(std::move(dataLayout)),
+      cpuName_(std::move(cpuName)), featureString_(std::move(featureString)),
+      usedCpuFeatureFallback_(usedCpuFeatureFallback), optimizationLevel_(optimizationLevel)
 {
 }
 
@@ -78,8 +69,7 @@ LlvmTargetMachine::~LlvmTargetMachine()
 {
     if (targetMachine_ != nullptr)
     {
-        llvm_api::LLVMDisposeTargetMachine(
-            static_cast<llvm_api::LLVMTargetMachineRef>(targetMachine_));
+        llvm_api::LLVMDisposeTargetMachine(static_cast<llvm_api::LLVMTargetMachineRef>(targetMachine_));
     }
 }
 
@@ -88,23 +78,22 @@ std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindowsX64(std::stri
     return createWindowsX64(LlvmOptimizationLevel::O0, error);
 }
 
-std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindowsX64(
-    LlvmOptimizationLevel level,
-    std::string& error)
+std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindowsX64(LlvmOptimizationLevel level, std::string& error)
 {
     // EN: T19-036. The CPU level the compilation selected (CpuLevel); the base target when none.
     // ES: T19-036. El nivel de CPU que eligio la compilacion (CpuLevel); el destino base si no hay.
     const target::CpuFeatureLevel selected = target::selectedWindowsX64CpuFeatureLevel();
     if (selected != target::CpuFeatureLevel::Baseline)
+    {
         return createWindows(target::TargetInfo::WindowsX64(selected, selected), level, error);
+    }
     return createWindows(target::TargetInfo::WindowsX64(), level, error);
 }
 
-std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindowsX64(
-    LlvmOptimizationLevel level,
-    target::CpuFeatureLevel preferred,
-    target::CpuFeatureLevel available,
-    std::string& error)
+std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindowsX64(LlvmOptimizationLevel level,
+                                                                       target::CpuFeatureLevel preferred,
+                                                                       target::CpuFeatureLevel available,
+                                                                       std::string& error)
 {
     return createWindows(target::TargetInfo::WindowsX64(preferred, available), level, error);
 }
@@ -114,38 +103,40 @@ std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindowsArm64(std::st
     return createWindowsArm64(LlvmOptimizationLevel::O0, error);
 }
 
-std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindowsArm64(
-    LlvmOptimizationLevel level,
-    std::string& error)
+std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindowsArm64(LlvmOptimizationLevel level,
+                                                                         std::string& error)
 {
     return createWindows(target::TargetInfo::WindowsArm64(), level, error);
 }
 
-std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindows(
-    const target::TargetInfo& targetInfo,
-    LlvmOptimizationLevel level,
-    std::string& error)
+std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindows(const target::TargetInfo& targetInfo,
+                                                                    LlvmOptimizationLevel level, std::string& error)
 {
     error.clear();
     if (llvmOptimizationLevelName(level).empty())
     {
-        error = "unsupported LLVM optimization level for Windows " +
-            std::string(targetInfo.architectureName()) + " TargetMachine";
+        error = "unsupported LLVM optimization level for Windows " + std::string(targetInfo.architectureName()) +
+                " TargetMachine";
         return nullptr;
     }
 
     if (targetInfo.architecture() == target::Architecture::Arm64)
+    {
         std::call_once(gAArch64Initialization, initializeAArch64Backend);
+    }
     else
+    {
         std::call_once(gX86Initialization, initializeX86Backend);
+    }
     const std::string triple(targetInfo.llvmTriple());
 
     llvm_api::LLVMTargetRef target = nullptr;
     char* message = nullptr;
     if (llvm_api::LLVMGetTargetFromTriple(triple.c_str(), &target, &message) != 0 || target == nullptr)
     {
-        error = message != nullptr ? message :
-            "LLVM could not resolve the Windows " + std::string(targetInfo.architectureName()) + " target";
+        error = message != nullptr
+                    ? message
+                    : "LLVM could not resolve the Windows " + std::string(targetInfo.architectureName()) + " target";
         if (message != nullptr)
         {
             llvm_api::LLVMDisposeMessage(message);
@@ -160,17 +151,11 @@ std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindows(
     const std::string cpuName(targetInfo.llvmCpuName());
     const std::string featureString(targetInfo.llvmFeatureString());
     llvm_api::LLVMTargetMachineRef machine = llvm_api::LLVMCreateTargetMachine(
-        target,
-        triple.c_str(),
-        cpuName.c_str(),
-        featureString.c_str(),
-        codeGenerationLevel(level),
-        llvm_api::LLVMRelocDefault,
-        llvm_api::LLVMCodeModelDefault);
+        target, triple.c_str(), cpuName.c_str(), featureString.c_str(), codeGenerationLevel(level),
+        llvm_api::LLVMRelocDefault, llvm_api::LLVMCodeModelDefault);
     if (machine == nullptr)
     {
-        error = "LLVMCreateTargetMachine failed for Windows " +
-            std::string(targetInfo.architectureName());
+        error = "LLVMCreateTargetMachine failed for Windows " + std::string(targetInfo.architectureName());
         return nullptr;
     }
 
@@ -178,8 +163,7 @@ std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindows(
     if (targetData == nullptr)
     {
         llvm_api::LLVMDisposeTargetMachine(machine);
-        error = "LLVMCreateTargetDataLayout failed for Windows " +
-            std::string(targetInfo.architectureName());
+        error = "LLVMCreateTargetDataLayout failed for Windows " + std::string(targetInfo.architectureName());
         return nullptr;
     }
 
@@ -194,10 +178,8 @@ std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindows(
 
     std::string dataLayout(layoutText);
     llvm_api::LLVMDisposeMessage(layoutText);
-    return std::unique_ptr<LlvmTargetMachine>(
-        new LlvmTargetMachine(
-            machine, triple, std::move(dataLayout), cpuName, featureString,
-            targetInfo.usedCpuFeatureFallback(), level));
+    return std::unique_ptr<LlvmTargetMachine>(new LlvmTargetMachine(
+        machine, triple, std::move(dataLayout), cpuName, featureString, targetInfo.usedCpuFeatureFallback(), level));
 }
 
 const std::string& LlvmTargetMachine::triple() const noexcept
@@ -229,47 +211,33 @@ bool LlvmTargetMachine::configureModuleForTarget(LlvmModule& module, std::string
         return false;
     }
 
-    llvm_api::LLVMSetTarget(
-        static_cast<llvm_api::LLVMModuleRef>(module.module_),
-        triple_.c_str());
-    llvm_api::LLVMTargetDataRef targetData = llvm_api::LLVMCreateTargetDataLayout(
-        static_cast<llvm_api::LLVMTargetMachineRef>(targetMachine_));
+    llvm_api::LLVMSetTarget(static_cast<llvm_api::LLVMModuleRef>(module.module_), triple_.c_str());
+    llvm_api::LLVMTargetDataRef targetData =
+        llvm_api::LLVMCreateTargetDataLayout(static_cast<llvm_api::LLVMTargetMachineRef>(targetMachine_));
     if (targetData == nullptr)
     {
         error = "LLVMCreateTargetDataLayout failed while configuring module";
         return false;
     }
-    llvm_api::LLVMSetModuleDataLayout(
-        static_cast<llvm_api::LLVMModuleRef>(module.module_),
-        targetData);
+    llvm_api::LLVMSetModuleDataLayout(static_cast<llvm_api::LLVMModuleRef>(module.module_), targetData);
     llvm_api::LLVMDisposeTargetData(targetData);
     return true;
 }
 
-bool LlvmTargetMachine::emit(
-    LlvmModule& module,
-    const std::filesystem::path& outputPath,
-    LlvmCodeGenFileType fileType,
-    std::string& error) const
+bool LlvmTargetMachine::emit(LlvmModule& module, const std::filesystem::path& outputPath, LlvmCodeGenFileType fileType,
+                             std::string& error) const
 {
     return emitImpl(module, outputPath, fileType, true, error);
 }
 
-bool LlvmTargetMachine::emitPrepared(
-    LlvmModule& module,
-    const std::filesystem::path& outputPath,
-    LlvmCodeGenFileType fileType,
-    std::string& error) const
+bool LlvmTargetMachine::emitPrepared(LlvmModule& module, const std::filesystem::path& outputPath,
+                                     LlvmCodeGenFileType fileType, std::string& error) const
 {
     return emitImpl(module, outputPath, fileType, false, error);
 }
 
-bool LlvmTargetMachine::emitImpl(
-    LlvmModule& module,
-    const std::filesystem::path& outputPath,
-    LlvmCodeGenFileType fileType,
-    bool prepareModule,
-    std::string& error) const
+bool LlvmTargetMachine::emitImpl(LlvmModule& module, const std::filesystem::path& outputPath,
+                                 LlvmCodeGenFileType fileType, bool prepareModule, std::string& error) const
 {
     error.clear();
     if (outputPath.empty())
@@ -315,9 +283,7 @@ bool LlvmTargetMachine::emitImpl(
     const std::u8string encodedPath = outputPath.u8string();
     std::string mutablePath(reinterpret_cast<const char*>(encodedPath.data()), encodedPath.size());
     const llvm_api::LLVMCodeGenFileType llvmFileType =
-        fileType == LlvmCodeGenFileType::Object
-            ? llvm_api::LLVMObjectFile
-            : llvm_api::LLVMAssemblyFile;
+        fileType == LlvmCodeGenFileType::Object ? llvm_api::LLVMObjectFile : llvm_api::LLVMAssemblyFile;
 
     // Windows can leave a just-verified COFF file mapped for a few milliseconds. Re-emitting
     // the same deterministic fixture then fails in LLVM before code generation with
@@ -329,29 +295,33 @@ bool LlvmTargetMachine::emitImpl(
         char* message = nullptr;
         const int failed = llvm_api::LLVMTargetMachineEmitToFile(
             static_cast<llvm_api::LLVMTargetMachineRef>(targetMachine_),
-            static_cast<llvm_api::LLVMModuleRef>(module.module_),
-            mutablePath.data(),
-            llvmFileType,
-            &message);
-        const std::string attemptError =
-            message != nullptr ? message : "LLVM target emission failed";
-        if (message != nullptr) llvm_api::LLVMDisposeMessage(message);
+            static_cast<llvm_api::LLVMModuleRef>(module.module_), mutablePath.data(), llvmFileType, &message);
+        const std::string attemptError = message != nullptr ? message : "LLVM target emission failed";
+        if (message != nullptr)
+        {
+            llvm_api::LLVMDisposeMessage(message);
+        }
         if (failed == 0)
         {
             // ES: LLVM deja DbgStart y DbgEnd en 0 en los procedimientos CodeView; se escriben aqui, sobre el
             // objeto recien emitido y antes de que el cache o el enlazador lo lean.
             // EN: LLVM leaves DbgStart and DbgEnd at 0 in CodeView procedures; they are written here, on the
             // freshly emitted object and before the cache or the linker reads it.
-            if (fileType != LlvmCodeGenFileType::Object) return true;
+            if (fileType != LlvmCodeGenFileType::Object)
+            {
+                return true;
+            }
             std::string rangesError;
-            if (CodeViewProcedureRanges::apply(outputPath, rangesError)) return true;
+            if (CodeViewProcedureRanges::apply(outputPath, rangesError))
+            {
+                return true;
+            }
             error = "cannot write CodeView procedure ranges: " + rangesError;
             return false;
         }
 
-        const bool transientOutputLock =
-            attemptError.find("user-mapped section open") != std::string::npos ||
-            attemptError.find("sharing violation") != std::string::npos;
+        const bool transientOutputLock = attemptError.find("user-mapped section open") != std::string::npos ||
+                                         attemptError.find("sharing violation") != std::string::npos;
         if (!transientOutputLock || attempt + 1 == kMaximumOutputLockAttempts)
         {
             error = attemptError;
@@ -377,4 +347,4 @@ bool LlvmTargetMachine::usedCpuFeatureFallback() const noexcept
 {
     return usedCpuFeatureFallback_;
 }
-}
+} // namespace nativesharp::llvm_backend

@@ -15,49 +15,58 @@ namespace
 using nativesharp::ExitCode;
 using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
+
 void writeFile(const std::filesystem::path& path, std::string_view text)
 {
     std::filesystem::create_directories(path.parent_path());
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
     stream << text;
 }
+
 ExitCode run(std::span<const std::string_view> args, std::string& output, std::string& error)
 {
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode code = Driver{}.run(args, out, err);
-    output = out.str(); error = err.str(); return code;
+    output = out.str();
+    error = err.str();
+    return code;
 }
+
 bool execute(const std::filesystem::path& project, const std::filesystem::path& executable,
-    std::string_view optimization, std::string& diagnostic)
+             std::string_view optimization, std::string& diagnostic)
 {
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, optimization, "-o", executableText};
-    std::string out; std::string err;
-    if (run(args, out, err) != ExitCode::Success) { diagnostic = err + out; return false; }
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, optimization, "-o",
+                                                  executableText};
+    std::string out;
+    std::string err;
+    if (run(args, out, err) != ExitCode::Success)
+    {
+        diagnostic = err + out;
+        return false;
+    }
     const int result = std::system(("\"" + executableText + "\"").c_str());
     diagnostic = result == 42 ? std::string{} : "process result " + std::to_string(result);
     return result == 42;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "item352_compact_float_vectors";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "item352_compact_float_vectors";
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
     const std::string coreProject =
         (std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/NativeSharp.Core.nsproj")
             .generic_string();
-    writeFile(root / "CompactFloat.nsproj",
-        "<Project><PropertyGroup><Name>CompactFloat</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/>"
-        "<ProjectReference Include=\"" + coreProject + "\"/></ItemGroup></Project>");
+    writeFile(root / "CompactFloat.nsproj", "<Project><PropertyGroup><Name>CompactFloat</Name></PropertyGroup>"
+                                            "<ItemGroup><Compile Include=\"**/*.ns\"/>"
+                                            "<ProjectReference Include=\"" +
+                                                coreProject + "\"/></ItemGroup></Project>");
     writeFile(root / "Main.ns", R"NS(
 using NativeSharp.Core.Numerics;
 public class Program
@@ -97,21 +106,26 @@ public class Program
     tests.expect(o2, "float2/float3 execute at O2 (" + diagnostic + ")");
     const std::string projectText = (root / "CompactFloat.nsproj").string();
     const std::array<std::string_view, 2> irArgs = {"--dump-project-oop-llvm", projectText};
-    std::string out; std::string err;
+    std::string out;
+    std::string err;
     const bool dumped = run(irArgs, out, err) == ExitCode::Success;
     tests.expect(dumped && out.find("fadd <2 x float>") != std::string::npos,
-        "float2 uses an exact two-lane LLVM vector (" + err + ")");
+                 "float2 uses an exact two-lane LLVM vector (" + err + ")");
     tests.expect(dumped && out.find("fmul <3 x float>") != std::string::npos,
-        "float3 uses an exact three-lane LLVM vector without public padding");
+                 "float3 uses an exact three-lane LLVM vector without public padding");
     // EN: item347. Float32x4 Add and Subtract used to overflow the compiler stack in the iterative lowering.
     // ES: item347. Add y Subtract de Float32x4 desbordaban la pila del compilador en la bajada iterativa.
     tests.expect(dumped && out.find("fsub <4 x float>") != std::string::npos &&
-            out.find("fadd <4 x float>") != std::string::npos,
-        "Float32x4.Add and Float32x4.Subtract lower to one four-lane LLVM vector instruction each");
+                     out.find("fadd <4 x float>") != std::string::npos,
+                 "Float32x4.Add and Float32x4.Subtract lower to one four-lane LLVM vector instruction each");
     tests.expect(dumped && out.find("fsub <2 x float>") != std::string::npos &&
-            out.find("fadd <3 x float>") != std::string::npos && out.find("fsub <3 x float>") != std::string::npos,
-        "compact float addition and subtraction preserve both lane counts");
+                     out.find("fadd <3 x float>") != std::string::npos &&
+                     out.find("fsub <3 x float>") != std::string::npos,
+                 "compact float addition and subtraction preserve both lane counts");
     const int result = tests.result();
-    if (result == 0) std::filesystem::remove_all(root, filesystemError);
+    if (result == 0)
+    {
+        std::filesystem::remove_all(root, filesystemError);
+    }
     return result;
 }

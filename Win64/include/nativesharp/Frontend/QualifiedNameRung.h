@@ -46,4 +46,4 @@ struct QualifiedNameRung final
     QualifiedNameTier tier = QualifiedNameTier::LexicalNamespace;
     std::vector<std::string> spellings;
 };
-}
+} // namespace nativesharp::frontend

@@ -26,15 +26,10 @@ struct ExternalSourceLocation final
 class Diagnostic final
 {
 public:
-    Diagnostic(
-        DiagnosticId id,
-        DiagnosticSeverity severity,
-        SourceLocation location,
-        std::optional<SourceRange> range,
-        std::string message,
-        std::vector<DiagnosticLabel> secondaryLabels = {},
-        std::vector<std::string> notes = {},
-        std::optional<ExternalSourceLocation> externalLocation = std::nullopt);
+    Diagnostic(DiagnosticId id, DiagnosticSeverity severity, SourceLocation location, std::optional<SourceRange> range,
+               std::string message, std::vector<DiagnosticLabel> secondaryLabels = {},
+               std::vector<std::string> notes = {},
+               std::optional<ExternalSourceLocation> externalLocation = std::nullopt);
 
     DiagnosticId id() const noexcept;
     DiagnosticSeverity severity() const noexcept;
@@ -55,4 +50,4 @@ private:
     std::vector<std::string> notes_;
     std::optional<ExternalSourceLocation> externalLocation_;
 };
-}
+} // namespace nativesharp::diagnostics

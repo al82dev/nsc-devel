@@ -19,4 +19,4 @@ struct AggregateCrossFrameState final
     std::optional<std::size_t> pendingMoveSourceLocalOrdinal;
     std::optional<std::size_t> pendingMoveSourceParameterOrdinal;
 };
-}
+} // namespace nativesharp::frontend::internal

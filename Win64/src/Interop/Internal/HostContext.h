@@ -25,5 +25,5 @@ struct HostContext final
     std::size_t rootProjectOrdinal = 0;
     std::unordered_map<std::string, std::string> cNames;
 };
-}
-}
+} // namespace
+} // namespace nativesharp::interop

@@ -10,4 +10,4 @@ enum LLVMAtomicRMWBinOp
     LLVMAtomicRMWBinOpOr = 5,
     LLVMAtomicRMWBinOpXor = 6
 };
-}
+} // namespace nativesharp::llvm_api

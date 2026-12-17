@@ -13,8 +13,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -24,23 +24,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -51,29 +44,24 @@ ExitCode runDriver(
     return result;
 }
 
-bool rejected(
-    const std::filesystem::path& directory,
-    std::string_view source,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejected(const std::filesystem::path& directory, std::string_view source, std::string_view expected,
+              std::string& diagnostic)
 {
     writeProject(directory, "RejectedGuard", source);
     const std::string project = (directory / "RejectedGuard.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--check-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--check-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
     return result != ExitCode::Success && diagnostic.find(expected) != std::string::npos;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t03_pattern_guards";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t03_pattern_guards";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
@@ -137,23 +125,19 @@ namespace PatternGuards
 )NS");
     const std::string project = (direct / "PatternGuards.nsproj").string();
     const std::string executable = (direct / "PatternGuards.exe").string();
-    const std::array<std::string_view, 5> emitArguments = {
-        "--emit-project-oop-exe", project, "-O0", "-o", executable};
+    const std::array<std::string_view, 5> emitArguments = {"--emit-project-oop-exe", project, "-O0", "-o", executable};
     std::string output;
     std::string error;
     const ExitCode emitResult = runDriver(emitArguments, output, error);
-    tests.expect(
-        emitResult == ExitCode::Success,
-        "guards see pattern bindings and lower at O0 (" + error + output + ")");
+    tests.expect(emitResult == ExitCode::Success,
+                 "guards see pattern bindings and lower at O0 (" + error + output + ")");
     if (emitResult == ExitCode::Success)
     {
-        tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
-            "guards run after structural matching, preserve order, and fall through on false");
+        tests.expect(std::system(("\"" + executable + "\"").c_str()) == 42,
+                     "guards run after structural matching, preserve order, and fall through on false");
     }
 
-    const std::array<std::string_view, 3> variantHirArguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> variantHirArguments = {"--dump-project-oop-hir", project, "-O0"};
     output.clear();
     error.clear();
     const bool variantHir = runDriver(variantHirArguments, output, error) == ExitCode::Success;
@@ -161,7 +145,7 @@ namespace PatternGuards
     if (variantHir)
     {
         tests.expect(output.find("variant-case=proven") != std::string::npos,
-            "variant extraction consumes the active-case flow fact");
+                     "variant extraction consumes the active-case flow fact");
     }
 
     const std::filesystem::path flow = root / "flow";
@@ -223,8 +207,7 @@ namespace GuardFlow
 }
 )NS");
     const std::string flowProject = (flow / "GuardFlow.nsproj").string();
-    const std::array<std::string_view, 3> hirArguments = {
-        "--dump-project-oop-hir", flowProject, "-O0"};
+    const std::array<std::string_view, 3> hirArguments = {"--dump-project-oop-hir", flowProject, "-O0"};
     output.clear();
     error.clear();
     const bool hir = runDriver(hirArguments, output, error) == ExitCode::Success;
@@ -232,13 +215,12 @@ namespace GuardFlow
     if (hir)
     {
         tests.expect(output.find("null-check=elided-flow") != std::string::npos &&
-                output.find("null-conditional-field-value") != std::string::npos &&
-                output.find("check=elided-flow") != std::string::npos,
-            "HIR consumes non-null/no-zero facts and preserves checks after assignment/ref invalidation");
+                         output.find("null-conditional-field-value") != std::string::npos &&
+                         output.find("check=elided-flow") != std::string::npos,
+                     "HIR consumes non-null/no-zero facts and preserves checks after assignment/ref invalidation");
     }
 
-    const std::array<std::string_view, 3> mirArguments = {
-        "--dump-project-oop-mir", flowProject, "-O0"};
+    const std::array<std::string_view, 3> mirArguments = {"--dump-project-oop-mir", flowProject, "-O0"};
     output.clear();
     error.clear();
     const bool mir = runDriver(mirArguments, output, error) == ExitCode::Success;
@@ -246,13 +228,12 @@ namespace GuardFlow
     if (mir)
     {
         tests.expect(output.find("null-check=elided-flow") != std::string::npos &&
-                output.find("null-conditional-field-load") != std::string::npos &&
-                output.find("check=elided-flow") != std::string::npos,
-            "MIR publishes productive narrowing and conservative invalidation");
+                         output.find("null-conditional-field-load") != std::string::npos &&
+                         output.find("check=elided-flow") != std::string::npos,
+                     "MIR publishes productive narrowing and conservative invalidation");
     }
 
-    const std::array<std::string_view, 3> llvmArguments = {
-        "--dump-project-oop-llvm", flowProject, "-O0"};
+    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", flowProject, "-O0"};
     output.clear();
     error.clear();
     const bool llvm = runDriver(llvmArguments, output, error) == ExitCode::Success;
@@ -260,12 +241,11 @@ namespace GuardFlow
     if (llvm)
     {
         tests.expect(output.find("div.zero") == std::string::npos,
-            "a divisor proven positive does not emit a redundant runtime zero guard");
+                     "a divisor proven positive does not emit a redundant runtime zero guard");
     }
 
     std::string diagnostic;
-    tests.expect(
-        rejected(root / "coverage", R"NS(
+    tests.expect(rejected(root / "coverage", R"NS(
 variant Measurement { Value(int), Empty }
 class Program { public static int Main() {
     match (Measurement.Value(1)) {
@@ -273,32 +253,33 @@ class Program { public static int Main() {
         Empty => { return 0; }
     }
 } }
-)NS", "missing variant case: Value", diagnostic),
-        "a nonconstant guard does not make its variant case exhaustive (" + diagnostic + ")");
+)NS",
+                          "missing variant case: Value", diagnostic),
+                 "a nonconstant guard does not make its variant case exhaustive (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "open-domain", R"NS(
+    tests.expect(rejected(root / "open-domain", R"NS(
 class Program { public static int Main() {
     match (1) { var value when value > 0 => { return value; } }
 } }
-)NS", "requires a final wildcard or binding arm", diagnostic),
-        "a guarded catch-all does not close an open domain (" + diagnostic + ")");
+)NS",
+                          "requires a final wildcard or binding arm", diagnostic),
+                 "a guarded catch-all does not close an open domain (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "guard-type", R"NS(
+    tests.expect(rejected(root / "guard-type", R"NS(
 class Program { public static int Main() {
     match (1) { var value when value => { return value; }, _ => { return 0; } }
 } }
-)NS", "if condition must have type bool", diagnostic),
-        "a guard must be boolean (" + diagnostic + ")");
+)NS",
+                          "if condition must have type bool", diagnostic),
+                 "a guard must be boolean (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "constant-false", R"NS(
+    tests.expect(rejected(root / "constant-false", R"NS(
 class Program { public static int Main() {
     match (1) { var value when false => { return value; }, _ => { return 0; } }
 } }
-)NS", "guard is the constant false", diagnostic),
-        "a statically false guard is diagnosed as unreachable (" + diagnostic + ")");
+)NS",
+                          "guard is the constant false", diagnostic),
+                 "a statically false guard is diagnosed as unreachable (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

@@ -63,4 +63,4 @@ struct MethodLocalBorrowBinding final
     //     write. / El resultado borrowed de una llamada de instancia; mientras vive, su dueno no recibe otra llamada.
     bool fromInstanceCall = false;
 };
-}
+} // namespace nativesharp::frontend

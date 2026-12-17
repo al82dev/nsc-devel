@@ -2,5 +2,10 @@
 
 namespace nativesharp::language
 {
-enum class FrameStorage { CallerStack, CallerArena, ExplicitHeap };
-}
+enum class FrameStorage
+{
+    CallerStack,
+    CallerArena,
+    ExplicitHeap
+};
+} // namespace nativesharp::language

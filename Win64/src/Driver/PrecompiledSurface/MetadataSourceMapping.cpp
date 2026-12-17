@@ -26,7 +26,7 @@ constexpr std::array<LayoutRow, 15> kLayoutRows = {{{"bool", BuiltinLayoutKind::
                                                     {"enum", BuiltinLayoutKind::Enum},
                                                     {"pointer", BuiltinLayoutKind::Pointer}}};
 
-std::string foldedPathKey(const std::filesystem::path &path)
+std::string foldedPathKey(const std::filesystem::path& path)
 {
     // EN: LKF-263: the case of the key is folded like the file system folds it (upperCasePathText) before
     //     the ASCII letters are lowered. The ASCII step no longer calls std::tolower, whose result for bytes
@@ -38,16 +38,22 @@ std::string foldedPathKey(const std::filesystem::path &path)
     //     como la escribió el llamador: una relativa lo es a su dueño, no al directorio del proceso.
     const std::filesystem::path folded(upperCasePathText(path.lexically_normal().generic_wstring()));
     const std::u8string encoded = folded.generic_u8string();
-    std::string key(reinterpret_cast<const char *>(encoded.data()), encoded.size());
-    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char value)
-                   { return static_cast<char>(value >= 'A' && value <= 'Z' ? value + ('a' - 'A') : value); });
+    std::string key(reinterpret_cast<const char*>(encoded.data()), encoded.size());
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char value)
+                   {
+                       return static_cast<char>(value >= 'A' && value <= 'Z' ? value + ('a' - 'A') : value);
+                   });
     return key;
 }
 
 std::string foldedName(std::string value)
 {
     std::transform(value.begin(), value.end(), value.begin(),
-                   [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+                   [](unsigned char character)
+                   {
+                       return static_cast<char>(std::tolower(character));
+                   });
     return value;
 }
 
@@ -97,7 +103,9 @@ std::string escapedStringLiteral(std::string_view value)
                 result.push_back(kHex[byte & 0xFU]);
             }
             else
+            {
                 result.push_back(character);
+            }
             break;
         }
         }
@@ -106,7 +114,7 @@ std::string escapedStringLiteral(std::string_view value)
     return result;
 }
 
-std::vector<std::string> extractMetadataTypeModifiers(std::string &typeKey)
+std::vector<std::string> extractMetadataTypeModifiers(std::string& typeKey)
 {
     std::vector<std::string> modifiers;
     while (!typeKey.empty())
@@ -127,7 +135,9 @@ std::vector<std::string> extractMetadataTypeModifiers(std::string &typeKey)
         {
             const std::size_t open = typeKey.find_last_of('[');
             if (open == std::string::npos)
+            {
                 break;
+            }
             modifiers.push_back(typeKey.substr(open));
             typeKey.resize(open);
             continue;
@@ -138,7 +148,7 @@ std::vector<std::string> extractMetadataTypeModifiers(std::string &typeKey)
 }
 
 bool sourceIteratorTypeForMetadataKey(std::string_view typeKey, std::string_view prefix, std::string_view sourceName,
-                                      std::string &sourceType, std::string &error)
+                                      std::string& sourceType, std::string& error)
 {
     const std::string rest = std::string(typeKey.substr(prefix.size()));
     const std::size_t pipe = rest.find('|');
@@ -147,17 +157,23 @@ bool sourceIteratorTypeForMetadataKey(std::string_view typeKey, std::string_view
     std::string itemSource;
     std::string errorSource;
     if (!sourceTypeForMetadataKey(itemKey, itemSource, error))
+    {
         return false;
+    }
     if (!errorKey.empty() && !sourceTypeForMetadataKey(errorKey, errorSource, error))
+    {
         return false;
+    }
     sourceType = std::string(sourceName) + "<" + itemSource;
     if (!errorKey.empty())
+    {
         sourceType += ", " + errorSource;
+    }
     sourceType += ">";
     return true;
 }
 
-bool sourceFutureTypeForMetadataKey(std::string_view typeKey, std::string &sourceType, std::string &error)
+bool sourceFutureTypeForMetadataKey(std::string_view typeKey, std::string& sourceType, std::string& error)
 {
     const auto inner = language::futureInnerTypeKey(typeKey);
     if (!inner.has_value())
@@ -168,10 +184,19 @@ bool sourceFutureTypeForMetadataKey(std::string_view typeKey, std::string &sourc
     const auto errorKey = language::futureErrorTypeKey(typeKey);
     std::string itemSource;
     std::string errorSource;
-    if (!sourceTypeForMetadataKey(std::string(*inner), itemSource, error)) return false;
-    if (errorKey.has_value() && !sourceTypeForMetadataKey(std::string(*errorKey), errorSource, error)) return false;
+    if (!sourceTypeForMetadataKey(std::string(*inner), itemSource, error))
+    {
+        return false;
+    }
+    if (errorKey.has_value() && !sourceTypeForMetadataKey(std::string(*errorKey), errorSource, error))
+    {
+        return false;
+    }
     sourceType = "Future<" + itemSource;
-    if (errorKey.has_value()) sourceType += ", " + errorSource;
+    if (errorKey.has_value())
+    {
+        sourceType += ", " + errorSource;
+    }
     sourceType += ">";
     return true;
 }
@@ -182,10 +207,13 @@ bool sourceFutureTypeForMetadataKey(std::string_view typeKey, std::string &sourc
 // ES: T08-002: escribe un dato apuntado `const` de un parámetro o resultado de callback como lo escribe
 //     NativeSharp, `T const*`, para que la firma materializada conserve la marca readonly de la identidad.
 //     Devuelve false cuando la escritura no tiene un puntero que calificar.
-bool spellReadonlyPointee(std::string &sourceType)
+bool spellReadonlyPointee(std::string& sourceType)
 {
     const std::size_t star = sourceType.find('*');
-    if (star == std::string::npos || star == 0) return false;
+    if (star == std::string::npos || star == 0)
+    {
+        return false;
+    }
     sourceType.insert(star, " const");
     return true;
 }
@@ -194,24 +222,27 @@ bool spellReadonlyPointee(std::string &sourceType)
 //     public-API sources accept this spelling; the identity keeps the `:volatile-pointee:` flag.
 // ES: T08-D03: escribe un dato apuntado `volatile` como `T volatile*` (despues de `const` si van los dos). Solo
 //     las fuentes de API publica materializadas aceptan esta escritura; la identidad conserva la marca.
-bool spellVolatilePointee(std::string &sourceType)
+bool spellVolatilePointee(std::string& sourceType)
 {
     const std::size_t star = sourceType.find('*');
-    if (star == std::string::npos || star == 0) return false;
+    if (star == std::string::npos || star == 0)
+    {
+        return false;
+    }
     sourceType.insert(star, " volatile");
     return true;
 }
 
-bool sourceCoreTypeForMetadataKey(const std::string &typeKey, std::string &sourceType, std::string &error)
+bool sourceCoreTypeForMetadataKey(const std::string& typeKey, std::string& sourceType, std::string& error)
 {
     if (typeKey.starts_with("fn:"))
     {
         const auto function = language::parseFunctionTypeIdentity(typeKey);
         if (!function || function->carrier != language::FunctionCarrier::Pointer ||
             function->callingConvention == language::CallingConvention::NativeSharp ||
-            (function->variadic && (function->parameters.empty() ||
-                (function->callingConvention != language::CallingConvention::C &&
-                 function->callingConvention != language::CallingConvention::Win64))) ||
+            (function->variadic &&
+             (function->parameters.empty() || (function->callingConvention != language::CallingConvention::C &&
+                                               function->callingConvention != language::CallingConvention::Win64))) ||
             function->isUnsafe || function->isNoHeap || function->isAsync || function->nullable ||
             !function->lifetime.empty() || !function->errorType.empty())
         {
@@ -219,13 +250,17 @@ bool sourceCoreTypeForMetadataKey(const std::string &typeKey, std::string &sourc
             return false;
         }
         sourceType = "fn* ";
-        sourceType += function->callingConvention == language::CallingConvention::C ?
-            "C" : std::string(language::callingConventionName(function->callingConvention));
+        sourceType += function->callingConvention == language::CallingConvention::C
+                          ? "C"
+                          : std::string(language::callingConventionName(function->callingConvention));
         sourceType += "(";
         for (std::size_t i = 0; i < function->parameters.size(); ++i)
         {
             std::string parameter;
-            if (!sourceTypeForMetadataKey(function->parameters[i], parameter, error)) return false;
+            if (!sourceTypeForMetadataKey(function->parameters[i], parameter, error))
+            {
+                return false;
+            }
             if ((language::functionParameterPointeeReadonly(*function, i) && !spellReadonlyPointee(parameter)) ||
                 (language::functionParameterPointeeVolatile(*function, i) && !spellVolatilePointee(parameter)) ||
                 // T19-038: `_Atomic T*` has no NativeSharp spelling. / `_Atomic T*` no tiene grafia NativeSharp.
@@ -234,12 +269,21 @@ bool sourceCoreTypeForMetadataKey(const std::string &typeKey, std::string &sourc
                 error = "metadata-backed source import cannot materialize this function type";
                 return false;
             }
-            if (i != 0) sourceType += ", ";
+            if (i != 0)
+            {
+                sourceType += ", ";
+            }
             sourceType += parameter;
         }
-        if (function->variadic) sourceType += ", ...";
+        if (function->variadic)
+        {
+            sourceType += ", ...";
+        }
         std::string result;
-        if (!sourceTypeForMetadataKey(function->result, result, error)) return false;
+        if (!sourceTypeForMetadataKey(function->result, result, error))
+        {
+            return false;
+        }
         if ((function->resultPointeeReadonly && !spellReadonlyPointee(result)) ||
             (function->resultPointeeVolatile && !spellVolatilePointee(result)) || function->resultPointeeAtomic)
         {
@@ -291,16 +335,15 @@ bool sourceCoreTypeForMetadataKey(const std::string &typeKey, std::string &sourc
         const auto simd = language::parsePortableSimdType(typeKey);
         // Guard the product without multiplication: malformed metadata must not
         // exploit unsigned overflow in the portable width validation.
-        if (!simd || simd->laneCount > 512U / simd->laneBits ||
-            language::portableSimdTypeIdentity(*simd) != typeKey)
+        if (!simd || simd->laneCount > 512U / simd->laneBits || language::portableSimdTypeIdentity(*simd) != typeKey)
         {
             error = "metadata-backed source import cannot materialize type key '" + typeKey + "'";
             return false;
         }
         // The portable SIMD parser accepts only builtin lane keys.
         const std::string laneSource = simd->laneTypeKey.substr(8);
-        sourceType = std::string(simd->mask ? "mask<" : "simd<") + laneSource + ", " +
-                     std::to_string(simd->laneCount) + ">";
+        sourceType =
+            std::string(simd->mask ? "mask<" : "simd<") + laneSource + ", " + std::to_string(simd->laneCount) + ">";
     }
     else
     {
@@ -310,11 +353,13 @@ bool sourceCoreTypeForMetadataKey(const std::string &typeKey, std::string &sourc
     return true;
 }
 
-bool sourceTypeForMetadataKey(std::string typeKey, std::string &sourceType, std::string &error)
+bool sourceTypeForMetadataKey(std::string typeKey, std::string& sourceType, std::string& error)
 {
     const std::vector<std::string> modifiers = extractMetadataTypeModifiers(typeKey);
     if (!sourceCoreTypeForMetadataKey(typeKey, sourceType, error))
+    {
         return false;
+    }
     for (auto iterator = modifiers.rbegin(); iterator != modifiers.rend(); ++iterator)
     {
         sourceType += *iterator;
@@ -339,14 +384,18 @@ std::string ownershipPrefix(interop::LibraryMetadataOwnershipKind ownership)
 std::string lifetimeAnnotation(std::string_view lifetime)
 {
     if (lifetime.empty() || lifetime.starts_with("$p"))
+    {
         return {};
+    }
     return "[" + std::string(lifetime) + "]";
 }
 
 std::string ownershipPrefix(interop::LibraryMetadataOwnershipKind ownership, std::string_view lifetime)
 {
     if (ownership != interop::LibraryMetadataOwnershipKind::Borrowed || lifetimeAnnotation(lifetime).empty())
+    {
         return ownershipPrefix(ownership);
+    }
     return "borrowed" + lifetimeAnnotation(lifetime) + " ";
 }
 
@@ -374,7 +423,7 @@ bool hasConsumerCallableAccessibility(const frontend::ClassMemberAccessibility a
            accessibility == frontend::ClassMemberAccessibility::Public;
 }
 
-bool isConsumerCallableNativeMethod(const interop::LibraryMetadataMember &member) noexcept
+bool isConsumerCallableNativeMethod(const interop::LibraryMetadataMember& member) noexcept
 {
     constexpr std::uint32_t kAbstract = 1U << 5U;
     constexpr std::uint32_t kExternC = 1U << 8U;
@@ -423,17 +472,21 @@ std::string metadataBaseTypeKey(std::string typeKey)
 // Keep that lexical concern separate from metadata type materialization so a
 // reconstructed template can name a generic base that is emitted later in the
 // same source buffer.
-void appendParserKnownTypeNames(const interop::LibraryMetadata &metadata, const std::string &writtenTypeKey,
-                                std::vector<std::string> &knownTypeNames)
+void appendParserKnownTypeNames(const interop::LibraryMetadata& metadata, const std::string& writtenTypeKey,
+                                std::vector<std::string>& knownTypeNames)
 {
     const std::string typeKey = metadataBaseTypeKey(writtenTypeKey);
     if (!typeKey.starts_with("type:"))
+    {
         return;
+    }
 
     const std::string_view identity(typeKey.data() + 5U, typeKey.size() - 5U);
     const std::size_t moduleSeparator = identity.find("::");
     if (moduleSeparator == std::string_view::npos || moduleSeparator + 2U == identity.size())
+    {
         return;
+    }
 
     std::string sourceName;
     sourceName.reserve(identity.size() - moduleSeparator - 2U);
@@ -446,12 +499,16 @@ void appendParserKnownTypeNames(const interop::LibraryMetadata &metadata, const 
             continue;
         }
         if (skippingArity && character >= '0' && character <= '9')
+        {
             continue;
+        }
         skippingArity = false;
         sourceName.push_back(character == '+' ? '.' : character);
     }
     if (sourceName.empty())
+    {
         return;
+    }
 
     knownTypeNames.push_back(sourceName);
     const std::size_t terminalSeparator = sourceName.find_last_of('.');
@@ -460,24 +517,30 @@ void appendParserKnownTypeNames(const interop::LibraryMetadata &metadata, const 
 
     const std::string_view module = identity.substr(0, moduleSeparator);
     if (!module.empty() && module != metadata.moduleName)
+    {
         knownTypeNames.push_back(std::string(module) + "::" + sourceName);
+    }
 }
 
-const interop::LibraryMetadataType *metadataTypeForKey(const interop::LibraryMetadata &metadata,
-                                                       const std::string &typeKey)
+const interop::LibraryMetadataType* metadataTypeForKey(const interop::LibraryMetadata& metadata,
+                                                       const std::string& typeKey)
 {
     const std::string base = metadataBaseTypeKey(typeKey);
     if (!base.starts_with("type:"))
+    {
         return nullptr;
+    }
     const std::string_view identity(base.data() + 5, base.size() - 5);
     const auto found = std::lower_bound(metadata.types.begin(), metadata.types.end(), identity,
-                                        [](const interop::LibraryMetadataType &candidate, std::string_view value)
-                                        { return candidate.identityKey < value; });
+                                        [](const interop::LibraryMetadataType& candidate, std::string_view value)
+                                        {
+                                            return candidate.identityKey < value;
+                                        });
     return found == metadata.types.end() || found->identityKey != identity ? nullptr : &*found;
 }
 
-std::optional<std::string> metadataSpecializedTypeKey(
-    const interop::LibraryMetadataGenericSpecialization &specialization)
+std::optional<std::string>
+metadataSpecializedTypeKey(const interop::LibraryMetadataGenericSpecialization& specialization)
 {
     constexpr std::uint8_t kGenericMethodKind = 3U;
     if (specialization.kind == kGenericMethodKind || specialization.templateKey.empty() ||
@@ -487,62 +550,92 @@ std::optional<std::string> metadataSpecializedTypeKey(
     }
     const std::size_t moduleSeparator = specialization.templateKey.find("::");
     if (moduleSeparator == std::string::npos)
+    {
         return std::nullopt;
+    }
     const std::size_t terminal = specialization.templateKey.find_last_of(".+");
     const std::size_t terminalBegin =
         terminal == std::string::npos || terminal < moduleSeparator + 2U ? moduleSeparator + 2U : terminal + 1U;
     if (specialization.templateKey.find('`', terminalBegin) == std::string::npos)
+    {
         return std::nullopt;
+    }
     return "type:" + specialization.templateKey.substr(0, terminalBegin) + specialization.specializedName;
 }
 
-std::optional<std::string> metadataTypeModule(const std::string &writtenTypeKey)
+std::optional<std::string> metadataTypeModule(const std::string& writtenTypeKey)
 {
     const std::string typeKey = metadataBaseTypeKey(writtenTypeKey);
     if (!typeKey.starts_with("type:"))
+    {
         return std::nullopt;
+    }
     const std::size_t separator = typeKey.find("::", 5U);
     if (separator == std::string::npos || separator == 5U)
+    {
         return std::nullopt;
+    }
     return typeKey.substr(5U, separator - 5U);
 }
 
-bool metadataProvidesType(const interop::LibraryMetadata &metadata, const std::string &writtenTypeKey)
+bool metadataProvidesType(const interop::LibraryMetadata& metadata, const std::string& writtenTypeKey)
 {
     const std::string typeKey = metadataBaseTypeKey(writtenTypeKey);
     if (metadataTypeForKey(metadata, typeKey) != nullptr)
+    {
         return true;
+    }
     if (std::ranges::any_of(metadata.genericSpecializations,
-                               [&](const auto &specialization)
-                               {
-                                   const std::optional<std::string> candidate =
-                                       metadataSpecializedTypeKey(specialization);
-                                   return candidate.has_value() && *candidate == typeKey;
-                               })) return true;
+                            [&](const auto& specialization)
+                            {
+                                const std::optional<std::string> candidate = metadataSpecializedTypeKey(specialization);
+                                return candidate.has_value() && *candidate == typeKey;
+                            }))
+    {
+        return true;
+    }
     const auto owner = metadataTypeModule(typeKey);
-    if (!owner || *owner != metadata.moduleName || metadata.cppCRecordCatalog.empty()) return false;
+    if (!owner || *owner != metadata.moduleName || metadata.cppCRecordCatalog.empty())
+    {
+        return false;
+    }
     std::string error;
-    if (!interop::metadata_detail::verifyBinaryClosureMetadata(metadata, error)) return false;
+    if (!interop::metadata_detail::verifyBinaryClosureMetadata(metadata, error))
+    {
+        return false;
+    }
     std::vector<interop::CppCRecordSnapshot> records;
     std::vector<interop::CppCEnumSnapshot> enums;
-    if (!interop::metadata_detail::decodeCTypeCatalogByContent(metadata.cppCRecordCatalog, records, enums,
-            error)) return false;
-    return std::ranges::any_of(records, [&](const auto &record) { return "type:" + record.identityKey == typeKey; }) ||
-           std::ranges::any_of(enums, [&](const auto &enumeration) { return "type:" + enumeration.identityKey == typeKey; });
+    if (!interop::metadata_detail::decodeCTypeCatalogByContent(metadata.cppCRecordCatalog, records, enums, error))
+    {
+        return false;
+    }
+    return std::ranges::any_of(records,
+                               [&](const auto& record)
+                               {
+                                   return "type:" + record.identityKey == typeKey;
+                               }) ||
+           std::ranges::any_of(enums,
+                               [&](const auto& enumeration)
+                               {
+                                   return "type:" + enumeration.identityKey == typeKey;
+                               });
 }
 
 bool validatePrecompiledExternalTypeClosure(
     std::span<const LoadedPrecompiledMetadata> loaded,
-    const std::unordered_map<std::string, std::filesystem::path> &sourceProjects, std::string &error)
+    const std::unordered_map<std::string, std::filesystem::path>& sourceProjects, std::string& error)
 {
-    std::unordered_map<std::string, const interop::LibraryMetadata *> modules;
-    for (const LoadedPrecompiledMetadata &entry : loaded)
+    std::unordered_map<std::string, const interop::LibraryMetadata*> modules;
+    for (const LoadedPrecompiledMetadata& entry : loaded)
+    {
         modules.emplace(entry.metadata->moduleName, entry.metadata.get());
+    }
 
     std::set<std::string> failures;
-    for (const LoadedPrecompiledMetadata &entry : loaded)
+    for (const LoadedPrecompiledMetadata& entry : loaded)
     {
-        for (const std::string &typeKey : entry.metadata->externalTypeKeys)
+        for (const std::string& typeKey : entry.metadata->externalTypeKeys)
         {
             const std::optional<std::string> owner = metadataTypeModule(typeKey);
             if (!owner.has_value())
@@ -557,7 +650,9 @@ bool validatePrecompiledExternalTypeClosure(
                 // A project source node in the same graph is the authoritative provider. Its
                 // declaration is validated by ordinary name binding after metadata is parsed.
                 if (sourceProjects.contains(*owner))
+                {
                     continue;
+                }
                 failures.insert("module '" + entry.metadata->moduleName + "' requires external type '" + typeKey +
                                 "', but LibraryReference module '" + *owner + "' is not present");
                 continue;
@@ -570,26 +665,35 @@ bool validatePrecompiledExternalTypeClosure(
         }
     }
     if (failures.empty())
+    {
         return true;
+    }
     error = "precompiled LibraryReference type closure is incomplete";
-    for (const std::string &failure : failures)
+    for (const std::string& failure : failures)
+    {
         error += "\n  " + failure;
+    }
     return false;
 }
 
-bool sourceTypeForGenericSpecialization(const interop::LibraryMetadata &metadata,
-                                        const interop::LibraryMetadataGenericSpecialization &specialization,
-                                        std::string &sourceType, std::string &error);
+bool sourceTypeForGenericSpecialization(const interop::LibraryMetadata& metadata,
+                                        const interop::LibraryMetadataGenericSpecialization& specialization,
+                                        std::string& sourceType, std::string& error);
 
-bool sourceTypeForMetadataKey(const interop::LibraryMetadata &metadata, const std::string &typeKey,
-                              std::string &sourceType, std::string &error)
+bool sourceTypeForMetadataKey(const interop::LibraryMetadata& metadata, const std::string& typeKey,
+                              std::string& sourceType, std::string& error)
 {
     const std::string baseTypeKey = metadataBaseTypeKey(typeKey);
     const bool tupleReference = typeKey.size() == baseTypeKey.size() + 1U && typeKey.ends_with('*');
     if (frontend::ProjectTypeConversion::isTuple(typeKey) ||
         (tupleReference && frontend::ProjectTypeConversion::isTuple(baseTypeKey)))
     {
-        struct Item { std::string value; bool literal; };
+        struct Item
+        {
+            std::string value;
+            bool literal;
+        };
+
         std::vector<Item> pending{{tupleReference ? baseTypeKey : typeKey, false}};
         std::string converted;
         while (!pending.empty())
@@ -614,7 +718,10 @@ bool sourceTypeForMetadataKey(const interop::LibraryMetadata &metadata, const st
                 for (std::size_t i = elements->size(); i > 0; --i)
                 {
                     pending.push_back({(*elements)[i - 1U], false});
-                    if (i > 1U) pending.push_back({", ", true});
+                    if (i > 1U)
+                    {
+                        pending.push_back({", ", true});
+                    }
                 }
                 continue;
             }
@@ -627,12 +734,15 @@ bool sourceTypeForMetadataKey(const interop::LibraryMetadata &metadata, const st
             {
                 std::string elementSource;
                 if (!sourceTypeForMetadataKey(item.value, elementSource, error))
+                {
                     return false;
+                }
                 converted += elementSource;
                 continue;
             }
-            const auto specialization = std::ranges::find_if(metadata.genericSpecializations,
-                [&](const auto &candidate)
+            const auto specialization = std::ranges::find_if(
+                metadata.genericSpecializations,
+                [&](const auto& candidate)
                 {
                     const auto key = metadataSpecializedTypeKey(candidate);
                     return (candidate.templateKey == "NativeSharpCore::NativeSharp.Core.SharedView`1" ||
@@ -646,7 +756,9 @@ bool sourceTypeForMetadataKey(const interop::LibraryMetadata &metadata, const st
             {
                 std::string elementSource;
                 if (!sourceTypeForGenericSpecialization(metadata, *specialization, elementSource, error))
+                {
                     return false;
+                }
                 converted += elementSource;
                 continue;
             }
@@ -654,14 +766,17 @@ bool sourceTypeForMetadataKey(const interop::LibraryMetadata &metadata, const st
             return false;
         }
         sourceType = std::move(converted);
-        if (tupleReference) sourceType += '*';
+        if (tupleReference)
+        {
+            sourceType += '*';
+        }
         return true;
     }
     if (metadataTypeForKey(metadata, baseTypeKey) == nullptr)
     {
         const auto specialization =
             std::ranges::find_if(metadata.genericSpecializations,
-                                 [&](const auto &candidate)
+                                 [&](const auto& candidate)
                                  {
                                      const std::optional<std::string> candidateTypeKey =
                                          metadataSpecializedTypeKey(candidate);
@@ -670,13 +785,17 @@ bool sourceTypeForMetadataKey(const interop::LibraryMetadata &metadata, const st
         if (specialization != metadata.genericSpecializations.end())
         {
             if (!sourceTypeForGenericSpecialization(metadata, *specialization, sourceType, error))
+            {
                 return false;
+            }
             sourceType += typeKey.substr(baseTypeKey.size());
             return true;
         }
     }
     if (!sourceTypeForMetadataKey(typeKey, sourceType, error))
+    {
         return false;
+    }
 
     // A canonical NSMETA key owns more identity than its C#-style namespace spelling:
     // `type:Module::Namespace.Type`. The public-source bridge used to discard `Module::`, which
@@ -697,9 +816,9 @@ bool sourceTypeForMetadataKey(const interop::LibraryMetadata &metadata, const st
     return true;
 }
 
-bool sourceTypeForGenericSpecialization(const interop::LibraryMetadata &metadata,
-                                        const interop::LibraryMetadataGenericSpecialization &specialization,
-                                        std::string &sourceType, std::string &error)
+bool sourceTypeForGenericSpecialization(const interop::LibraryMetadata& metadata,
+                                        const interop::LibraryMetadataGenericSpecialization& specialization,
+                                        std::string& sourceType, std::string& error)
 {
     constexpr std::uint8_t kGenericMethodKind = 3U;
     if (specialization.kind == kGenericMethodKind)
@@ -728,32 +847,43 @@ bool sourceTypeForGenericSpecialization(const interop::LibraryMetadata &metadata
     sourceType = specialization.templateKey.substr(moduleSeparator + 2U, arity - (moduleSeparator + 2U));
     std::replace(sourceType.begin(), sourceType.end(), '+', '.');
     if (templateModule != metadata.moduleName)
+    {
         sourceType.insert(0, std::string(templateModule) + "::");
+    }
     sourceType.push_back('<');
     for (std::size_t index = 0; index < specialization.typeArguments.size(); ++index)
     {
         if (index != 0U)
+        {
             sourceType += ", ";
-        const std::string &argument = specialization.typeArguments[index];
+        }
+        const std::string& argument = specialization.typeArguments[index];
         std::string argumentType;
         if (argument.starts_with("generic:"))
         {
             const std::string_view requested(argument.data() + 8U, argument.size() - 8U);
-            const auto nested = std::ranges::find_if(metadata.genericSpecializations, [&](const auto &candidate)
-                                                     { return requested == candidate.specializationKey; });
+            const auto nested = std::ranges::find_if(metadata.genericSpecializations,
+                                                     [&](const auto& candidate)
+                                                     {
+                                                         return requested == candidate.specializationKey;
+                                                     });
             if (nested == metadata.genericSpecializations.end() ||
                 !sourceTypeForGenericSpecialization(metadata, *nested, argumentType, error))
             {
                 if (nested == metadata.genericSpecializations.end())
+                {
                     error = "metadata generic specialization '" + specialization.specializationKey +
                             "' refers to missing nested specialization '" + std::string(requested) + "'";
+                }
                 return false;
             }
         }
         else if (argument.starts_with("type:") || argument.starts_with("builtin:"))
         {
             if (!sourceTypeForMetadataKey(metadata, argument, argumentType, error))
+            {
                 return false;
+            }
         }
         else
         {
@@ -767,14 +897,14 @@ bool sourceTypeForGenericSpecialization(const interop::LibraryMetadata &metadata
     return true;
 }
 
-void Driver::printDataLayout(std::ostream &output)
+void Driver::printDataLayout(std::ostream& output)
 {
     const target::TargetDataLayout dataLayout = target::TargetDataLayout::WindowsX64();
     output << "endianness: little\n"
            << "max-natural-alignment: " << dataLayout.maximumNaturalAlignment() << "\n"
            << "type size align\n";
 
-    for (const LayoutRow &row : kLayoutRows)
+    for (const LayoutRow& row : kLayoutRows)
     {
         const target::TypeLayout layout = dataLayout.layoutOf(row.kind);
         output << row.name << ' ' << layout.size << ' ' << layout.alignment << '\n';

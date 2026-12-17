@@ -62,4 +62,4 @@ struct MethodRangeSliceBinding final
     // protocol-conforming non-negative Length and need no runtime range guard, even at O0.
     bool boundsStaticallyProven = false;
 };
-}
+} // namespace nativesharp::frontend

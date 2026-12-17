@@ -10,4 +10,4 @@ struct IntegerArithmeticResult final
     bool overflowed = false;
     bool undefinedBehavior = false;
 };
-}
+} // namespace nativesharp::language

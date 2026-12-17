@@ -18,4 +18,4 @@ struct ThreadSafetyTypeFacts final
     bool unsafeProofReviewed = false;
     bool asyncClosure = false;
 };
-}
+} // namespace nativesharp::language

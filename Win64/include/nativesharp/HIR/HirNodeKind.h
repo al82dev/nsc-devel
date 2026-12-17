@@ -46,4 +46,4 @@ enum class HirNodeKind
 };
 
 std::string_view hirNodeKindName(HirNodeKind kind) noexcept;
-}
+} // namespace nativesharp::hir

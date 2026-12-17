@@ -9,4 +9,4 @@ struct HirMonitorCallPlan final
     ProjectOopHirNodeKind hirKind;
     bool waits;
 };
-}
+} // namespace nativesharp::frontend

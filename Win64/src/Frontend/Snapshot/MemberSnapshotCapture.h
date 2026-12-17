@@ -15,9 +15,6 @@ class ProjectCompilation;
 //     capturada: el símbolo de cada miembro de clase, struct e interfaz recolectado de la unidad.
 //     Falla (sin sección) si la referencia tiene diagnósticos o si un miembro no se puede
 //     reconstruir desde su unidad.
-bool captureMemberSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error);
-}
+bool captureMemberSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                           std::string& payload, std::string& error);
+} // namespace nativesharp::frontend

@@ -20,8 +20,7 @@ std::string_view trim(std::string_view value)
     {
         value.remove_prefix(1);
     }
-    while (!value.empty() &&
-           (value.back() == ' ' || value.back() == '\t' || value.back() == '\r'))
+    while (!value.empty() && (value.back() == ' ' || value.back() == '\t' || value.back() == '\r'))
     {
         value.remove_suffix(1);
     }
@@ -32,9 +31,8 @@ std::string canonicalFunctionType(std::string_view line, std::size_t nameMarker)
 {
     std::string_view prefix = trim(line.substr(7, nameMarker - 7));
     const std::size_t returnSeparator = prefix.rfind(' ');
-    const std::string_view returnType = returnSeparator == std::string_view::npos
-        ? prefix
-        : prefix.substr(returnSeparator + 1);
+    const std::string_view returnType =
+        returnSeparator == std::string_view::npos ? prefix : prefix.substr(returnSeparator + 1);
 
     const std::size_t open = line.find('(', nameMarker);
     const std::size_t close = line.find(')', open);
@@ -69,10 +67,8 @@ std::string canonicalFunctionType(std::string_view line, std::size_t nameMarker)
     return result;
 }
 
-bool collectActualSymbols(
-    std::string_view llvmIr,
-    std::unordered_map<std::string, ActualSymbol>& symbols,
-    std::string& error)
+bool collectActualSymbols(std::string_view llvmIr, std::unordered_map<std::string, ActualSymbol>& symbols,
+                          std::string& error)
 {
     constexpr std::string_view prefix = "__nativesharp_";
     while (!llvmIr.empty())
@@ -135,12 +131,12 @@ bool isEntryPoint(const RuntimeAbiSymbol& symbol)
 {
     return symbol.name == "__nativesharp_start";
 }
-}
+} // namespace
 
 std::string runtimeAbiContractManifest()
 {
-    std::string result = "NSRUNTIMEABI " + std::to_string(kRuntimeAbiMajor) + "." +
-        std::to_string(kRuntimeAbiMinor) + "\n";
+    std::string result =
+        "NSRUNTIMEABI " + std::to_string(kRuntimeAbiMajor) + "." + std::to_string(kRuntimeAbiMinor) + "\n";
     result += "symbol_set=" + std::to_string(kRuntimeSymbolSetVersion) + "\n";
     result += "target=x86_64-pc-windows-msvc\n";
     result += "pointer_model=llvm-opaque\n";
@@ -172,8 +168,7 @@ std::uint64_t runtimeAbiContractFingerprint()
 std::string runtimeAbiContractFingerprintHex()
 {
     std::ostringstream stream;
-    stream << std::hex << std::setfill('0') << std::setw(16)
-           << runtimeAbiContractFingerprint();
+    stream << std::hex << std::setfill('0') << std::setw(16) << runtimeAbiContractFingerprint();
     return stream.str();
 }
 
@@ -192,8 +187,8 @@ bool writeRuntimeAbiContract(const std::filesystem::path& destination, std::stri
         std::filesystem::create_directories(parent, filesystemError);
         if (filesystemError)
         {
-            error = "cannot create runtime ABI contract directory '" + parent.string() +
-                "': " + filesystemError.message();
+            error =
+                "cannot create runtime ABI contract directory '" + parent.string() + "': " + filesystemError.message();
             return false;
         }
     }
@@ -216,23 +211,19 @@ bool verifyRuntimeAbiContractFile(const std::filesystem::path& source, std::stri
         error = "cannot open runtime ABI contract '" + source.string() + "'";
         return false;
     }
-    std::string actual{
-        std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
+    std::string actual{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
     actual.erase(std::remove(actual.begin(), actual.end(), '\r'), actual.end());
     const std::string expected = runtimeAbiContractManifest();
     if (actual != expected)
     {
-        error = "incompatible runtime ABI contract '" + source.string() +
-            "': expected fingerprint " + runtimeAbiContractFingerprintHex();
+        error = "incompatible runtime ABI contract '" + source.string() + "': expected fingerprint " +
+                runtimeAbiContractFingerprintHex();
         return false;
     }
     return true;
 }
 
-bool verifyRuntimeAbiContract(
-    std::string_view llvmIr,
-    RuntimeAbiImageKind imageKind,
-    std::string& error)
+bool verifyRuntimeAbiContract(std::string_view llvmIr, RuntimeAbiImageKind imageKind, std::string& error)
 {
     error.clear();
     std::unordered_map<std::string, ActualSymbol> actual;
@@ -244,15 +235,14 @@ bool verifyRuntimeAbiContract(
     for (const RuntimeAbiSymbol& expected : kRuntimeAbiSymbols)
     {
         const bool required = imageKind == RuntimeAbiImageKind::Executable ||
-            (imageKind == RuntimeAbiImageKind::SupportLibrary && !isEntryPoint(expected)) ||
-            (imageKind == RuntimeAbiImageKind::EntryPoint && isEntryPoint(expected));
+                              (imageKind == RuntimeAbiImageKind::SupportLibrary && !isEntryPoint(expected)) ||
+                              (imageKind == RuntimeAbiImageKind::EntryPoint && isEntryPoint(expected));
         const auto found = actual.find(std::string(expected.name));
         if (!required)
         {
             if (found != actual.end() && imageKind != RuntimeAbiImageKind::Executable)
             {
-                error = "runtime image unexpectedly defines symbol '" +
-                    std::string(expected.name) + "'";
+                error = "runtime image unexpectedly defines symbol '" + std::string(expected.name) + "'";
                 return false;
             }
             continue;
@@ -269,9 +259,8 @@ bool verifyRuntimeAbiContract(
         }
         if (found->second.llvmType != expected.llvmType)
         {
-            error = "runtime ABI type mismatch for '" + std::string(expected.name) +
-                "': found '" + found->second.llvmType + "', expected '" +
-                std::string(expected.llvmType) + "'";
+            error = "runtime ABI type mismatch for '" + std::string(expected.name) + "': found '" +
+                    found->second.llvmType + "', expected '" + std::string(expected.llvmType) + "'";
             return false;
         }
         actual.erase(found);
@@ -279,12 +268,14 @@ bool verifyRuntimeAbiContract(
 
     if (!actual.empty())
     {
-        auto first = std::min_element(actual.begin(), actual.end(), [](const auto& left, const auto& right) {
-            return left.first < right.first;
-        });
+        auto first = std::min_element(actual.begin(), actual.end(),
+                                      [](const auto& left, const auto& right)
+                                      {
+                                          return left.first < right.first;
+                                      });
         error = "uncontracted runtime ABI symbol: '" + first->first + "'";
         return false;
     }
     return true;
 }
-}
+} // namespace nativesharp::runtime

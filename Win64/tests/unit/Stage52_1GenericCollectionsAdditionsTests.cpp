@@ -41,23 +41,31 @@ using nativesharp::tests::TestContext;
 
 void testProjectStage52CompilesToVerifiedObject(TestContext& tests, const std::filesystem::path& sourceRoot)
 {
-    const std::filesystem::path project =
-        sourceRoot / "examples/project_stage52/Stage52Collections.nsproj";
+    const std::filesystem::path project = sourceRoot / "examples/project_stage52/Stage52Collections.nsproj";
     tests.expect(std::filesystem::exists(project), "examples/project_stage52 is packaged");
-    if (!std::filesystem::exists(project)) return;
+    if (!std::filesystem::exists(project))
+    {
+        return;
+    }
 
     ProjectCompilation mir;
     std::string error;
     const bool lowered = mir.compileProjectOopMir(project, error);
     tests.expect(lowered, "project_stage52 (with Stage 52.x additions): lowers to OOP MIR");
     tests.expect(error.empty(), "project_stage52: no MIR lowering error (" + error + ")");
-    if (!lowered || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (!lowered || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(),
-        "project_stage52: lowers to LLVM (" + lowerer.error() + ")");
-    if (module == nullptr) return;
+                 "project_stage52: lowers to LLVM (" + lowerer.error() + ")");
+    if (module == nullptr)
+    {
+        return;
+    }
 
     std::string verifyError;
     tests.expect(module->verify(verifyError), "project_stage52: LLVM module verifies clean (" + verifyError + ")");
@@ -68,22 +76,24 @@ void testProjectStage52CompilesToVerifiedObject(TestContext& tests, const std::f
 #else
     constexpr auto optimizationLevel = nativesharp::llvm_backend::LlvmOptimizationLevel::O2;
 #endif
-    auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(
-        optimizationLevel, targetError);
+    auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(optimizationLevel, targetError);
     tests.expect(target != nullptr && targetError.empty(), "project_stage52: obtains Windows x64 target machine");
-    if (target == nullptr) return;
-    tests.expect(target->configureModuleForTarget(*module, targetError), "project_stage52: applies Windows x64 data layout");
+    if (target == nullptr)
+    {
+        return;
+    }
+    tests.expect(target->configureModuleForTarget(*module, targetError),
+                 "project_stage52: applies Windows x64 data layout");
 
     const auto object = std::filesystem::temp_directory_path() / "nativesharp_stage52_1_additions.obj";
-    tests.expect(
-        target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "project_stage52: emits a real Windows x64 COFF object");
+    tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
+                 "project_stage52: emits a real Windows x64 COFF object");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "project_stage52: object passes structural COFF verification");
     std::error_code cleanupError;
     std::filesystem::remove(object, cleanupError);
 }
-}
+} // namespace
 
 int main()
 {

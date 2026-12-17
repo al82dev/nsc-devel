@@ -20,4 +20,4 @@ private:
     bool conciseFirst_ = false;
     std::string firstLine_;
 };
-}
+} // namespace nsc_internal

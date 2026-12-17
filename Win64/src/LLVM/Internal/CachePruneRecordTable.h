@@ -32,4 +32,4 @@ private:
     std::vector<CachePruneIndexRecord> records_;
     std::vector<bool> live_;
 };
-}
+} // namespace nativesharp::llvm_backend

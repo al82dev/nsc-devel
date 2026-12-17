@@ -46,4 +46,4 @@ enum class MethodLocalBorrowSourceKind
     BorrowedParameter,
     BorrowedLocal
 };
-}
+} // namespace nativesharp::frontend

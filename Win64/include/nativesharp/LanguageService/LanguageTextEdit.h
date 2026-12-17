@@ -11,4 +11,4 @@ struct LanguageTextEdit final
     LanguageLocation location;
     std::string newText;
 };
-}
+} // namespace nativesharp::language_service

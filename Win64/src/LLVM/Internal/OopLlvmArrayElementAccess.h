@@ -33,4 +33,4 @@ enum class OopLlvmArrayElementAccess : std::uint8_t
     Move,
     Delete
 };
-}
+} // namespace nativesharp::llvm_backend

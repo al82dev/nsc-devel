@@ -31,7 +31,7 @@ namespace nativesharp::driver
 //                               fault on purpose would then report one that never reached the user.
 class CrashDiagnostics final
 {
-  public:
+public:
     CrashDiagnostics() = delete;
 
     // Installs the handlers. Safe to call more than once; only the first call does anything.

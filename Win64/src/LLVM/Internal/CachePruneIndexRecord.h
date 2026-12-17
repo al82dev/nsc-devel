@@ -19,4 +19,4 @@ struct CachePruneIndexRecord final
     // Size of the payload file in bytes.
     std::uintmax_t size = 0;
 };
-}
+} // namespace nativesharp::llvm_backend

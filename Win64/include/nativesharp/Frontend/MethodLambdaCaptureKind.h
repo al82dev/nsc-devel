@@ -45,4 +45,4 @@ enum class MethodLambdaCaptureKind
     Parameter,
     ThisReference
 };
-}
+} // namespace nativesharp::frontend

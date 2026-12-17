@@ -17,62 +17,39 @@ bool isLogical(TokenKind kind) noexcept
 {
     return kind == TokenKind::AmpAmp || kind == TokenKind::PipePipe;
 }
-}
+} // namespace
 
-ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpression(
-    const ast::AstNode* expression,
-    std::size_t methodMemberOrdinal,
-    std::size_t scopeOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics,
-    bool allowMethodGroup,
-    bool allowEvent,
-    bool allowMove,
-    bool allowConstructorPropertyWrite)
+ProjectMethodBodyModel::ExpressionResult
+ProjectMethodBodyModel::analyzeExpression(const ast::AstNode* expression, std::size_t methodMemberOrdinal,
+                                          std::size_t scopeOrdinal, diagnostics::DiagnosticEngine& diagnostics,
+                                          bool allowMethodGroup, bool allowEvent, bool allowMove,
+                                          bool allowConstructorPropertyWrite)
 {
     // The O0 Windows host gives this dispatcher a large native stack frame. Deep but valid value
     // expressions used to multiply that frame through recursive call/binary/construction descent.
     // The worklist below evaluates those children in the same left-to-right postorder on heap
     // storage, then lets the existing semantic core consume the cached results exactly once.
-    const ExpressionAnalysisRequest request{
-        expression,
-        allowMethodGroup,
-        allowEvent,
-        allowMove,
-        allowConstructorPropertyWrite};
+    const ExpressionAnalysisRequest request{expression, allowMethodGroup, allowEvent, allowMove,
+                                            allowConstructorPropertyWrite};
     if (iterativeExpressionAnalysis_ != nullptr)
     {
         if (const ExpressionResult* cached = cachedExpressionResult(request); cached != nullptr)
         {
             return *cached;
         }
-        return analyzeExpressionCore(
-            expression,
-            methodMemberOrdinal,
-            scopeOrdinal,
-            diagnostics,
-            allowMethodGroup,
-            allowEvent,
-            allowMove,
-            allowConstructorPropertyWrite);
+        return analyzeExpressionCore(expression, methodMemberOrdinal, scopeOrdinal, diagnostics, allowMethodGroup,
+                                     allowEvent, allowMove, allowConstructorPropertyWrite);
     }
     if (shouldAnalyzeExpressionIteratively(request))
     {
-        return analyzeExpressionIteratively(
-            request, methodMemberOrdinal, scopeOrdinal, diagnostics);
+        return analyzeExpressionIteratively(request, methodMemberOrdinal, scopeOrdinal, diagnostics);
     }
-    return analyzeExpressionCore(
-        expression,
-        methodMemberOrdinal,
-        scopeOrdinal,
-        diagnostics,
-        allowMethodGroup,
-        allowEvent,
-        allowMove,
-        allowConstructorPropertyWrite);
+    return analyzeExpressionCore(expression, methodMemberOrdinal, scopeOrdinal, diagnostics, allowMethodGroup,
+                                 allowEvent, allowMove, allowConstructorPropertyWrite);
 }
 
-const ProjectMethodBodyModel::ExpressionResult* ProjectMethodBodyModel::cachedExpressionResult(
-    const ExpressionAnalysisRequest& request) const noexcept
+const ProjectMethodBodyModel::ExpressionResult*
+ProjectMethodBodyModel::cachedExpressionResult(const ExpressionAnalysisRequest& request) const noexcept
 {
     if (iterativeExpressionAnalysis_ == nullptr)
     {
@@ -81,22 +58,20 @@ const ProjectMethodBodyModel::ExpressionResult* ProjectMethodBodyModel::cachedEx
     const auto found = iterativeExpressionAnalysis_->resultIndex.find(
         ExpressionAnalysisCacheKey{request.syntax, request.optionMask()});
     return found == iterativeExpressionAnalysis_->resultIndex.end() ||
-            found->second >= iterativeExpressionAnalysis_->results.size()
-        ? nullptr
-        : &iterativeExpressionAnalysis_->results[found->second].result;
+                   found->second >= iterativeExpressionAnalysis_->results.size()
+               ? nullptr
+               : &iterativeExpressionAnalysis_->results[found->second].result;
 }
 
-void ProjectMethodBodyModel::appendIterativeExpressionChildren(
-    const ExpressionAnalysisRequest& request,
-    std::vector<ExpressionAnalysisRequest>& children) const
+void ProjectMethodBodyModel::appendIterativeExpressionChildren(const ExpressionAnalysisRequest& request,
+                                                               std::vector<ExpressionAnalysisRequest>& children) const
 {
     const ast::AstNode* expression = request.syntax;
     if (expression == nullptr)
     {
         return;
     }
-    if (expression->kind() == ast::AstNodeKind::BinaryExpression &&
-        !isLogical(expression->tokenKind()))
+    if (expression->kind() == ast::AstNodeKind::BinaryExpression && !isLogical(expression->tokenKind()))
     {
         children.push_back(ExpressionAnalysisRequest{expression->first()});
         children.push_back(ExpressionAnalysisRequest{expression->second()});
@@ -104,68 +79,49 @@ void ProjectMethodBodyModel::appendIterativeExpressionChildren(
     }
     if (expression->kind() == ast::AstNodeKind::ObjectCreationExpression)
     {
-        if (std::ranges::any_of(
-                expression->children(),
-                [](const ast::AstNode* argument)
-                {
-                    return argument != nullptr &&
-                        argument->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
-                        argument->typeSyntax() == nullptr;
-                }))
+        if (std::ranges::any_of(expression->children(),
+                                [](const ast::AstNode* argument)
+                                {
+                                    return argument != nullptr &&
+                                           argument->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+                                           argument->typeSyntax() == nullptr;
+                                }))
         {
             return;
         }
         for (const ast::AstNode* argument : expression->children())
         {
-            children.push_back(ExpressionAnalysisRequest{
-                argument,
-                false,
-                false,
-                true,
-                false});
+            children.push_back(ExpressionAnalysisRequest{argument, false, false, true, false});
         }
         return;
     }
-    if (expression->kind() != ast::AstNodeKind::CallExpression ||
-        !expression->auxiliaryText().empty() ||
+    if (expression->kind() != ast::AstNodeKind::CallExpression || !expression->auxiliaryText().empty() ||
         expression->first() == nullptr ||
         expression->first()->kind() == ast::AstNodeKind::NullConditionalMemberExpression ||
-        (namespaceFunctionModel_ != nullptr &&
-         namespaceFunctionModel_->referenceBinding(expression) != nullptr) ||
-        std::ranges::any_of(
-            expression->children(),
-            [](const ast::AstNode* argument)
-            {
-                return argument != nullptr &&
-                    (argument->kind() == ast::AstNodeKind::LambdaExpression ||
-                     (argument->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
-                      argument->typeSyntax() == nullptr));
-            }))
+        (namespaceFunctionModel_ != nullptr && namespaceFunctionModel_->referenceBinding(expression) != nullptr) ||
+        std::ranges::any_of(expression->children(),
+                            [](const ast::AstNode* argument)
+                            {
+                                return argument != nullptr &&
+                                       (argument->kind() == ast::AstNodeKind::LambdaExpression ||
+                                        (argument->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+                                         argument->typeSyntax() == nullptr));
+                            }))
     {
         return;
     }
 
-    children.push_back(ExpressionAnalysisRequest{
-        expression->first(),
-        true,
-        true,
-        false,
-        false});
+    children.push_back(ExpressionAnalysisRequest{expression->first(), true, true, false, false});
     for (const ast::AstNode* argument : expression->children())
     {
-        children.push_back(ExpressionAnalysisRequest{
-            argument,
-            true,
-            false,
-            true,
-            false});
+        children.push_back(ExpressionAnalysisRequest{argument, true, false, true, false});
     }
 }
 
-bool ProjectMethodBodyModel::shouldAnalyzeExpressionIteratively(
-    const ExpressionAnalysisRequest& request) const
+bool ProjectMethodBodyModel::shouldAnalyzeExpressionIteratively(const ExpressionAnalysisRequest& request) const
 {
     constexpr std::size_t minimumWorklistDepth = 6;
+
     struct Pending final
     {
         ExpressionAnalysisRequest request;
@@ -193,11 +149,10 @@ bool ProjectMethodBodyModel::shouldAnalyzeExpressionIteratively(
     return false;
 }
 
-ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressionIteratively(
-    const ExpressionAnalysisRequest& request,
-    std::size_t methodMemberOrdinal,
-    std::size_t scopeOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics)
+ProjectMethodBodyModel::ExpressionResult
+ProjectMethodBodyModel::analyzeExpressionIteratively(const ExpressionAnalysisRequest& request,
+                                                     std::size_t methodMemberOrdinal, std::size_t scopeOrdinal,
+                                                     diagnostics::DiagnosticEngine& diagnostics)
 {
     IterativeExpressionAnalysis analysis;
     analysis.results.reserve(64);
@@ -232,21 +187,12 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressi
         }
 
         ExpressionResult result = analyzeExpressionCore(
-            frame.request.syntax,
-            methodMemberOrdinal,
-            scopeOrdinal,
-            diagnostics,
-            frame.request.allowMethodGroup,
-            frame.request.allowEvent,
-            frame.request.allowMove,
-            frame.request.allowConstructorPropertyWrite);
+            frame.request.syntax, methodMemberOrdinal, scopeOrdinal, diagnostics, frame.request.allowMethodGroup,
+            frame.request.allowEvent, frame.request.allowMove, frame.request.allowConstructorPropertyWrite);
         const std::size_t resultIndex = analysis.results.size();
         analysis.results.push_back(ExpressionAnalysisCacheEntry{frame.request, std::move(result)});
-        analysis.resultIndex.emplace(
-            ExpressionAnalysisCacheKey{
-                frame.request.syntax,
-                frame.request.optionMask()},
-            resultIndex);
+        analysis.resultIndex.emplace(ExpressionAnalysisCacheKey{frame.request.syntax, frame.request.optionMask()},
+                                     resultIndex);
     }
 
     const ExpressionResult* result = cachedExpressionResult(request);
@@ -254,4 +200,4 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressi
     iterativeExpressionAnalysis_ = nullptr;
     return completed;
 }
-}
+} // namespace nativesharp::frontend

@@ -42,8 +42,10 @@ inline constexpr const char* kFileWriteAllTextFunctionName = "__nativesharp_file
 inline constexpr const char* kFileAppendAllTextFunctionName = "__nativesharp_file_append_all_text";
 inline constexpr const char* kDirectoryDeleteFunctionName = "__nativesharp_directory_delete";
 inline constexpr const char* kPathGetFullPathFunctionName = "__nativesharp_path_get_full_path";
-inline constexpr const char* kEnvironmentGetCommandLineArgCountFunctionName = "__nativesharp_environment_get_command_line_arg_count";
-inline constexpr const char* kEnvironmentGetCommandLineArgsFunctionName = "__nativesharp_environment_get_command_line_args";
+inline constexpr const char* kEnvironmentGetCommandLineArgCountFunctionName =
+    "__nativesharp_environment_get_command_line_arg_count";
+inline constexpr const char* kEnvironmentGetCommandLineArgsFunctionName =
+    "__nativesharp_environment_get_command_line_args";
 inline constexpr const char* kDirectoryGetFileCountFunctionName = "__nativesharp_directory_get_file_count";
 inline constexpr const char* kDirectoryGetFilesFunctionName = "__nativesharp_directory_get_files";
 inline constexpr const char* kDirectoryGetDirectoryCountFunctionName = "__nativesharp_directory_get_directory_count";
@@ -59,12 +61,14 @@ inline constexpr const char* kInterlockedIncrementInt32FunctionName = "__natives
 inline constexpr const char* kInterlockedDecrementInt32FunctionName = "__nativesharp_interlocked_decrement_int32";
 inline constexpr const char* kInterlockedAddInt32FunctionName = "__nativesharp_interlocked_add_int32";
 inline constexpr const char* kInterlockedExchangeInt32FunctionName = "__nativesharp_interlocked_exchange_int32";
-inline constexpr const char* kInterlockedCompareExchangeInt32FunctionName = "__nativesharp_interlocked_compare_exchange_int32";
+inline constexpr const char* kInterlockedCompareExchangeInt32FunctionName =
+    "__nativesharp_interlocked_compare_exchange_int32";
 inline constexpr const char* kInterlockedIncrementInt64FunctionName = "__nativesharp_interlocked_increment_int64";
 inline constexpr const char* kInterlockedDecrementInt64FunctionName = "__nativesharp_interlocked_decrement_int64";
 inline constexpr const char* kInterlockedAddInt64FunctionName = "__nativesharp_interlocked_add_int64";
 inline constexpr const char* kInterlockedExchangeInt64FunctionName = "__nativesharp_interlocked_exchange_int64";
-inline constexpr const char* kInterlockedCompareExchangeInt64FunctionName = "__nativesharp_interlocked_compare_exchange_int64";
+inline constexpr const char* kInterlockedCompareExchangeInt64FunctionName =
+    "__nativesharp_interlocked_compare_exchange_int64";
 inline constexpr const char* kMutexCreateFunctionName = "__nativesharp_mutex_create";
 inline constexpr const char* kMutexCreateNamedFunctionName = "__nativesharp_mutex_create_named";
 inline constexpr const char* kMutexLockFunctionName = "__nativesharp_mutex_lock";
@@ -93,11 +97,16 @@ inline constexpr const char* kProcessGetUserTimeFunctionName = "__nativesharp_pr
 inline constexpr const char* kProcessGetPriorityClassFunctionName = "__nativesharp_process_get_priority_class";
 inline constexpr const char* kProcessSetPriorityClassFunctionName = "__nativesharp_process_set_priority_class";
 inline constexpr const char* kSystemInfoGetPageSizeFunctionName = "__nativesharp_system_info_get_page_size";
-inline constexpr const char* kSystemInfoGetProcessorArchitectureFunctionName = "__nativesharp_system_info_get_processor_architecture";
-inline constexpr const char* kSystemInfoGetAllocationGranularityFunctionName = "__nativesharp_system_info_get_allocation_granularity";
-inline constexpr const char* kSystemInfoGetTotalPhysicalMemoryBytesFunctionName = "__nativesharp_system_info_get_total_physical_memory_bytes";
-inline constexpr const char* kSystemInfoGetAvailablePhysicalMemoryBytesFunctionName = "__nativesharp_system_info_get_available_physical_memory_bytes";
-inline constexpr const char* kSystemInfoGetMemoryLoadPercentFunctionName = "__nativesharp_system_info_get_memory_load_percent";
+inline constexpr const char* kSystemInfoGetProcessorArchitectureFunctionName =
+    "__nativesharp_system_info_get_processor_architecture";
+inline constexpr const char* kSystemInfoGetAllocationGranularityFunctionName =
+    "__nativesharp_system_info_get_allocation_granularity";
+inline constexpr const char* kSystemInfoGetTotalPhysicalMemoryBytesFunctionName =
+    "__nativesharp_system_info_get_total_physical_memory_bytes";
+inline constexpr const char* kSystemInfoGetAvailablePhysicalMemoryBytesFunctionName =
+    "__nativesharp_system_info_get_available_physical_memory_bytes";
+inline constexpr const char* kSystemInfoGetMemoryLoadPercentFunctionName =
+    "__nativesharp_system_info_get_memory_load_percent";
 inline constexpr const char* kDebugIsDebuggerPresentFunctionName = "__nativesharp_debug_is_debugger_present";
 inline constexpr const char* kDebugCaptureStackFrameCountFunctionName = "__nativesharp_debug_capture_stack_frame_count";
 inline constexpr const char* kDebugOutputStringFunctionName = "__nativesharp_debug_output_string";

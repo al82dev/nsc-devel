@@ -42,10 +42,16 @@ void ProjectVirtualDispatchModel::readSnapshotDispatch()
     for (const PrecompiledSnapshotUnit& snapshot : precompiledSnapshots_)
     {
         const std::string* const payload = precompiledSnapshotSection(snapshot, kDispatchSection);
-        if (payload == nullptr) continue;
+        if (payload == nullptr)
+        {
+            continue;
+        }
         PrecompiledSnapshotReader reader(*payload, snapshot.index);
         const std::uint64_t count = reader.u64();
-        for (std::uint64_t entry = 0; entry < count && !reader.failed(); ++entry) readSnapshotClassTable(reader);
+        for (std::uint64_t entry = 0; entry < count && !reader.failed(); ++entry)
+        {
+            readSnapshotClassTable(reader);
+        }
     }
 }
 
@@ -56,7 +62,9 @@ bool ProjectVirtualDispatchModel::readSnapshotClassTable(PrecompiledSnapshotRead
     bool resolved = readMemberReferences(reader, *nameLookup_, *memberModel_, entry.slotMemberOrdinals);
     const std::uint32_t abstractCount = reader.u32();
     for (std::uint32_t index = 0; index < abstractCount && !reader.failed(); ++index)
+    {
         entry.slotAbstract.push_back(reader.byte() != 0U);
+    }
     const std::uint32_t methodCount = reader.u32();
     for (std::uint32_t index = 0; index < methodCount && !reader.failed(); ++index)
     {
@@ -65,14 +73,16 @@ bool ProjectVirtualDispatchModel::readSnapshotClassTable(PrecompiledSnapshotRead
         info.slotOrdinal = static_cast<std::size_t>(reader.u64());
         const std::optional<std::size_t> root = readMemberReference(reader, *nameLookup_, *memberModel_);
         resolved = readOptionalMemberReference(reader, *nameLookup_, *memberModel_, info.overriddenMemberOrdinal) &&
-            member.has_value() && root.has_value() && resolved;
+                   member.has_value() && root.has_value() && resolved;
         info.memberOrdinal = member.value_or(0);
         info.rootVirtualMemberOrdinal = root.value_or(0);
         entry.methods.push_back(info);
     }
     if (!resolved || !typeOrdinal.has_value() || reader.failed() ||
         snapshotOwningType(nameLookup_->namedTypes()[*typeOrdinal], precompiledSnapshots_) == nullptr)
+    {
         return false;
+    }
     snapshotTables_.insert_or_assign(*typeOrdinal, std::move(entry));
     return true;
 }
@@ -80,7 +90,10 @@ bool ProjectVirtualDispatchModel::readSnapshotClassTable(PrecompiledSnapshotRead
 bool ProjectVirtualDispatchModel::installSnapshotClassTable(ClassVirtualTable& table)
 {
     const auto found = snapshotTables_.find(table.typeOrdinal);
-    if (found == snapshotTables_.end()) return false;
+    if (found == snapshotTables_.end())
+    {
+        return false;
+    }
     table.slotMemberOrdinals = std::move(found->second.slotMemberOrdinals);
     table.slotAbstract = std::move(found->second.slotAbstract);
     for (const VirtualMethodInfo& info : found->second.methods)
@@ -97,7 +110,9 @@ void ProjectVirtualDispatchModel::captureSnapshotClassTable(std::size_t typeOrdi
 {
     if (!snapshotCaptureFile_.has_value() ||
         !typePartsInFile(nameLookup_->namedTypes()[typeOrdinal], *snapshotCaptureFile_))
+    {
         return;
+    }
     capturedMethodRanges_.insert_or_assign(typeOrdinal, std::make_pair(methodsBegin, virtualMethods_.size()));
 }
 
@@ -115,11 +130,17 @@ bool ProjectVirtualDispatchModel::writePrecompiledSnapshotDispatch(std::string& 
     for (const ClassVirtualTable& table : classTables_)
     {
         const auto range = capturedMethodRanges_.find(table.typeOrdinal);
-        if (range == capturedMethodRanges_.end()) continue;
+        if (range == capturedMethodRanges_.end())
+        {
+            continue;
+        }
         writeTypeReference(writer, *nameLookup_, table.typeOrdinal, written);
         writeMemberReferences(writer, *nameLookup_, *memberModel_, table.slotMemberOrdinals, written);
         writer.u32(static_cast<std::uint32_t>(table.slotAbstract.size()));
-        for (const bool slotAbstract : table.slotAbstract) writer.byte(slotAbstract ? 1U : 0U);
+        for (const bool slotAbstract : table.slotAbstract)
+        {
+            writer.byte(slotAbstract ? 1U : 0U);
+        }
         writer.u32(static_cast<std::uint32_t>(range->second.second - range->second.first));
         for (std::size_t index = range->second.first; index < range->second.second; ++index)
         {
@@ -138,4 +159,4 @@ bool ProjectVirtualDispatchModel::writePrecompiledSnapshotDispatch(std::string& 
     payload = writer.take();
     return true;
 }
-}
+} // namespace nativesharp::frontend

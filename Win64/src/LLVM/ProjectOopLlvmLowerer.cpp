@@ -53,11 +53,8 @@ namespace nativesharp::llvm_backend
 {
 using namespace llvm_api;
 
-
-
-ProjectOopLlvmLoweringRequest ProjectOopLlvmLoweringRequest::withoutDebug(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectOopMirModel& mirModel)
+ProjectOopLlvmLoweringRequest ProjectOopLlvmLoweringRequest::withoutDebug(const frontend::ProjectNameLookup& nameLookup,
+                                                                          const frontend::ProjectOopMirModel& mirModel)
 {
     ProjectOopLlvmLoweringRequest request;
     request.nameLookup_ = &nameLookup;
@@ -66,14 +63,10 @@ ProjectOopLlvmLoweringRequest ProjectOopLlvmLoweringRequest::withoutDebug(
 }
 
 ProjectOopLlvmLoweringRequest ProjectOopLlvmLoweringRequest::withDebug(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel,
-    const frontend::ProjectOopMirModel& mirModel,
-    const source::SourceManager& sourceManager,
-    DebugInformationKind debugInformation,
-    LlvmOptimizationLevel optimizationLevel,
-    std::span<const DebugPrefixMap> debugPrefixMaps,
-    std::span<const std::uint8_t> reachableDefinitions,
+    const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectMemberModel& memberModel,
+    const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+    DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel,
+    std::span<const DebugPrefixMap> debugPrefixMaps, std::span<const std::uint8_t> reachableDefinitions,
     std::span<const std::uint8_t> staticFieldDeclarations)
 {
     ProjectOopLlvmLoweringRequest request = withoutDebug(nameLookup, mirModel);
@@ -88,24 +81,16 @@ ProjectOopLlvmLoweringRequest ProjectOopLlvmLoweringRequest::withDebug(
 }
 
 ProjectOopLlvmLoweringRequest ProjectOopLlvmLoweringRequest::partition(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel,
-    const frontend::ProjectOopMirModel& mirModel,
-    const source::SourceManager& sourceManager,
-    DebugInformationKind debugInformation,
-    LlvmOptimizationLevel optimizationLevel,
-    std::span<const std::size_t> functionOrdinals,
-    bool ownsModuleGlobals,
-    std::string_view moduleName,
-    std::span<const DebugPrefixMap> debugPrefixMaps,
-    std::span<const std::size_t> declarationOrdinals,
-    std::span<const std::uint8_t> reachableDefinitions,
-    std::span<const std::uint8_t> staticFieldDeclarations)
+    const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectMemberModel& memberModel,
+    const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+    DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel,
+    std::span<const std::size_t> functionOrdinals, bool ownsModuleGlobals, std::string_view moduleName,
+    std::span<const DebugPrefixMap> debugPrefixMaps, std::span<const std::size_t> declarationOrdinals,
+    std::span<const std::uint8_t> reachableDefinitions, std::span<const std::uint8_t> staticFieldDeclarations)
 {
-    ProjectOopLlvmLoweringRequest request = withDebug(
-        nameLookup, memberModel, mirModel, sourceManager, debugInformation,
-        optimizationLevel, debugPrefixMaps, reachableDefinitions,
-        staticFieldDeclarations);
+    ProjectOopLlvmLoweringRequest request =
+        withDebug(nameLookup, memberModel, mirModel, sourceManager, debugInformation, optimizationLevel,
+                  debugPrefixMaps, reachableDefinitions, staticFieldDeclarations);
     request.partitioned_ = true;
     request.functionOrdinals_ = functionOrdinals;
     request.declarationOrdinals_ = declarationOrdinals;
@@ -116,25 +101,25 @@ ProjectOopLlvmLoweringRequest ProjectOopLlvmLoweringRequest::partition(
     return request;
 }
 
-void ProjectOopLlvmLoweringRequest::setSourceChecksums(
-    std::span<const std::string> sourceChecksums) noexcept
+void ProjectOopLlvmLoweringRequest::setSourceChecksums(std::span<const std::string> sourceChecksums) noexcept
 {
     sourceChecksums_ = sourceChecksums;
 }
 
-void ProjectOopLlvmLoweringRequest::setInlineHelperOrdinals(
-    std::span<const std::size_t> inlineHelperOrdinals) noexcept
+void ProjectOopLlvmLoweringRequest::setInlineHelperOrdinals(std::span<const std::size_t> inlineHelperOrdinals) noexcept
 {
     inlineHelperOrdinals_ = inlineHelperOrdinals;
 }
 
-std::unique_ptr<LlvmModule> ProjectOopLlvmLowerer::lower(
-    const ProjectOopLlvmLoweringRequest& request)
+std::unique_ptr<LlvmModule> ProjectOopLlvmLowerer::lower(const ProjectOopLlvmLoweringRequest& request)
 {
     error_.clear();
-    if (!verifyLoadedLlvmVersion(error_)) return nullptr;
-    if (request.nameLookup_ == nullptr || request.mirModel_ == nullptr ||
-        !request.nameLookup_->isBuilt() || !request.mirModel_->isBuilt())
+    if (!verifyLoadedLlvmVersion(error_))
+    {
+        return nullptr;
+    }
+    if (request.nameLookup_ == nullptr || request.mirModel_ == nullptr || !request.nameLookup_->isBuilt() ||
+        !request.mirModel_->isBuilt())
     {
         error_ = "encapsulated LLVM backend requires built project names and physical MIR";
         return nullptr;
@@ -158,58 +143,50 @@ std::unique_ptr<LlvmModule> ProjectOopLlvmLowerer::lower(
     }
     OopLlvmImplementation implementation(
         *request.nameLookup_, request.memberModel_, *request.mirModel_, request.sourceManager_,
-        request.debugInformation_, request.optimizationLevel_, request.debugPrefixMaps_,
-        request.partitioned_, request.ownsModuleGlobals_, request.functionOrdinals_,
-        request.declarationOrdinals_, request.reachableDefinitions_,
-        request.staticFieldDeclarations_,
-        request.moduleName_);
+        request.debugInformation_, request.optimizationLevel_, request.debugPrefixMaps_, request.partitioned_,
+        request.ownsModuleGlobals_, request.functionOrdinals_, request.declarationOrdinals_,
+        request.reachableDefinitions_, request.staticFieldDeclarations_, request.moduleName_);
     implementation.setSourceChecksums(request.sourceChecksums_);
     implementation.setInlineHelperOrdinals(request.inlineHelperOrdinals_);
-    if (!implementation.lower(error_)) return nullptr;
-    return std::unique_ptr<LlvmModule>(
-        new LlvmModule(implementation.releaseContext(), implementation.releaseModule()));
+    if (!implementation.lower(error_))
+    {
+        return nullptr;
+    }
+    return std::unique_ptr<LlvmModule>(new LlvmModule(implementation.releaseContext(), implementation.releaseModule()));
 }
 
-std::unique_ptr<LlvmModule> ProjectOopLlvmLowerer::lower(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectOopMirModel& mirModel)
+std::unique_ptr<LlvmModule> ProjectOopLlvmLowerer::lower(const frontend::ProjectNameLookup& nameLookup,
+                                                         const frontend::ProjectOopMirModel& mirModel)
 {
     return lower(ProjectOopLlvmLoweringRequest::withoutDebug(nameLookup, mirModel));
 }
 
-std::unique_ptr<LlvmModule> ProjectOopLlvmLowerer::lower(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel,
-    const frontend::ProjectOopMirModel& mirModel,
-    const source::SourceManager& sourceManager,
-    DebugInformationKind debugInformation,
-    LlvmOptimizationLevel optimizationLevel,
-    std::span<const DebugPrefixMap> debugPrefixMaps)
+std::unique_ptr<LlvmModule> ProjectOopLlvmLowerer::lower(const frontend::ProjectNameLookup& nameLookup,
+                                                         const frontend::ProjectMemberModel& memberModel,
+                                                         const frontend::ProjectOopMirModel& mirModel,
+                                                         const source::SourceManager& sourceManager,
+                                                         DebugInformationKind debugInformation,
+                                                         LlvmOptimizationLevel optimizationLevel,
+                                                         std::span<const DebugPrefixMap> debugPrefixMaps)
 {
-    return lower(ProjectOopLlvmLoweringRequest::withDebug(
-        nameLookup, memberModel, mirModel, sourceManager, debugInformation,
-        optimizationLevel, debugPrefixMaps));
+    return lower(ProjectOopLlvmLoweringRequest::withDebug(nameLookup, memberModel, mirModel, sourceManager,
+                                                          debugInformation, optimizationLevel, debugPrefixMaps));
 }
 
 std::unique_ptr<LlvmModule> ProjectOopLlvmLowerer::lowerPartition(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel,
-    const frontend::ProjectOopMirModel& mirModel,
-    const source::SourceManager& sourceManager,
-    DebugInformationKind debugInformation,
-    LlvmOptimizationLevel optimizationLevel,
-    std::span<const std::size_t> functionOrdinals,
-    bool ownsModuleGlobals,
-    std::string_view moduleName,
+    const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectMemberModel& memberModel,
+    const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+    DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel,
+    std::span<const std::size_t> functionOrdinals, bool ownsModuleGlobals, std::string_view moduleName,
     std::span<const DebugPrefixMap> debugPrefixMaps)
 {
-    return lower(ProjectOopLlvmLoweringRequest::partition(
-        nameLookup, memberModel, mirModel, sourceManager, debugInformation,
-        optimizationLevel, functionOrdinals, ownsModuleGlobals, moduleName, debugPrefixMaps));
+    return lower(ProjectOopLlvmLoweringRequest::partition(nameLookup, memberModel, mirModel, sourceManager,
+                                                          debugInformation, optimizationLevel, functionOrdinals,
+                                                          ownsModuleGlobals, moduleName, debugPrefixMaps));
 }
 
 const std::string& ProjectOopLlvmLowerer::error() const noexcept
 {
     return error_;
 }
-}
+} // namespace nativesharp::llvm_backend

@@ -30,8 +30,7 @@ using PolicyFields = std::unordered_map<std::string, std::string>;
 
 bool isInformationalLabel(std::string_view key)
 {
-    return key == "nsmeta_read" || key == "nsmeta_write" ||
-        key == "language_compatibility";
+    return key == "nsmeta_read" || key == "nsmeta_write" || key == "language_compatibility";
 }
 
 std::vector<Field> fields()
@@ -60,7 +59,7 @@ std::vector<Field> fields()
     };
 }
 
-void removeCarriageReturn(std::string &line)
+void removeCarriageReturn(std::string& line)
 {
     if (!line.empty() && line.back() == '\r')
     {
@@ -68,10 +67,7 @@ void removeCarriageReturn(std::string &line)
     }
 }
 
-bool readCompatibilityPolicy(
-    const std::filesystem::path& source,
-    PolicyFields& parsedFields,
-    std::string& error)
+bool readCompatibilityPolicy(const std::filesystem::path& source, PolicyFields& parsedFields, std::string& error)
 {
     error.clear();
     parsedFields.clear();
@@ -96,7 +92,10 @@ bool readCompatibilityPolicy(
     while (std::getline(stream, line))
     {
         removeCarriageReturn(line);
-        if (line.empty()) continue;
+        if (line.empty())
+        {
+            continue;
+        }
         const std::size_t separator = line.find('=');
         if (separator == std::string::npos || separator == 0U)
         {
@@ -104,7 +103,10 @@ bool readCompatibilityPolicy(
             return false;
         }
         const std::string key = line.substr(0, separator);
-        if (isInformationalLabel(key)) continue;
+        if (isInformationalLabel(key))
+        {
+            continue;
+        }
         if (!parsedFields.emplace(key, line.substr(separator + 1U)).second)
         {
             for (const Field& required : fields())
@@ -125,14 +127,14 @@ bool readCompatibilityPolicy(
 std::string currentCompatibilityPolicy()
 {
     std::string result = "NSCOMPAT " + std::to_string(kCompatibilityPolicyFormatVersion) + "\n";
-    for (const Field &field : fields())
+    for (const Field& field : fields())
     {
         result += field.first + '=' + field.second + '\n';
     }
     return result;
 }
 
-bool writeCompatibilityPolicy(const std::filesystem::path &destination, std::string &error)
+bool writeCompatibilityPolicy(const std::filesystem::path& destination, std::string& error)
 {
     error.clear();
     if (destination.empty())
@@ -162,65 +164,65 @@ bool writeCompatibilityPolicy(const std::filesystem::path &destination, std::str
     return true;
 }
 
-bool verifyCompatibilityPolicy(const std::filesystem::path &source, std::string &error)
+bool verifyCompatibilityPolicy(const std::filesystem::path& source, std::string& error)
 {
     PolicyFields parsedFields;
     return readCompatibilityPolicy(source, parsedFields, error);
 }
 
-bool verifyInstalledCompatibilityCapabilities(
-    const std::filesystem::path &source,
-    std::string &error)
+bool verifyInstalledCompatibilityCapabilities(const std::filesystem::path& source, std::string& error)
 {
     PolicyFields parsedFields;
-    if (!readCompatibilityPolicy(source, parsedFields, error)) return false;
+    if (!readCompatibilityPolicy(source, parsedFields, error))
+    {
+        return false;
+    }
     for (const Field& required : fields())
     {
-        if (isInformationalLabel(required.first)) continue;
+        if (isInformationalLabel(required.first))
+        {
+            continue;
+        }
         const auto found = parsedFields.find(required.first);
         if (found == parsedFields.end())
         {
             error = "compatibility policy is missing required capability '" + required.first + "'";
             return false;
         }
-        if (required.first != "compiler_release" && required.first != "deprecation" &&
-            found->second != required.second)
+        if (required.first != "compiler_release" && required.first != "deprecation" && found->second != required.second)
         {
-            error = "incompatible compatibility policy capability '" + required.first +
-                "': found '" + found->second + "', expected '" + required.second + "'";
+            error = "incompatible compatibility policy capability '" + required.first + "': found '" + found->second +
+                    "', expected '" + required.second + "'";
             return false;
         }
     }
     return true;
 }
 
-bool checkCompilerCompatibility(std::string_view requiredVersion, std::string &explanation, std::string &error)
+bool checkCompilerCompatibility(std::string_view requiredVersion, std::string& explanation, std::string& error)
 {
     explanation.clear();
     error.clear();
     explanation = "compiler " + std::string(kCompilerReleaseVersion) + " treats requested label '" +
-        std::string(requiredVersion) +
-        "' as informational; concrete capabilities are validated when used";
+                  std::string(requiredVersion) + "' as informational; concrete capabilities are validated when used";
     return true;
 }
 
 std::string currentCompatibilityMatrix()
 {
-    std::string matrix = "NSCOMPAT-MATRIX " +
-        std::to_string(kCompatibilityMatrixFormatVersion) + "\n";
+    std::string matrix = "NSCOMPAT-MATRIX " + std::to_string(kCompatibilityMatrixFormatVersion) + "\n";
     matrix += "certification=pending-final-baseline\n";
     matrix += "compiler.N=" + std::string(kCompilerReleaseVersion) + "\n";
     matrix += "compiler.N-1=" + std::string(kPreviousCompilerReleaseVersion) + "\n";
     matrix += "nsmeta=content-compatible\n";
     matrix += "native-abi.N=" + std::to_string(interop::kNativeAbiMajor) + "." +
-        std::to_string(interop::kNativeAbiMinor) + "\n";
+              std::to_string(interop::kNativeAbiMinor) + "\n";
     matrix += "native-abi.N-1=1.0\n";
     matrix += "runtime-abi.N=" + std::to_string(interop::kRuntimeAbiMajor) + "." +
-        std::to_string(interop::kRuntimeAbiMinor) + "\n";
+              std::to_string(interop::kRuntimeAbiMinor) + "\n";
     matrix += "runtime-abi.N-1=1.0\n";
     matrix += "row=compiler|consumer:N|producer:N|accept\n";
-    for (const std::string_view surface : {
-             std::string_view("native-abi"), std::string_view("runtime-abi")})
+    for (const std::string_view surface : {std::string_view("native-abi"), std::string_view("runtime-abi")})
     {
         matrix += "row=" + std::string(surface) + "|consumer:N|producer:N-1|accept\n";
         matrix += "row=" + std::string(surface) + "|consumer:N|producer:N|accept\n";
@@ -239,7 +241,9 @@ bool writeCompatibilityMatrix(const std::filesystem::path& destination, std::str
     }
     std::error_code filesystemError;
     if (!destination.parent_path().empty())
+    {
         std::filesystem::create_directories(destination.parent_path(), filesystemError);
+    }
     if (filesystemError)
     {
         error = "cannot create compatibility matrix directory: " + filesystemError.message();
@@ -263,16 +267,21 @@ std::string withoutInformationalMatrixLines(std::string_view text)
     {
         const auto end = text.find('\n');
         const auto line = text.substr(0, end);
-        const bool metadataLabel = line.starts_with("nsmeta=") ||
-            line.starts_with("nsmeta.") || line.starts_with("nsmeta-") ||
-            line.starts_with("nsmeta_") || line.starts_with("row=nsmeta|");
-        if (!metadataLabel &&
-            !line.starts_with("compiler.N=") && !line.starts_with("compiler.N-1="))
+        const bool metadataLabel = line.starts_with("nsmeta=") || line.starts_with("nsmeta.") ||
+                                   line.starts_with("nsmeta-") || line.starts_with("nsmeta_") ||
+                                   line.starts_with("row=nsmeta|");
+        if (!metadataLabel && !line.starts_with("compiler.N=") && !line.starts_with("compiler.N-1="))
         {
             result.append(line);
-            if (end != std::string_view::npos) result.push_back('\n');
+            if (end != std::string_view::npos)
+            {
+                result.push_back('\n');
+            }
         }
-        if (end == std::string_view::npos) break;
+        if (end == std::string_view::npos)
+        {
+            break;
+        }
         text.remove_prefix(end + 1);
     }
     return result;

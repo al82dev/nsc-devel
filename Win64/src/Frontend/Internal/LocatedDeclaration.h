@@ -18,4 +18,4 @@ struct LocatedDeclaration final
     std::string namespaceName;
     std::string ownerName;
 };
-}
+} // namespace nativesharp::frontend::internal

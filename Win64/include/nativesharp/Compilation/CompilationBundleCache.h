@@ -33,8 +33,7 @@ enum class CompilationBundleMissReason
     Hit
 };
 
-const char* compilationBundleMissReasonName(
-    CompilationBundleMissReason reason) noexcept;
+const char* compilationBundleMissReasonName(CompilationBundleMissReason reason) noexcept;
 
 struct CompilationBundleArtifact final
 {
@@ -81,42 +80,22 @@ class CompilationBundleCache final
 {
 public:
     void setRoot(std::filesystem::path root);
-    bool lookup(
-        std::string_view identity,
-        CompilationBundleLookup& result,
-        std::string& error) const;
-    bool verify(
-        std::string_view identity,
-        const std::filesystem::path& outputDirectory,
-        const std::vector<std::string>& requiredOutputNames,
-        CompilationBundleLookup& lookup,
-        bool& hit,
-        std::string& error) const;
-    bool restore(
-        const CompilationBundleLookup& lookup,
-        bool& restored,
-        std::string& error) const;
-    bool store(
-        std::string_view identity,
-        const std::filesystem::path& outputDirectory,
-        const std::vector<std::string>& outputNames,
-        std::string_view resultOutput,
-        std::string& error) const;
+    bool lookup(std::string_view identity, CompilationBundleLookup& result, std::string& error) const;
+    bool verify(std::string_view identity, const std::filesystem::path& outputDirectory,
+                const std::vector<std::string>& requiredOutputNames, CompilationBundleLookup& lookup, bool& hit,
+                std::string& error) const;
+    bool restore(const CompilationBundleLookup& lookup, bool& restored, std::string& error) const;
+    bool store(std::string_view identity, const std::filesystem::path& outputDirectory,
+               const std::vector<std::string>& outputNames, std::string_view resultOutput, std::string& error) const;
     // T13-01: persist/load transitive C/C++ header dependencies alongside compilation-bundles
     // keyed by deterministic CppSessionOptions identity so bundle hits open 0 Clang sessions.
-    bool loadCppDeps(
-        std::string_view optionsKey,
-        std::vector<CppSessionDependencyRecord>& records) const;
-    bool storeCppDeps(
-        std::string_view optionsKey,
-        std::span<const CppSessionDependencyRecord> records,
-        std::string& error) const;
+    bool loadCppDeps(std::string_view optionsKey, std::vector<CppSessionDependencyRecord>& records) const;
+    bool storeCppDeps(std::string_view optionsKey, std::span<const CppSessionDependencyRecord> records,
+                      std::string& error) const;
 
 private:
-    void quarantine(
-        CompilationBundleLookup& lookup,
-        CompilationBundleMissReason reason,
-        std::string detail) const noexcept;
+    void quarantine(CompilationBundleLookup& lookup, CompilationBundleMissReason reason,
+                    std::string detail) const noexcept;
     std::filesystem::path root_;
 };
-}
+} // namespace nativesharp::compilation

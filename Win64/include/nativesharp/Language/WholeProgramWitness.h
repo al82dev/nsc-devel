@@ -23,4 +23,4 @@ struct WholeProgramWitness final
     std::size_t minimumSourceUnits = 1;
     int expectedExitCode = 42;
 };
-}
+} // namespace nativesharp::language

@@ -15,4 +15,4 @@ struct ThinLtoLibraryObjects final
     std::filesystem::path libraryPath{};
     std::vector<std::filesystem::path> objectFiles;
 };
-}
+} // namespace nativesharp::llvm_backend

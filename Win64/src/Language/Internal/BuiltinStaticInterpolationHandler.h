@@ -17,4 +17,4 @@ public:
 private:
     std::string& result_;
 };
-}
+} // namespace nativesharp::language

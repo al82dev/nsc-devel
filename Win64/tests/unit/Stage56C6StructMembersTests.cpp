@@ -53,19 +53,18 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view outputType = {})
+std::filesystem::path writeProject(const std::filesystem::path& root, std::string_view name, std::string_view source,
+                                   std::string_view outputType = {})
 {
     const auto directory = root / std::string(name);
     std::string properties = "<Name>" + std::string(name) + "</Name>";
-    if (!outputType.empty()) properties += "<OutputType>" + std::string(outputType) + "</OutputType>";
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup>" + properties +
-            "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    if (!outputType.empty())
+    {
+        properties += "<OutputType>" + std::string(outputType) + "</OutputType>";
+    }
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup>" + properties +
+                  "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return directory / (std::string(name) + ".nsproj");
 }
@@ -77,16 +76,24 @@ bool commandAvailable(std::string_view command)
 
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
 int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
 {
-    const std::string command =
-        "WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1";
     const int raw = std::system(command.c_str());
 #ifdef WIFEXITED
     return WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
@@ -102,48 +109,41 @@ std::string dumpIr(TestContext& tests, const std::filesystem::path& projectPath,
     std::ostringstream err;
     const std::string projectText = projectPath.string();
     const std::array<std::string_view, 2> args = {"--dump-project-oop-llvm", projectText};
-    tests.expect(
-        driver.run(args, out, err) == ExitCode::Success,
-        std::string(label) + ": lowers to LLVM (" + err.str() + ")");
+    tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                 std::string(label) + ": lowers to LLVM (" + err.str() + ")");
     return out.str();
 }
 
-void expectContains(
-    TestContext& tests, const std::string& text, std::string_view needle, std::string_view label)
+void expectContains(TestContext& tests, const std::string& text, std::string_view needle, std::string_view label)
 {
-    tests.expect(
-        text.find(std::string(needle)) != std::string::npos,
-        std::string(label) + ": output contains '" + std::string(needle) + "'");
+    tests.expect(text.find(std::string(needle)) != std::string::npos,
+                 std::string(label) + ": output contains '" + std::string(needle) + "'");
 }
 
-void expectLacks(
-    TestContext& tests, const std::string& text, std::string_view needle, std::string_view label)
+void expectLacks(TestContext& tests, const std::string& text, std::string_view needle, std::string_view label)
 {
-    tests.expect(
-        text.find(std::string(needle)) == std::string::npos,
-        std::string(label) + ": output does not contain '" + std::string(needle) + "'");
+    tests.expect(text.find(std::string(needle)) == std::string::npos,
+                 std::string(label) + ": output does not contain '" + std::string(needle) + "'");
 }
 
-void compileAndRun(
-    TestContext& tests,
-    const std::filesystem::path& projectPath,
-    std::string_view optimizationFlag,
-    std::string_view label,
-    int expected)
+void compileAndRun(TestContext& tests, const std::filesystem::path& projectPath, std::string_view optimizationFlag,
+                   std::string_view label, int expected)
 {
-    const auto exePath =
-        projectPath.parent_path() / (std::string(optimizationFlag.substr(1)) + ".exe");
+    const auto exePath = projectPath.parent_path() / (std::string(optimizationFlag.substr(1)) + ".exe");
     const std::string projectText = projectPath.string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, optimizationFlag, "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, optimizationFlag, "-o",
+                                                  exeText};
 
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode result = driver.run(args, out, err);
     tests.expect(result == ExitCode::Success, std::string(label) + ": compiles (" + err.str() + ")");
-    if (result != ExitCode::Success) return;
+    if (result != ExitCode::Success)
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
@@ -151,17 +151,12 @@ void compileAndRun(
         tests.expect(true, std::string(label) + ": Wine unavailable -- execution skipped");
         return;
     }
-    tests.expect(
-        runUnderWine(wine, exePath) == expected,
-        std::string(label) + ": exits with " + std::to_string(expected));
+    tests.expect(runUnderWine(wine, exePath) == expected,
+                 std::string(label) + ": exits with " + std::to_string(expected));
 }
 
-std::filesystem::path runBoth(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    int expected)
+std::filesystem::path runBoth(TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                              std::string_view source, int expected)
 {
     const auto projectPath = writeProject(root, name, source);
     compileAndRun(tests, projectPath, "-O0", std::string(name) + " [-O0]", expected);
@@ -169,12 +164,8 @@ std::filesystem::path runBoth(
     return projectPath;
 }
 
-void reject(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view expectedFragment)
+void reject(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view source,
+            std::string_view expectedFragment)
 {
     const auto projectPath = writeProject(root, name, source);
     const std::string projectText = projectPath.string();
@@ -182,14 +173,11 @@ void reject(
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
-    tests.expect(
-        driver.run(args, out, err) != ExitCode::Success,
-        std::string(name) + ": is rejected at compile time");
+    tests.expect(driver.run(args, out, err) != ExitCode::Success, std::string(name) + ": is rejected at compile time");
     const std::string diagnostics = err.str() + out.str();
-    tests.expect(
-        diagnostics.find(std::string(expectedFragment)) != std::string::npos,
-        std::string(name) + ": diagnostic mentions '" + std::string(expectedFragment) +
-            "' (got: " + diagnostics.substr(0, 240) + ")");
+    tests.expect(diagnostics.find(std::string(expectedFragment)) != std::string::npos,
+                 std::string(name) + ": diagnostic mentions '" + std::string(expectedFragment) +
+                     "' (got: " + diagnostics.substr(0, 240) + ")");
 }
 
 // --- constructors ---------------------------------------------------------------------------------
@@ -223,8 +211,7 @@ namespace proj {
     expectLacks(tests, ir, "call ptr @__nativesharp_alloc", "StructConstructor");
 }
 
-void testImplicitDefaultConstructorZeroesEveryField(
-    TestContext& tests, const std::filesystem::path& root)
+void testImplicitDefaultConstructorZeroesEveryField(TestContext& tests, const std::filesystem::path& root)
 {
     // A struct has no base, so there is no implicit base-constructor chain to walk and nothing
     // that could make a parameterless construction impossible. Its default is the one C
@@ -395,42 +382,38 @@ namespace proj {
 
 // --- what stays refused, and why ------------------------------------------------------------------
 
-void testVirtualAndProtectedStayRefusedWithReasons(
-    TestContext& tests, const std::filesystem::path& root)
+void testVirtualAndProtectedStayRefusedWithReasons(TestContext& tests, const std::filesystem::path& root)
 {
     // Virtual dispatch and protected inheritance access have no representation on a value type.
     // T06-F02 covers destructors positively: they make the struct move-only and execute through
     // value-drop cleanup.
-    reject(
-        tests, root, "StructVirtualRefused",
-        R"NS(
+    reject(tests, root, "StructVirtualRefused",
+           R"NS(
 namespace proj {
     public struct Shape { public int kind; public virtual int Area() { return kind; } }
     class Program { public static int Main() { return 0; } }
 }
 )NS",
-        "a value has no vtable pointer");
+           "a value has no vtable pointer");
 
-    reject(
-        tests, root, "StructProtectedRefused",
-        R"NS(
+    reject(tests, root, "StructProtectedRefused",
+           R"NS(
 namespace proj {
     public struct Bad { protected int hidden; }
     class Program { public static int Main() { return 0; } }
 }
 )NS",
-        "structs are not inheritable");
+           "structs are not inheritable");
 
     // And `new` still means nothing for a type with neither storage shape nor constructors.
-    reject(
-        tests, root, "EnumConstructionRefused",
-        R"NS(
+    reject(tests, root, "EnumConstructionRefused",
+           R"NS(
 namespace proj {
     public enum Mode { A, B }
     class Program { public static int Main() { Mode m = new Mode(); return 0; } }
 }
 )NS",
-        "requires T to resolve to a class or struct type");
+           "requires T to resolve to a class or struct type");
 }
 
 // --- the claim that makes two kinds of struct unnecessary ------------------------------------------
@@ -478,15 +461,16 @@ namespace proj {
     const auto directory = projectPath.parent_path();
     const std::string projectText = projectPath.string();
     const std::string headerText = (directory / "rich.h").string();
-    const std::array<std::string_view, 4> args = {
-        "--emit-project-host-header", projectText, "-o", headerText};
+    const std::array<std::string_view, 4> args = {"--emit-project-host-header", projectText, "-o", headerText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
-    tests.expect(
-        driver.run(args, out, err) == ExitCode::Success,
-        "RichStructLayout: header generation succeeds (" + err.str() + ")");
-    if (!std::filesystem::exists(headerText)) return;
+    tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                 "RichStructLayout: header generation succeeds (" + err.str() + ")");
+    if (!std::filesystem::exists(headerText))
+    {
+        return;
+    }
 
     std::ostringstream headerBuffer;
     headerBuffer << std::ifstream(headerText, std::ios::binary).rdbuf();
@@ -497,28 +481,26 @@ namespace proj {
     expectContains(tests, header, "float m[16];", "RichStructLayout");
     expectLacks(tests, header, "vtable", "RichStructLayout");
 
-    writeFile(
-        directory / "host.c",
-        "#include \"rich.h\"\n"
-        "_Static_assert(sizeof(NS_Vector3) == 12, \"a rich struct is still three floats\");\n"
-        "_Static_assert(sizeof(NS_Matrix4) == 64, \"a rich struct is still sixteen floats\");\n"
-        "_Static_assert(offsetof(NS_Vector3, z) == 8, \"members added no hidden field\");\n"
-        "int main(void) { return 0; }\n");
+    writeFile(directory / "host.c",
+              "#include \"rich.h\"\n"
+              "_Static_assert(sizeof(NS_Vector3) == 12, \"a rich struct is still three floats\");\n"
+              "_Static_assert(sizeof(NS_Matrix4) == 64, \"a rich struct is still sixteen floats\");\n"
+              "_Static_assert(offsetof(NS_Vector3, z) == 8, \"members added no hidden field\");\n"
+              "int main(void) { return 0; }\n");
     const std::string command =
         "clang --target=x86_64-pc-windows-msvc -ffreestanding -std=c11 -Wall -Wextra -Werror -c \"" +
-        (directory / "host.c").string() + "\" -o \"" + (directory / "host.obj").string() +
-        "\" -I \"" + directory.string() + "\" > \"" + (directory / "clang.log").string() + "\" 2>&1";
-    tests.expect(
-        std::system(command.c_str()) == 0,
-        "RichStructLayout: clang agrees the rich struct has the same layout and ABI as a plain one");
+        (directory / "host.c").string() + "\" -o \"" + (directory / "host.obj").string() + "\" -I \"" +
+        directory.string() + "\" > \"" + (directory / "clang.log").string() + "\" 2>&1";
+    tests.expect(std::system(command.c_str()) == 0,
+                 "RichStructLayout: clang agrees the rich struct has the same layout and ABI as a plain one");
 }
 
 // --- the contract fixture and the packaged example ------------------------------------------------
 
 void testMathFixtureAndExampleCompile(TestContext& tests)
 {
-    const auto fixture = std::filesystem::path(NSC_SOURCE_DIR) / "tests" / "interop_contract" /
-        "c6_struct_math" / "c6_struct_math.nsproj";
+    const auto fixture = std::filesystem::path(NSC_SOURCE_DIR) / "tests" / "interop_contract" / "c6_struct_math" /
+                         "c6_struct_math.nsproj";
     if (!std::filesystem::exists(fixture))
     {
         tests.expect(false, "contract fixture present: c6_struct_math");
@@ -530,13 +512,12 @@ void testMathFixtureAndExampleCompile(TestContext& tests)
         std::ostringstream err;
         const std::string projectText = fixture.string();
         const std::array<std::string_view, 2> args = {"--verify-project-oop-llvm", projectText};
-        tests.expect(
-            driver.run(args, out, err) == ExitCode::Success,
-            "contract fixture lowers and verifies: c6_struct_math (" + err.str() + ")");
+        tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                     "contract fixture lowers and verifies: c6_struct_math (" + err.str() + ")");
     }
 
-    const auto example = std::filesystem::path(NSC_SOURCE_DIR) / "examples" /
-        "project_stage56_c6" / "Stage56C6StructMath.nsproj";
+    const auto example =
+        std::filesystem::path(NSC_SOURCE_DIR) / "examples" / "project_stage56_c6" / "Stage56C6StructMath.nsproj";
     if (!std::filesystem::exists(example))
     {
         tests.expect(false, "examples/project_stage56_c6 exists in the source tree");
@@ -550,28 +531,22 @@ void testMathFixtureAndExampleCompile(TestContext& tests)
     {
         const std::string projectText = example.string();
         const std::string exeText = (root / (std::string(level.substr(1)) + ".exe")).string();
-        const std::array<std::string_view, 5> args = {
-            "--emit-project-oop-exe", projectText, level, "-o", exeText};
+        const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, level, "-o", exeText};
         Driver driver;
         std::ostringstream out;
         std::ostringstream err;
-        tests.expect(
-            driver.run(args, out, err) == ExitCode::Success,
-            "packaged example compiles [" + std::string(level) + "] (" + err.str() + ")");
+        tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                     "packaged example compiles [" + std::string(level) + "] (" + err.str() + ")");
         const std::string wine = wineCommand();
         if (wine.empty())
         {
-            tests.expect(
-                true,
-                "packaged example [" + std::string(level) + "]: Wine unavailable -- execution skipped");
+            tests.expect(true, "packaged example [" + std::string(level) + "]: Wine unavailable -- execution skipped");
             continue;
         }
-        tests.expect(
-            runUnderWine(wine, exeText) == 0,
-            "packaged example runs clean [" + std::string(level) + "]");
+        tests.expect(runUnderWine(wine, exeText) == 0, "packaged example runs clean [" + std::string(level) + "]");
     }
 }
-}
+} // namespace
 
 int main()
 {

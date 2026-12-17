@@ -18,65 +18,54 @@ using internal::MonitorCoreCallFrameStage;
 using internal::MonitorCoreCallFrameState;
 using internal::StructAggregateCallFrameState;
 
-bool ProjectOopHirModel::initializeAssertionCoreFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeAssertionCoreFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                      [[maybe_unused]] std::string& error)
 {
     frame.core = coreBinding(frame.syntax);
     if (frame.core == nullptr ||
         (frame.core->kind != MethodCoreOperationKind::Assert &&
          frame.core->kind != MethodCoreOperationKind::Unreachable &&
-         frame.core->kind != MethodCoreOperationKind::Assume &&
-         frame.core->kind != MethodCoreOperationKind::Panic))
+         frame.core->kind != MethodCoreOperationKind::Assume && frame.core->kind != MethodCoreOperationKind::Panic))
     {
         error = "Stage 34 assertion core lost its semantic binding";
         return false;
     }
     if (frame.addressContext)
     {
-        error = std::string(methodCoreOperationKindName(frame.core->kind)) +
-            "() has no addressable result";
+        error = std::string(methodCoreOperationKindName(frame.core->kind)) + "() has no addressable result";
         return false;
     }
-    const bool hasCondition = frame.core->kind == MethodCoreOperationKind::Assert ||
-        frame.core->kind == MethodCoreOperationKind::Assume;
+    const bool hasCondition =
+        frame.core->kind == MethodCoreOperationKind::Assert || frame.core->kind == MethodCoreOperationKind::Assume;
     const bool isPanic = frame.core->kind == MethodCoreOperationKind::Panic;
     const std::size_t expectedArguments = hasCondition ? 1U : 0U;
-    const bool invalidArity = isPanic
-        ? frame.syntax->children().size() > 1U
-        : frame.syntax->children().size() != expectedArguments;
-    const std::string_view expectedType =
-        hasCondition ? "builtin:void" : "builtin:never";
+    const bool invalidArity =
+        isPanic ? frame.syntax->children().size() > 1U : frame.syntax->children().size() != expectedArguments;
+    const std::string_view expectedType = hasCondition ? "builtin:void" : "builtin:never";
     if (invalidArity || frame.core->resultTypeKey != expectedType)
     {
         error = "T07-F06 assertion binding lost its arity/result contract";
         return false;
     }
     const ProjectOopHirNodeKind nodeKind =
-        frame.core->kind == MethodCoreOperationKind::Assert
-        ? ProjectOopHirNodeKind::Assert
-        : frame.core->kind == MethodCoreOperationKind::Unreachable
-            ? ProjectOopHirNodeKind::Unreachable
-            : frame.core->kind == MethodCoreOperationKind::Assume
-                ? ProjectOopHirNodeKind::Assume
-                : ProjectOopHirNodeKind::Panic;
+        frame.core->kind == MethodCoreOperationKind::Assert        ? ProjectOopHirNodeKind::Assert
+        : frame.core->kind == MethodCoreOperationKind::Unreachable ? ProjectOopHirNodeKind::Unreachable
+        : frame.core->kind == MethodCoreOperationKind::Assume      ? ProjectOopHirNodeKind::Assume
+                                                                   : ProjectOopHirNodeKind::Panic;
     frame.first = makeNode(nodeKind, frame.syntax, std::string(expectedType));
     if (isPanic)
     {
-        frame.first->cleanupContinuationKind =
-            MethodCleanupContinuationKind::Exception;
+        frame.first->cleanupContinuationKind = MethodCleanupContinuationKind::Exception;
         for (std::size_t index = activeHirCleanupRegions_.size(); index > 0U; --index)
         {
-            frame.first->cleanupRegionOrdinals.push_back(
-                activeHirCleanupRegions_[index - 1U]);
+            frame.first->cleanupRegionOrdinals.push_back(activeHirCleanupRegions_[index - 1U]);
         }
     }
     return true;
 }
 
-bool ProjectOopHirModel::initializeIteratorCoreCallFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeIteratorCoreCallFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                         [[maybe_unused]] std::string& error)
 {
     frame.core = coreBinding(frame.syntax);
     // EN: L-062. va_start(ap, last), va_end(ap), va_arg(ap, T): one operand, the address of ap. va_copy(dst, src): two
@@ -93,54 +82,49 @@ bool ProjectOopHirModel::initializeIteratorCoreCallFrame(
             return false;
         }
         const ProjectOopHirNodeKind nodeKind =
-            frame.core->kind == MethodCoreOperationKind::VaStart ? ProjectOopHirNodeKind::VaStart
-            : frame.core->kind == MethodCoreOperationKind::VaEnd ? ProjectOopHirNodeKind::VaEnd
+            frame.core->kind == MethodCoreOperationKind::VaStart  ? ProjectOopHirNodeKind::VaStart
+            : frame.core->kind == MethodCoreOperationKind::VaEnd  ? ProjectOopHirNodeKind::VaEnd
             : frame.core->kind == MethodCoreOperationKind::VaCopy ? ProjectOopHirNodeKind::VaCopy
-            : ProjectOopHirNodeKind::VaArg;
+                                                                  : ProjectOopHirNodeKind::VaArg;
         frame.first = makeNode(nodeKind, frame.syntax, frame.core->resultTypeKey);
         for (std::size_t index = 0; index < operands; ++index)
+        {
             frame.operandSyntaxes.push_back(frame.syntax->children()[index]);
+        }
         frame.operandAddressContext = true;
         return true;
     }
-    if (frame.core == nullptr ||
-        (frame.core->kind != MethodCoreOperationKind::IteratorMoveNext &&
-         frame.core->kind != MethodCoreOperationKind::IteratorGetEnumerator &&
-         frame.core->kind != MethodCoreOperationKind::IteratorDrop &&
-         frame.core->kind != MethodCoreOperationKind::IteratorMoveNextAsync &&
-         frame.core->kind != MethodCoreOperationKind::IteratorCancel))
+    if (frame.core == nullptr || (frame.core->kind != MethodCoreOperationKind::IteratorMoveNext &&
+                                  frame.core->kind != MethodCoreOperationKind::IteratorGetEnumerator &&
+                                  frame.core->kind != MethodCoreOperationKind::IteratorDrop &&
+                                  frame.core->kind != MethodCoreOperationKind::IteratorMoveNextAsync &&
+                                  frame.core->kind != MethodCoreOperationKind::IteratorCancel))
     {
         error = "Stage 34 iterator core call lost its semantic binding";
         return false;
     }
-    if (frame.addressContext || !frame.syntax->children().empty() ||
-        frame.syntax->first() == nullptr || frame.syntax->first()->first() == nullptr)
+    if (frame.addressContext || !frame.syntax->children().empty() || frame.syntax->first() == nullptr ||
+        frame.syntax->first()->first() == nullptr)
     {
-        error = std::string(methodCoreOperationKindName(frame.core->kind)) +
-            "() has an invalid call shape";
+        error = std::string(methodCoreOperationKindName(frame.core->kind)) + "() has an invalid call shape";
         return false;
     }
     const ProjectOopHirNodeKind nodeKind =
-        frame.core->kind == MethodCoreOperationKind::IteratorMoveNext
-        ? ProjectOopHirNodeKind::IteratorMoveNext
-        : frame.core->kind == MethodCoreOperationKind::IteratorDrop
-            ? ProjectOopHirNodeKind::IteratorDrop
-            : frame.core->kind == MethodCoreOperationKind::IteratorMoveNextAsync
-                ? ProjectOopHirNodeKind::IteratorMoveNextAsync
-                : frame.core->kind == MethodCoreOperationKind::IteratorCancel
-                    ? ProjectOopHirNodeKind::IteratorCancel
-                    : ProjectOopHirNodeKind::IteratorGetEnumerator;
+        frame.core->kind == MethodCoreOperationKind::IteratorMoveNext ? ProjectOopHirNodeKind::IteratorMoveNext
+        : frame.core->kind == MethodCoreOperationKind::IteratorDrop   ? ProjectOopHirNodeKind::IteratorDrop
+        : frame.core->kind == MethodCoreOperationKind::IteratorMoveNextAsync
+            ? ProjectOopHirNodeKind::IteratorMoveNextAsync
+        : frame.core->kind == MethodCoreOperationKind::IteratorCancel ? ProjectOopHirNodeKind::IteratorCancel
+                                                                      : ProjectOopHirNodeKind::IteratorGetEnumerator;
     frame.first = makeNode(nodeKind, frame.syntax, frame.core->resultTypeKey);
     frame.first->elementTypeKey = frame.core->elementTypeKey;
     frame.operandSyntaxes.push_back(frame.syntax->first()->first());
-    frame.operandAddressContext =
-        frame.core->kind != MethodCoreOperationKind::IteratorGetEnumerator;
+    frame.operandAddressContext = frame.core->kind != MethodCoreOperationKind::IteratorGetEnumerator;
     return true;
 }
 
-bool ProjectOopHirModel::initializeCoreOperandCallFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeCoreOperandCallFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                        [[maybe_unused]] std::string& error)
 {
     frame.core = coreBinding(frame.syntax);
     CoreOperandCallFrameState call;
@@ -151,10 +135,7 @@ bool ProjectOopHirModel::initializeCoreOperandCallFrame(
             error = "a StringView rest capture is a value and is not addressable";
             return false;
         }
-        call.node = makeNode(
-            ProjectOopHirNodeKind::StringViewFromString,
-            frame.syntax,
-            frame.core->resultTypeKey);
+        call.node = makeNode(ProjectOopHirNodeKind::StringViewFromString, frame.syntax, frame.core->resultTypeKey);
         call.node->elementTypeKey = frame.core->elementTypeKey;
         call.operandSyntaxes.push_back(frame.syntax->first()->first());
         call.operandAddressContexts.push_back(false);
@@ -165,11 +146,14 @@ bool ProjectOopHirModel::initializeCoreOperandCallFrame(
         }
     }
     else if (frame.core->kind == MethodCoreOperationKind::SpanFromArray ||
-        frame.core->kind == MethodCoreOperationKind::ReadOnlySpanFromArray ||
-        frame.core->kind == MethodCoreOperationKind::SpanFromFixedArray ||
-        frame.core->kind == MethodCoreOperationKind::ReadOnlySpanFromFixedArray)
+             frame.core->kind == MethodCoreOperationKind::ReadOnlySpanFromArray ||
+             frame.core->kind == MethodCoreOperationKind::SpanFromFixedArray ||
+             frame.core->kind == MethodCoreOperationKind::ReadOnlySpanFromFixedArray)
     {
-        if (!initializeSpanCoreOperandCallFrame(frame, call, error)) return false;
+        if (!initializeSpanCoreOperandCallFrame(frame, call, error))
+        {
+            return false;
+        }
     }
     else if (!initializeStringCoreOperandCallFrame(frame, call, error))
     {
@@ -179,30 +163,27 @@ bool ProjectOopHirModel::initializeCoreOperandCallFrame(
     return true;
 }
 
-bool ProjectOopHirModel::initializeSpanCoreOperandCallFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    CoreOperandCallFrameState& call,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeSpanCoreOperandCallFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                            CoreOperandCallFrameState& call,
+                                                            [[maybe_unused]] std::string& error)
 {
     if (frame.addressContext)
     {
         error = "a Span/ReadOnlySpan rest capture is a value and is not addressable";
         return false;
     }
-    const ProjectOopHirNodeKind nodeKind =
-        frame.core->kind == MethodCoreOperationKind::SpanFromArray
-        ? ProjectOopHirNodeKind::SpanFromArray
-        : frame.core->kind == MethodCoreOperationKind::ReadOnlySpanFromArray
-            ? ProjectOopHirNodeKind::ReadOnlySpanFromArray
-            : frame.core->kind == MethodCoreOperationKind::SpanFromFixedArray
-                ? ProjectOopHirNodeKind::SpanFromFixedArray
-                : ProjectOopHirNodeKind::ReadOnlySpanFromFixedArray;
+    const ProjectOopHirNodeKind nodeKind = frame.core->kind == MethodCoreOperationKind::SpanFromArray
+                                               ? ProjectOopHirNodeKind::SpanFromArray
+                                           : frame.core->kind == MethodCoreOperationKind::ReadOnlySpanFromArray
+                                               ? ProjectOopHirNodeKind::ReadOnlySpanFromArray
+                                           : frame.core->kind == MethodCoreOperationKind::SpanFromFixedArray
+                                               ? ProjectOopHirNodeKind::SpanFromFixedArray
+                                               : ProjectOopHirNodeKind::ReadOnlySpanFromFixedArray;
     call.node = makeNode(nodeKind, frame.syntax, frame.core->resultTypeKey);
     call.node->elementTypeKey = frame.core->elementTypeKey;
     call.operandSyntaxes.push_back(frame.syntax->first()->first());
-    call.operandAddressContexts.push_back(
-        frame.core->kind == MethodCoreOperationKind::SpanFromFixedArray ||
-        frame.core->kind == MethodCoreOperationKind::ReadOnlySpanFromFixedArray);
+    call.operandAddressContexts.push_back(frame.core->kind == MethodCoreOperationKind::SpanFromFixedArray ||
+                                          frame.core->kind == MethodCoreOperationKind::ReadOnlySpanFromFixedArray);
     for (const ast::AstNode* child : frame.syntax->children())
     {
         call.operandSyntaxes.push_back(child);
@@ -211,13 +192,11 @@ bool ProjectOopHirModel::initializeSpanCoreOperandCallFrame(
     return true;
 }
 
-bool ProjectOopHirModel::initializeStringCoreOperandCallFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    CoreOperandCallFrameState& call,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeStringCoreOperandCallFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                              CoreOperandCallFrameState& call,
+                                                              [[maybe_unused]] std::string& error)
 {
-    const std::optional<HirCoreOperandCallPlan> plan =
-        hirCoreOperandCallPlan(frame.core->kind);
+    const std::optional<HirCoreOperandCallPlan> plan = hirCoreOperandCallPlan(frame.core->kind);
     if (!plan.has_value())
     {
         error = "Stage 34 core operand call escaped iterative classification";
@@ -229,8 +208,7 @@ bool ProjectOopHirModel::initializeStringCoreOperandCallFrame(
         return false;
     }
     call.binding = callBinding(frame.syntax);
-    if (call.binding == nullptr ||
-        !call.binding->selectedMemberOrdinal.has_value())
+    if (call.binding == nullptr || !call.binding->selectedMemberOrdinal.has_value())
     {
         error = "Stage 51 string intrinsic requires a resolved Core.String call";
         return false;
@@ -239,17 +217,19 @@ bool ProjectOopHirModel::initializeStringCoreOperandCallFrame(
         frame.core->kind == MethodCoreOperationKind::SharedInstanceAlignment)
     {
         const auto typeOrdinal = inheritanceModel_ != nullptr
-            ? inheritanceModel_->typeOrdinalForTypeKey(frame.core->elementTypeKey) : std::nullopt;
+                                     ? inheritanceModel_->typeOrdinalForTypeKey(frame.core->elementTypeKey)
+                                     : std::nullopt;
         const auto* layout = typeOrdinal.has_value() && objectLayoutModel_ != nullptr
-            ? objectLayoutModel_->layoutForType(*typeOrdinal) : nullptr;
+                                 ? objectLayoutModel_->layoutForType(*typeOrdinal)
+                                 : nullptr;
         if (layout == nullptr)
         {
             error = "shared instance layout has no class layout";
             return false;
         }
         call.node = makeNode(ProjectOopHirNodeKind::IntegerConstant, frame.syntax, frame.core->resultTypeKey);
-        call.node->integerValue = frame.core->kind == MethodCoreOperationKind::SharedInstanceSize
-            ? layout->size : layout->alignment;
+        call.node->integerValue =
+            frame.core->kind == MethodCoreOperationKind::SharedInstanceSize ? layout->size : layout->alignment;
         call.operandSyntaxes.push_back(frame.syntax->children()[0]);
         call.operandAddressContexts.push_back(false);
         return true;
@@ -276,50 +256,49 @@ bool ProjectOopHirModel::initializeStringCoreOperandCallFrame(
     }
     call.node = makeNode(plan->hirKind, frame.syntax, frame.core->resultTypeKey);
     if (frame.core->kind == MethodCoreOperationKind::SharedDestroyObject)
+    {
         call.node->dynamicDestruction = true;
+    }
     call.appliesConversions = true;
     return true;
 }
 
-bool ProjectOopHirModel::nextCoreOperandCallChild(
-    const CoreOperandCallFrameState& call,
-    const ast::AstNode*& syntax,
-    bool& addressContext)
+bool ProjectOopHirModel::nextCoreOperandCallChild(const CoreOperandCallFrameState& call, const ast::AstNode*& syntax,
+                                                  bool& addressContext)
 {
-    if (call.nextOperand >= call.operandSyntaxes.size()) return false;
+    if (call.nextOperand >= call.operandSyntaxes.size())
+    {
+        return false;
+    }
     syntax = call.operandSyntaxes[call.nextOperand];
     addressContext = call.operandAddressContexts[call.nextOperand];
     return true;
 }
 
-void ProjectOopHirModel::acceptCoreOperandCallChild(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    std::unique_ptr<ProjectOopHirNode> child)
+void ProjectOopHirModel::acceptCoreOperandCallChild([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                    std::unique_ptr<ProjectOopHirNode> child)
 {
     CoreOperandCallFrameState& call = *frame.coreOperandCall;
     const std::size_t index = call.nextOperand++;
     if (frame.core->kind == MethodCoreOperationKind::SharedInstanceSize ||
         frame.core->kind == MethodCoreOperationKind::SharedInstanceAlignment)
+    {
         return;
-    if (call.appliesConversions &&
-        index < call.binding->selectedConversions.size() &&
+    }
+    if (call.appliesConversions && index < call.binding->selectedConversions.size() &&
         call.binding->selectedConversions[index].kind != ProjectConversionKind::Identity)
     {
-        child = wrapImplicitConversion(
-            std::move(child),
-            call.binding->selectedConversions[index],
-            call.operandSyntaxes[index]);
+        child = wrapImplicitConversion(std::move(child), call.binding->selectedConversions[index],
+                                       call.operandSyntaxes[index]);
     }
     call.node->children.push_back(std::move(child));
 }
 
-bool ProjectOopHirModel::initializeAtomicCoreCallFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeAtomicCoreCallFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                       [[maybe_unused]] std::string& error)
 {
     frame.core = coreBinding(frame.syntax);
-    const std::optional<HirAtomicCallPlan> plan =
-        hirAtomicCallPlan(frame.core->kind);
+    const std::optional<HirAtomicCallPlan> plan = hirAtomicCallPlan(frame.core->kind);
     if (!plan.has_value())
     {
         error = "Stage 34 atomic core call escaped iterative classification";
@@ -362,9 +341,8 @@ bool ProjectOopHirModel::initializeAtomicCoreCallFrame(
     return true;
 }
 
-bool ProjectOopHirModel::nextAtomicCoreCallChild(
-    [[maybe_unused]] const IterativeExpressionFrame& frame,
-    const ast::AstNode*& syntax)
+bool ProjectOopHirModel::nextAtomicCoreCallChild([[maybe_unused]] const IterativeExpressionFrame& frame,
+                                                 const ast::AstNode*& syntax)
 {
     const AtomicCoreCallFrameState& call = *frame.atomicCoreCall;
     if (call.stage == AtomicCoreCallFrameStage::Location)
@@ -372,8 +350,7 @@ bool ProjectOopHirModel::nextAtomicCoreCallChild(
         syntax = call.locationSyntax;
         return true;
     }
-    if (call.stage == AtomicCoreCallFrameStage::Values &&
-        call.nextValue < call.plan.valueArgumentCount)
+    if (call.stage == AtomicCoreCallFrameStage::Values && call.nextValue < call.plan.valueArgumentCount)
     {
         syntax = frame.syntax->children()[call.argumentOffset + call.nextValue];
         return true;
@@ -381,77 +358,64 @@ bool ProjectOopHirModel::nextAtomicCoreCallChild(
     return false;
 }
 
-bool ProjectOopHirModel::acceptAtomicCoreCallChild(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    std::unique_ptr<ProjectOopHirNode> child,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::acceptAtomicCoreCallChild([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                   std::unique_ptr<ProjectOopHirNode> child,
+                                                   [[maybe_unused]] std::string& error)
 {
     AtomicCoreCallFrameState& call = *frame.atomicCoreCall;
     if (call.stage == AtomicCoreCallFrameStage::Location)
     {
         if (!call.explicitLocation)
         {
-            auto location = makeNode(
-                ProjectOopHirNodeKind::FieldAddress,
-                frame.syntax,
-                frame.core->elementTypeKey);
+            auto location = makeNode(ProjectOopHirNodeKind::FieldAddress, frame.syntax, frame.core->elementTypeKey);
             location->memberOrdinal = *frame.core->implicitFieldMemberOrdinal;
             location->children.push_back(std::move(child));
             child = std::move(location);
         }
-        const std::size_t expectedExplicitArguments =
-            call.argumentOffset + call.plan.valueArgumentCount +
-            (frame.core->atomicMemoryOrder.has_value() ? 1U : 0U) +
-            (frame.core->atomicFailureMemoryOrder.has_value() ? 1U : 0U);
+        const std::size_t expectedExplicitArguments = call.argumentOffset + call.plan.valueArgumentCount +
+                                                      (frame.core->atomicMemoryOrder.has_value() ? 1U : 0U) +
+                                                      (frame.core->atomicFailureMemoryOrder.has_value() ? 1U : 0U);
         if (frame.syntax->children().size() != expectedExplicitArguments)
         {
-            error =
-                "Stage 54.2 Atomic core operation received an invalid explicit argument count";
+            error = "Stage 54.2 Atomic core operation received an invalid explicit argument count";
             return false;
         }
-        call.node = makeNode(
-            call.plan.hirKind, frame.syntax, frame.core->resultTypeKey);
+        call.node = makeNode(call.plan.hirKind, frame.syntax, frame.core->resultTypeKey);
         if (frame.core->atomicMemoryOrder.has_value())
         {
-            call.node->integerValue =
-                static_cast<std::uint64_t>(*frame.core->atomicMemoryOrder) + 1U;
+            call.node->integerValue = static_cast<std::uint64_t>(*frame.core->atomicMemoryOrder) + 1U;
             if (frame.core->atomicFailureMemoryOrder.has_value())
             {
-                call.node->integerValue |=
-                    (static_cast<std::uint64_t>(
-                        *frame.core->atomicFailureMemoryOrder) + 1U) << 8U;
+                call.node->integerValue |= (static_cast<std::uint64_t>(*frame.core->atomicFailureMemoryOrder) + 1U)
+                                           << 8U;
             }
         }
         call.node->children.push_back(std::move(child));
-        call.stage = call.plan.valueArgumentCount == 0U
-            ? AtomicCoreCallFrameStage::Ready
-            : AtomicCoreCallFrameStage::Values;
+        call.stage =
+            call.plan.valueArgumentCount == 0U ? AtomicCoreCallFrameStage::Ready : AtomicCoreCallFrameStage::Values;
         return true;
     }
 
     const std::size_t sourceIndex = call.argumentOffset + call.nextValue++;
     if (sourceIndex < call.binding->selectedConversions.size() &&
-        call.binding->selectedConversions[sourceIndex].kind !=
-            ProjectConversionKind::Identity)
+        call.binding->selectedConversions[sourceIndex].kind != ProjectConversionKind::Identity)
     {
-        child = wrapImplicitConversion(
-            std::move(child),
-            call.binding->selectedConversions[sourceIndex],
-            frame.syntax->children()[sourceIndex]);
+        child = wrapImplicitConversion(std::move(child), call.binding->selectedConversions[sourceIndex],
+                                       frame.syntax->children()[sourceIndex]);
     }
     call.node->children.push_back(std::move(child));
     if (call.nextValue == call.plan.valueArgumentCount)
+    {
         call.stage = AtomicCoreCallFrameStage::Ready;
+    }
     return true;
 }
 
-bool ProjectOopHirModel::initializeMonitorCoreCallFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeMonitorCoreCallFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                        [[maybe_unused]] std::string& error)
 {
     frame.core = coreBinding(frame.syntax);
-    const std::optional<HirMonitorCallPlan> plan =
-        hirMonitorCallPlan(frame.core->kind);
+    const std::optional<HirMonitorCallPlan> plan = hirMonitorCallPlan(frame.core->kind);
     if (!plan.has_value())
     {
         error = "Stage 34 monitor core call escaped iterative classification";
@@ -462,9 +426,8 @@ bool ProjectOopHirModel::initializeMonitorCoreCallFrame(
     call.plan = *plan;
     if (frame.addressContext)
     {
-        error = call.plan.waits
-            ? "Stage 54.4 Monitor.Wait result is not addressable"
-            : "Stage 54.4 Monitor operation result is not addressable";
+        error = call.plan.waits ? "Stage 54.4 Monitor.Wait result is not addressable"
+                                : "Stage 54.4 Monitor operation result is not addressable";
         return false;
     }
     if (call.plan.waits)
@@ -485,9 +448,8 @@ bool ProjectOopHirModel::initializeMonitorCoreCallFrame(
     call.binding = callBinding(frame.syntax);
     if (call.binding == nullptr || call.binding->receiverSyntax == nullptr)
     {
-        error = call.plan.waits
-            ? "Stage 54.4 Monitor.Wait requires a resolved receiver"
-            : "Stage 54.4 Monitor core operation requires a resolved receiver";
+        error = call.plan.waits ? "Stage 54.4 Monitor.Wait requires a resolved receiver"
+                                : "Stage 54.4 Monitor core operation requires a resolved receiver";
         return false;
     }
     if (call.plan.waits)
@@ -508,9 +470,7 @@ bool ProjectOopHirModel::initializeMonitorCoreCallFrame(
     return true;
 }
 
-bool ProjectOopHirModel::nextMonitorCoreCallChild(
-    const MonitorCoreCallFrameState& call,
-    const ast::AstNode*& syntax)
+bool ProjectOopHirModel::nextMonitorCoreCallChild(const MonitorCoreCallFrameState& call, const ast::AstNode*& syntax)
 {
     if (call.stage == MonitorCoreCallFrameStage::Receiver)
     {
@@ -525,9 +485,8 @@ bool ProjectOopHirModel::nextMonitorCoreCallChild(
     return false;
 }
 
-void ProjectOopHirModel::acceptMonitorCoreCallChild(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    std::unique_ptr<ProjectOopHirNode> child)
+void ProjectOopHirModel::acceptMonitorCoreCallChild([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                    std::unique_ptr<ProjectOopHirNode> child)
 {
     MonitorCoreCallFrameState& call = *frame.monitorCoreCall;
     if (call.stage == MonitorCoreCallFrameStage::Receiver)
@@ -538,41 +497,31 @@ void ProjectOopHirModel::acceptMonitorCoreCallChild(
             call.stage = MonitorCoreCallFrameStage::Timeout;
             return;
         }
-        auto location = makeNode(
-            ProjectOopHirNodeKind::FieldAddress,
-            frame.syntax,
-            frame.core->elementTypeKey);
+        auto location = makeNode(ProjectOopHirNodeKind::FieldAddress, frame.syntax, frame.core->elementTypeKey);
         location->memberOrdinal = *frame.core->implicitFieldMemberOrdinal;
         location->children.push_back(std::move(child));
-        call.node = makeNode(
-            call.plan.hirKind, frame.syntax, frame.core->resultTypeKey);
+        call.node = makeNode(call.plan.hirKind, frame.syntax, frame.core->resultTypeKey);
         call.node->children.push_back(std::move(location));
         call.stage = MonitorCoreCallFrameStage::Ready;
         return;
     }
 
     if (!call.binding->selectedConversions.empty() &&
-        call.binding->selectedConversions.front().kind !=
-            ProjectConversionKind::Identity)
+        call.binding->selectedConversions.front().kind != ProjectConversionKind::Identity)
     {
-        child = wrapImplicitConversion(
-            std::move(child),
-            call.binding->selectedConversions.front(),
-            frame.syntax->children().front());
+        child = wrapImplicitConversion(std::move(child), call.binding->selectedConversions.front(),
+                                       frame.syntax->children().front());
     }
-    call.node = makeNode(
-        call.plan.hirKind, frame.syntax, frame.core->resultTypeKey);
+    call.node = makeNode(call.plan.hirKind, frame.syntax, frame.core->resultTypeKey);
     call.node->memberOrdinal = *frame.core->implicitFieldMemberOrdinal;
-    call.node->secondaryMemberOrdinal =
-        *frame.core->secondaryImplicitFieldMemberOrdinal;
+    call.node->secondaryMemberOrdinal = *frame.core->secondaryImplicitFieldMemberOrdinal;
     call.node->children.push_back(std::move(call.receiver));
     call.node->children.push_back(std::move(child));
     call.stage = MonitorCoreCallFrameStage::Ready;
 }
 
-bool ProjectOopHirModel::initializeConsoleOutputCallFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeConsoleOutputCallFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                          [[maybe_unused]] std::string& error)
 {
     frame.core = coreBinding(frame.syntax);
     if (frame.addressContext || frame.syntax->children().size() != 1U)
@@ -582,20 +531,17 @@ bool ProjectOopHirModel::initializeConsoleOutputCallFrame(
     }
     ConsoleOutputCallFrameState call;
     call.binding = callBinding(frame.syntax);
-    const bool appendNewline =
-        frame.core->kind == MethodCoreOperationKind::ConsoleWriteLine ||
-        frame.core->kind == MethodCoreOperationKind::ConsoleErrorWriteLine;
-    const bool useStandardError =
-        frame.core->kind == MethodCoreOperationKind::ConsoleErrorWriteLine ||
-        frame.core->kind == MethodCoreOperationKind::ConsoleErrorWrite;
+    const bool appendNewline = frame.core->kind == MethodCoreOperationKind::ConsoleWriteLine ||
+                               frame.core->kind == MethodCoreOperationKind::ConsoleErrorWriteLine;
+    const bool useStandardError = frame.core->kind == MethodCoreOperationKind::ConsoleErrorWriteLine ||
+                                  frame.core->kind == MethodCoreOperationKind::ConsoleErrorWrite;
     call.mask = (appendNewline ? 1U : 0U) | (useStandardError ? 2U : 0U);
     frame.consoleOutputCall.emplace(std::move(call));
     return true;
 }
 
-bool ProjectOopHirModel::initializeConsoleReadLineCallFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeConsoleReadLineCallFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                            [[maybe_unused]] std::string& error)
 {
     frame.core = coreBinding(frame.syntax);
     if (frame.addressContext || frame.syntax->children().size() != 1U)
@@ -606,9 +552,8 @@ bool ProjectOopHirModel::initializeConsoleReadLineCallFrame(
     return true;
 }
 
-bool ProjectOopHirModel::initializeEnumToStringCallFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeEnumToStringCallFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                         [[maybe_unused]] std::string& error)
 {
     frame.core = coreBinding(frame.syntax);
     if (frame.addressContext)
@@ -617,8 +562,7 @@ bool ProjectOopHirModel::initializeEnumToStringCallFrame(
         return false;
     }
     EnumToStringCallFrameState call;
-    call.receiverSyntax = frame.syntax->first() != nullptr
-        ? frame.syntax->first()->first() : nullptr;
+    call.receiverSyntax = frame.syntax->first() != nullptr ? frame.syntax->first()->first() : nullptr;
     if (call.receiverSyntax == nullptr)
     {
         error = "ID 129 enum ToString() has no receiver";
@@ -632,8 +576,7 @@ bool ProjectOopHirModel::initializeEnumToStringCallFrame(
     std::optional<std::size_t> enumOrdinal;
     if (frame.core->elementTypeKey.starts_with("type:"))
     {
-        const std::string_view identity =
-            std::string_view(frame.core->elementTypeKey).substr(5);
+        const std::string_view identity = std::string_view(frame.core->elementTypeKey).substr(5);
         enumOrdinal = nameLookup_->typeOrdinalForIdentity(identity);
     }
     if (!enumOrdinal.has_value())
@@ -642,31 +585,36 @@ bool ProjectOopHirModel::initializeEnumToStringCallFrame(
         return false;
     }
     std::vector<std::size_t> fallbackMemberOrdinals;
-    std::span<const std::size_t> memberOrdinals =
-        memberModel_->membersDeclaredByType(*enumOrdinal);
+    std::span<const std::size_t> memberOrdinals = memberModel_->membersDeclaredByType(*enumOrdinal);
     if (!memberModel_->hasMembersDeclaredByTypeIndex())
     {
         for (std::size_t ordinal = 0; ordinal < memberModel_->members().size(); ++ordinal)
         {
             if (memberModel_->members()[ordinal].declaringTypeOrdinal == *enumOrdinal)
+            {
                 fallbackMemberOrdinals.push_back(ordinal);
+            }
         }
         memberOrdinals = fallbackMemberOrdinals;
     }
     for (const std::size_t memberOrdinal : memberOrdinals)
     {
-        if (memberOrdinal >= memberModel_->members().size()) continue;
+        if (memberOrdinal >= memberModel_->members().size())
+        {
+            continue;
+        }
         const ClassMemberSymbol& member = memberModel_->members()[memberOrdinal];
         if (member.isEnumConstant)
+        {
             call.enumerators.emplace_back(member.enumConstantValue, member.name);
+        }
     }
     frame.enumToStringCall.emplace(std::move(call));
     return true;
 }
 
-bool ProjectOopHirModel::initializeStructCloneCallFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeStructCloneCallFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                        [[maybe_unused]] std::string& error)
 {
     frame.core = coreBinding(frame.syntax);
     if (frame.addressContext || !frame.syntax->children().empty())
@@ -674,8 +622,7 @@ bool ProjectOopHirModel::initializeStructCloneCallFrame(
         error = "NativeSharp record Clone() received an invalid operand count";
         return false;
     }
-    const ast::AstNode* receiver = frame.syntax->first() != nullptr
-        ? frame.syntax->first()->first() : nullptr;
+    const ast::AstNode* receiver = frame.syntax->first() != nullptr ? frame.syntax->first()->first() : nullptr;
     if (receiver == nullptr)
     {
         error = "NativeSharp record Clone() has no receiver";
@@ -685,39 +632,32 @@ bool ProjectOopHirModel::initializeStructCloneCallFrame(
     return true;
 }
 
-bool ProjectOopHirModel::initializeStructAggregateCallFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeStructAggregateCallFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                            [[maybe_unused]] std::string& error)
 {
     frame.core = coreBinding(frame.syntax);
     StructAggregateCallFrameState call;
     call.equals = frame.core->kind == MethodCoreOperationKind::StructEquals;
-    if (frame.addressContext ||
-        frame.syntax->children().size() != (call.equals ? 1U : 0U))
+    if (frame.addressContext || frame.syntax->children().size() != (call.equals ? 1U : 0U))
     {
         error = "C8 struct root member received an invalid operand count";
         return false;
     }
-    call.receiverSyntax = frame.syntax->first() != nullptr
-        ? frame.syntax->first()->first() : nullptr;
+    call.receiverSyntax = frame.syntax->first() != nullptr ? frame.syntax->first()->first() : nullptr;
     if (call.receiverSyntax == nullptr)
     {
         error = "C8 struct root member has no receiver";
         return false;
     }
-    call.node = makeNode(
-        call.equals ? ProjectOopHirNodeKind::AggregateEquals
-                    : ProjectOopHirNodeKind::AggregateHash,
-        frame.syntax,
-        frame.core->resultTypeKey);
+    call.node = makeNode(call.equals ? ProjectOopHirNodeKind::AggregateEquals : ProjectOopHirNodeKind::AggregateHash,
+                         frame.syntax, frame.core->resultTypeKey);
     call.node->elementTypeKey = frame.core->elementTypeKey;
     frame.structAggregateCall.emplace(std::move(call));
     return true;
 }
 
-bool ProjectOopHirModel::initializeEnvironmentExitCallFrame(
-    [[maybe_unused]] IterativeExpressionFrame& frame,
-    [[maybe_unused]] std::string& error)
+bool ProjectOopHirModel::initializeEnvironmentExitCallFrame([[maybe_unused]] IterativeExpressionFrame& frame,
+                                                            [[maybe_unused]] std::string& error)
 {
     frame.core = coreBinding(frame.syntax);
     if (frame.addressContext || frame.syntax->children().size() != 1U)
@@ -728,4 +668,4 @@ bool ProjectOopHirModel::initializeEnvironmentExitCallFrame(
     frame.environmentExitBinding = callBinding(frame.syntax);
     return true;
 }
-}
+} // namespace nativesharp::frontend

@@ -14,4 +14,4 @@ struct RuntimeAbiSymbol
     // details are deliberately excluded: this is the binary boundary.
     std::string_view llvmType;
 };
-}
+} // namespace nativesharp::runtime

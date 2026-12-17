@@ -17,4 +17,4 @@ enum class LibraryMetadataEscapeClass : std::uint8_t
     // ES: La dirección sólo llega a funciones C importadas (language::EscapeClass::ForeignImport).
     ForeignImport = 7
 };
-}
+} // namespace nativesharp::interop

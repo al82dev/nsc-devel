@@ -9,4 +9,4 @@ struct ClassReceiverEffects final
     bool published = false;
     bool unknown = true;
 };
-}
+} // namespace nativesharp::frontend

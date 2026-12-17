@@ -8,4 +8,4 @@ struct AwaitContext final
     bool insideComptime = false;
     bool insideNoSuspendCleanup = false;
 };
-}
+} // namespace nativesharp::language

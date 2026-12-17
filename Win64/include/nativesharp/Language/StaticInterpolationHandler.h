@@ -18,4 +18,4 @@ public:
     virtual bool appendLiteral(std::string_view text, std::string& error) = 0;
     virtual bool appendHole(const InterpolationPart& hole, std::string& error) = 0;
 };
-}
+} // namespace nativesharp::language

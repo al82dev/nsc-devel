@@ -15,16 +15,17 @@ namespace nativesharp::parser
 class Parser::MatchExpressionPatternAnalyzer final
 {
     using BindingKey = std::pair<std::string, PatternBindingMode>;
+
     struct BindingKeyHash final
     {
         std::size_t operator()(const BindingKey& binding) const noexcept
         {
             const std::size_t name = std::hash<std::string>{}(binding.first);
-            const std::size_t mode = std::hash<unsigned>{}(
-                static_cast<unsigned>(binding.second));
+            const std::size_t mode = std::hash<unsigned>{}(static_cast<unsigned>(binding.second));
             return name ^ (mode + 0x9e3779b9U + (name << 6U) + (name >> 2U));
         }
     };
+
     using BindingCounts = std::unordered_map<BindingKey, std::size_t, BindingKeyHash>;
 
     struct Summary final
@@ -64,8 +65,7 @@ private:
 
     static void mergeBindings(BindingCounts& target, BindingCounts& source);
 
-    template <typename Value>
-    static void mergeVector(std::vector<Value>& target, std::vector<Value>& source);
+    template <typename Value> static void mergeVector(std::vector<Value>& target, std::vector<Value>& source);
 
     MatchPatternAnalysis finishAnalysis(Summary summary);
 
@@ -79,4 +79,4 @@ private:
     std::vector<SourceRange> nonAddressableBindingRanges_;
     std::vector<std::pair<SourceRange, PatternBindingMode>> nonAddressableBindings_;
 };
-}
+} // namespace nativesharp::parser

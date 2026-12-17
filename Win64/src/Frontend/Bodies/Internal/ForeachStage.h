@@ -7,4 +7,4 @@ enum class ProjectMethodBodyModel::ForeachStage
     Start,
     AfterCandidate
 };
-}
+} // namespace nativesharp::frontend

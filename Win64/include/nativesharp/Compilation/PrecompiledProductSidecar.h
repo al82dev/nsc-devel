@@ -16,4 +16,4 @@ struct PrecompiledProductSidecar final
     //     sidecar no lo trae: todo sidecar v1 y un productor que no pudo construirlo.
     std::string publicApiSnapshot;
 };
-}
+} // namespace nativesharp::compilation

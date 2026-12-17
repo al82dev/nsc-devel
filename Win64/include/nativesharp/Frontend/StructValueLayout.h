@@ -41,4 +41,4 @@ struct StructValueLayout final
     bool hasExplicitFieldOffsets = false;
     std::vector<ObjectFieldLayout> fields;
 };
-}
+} // namespace nativesharp::frontend

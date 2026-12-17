@@ -8,4 +8,4 @@ enum class ProjectMethodBodyModel::IfStage
     AfterThen,
     AfterElse
 };
-}
+} // namespace nativesharp::frontend

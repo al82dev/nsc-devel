@@ -22,7 +22,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 enum class ProjectOopMirNodeKind
@@ -408,4 +407,4 @@ enum class ProjectOopMirNodeKind
     VaCopy,
     VaArg
 };
-}
+} // namespace nativesharp::frontend

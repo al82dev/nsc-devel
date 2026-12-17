@@ -22,4 +22,4 @@ enum class ConversionKind
 };
 
 std::string_view ToString(ConversionKind kind) noexcept;
-}
+} // namespace nativesharp::sema

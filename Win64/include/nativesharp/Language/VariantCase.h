@@ -11,4 +11,4 @@ struct VariantCase final
     std::size_t payloadSize = 0;
     std::size_t payloadAlignment = 1;
 };
-}
+} // namespace nativesharp::language

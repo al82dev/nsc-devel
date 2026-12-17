@@ -35,22 +35,17 @@ DiagnosticQuality diagnostic(std::string code, DiagnosticArea area)
     result.macroBacktrace = {"outer! at Main.ns:2", "inner! at Main.ns:4"};
     return result;
 }
-}
+} // namespace
 
 int main()
 {
-    std::array catalog = {
-        diagnostic("NS3B001", DiagnosticArea::Borrow),
-        diagnostic("NS3T001", DiagnosticArea::Trait),
-        diagnostic("NS3M001", DiagnosticArea::Match),
-        diagnostic("NS3A001", DiagnosticArea::Async),
-        diagnostic("NS3D001", DiagnosticArea::Module)};
+    std::array catalog = {diagnostic("NS3B001", DiagnosticArea::Borrow), diagnostic("NS3T001", DiagnosticArea::Trait),
+                          diagnostic("NS3M001", DiagnosticArea::Match), diagnostic("NS3A001", DiagnosticArea::Async),
+                          diagnostic("NS3D001", DiagnosticArea::Module)};
     std::string error;
     check(validateDiagnosticQualityCatalog(catalog, 80, error), "complete bilingual catalog passes");
-    check(renderDiagnosticForTerminal(catalog[0], false, 40).size() == 40,
-        "English rendering obeys terminal width");
-    check(renderDiagnosticForTerminal(catalog[0], true, 44).size() <= 44,
-        "Spanish rendering obeys terminal width");
+    check(renderDiagnosticForTerminal(catalog[0], false, 40).size() == 40, "English rendering obeys terminal width");
+    check(renderDiagnosticForTerminal(catalog[0], true, 44).size() <= 44, "Spanish rendering obeys terminal width");
 
     auto unsafe = catalog;
     unsafe[0].fixIt->preservesSemantics = false;

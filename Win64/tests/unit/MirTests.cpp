@@ -123,7 +123,7 @@ int countStoreTo(const MirFunction* function, std::string_view name)
     }
     return count;
 }
-}
+} // namespace
 
 int main()
 {
@@ -133,19 +133,18 @@ int main()
     {
         FrontendCompilation compilation;
         tests.expect(compile("int Main() { int x = 10; return x + 32; }", compilation),
-            "simple source lowers through MIR");
+                     "simple source lowers through MIR");
         const MirFunction* mainFunction = findFunction(compilation.mirModule(), "Main");
         tests.expect(mainFunction != nullptr && mainFunction->defined(), "Main is a defined MIR function");
         tests.expect(mainFunction != nullptr && mainFunction->entryBlock() != nullptr,
-            "defined MIR function has an entry block");
+                     "defined MIR function has an entry block");
         tests.expect(findInstruction(mainFunction, MirOpcode::StoreSymbol) != nullptr,
-            "local initializer becomes store.symbol");
-        tests.expect(findInstruction(mainFunction, MirOpcode::LoadSymbol) != nullptr,
-            "local read becomes load.symbol");
+                     "local initializer becomes store.symbol");
+        tests.expect(findInstruction(mainFunction, MirOpcode::LoadSymbol) != nullptr, "local read becomes load.symbol");
         tests.expect(findInstruction(mainFunction, MirOpcode::Add) != nullptr,
-            "resolved integer addition becomes MIR add opcode");
+                     "resolved integer addition becomes MIR add opcode");
         tests.expect(mainFunction != nullptr && mainFunction->entryBlock()->terminated(),
-            "entry block ends in an explicit terminator");
+                     "entry block ends in an explicit terminator");
     }
 
     {
@@ -161,29 +160,28 @@ int main()
 
     {
         FrontendCompilation compilation;
-        const char* source =
-            "int Main() { int i = 0; while (i < 4) { i++; continue; } "
-            "for (i = 0; i < 4; i++) { continue; } return i; }";
+        const char* source = "int Main() { int i = 0; while (i < 4) { i++; continue; } "
+                             "for (i = 0; i < 4; i++) { continue; } return i; }";
         tests.expect(compile(source, compilation), "loop and continue sample lowers through MIR");
         const MirFunction* function = findFunction(compilation.mirModule(), "Main");
         const MirBlock* whileBody = findBlock(function, "while.body");
         const MirBlock* forBody = findBlock(function, "for.body");
         tests.expect(whileBody != nullptr && !whileBody->instructions().empty() &&
-                whileBody->instructions().back()->opcode() == MirOpcode::Jump &&
-                whileBody->instructions().back()->firstTarget() != nullptr &&
-                whileBody->instructions().back()->firstTarget()->name().starts_with("while.cond"),
-            "continue in while jumps to while condition");
+                         whileBody->instructions().back()->opcode() == MirOpcode::Jump &&
+                         whileBody->instructions().back()->firstTarget() != nullptr &&
+                         whileBody->instructions().back()->firstTarget()->name().starts_with("while.cond"),
+                     "continue in while jumps to while condition");
         tests.expect(forBody != nullptr && !forBody->instructions().empty() &&
-                forBody->instructions().back()->opcode() == MirOpcode::Jump &&
-                forBody->instructions().back()->firstTarget() != nullptr &&
-                forBody->instructions().back()->firstTarget()->name().starts_with("for.inc"),
-            "continue in for jumps to increment block");
+                         forBody->instructions().back()->opcode() == MirOpcode::Jump &&
+                         forBody->instructions().back()->firstTarget() != nullptr &&
+                         forBody->instructions().back()->firstTarget()->name().starts_with("for.inc"),
+                     "continue in for jumps to increment block");
     }
 
     {
         FrontendCompilation compilation;
         tests.expect(compile("int Main() { bool a = true; bool b = false; bool c = a && b; return 0; }", compilation),
-            "short-circuit expression lowers through MIR");
+                     "short-circuit expression lowers through MIR");
         const MirFunction* function = findFunction(compilation.mirModule(), "Main");
         tests.expect(findBlock(function, "logic.rhs") != nullptr, "short-circuit lowering creates RHS block");
         tests.expect(findBlock(function, "logic.short") != nullptr, "short-circuit lowering creates short block");
@@ -209,7 +207,7 @@ int main()
             }
         }
         tests.expect(foundMultipleDefinition,
-            "short-circuit merge result deliberately has multiple definitions in non-SSA MIR");
+                     "short-circuit merge result deliberately has multiple definitions in non-SSA MIR");
     }
 
     {
@@ -218,15 +216,15 @@ int main()
         tests.expect(compile(source, compilation), "compound indexed assignment lowers through MIR");
         const MirFunction* function = findFunction(compilation.mirModule(), "Main");
         tests.expect(countStoreTo(function, "i") == 2,
-            "compound assignment evaluates i++ exactly once in its lvalue address");
+                     "compound assignment evaluates i++ exactly once in its lvalue address");
         tests.expect(countOpcode(function, MirOpcode::BoundsCheck) == 1,
-            "fixed-array compound assignment emits one bounds check");
+                     "fixed-array compound assignment emits one bounds check");
     }
 
     {
         FrontendCompilation compilation;
         tests.expect(compile("int Main() { int[4] a; int i = 1; return a[i]; }", compilation),
-            "fixed-array indexing lowers through MIR");
+                     "fixed-array indexing lowers through MIR");
         const MirFunction* function = findFunction(compilation.mirModule(), "Main");
         bool ordered = false;
         for (const MirBlock* block : function->blocks())
@@ -246,7 +244,7 @@ int main()
     {
         FrontendCompilation compilation;
         tests.expect(compile("int Main() { int* p = new int[4]; delete[] p; return 0; }", compilation),
-            "array allocation lowers through MIR");
+                     "array allocation lowers through MIR");
         const MirFunction* function = findFunction(compilation.mirModule(), "Main");
         bool ordered = false;
         for (const MirBlock* block : function->blocks())
@@ -261,8 +259,7 @@ int main()
             }
         }
         tests.expect(ordered, "new[] evaluates its count before emitting alloc.array");
-        tests.expect(findInstruction(function, MirOpcode::DeallocateArray) != nullptr,
-            "delete[] becomes free.array");
+        tests.expect(findInstruction(function, MirOpcode::DeallocateArray) != nullptr, "delete[] becomes free.array");
     }
 
     {
@@ -281,40 +278,38 @@ int main()
         }
         tests.expect(functionCount == 1, "prototype and definition coalesce into one MIR function");
         tests.expect(f != nullptr && f->defined() && !f->blocks().empty(),
-            "coalesced MIR function carries the definition body");
+                     "coalesced MIR function carries the definition body");
     }
 
     {
         FrontendCompilation compilation;
         tests.expect(compile("int Counter = 42; int Main() { return Counter; }", compilation),
-            "mutable global initializer lowers through MIR");
+                     "mutable global initializer lowers through MIR");
         tests.expect(compilation.mirModule() != nullptr && compilation.mirModule()->globals().size() == 1,
-            "MIR module records one global");
+                     "MIR module records one global");
         if (compilation.mirModule() != nullptr && !compilation.mirModule()->globals().empty())
         {
             tests.expect(compilation.mirModule()->globals().front()->hasExplicitInitializer(),
-                "mutable global retains its static constant initializer in MIR");
+                         "mutable global retains its static constant initializer in MIR");
         }
     }
 
-
     {
         FrontendCompilation compilation;
-        const char* source =
-            "int Marker = 0; "
-            "int NextIndex() { Marker = Marker * 10 + 1; return 1; } "
-            "int* NextPointer(int* p) { Marker = Marker * 10 + 2; return p; } "
-            "int Main() { int value = 0; int* p = NextIndex() + NextPointer(&value); return Marker; }";
+        const char* source = "int Marker = 0; "
+                             "int NextIndex() { Marker = Marker * 10 + 1; return 1; } "
+                             "int* NextPointer(int* p) { Marker = Marker * 10 + 2; return p; } "
+                             "int Main() { int value = 0; int* p = NextIndex() + NextPointer(&value); return Marker; }";
         tests.expect(compile(source, compilation), "integer plus pointer lowers through MIR");
         const MirFunction* function = findFunction(compilation.mirModule(), "Main");
         const MirInstruction* pointerAdd = findInstruction(function, MirOpcode::PointerAdd);
         tests.expect(pointerAdd != nullptr && pointerAdd->operands().size() == 2,
-            "integer plus pointer becomes canonical ptr.add(pointer, index)");
+                     "integer plus pointer becomes canonical ptr.add(pointer, index)");
         if (pointerAdd != nullptr && pointerAdd->operands().size() == 2)
         {
             tests.expect(pointerAdd->operands()[0]->type()->kind() == nativesharp::sema::TypeKind::Pointer &&
-                    pointerAdd->operands()[1]->type()->kind() == nativesharp::sema::TypeKind::Int,
-                "ptr.add stores pointer base before integer index regardless of source operand order");
+                             pointerAdd->operands()[1]->type()->kind() == nativesharp::sema::TypeKind::Int,
+                         "ptr.add stores pointer base before integer index regardless of source operand order");
         }
 
         std::vector<std::string> callOrder;
@@ -331,10 +326,10 @@ int main()
                 }
             }
         }
-        tests.expect(callOrder.size() >= 2 && callOrder[0] == "NextIndex" && callOrder[1] == "NextPointer",
+        tests.expect(
+            callOrder.size() >= 2 && callOrder[0] == "NextIndex" && callOrder[1] == "NextPointer",
             "integer plus pointer preserves left-to-right source evaluation before canonical operand placement");
     }
-
 
     {
         FrontendCompilation compilation;
@@ -342,60 +337,57 @@ int main()
         tests.expect(compile(source, compilation), "cast-to-void expression lowers through MIR");
         const MirFunction* function = findFunction(compilation.mirModule(), "Main");
         tests.expect(countOpcode(function, MirOpcode::Call) == 1,
-            "cast-to-void preserves evaluation of its side-effecting operand");
+                     "cast-to-void preserves evaluation of its side-effecting operand");
         tests.expect(countOpcode(function, MirOpcode::Convert) == 0,
-            "cast-to-void does not materialize a meaningless void MIR value");
+                     "cast-to-void does not materialize a meaningless void MIR value");
     }
 
     {
         FrontendCompilation compilation;
-        const char* source =
-            "int Main() { int x = 0; bool choose = true; "
-            "if (choose) { x = 1; } else { x = 2; } return x; }";
+        const char* source = "int Main() { int x = 0; bool choose = true; "
+                             "if (choose) { x = 1; } else { x = 2; } return x; }";
         tests.expect(compile(source, compilation), "mutable local across branches lowers through MIR");
         const MirFunction* function = findFunction(compilation.mirModule(), "Main");
         tests.expect(countStoreTo(function, "x") == 3,
-            "pre-SSA MIR preserves initializer plus both branch writes to the same mutable symbol");
+                     "pre-SSA MIR preserves initializer plus both branch writes to the same mutable symbol");
         tests.expect(countOpcode(function, MirOpcode::LoadSymbol) >= 2,
-            "pre-SSA MIR reads mutable symbols explicitly instead of inventing PHI nodes in stage 12");
+                     "pre-SSA MIR reads mutable symbols explicitly instead of inventing PHI nodes in stage 12");
     }
 
     {
         FrontendCompilation compilation;
         tests.expect(compile("int Main() { return 1; int unreachable = 2; }", compilation),
-            "source statements after terminator remain representable in MIR");
+                     "source statements after terminator remain representable in MIR");
         const MirFunction* function = findFunction(compilation.mirModule(), "Main");
         const MirBlock* unreachable = findBlock(function, "unreachable.code");
         tests.expect(unreachable != nullptr,
-            "lowering preserves post-terminator source in a detached unreachable.code block");
+                     "lowering preserves post-terminator source in a detached unreachable.code block");
         tests.expect(unreachable != nullptr && unreachable->terminated() &&
-                unreachable->instructions().back()->opcode() == MirOpcode::Unreachable,
-            "detached unreachable source block receives an explicit unreachable terminator");
+                         unreachable->instructions().back()->opcode() == MirOpcode::Unreachable,
+                     "detached unreachable source block receives an explicit unreachable terminator");
     }
 
     {
         FrontendCompilation compilation;
         tests.expect(compile("int Main() { int value = 0; int* pointer = &value; pointer++; return 0; }", compilation),
-            "pointer postfix increment lowers through MIR");
+                     "pointer postfix increment lowers through MIR");
         const MirFunction* function = findFunction(compilation.mirModule(), "Main");
         const MirInstruction* increment = findInstruction(function, MirOpcode::PointerAdd);
         tests.expect(increment != nullptr && increment->hasImmediate() && increment->immediate() == 1 &&
-                increment->operands().size() == 1,
-            "pointer increment uses canonical immediate element step instead of fake pointer constant");
+                         increment->operands().size() == 1,
+                     "pointer increment uses canonical immediate element step instead of fake pointer constant");
     }
-
 
     {
         FrontendCompilation compilation;
-        const char* source =
-            "int Main() { int x = 1; { int x = 2; x = 3; } return x; }";
+        const char* source = "int Main() { int x = 1; { int x = 2; x = 3; } return x; }";
         tests.expect(compile(source, compilation), "shadowed locals lower through MIR");
         std::ostringstream output;
         nativesharp::mir::MirDumper dumper;
         dumper.dump(compilation.mirModule(), output);
         tests.expect(output.str().find("@x#0:int") != std::string::npos &&
-                output.str().find("@x#1:int") != std::string::npos,
-            "MIR dump assigns distinct local slot suffixes to shadowed symbols");
+                         output.str().find("@x#1:int") != std::string::npos,
+                     "MIR dump assigns distinct local slot suffixes to shadowed symbols");
     }
 
     return tests.result();

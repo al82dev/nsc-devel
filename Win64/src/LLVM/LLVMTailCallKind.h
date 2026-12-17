@@ -9,4 +9,4 @@ enum LLVMTailCallKind
     LLVMTailCallKindMustTail = 2,
     LLVMTailCallKindNoTail = 3,
 };
-}
+} // namespace nativesharp::llvm_api

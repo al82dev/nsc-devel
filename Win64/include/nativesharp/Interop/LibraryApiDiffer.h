@@ -11,9 +11,7 @@ namespace nativesharp::interop
 class LibraryApiDiffer final
 {
 public:
-    static LibraryApiDiffReport compare(
-        const LibraryMetadata& oldMetadata,
-        const LibraryMetadata& newMetadata);
+    static LibraryApiDiffReport compare(const LibraryMetadata& oldMetadata, const LibraryMetadata& newMetadata);
 
     static std::string sourceFingerprint(const LibraryMetadata& metadata);
     static std::string abiSurfaceFingerprint(const LibraryMetadata& metadata);
@@ -24,4 +22,4 @@ public:
     static const char* impactName(LibraryApiChangeImpact impact) noexcept;
     static std::string classification(const LibraryApiDiffReport& report);
 };
-}
+} // namespace nativesharp::interop

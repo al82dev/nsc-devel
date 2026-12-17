@@ -17,15 +17,15 @@ namespace
 {
 using LegacyEntry = int (*)();
 
-void addArgumentLegacyEntry(
-    TestRegistry& registry, const char* id, const char* component, LegacyEntry entry)
+void addArgumentLegacyEntry(TestRegistry& registry, const char* id, const char* component, LegacyEntry entry)
 {
     registry.add(TestCase{
         id,
         component,
         "historical argument-aware owner preserved until fixture parity",
         {"legacy-parity", "transitional", "exclusive", "argument-aware"},
-        [entry](TestContext& context) {
+        [entry](TestContext& context)
+        {
             if (entry() != 0)
             {
                 context.fail("historical argument-aware owner reported a failure");
@@ -33,24 +33,15 @@ void addArgumentLegacyEntry(
         },
     });
 }
-}
+} // namespace
 
 void registerArgumentLegacyUnitTests(TestRegistry& registry)
 {
-    addArgumentLegacyEntry(
-        registry, "nsc.llvm-optimization", "llvm", nscLlvmOptimizationLegacyEntry);
-    addArgumentLegacyEntry(registry,
-        "nsc.language.e046.smart-pointer-contract",
-        "frontend",
-        nscNativeSharpE046SmartPointerLegacyEntry);
-    addArgumentLegacyEntry(registry,
-        "nsc.language.t10.coroutines",
-        "frontend",
-        nscNativeSharpT10CoroutineLegacyEntry);
-    addArgumentLegacyEntry(registry,
-        "nsc.stage46.native-libraries",
-        "interop",
-        nscStage46NativeLibrariesLegacyEntry);
+    addArgumentLegacyEntry(registry, "nsc.llvm-optimization", "llvm", nscLlvmOptimizationLegacyEntry);
+    addArgumentLegacyEntry(registry, "nsc.language.e046.smart-pointer-contract", "frontend",
+                           nscNativeSharpE046SmartPointerLegacyEntry);
+    addArgumentLegacyEntry(registry, "nsc.language.t10.coroutines", "frontend", nscNativeSharpT10CoroutineLegacyEntry);
+    addArgumentLegacyEntry(registry, "nsc.stage46.native-libraries", "interop", nscStage46NativeLibrariesLegacyEntry);
 }
 
 bool handleArgumentLegacyChild(int argumentCount, char** arguments, int& result)
@@ -63,4 +54,4 @@ bool handleArgumentLegacyChild(int argumentCount, char** arguments, int& result)
     result = nscLlvmOptimizationLegacyChildEntry(argumentCount, arguments);
     return true;
 }
-}
+} // namespace nsc::test

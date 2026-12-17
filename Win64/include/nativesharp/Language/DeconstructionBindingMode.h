@@ -9,4 +9,4 @@ enum class DeconstructionBindingMode
     Move,
     Discard
 };
-}
+} // namespace nativesharp::language

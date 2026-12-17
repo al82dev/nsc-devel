@@ -11,167 +11,157 @@
 
 namespace nativesharp::frontend
 {
-void ProjectOopHirModel::assignYieldStates(
-    ProjectOopHirNode* root,
-    std::size_t& nextYieldState)
+void ProjectOopHirModel::assignYieldStates(ProjectOopHirNode* root, std::size_t& nextYieldState)
 {
     std::vector<ProjectOopHirNode*> pending;
-    if (root != nullptr) pending.push_back(root);
+    if (root != nullptr)
+    {
+        pending.push_back(root);
+    }
     while (!pending.empty())
     {
         ProjectOopHirNode* node = pending.back();
         pending.pop_back();
         if (node->kind == ProjectOopHirNodeKind::YieldValue)
+        {
             node->integerValue = ++nextYieldState;
+        }
         for (auto child = node->children.rbegin(); child != node->children.rend(); ++child)
-            if (*child != nullptr) pending.push_back(child->get());
+        {
+            if (*child != nullptr)
+            {
+                pending.push_back(child->get());
+            }
+        }
     }
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rewriteGeneratorThrow(
-    std::unique_ptr<ProjectOopHirNode> throwing,
-    std::string_view errorTypeKey,
-    std::string_view iteratorKey)
+std::unique_ptr<ProjectOopHirNode>
+ProjectOopHirModel::rewriteGeneratorThrow(std::unique_ptr<ProjectOopHirNode> throwing, std::string_view errorTypeKey,
+                                          std::string_view iteratorKey)
 {
-    auto block = makeNode(
-        ProjectOopHirNodeKind::Block, throwing->syntax, "builtin:void");
-    auto errorField = makeNode(
-        ProjectOopHirNodeKind::FutureFieldAddress, throwing->syntax,
-        std::string(errorTypeKey));
+    auto block = makeNode(ProjectOopHirNodeKind::Block, throwing->syntax, "builtin:void");
+    auto errorField = makeNode(ProjectOopHirNodeKind::FutureFieldAddress, throwing->syntax, std::string(errorTypeKey));
     errorField->memberOrdinal = 5;
     errorField->elementTypeKey = iteratorKey;
-    auto selfAddress = makeNode(
-        ProjectOopHirNodeKind::ParameterValue, throwing->syntax,
-        std::string(iteratorKey) + "*");
+    auto selfAddress =
+        makeNode(ProjectOopHirNodeKind::ParameterValue, throwing->syntax, std::string(iteratorKey) + "*");
     selfAddress->parameterOrdinal = 0;
     errorField->children.push_back(std::move(selfAddress));
-    auto errorStore = makeNode(
-        ProjectOopHirNodeKind::Assignment, throwing->syntax, std::string(errorTypeKey));
+    auto errorStore = makeNode(ProjectOopHirNodeKind::Assignment, throwing->syntax, std::string(errorTypeKey));
     errorStore->operation = lexer::TokenKind::Equal;
     errorStore->children.push_back(std::move(errorField));
-    errorStore->children.push_back(!throwing->children.empty()
-        ? std::move(throwing->children[0])
-        : makeNode(ProjectOopHirNodeKind::NullConstant, throwing->syntax,
-            std::string(errorTypeKey)));
+    errorStore->children.push_back(!throwing->children.empty() ? std::move(throwing->children[0])
+                                                               : makeNode(ProjectOopHirNodeKind::NullConstant,
+                                                                          throwing->syntax, std::string(errorTypeKey)));
     block->children.push_back(std::move(errorStore));
-    auto stateField = makeNode(
-        ProjectOopHirNodeKind::FutureFieldAddress, throwing->syntax, "builtin:int");
+    auto stateField = makeNode(ProjectOopHirNodeKind::FutureFieldAddress, throwing->syntax, "builtin:int");
     stateField->memberOrdinal = 0;
     stateField->elementTypeKey = iteratorKey;
-    auto stateSelf = makeNode(
-        ProjectOopHirNodeKind::ParameterValue, throwing->syntax,
-        std::string(iteratorKey) + "*");
+    auto stateSelf = makeNode(ProjectOopHirNodeKind::ParameterValue, throwing->syntax, std::string(iteratorKey) + "*");
     stateSelf->parameterOrdinal = 0;
     stateField->children.push_back(std::move(stateSelf));
-    auto errored = makeNode(
-        ProjectOopHirNodeKind::IntegerConstant, throwing->syntax, "builtin:int");
+    auto errored = makeNode(ProjectOopHirNodeKind::IntegerConstant, throwing->syntax, "builtin:int");
     errored->integerValue = ~0ULL - 1ULL;
-    auto stateStore = makeNode(
-        ProjectOopHirNodeKind::Assignment, throwing->syntax, "builtin:int");
+    auto stateStore = makeNode(ProjectOopHirNodeKind::Assignment, throwing->syntax, "builtin:int");
     stateStore->operation = lexer::TokenKind::Equal;
     stateStore->children.push_back(std::move(stateField));
     stateStore->children.push_back(std::move(errored));
     block->children.push_back(std::move(stateStore));
-    auto retFalse = makeNode(
-        ProjectOopHirNodeKind::Return, throwing->syntax, "builtin:bool");
+    auto retFalse = makeNode(ProjectOopHirNodeKind::Return, throwing->syntax, "builtin:bool");
     // EN: LKF-379: the synthesized `return false` leaves the same regions the throw left, so a `finally`
     //     and the raii locals between the throw and the body run once on the error path.
     // ES: LKF-379: el `return false` sintetizado sale de las mismas regiones que el throw, así un
     //     `finally` y los locales raii entre el throw y el cuerpo corren una vez en la ruta de error.
     retFalse->cleanupRegionOrdinals = throwing->cleanupRegionOrdinals;
-    auto falseValue = makeNode(
-        ProjectOopHirNodeKind::BooleanConstant, throwing->syntax, "builtin:bool");
+    auto falseValue = makeNode(ProjectOopHirNodeKind::BooleanConstant, throwing->syntax, "builtin:bool");
     falseValue->booleanValue = false;
     retFalse->children.push_back(std::move(falseValue));
     block->children.push_back(std::move(retFalse));
     return block;
 }
 
-void ProjectOopHirModel::rewriteGeneratorThrows(
-    ProjectOopHirNode* root,
-    std::string_view errorTypeKey,
-    std::string_view iteratorKey)
+void ProjectOopHirModel::rewriteGeneratorThrows(ProjectOopHirNode* root, std::string_view errorTypeKey,
+                                                std::string_view iteratorKey)
 {
     std::vector<std::unique_ptr<ProjectOopHirNode>*> pending;
     if (root != nullptr)
+    {
         for (auto child = root->children.rbegin(); child != root->children.rend(); ++child)
+        {
             pending.push_back(&*child);
+        }
+    }
     while (!pending.empty())
     {
         std::unique_ptr<ProjectOopHirNode>* slot = pending.back();
         pending.pop_back();
-        if (*slot == nullptr) continue;
+        if (*slot == nullptr)
+        {
+            continue;
+        }
         ProjectOopHirNode* child = slot->get();
         // LKF-379: a throw caught inside the body stays a native throw so its catch runs.
         // LKF-379: un throw atrapado dentro del cuerpo sigue siendo nativo para que su catch corra.
         if (child->kind == ProjectOopHirNodeKind::Throw && !child->exceptionTargetRegionOrdinal.has_value())
         {
-            *slot = rewriteGeneratorThrow(
-                std::move(*slot), errorTypeKey, iteratorKey);
+            *slot = rewriteGeneratorThrow(std::move(*slot), errorTypeKey, iteratorKey);
             continue;
         }
         for (auto nested = child->children.rbegin(); nested != child->children.rend(); ++nested)
+        {
             pending.push_back(&*nested);
+        }
     }
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::makeAsyncSelfParameter(
-    const ast::AstNode* syntax,
-    std::size_t selfParameterOrdinal,
-    std::string_view futureKey)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::makeAsyncSelfParameter(const ast::AstNode* syntax,
+                                                                              std::size_t selfParameterOrdinal,
+                                                                              std::string_view futureKey)
 {
-    auto self = makeNode(
-        ProjectOopHirNodeKind::ParameterValue,
-        syntax,
-        std::string(futureKey) + "*");
+    auto self = makeNode(ProjectOopHirNodeKind::ParameterValue, syntax, std::string(futureKey) + "*");
     self->parameterOrdinal = selfParameterOrdinal;
     return self;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rewriteAsyncThrow(
-    std::unique_ptr<ProjectOopHirNode> throwing,
-    std::size_t selfParameterOrdinal,
-    std::string_view futureKey)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rewriteAsyncThrow(std::unique_ptr<ProjectOopHirNode> throwing,
+                                                                         std::size_t selfParameterOrdinal,
+                                                                         std::string_view futureKey)
 {
     // NS304-T05-F07: `throw E;` becomes a future error, not a native unwind:
     // Store the error now; a structured exception exit publishes state -2 after cleanup.
     auto block = makeNode(ProjectOopHirNodeKind::Block, throwing->syntax, "builtin:void");
-    auto errorField = makeNode(
-        ProjectOopHirNodeKind::FutureFieldAddress, throwing->syntax,
-        throwing->children.empty() ? std::string{} : throwing->children[0]->typeKey);
+    auto errorField = makeNode(ProjectOopHirNodeKind::FutureFieldAddress, throwing->syntax,
+                               throwing->children.empty() ? std::string{} : throwing->children[0]->typeKey);
     errorField->memberOrdinal = 4; // error (pollFn is index 3)
     errorField->elementTypeKey = std::string(futureKey);
-    errorField->children.push_back(
-        makeAsyncSelfParameter(throwing->syntax, selfParameterOrdinal, futureKey));
-    std::unique_ptr<ProjectOopHirNode> errorValue = !throwing->children.empty()
-        ? std::move(throwing->children[0])
-        : makeNode(ProjectOopHirNodeKind::NullConstant, throwing->syntax, errorField->typeKey);
-    auto errorStore = makeNode(
-        ProjectOopHirNodeKind::Assignment, throwing->syntax, errorField->typeKey);
+    errorField->children.push_back(makeAsyncSelfParameter(throwing->syntax, selfParameterOrdinal, futureKey));
+    std::unique_ptr<ProjectOopHirNode> errorValue =
+        !throwing->children.empty()
+            ? std::move(throwing->children[0])
+            : makeNode(ProjectOopHirNodeKind::NullConstant, throwing->syntax, errorField->typeKey);
+    auto errorStore = makeNode(ProjectOopHirNodeKind::Assignment, throwing->syntax, errorField->typeKey);
     errorStore->operation = lexer::TokenKind::Equal;
     errorStore->children.push_back(std::move(errorField));
     errorStore->children.push_back(std::move(errorValue));
     block->children.push_back(std::move(errorStore));
 
-    auto stateField = makeNode(
-        ProjectOopHirNodeKind::FutureFieldAddress, throwing->syntax, "builtin:int");
+    auto stateField = makeNode(ProjectOopHirNodeKind::FutureFieldAddress, throwing->syntax, "builtin:int");
     stateField->memberOrdinal = 0; // state
     stateField->elementTypeKey = std::string(futureKey);
-    stateField->children.push_back(
-        makeAsyncSelfParameter(throwing->syntax, selfParameterOrdinal, futureKey));
-    auto errored = makeNode(
-        ProjectOopHirNodeKind::IntegerConstant, throwing->syntax, "builtin:int");
+    stateField->children.push_back(makeAsyncSelfParameter(throwing->syntax, selfParameterOrdinal, futureKey));
+    auto errored = makeNode(ProjectOopHirNodeKind::IntegerConstant, throwing->syntax, "builtin:int");
     errored->integerValue = ~0ULL - 1ULL; // error = -2 (uniform; ready = -1, resume 1..N)
-    auto stateStore = makeNode(
-        ProjectOopHirNodeKind::Assignment, throwing->syntax, "builtin:int");
+    auto stateStore = makeNode(ProjectOopHirNodeKind::Assignment, throwing->syntax, "builtin:int");
     stateStore->operation = lexer::TokenKind::Equal;
     stateStore->children.push_back(std::move(stateField));
     stateStore->children.push_back(std::move(errored));
     if (throwing->cleanupRegionOrdinals.empty() ||
         throwing->cleanupContinuationKind != MethodCleanupContinuationKind::Exception)
+    {
         block->children.push_back(std::move(stateStore));
-    auto synthesizedReturn = makeNode(
-        ProjectOopHirNodeKind::Return, throwing->syntax, "builtin:void");
+    }
+    auto synthesizedReturn = makeNode(ProjectOopHirNodeKind::Return, throwing->syntax, "builtin:void");
     // NS304-T17-F09: the throw's synthesized `return;` must carry the throw's cleanup regions
     // (owned locals + finally), exactly like rewriteReturn, so they run once on the error path.
     synthesizedReturn->cleanupRegionOrdinals = throwing->cleanupRegionOrdinals;
@@ -180,111 +170,111 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rewriteAsyncThrow(
     return block;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rewriteAsyncReturn(
-    std::unique_ptr<ProjectOopHirNode> ret,
-    std::size_t selfParameterOrdinal,
-    std::string_view resultTypeKey,
-    std::string_view futureKey)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rewriteAsyncReturn(std::unique_ptr<ProjectOopHirNode> ret,
+                                                                          std::size_t selfParameterOrdinal,
+                                                                          std::string_view resultTypeKey,
+                                                                          std::string_view futureKey)
 {
     // `return v;` -> { self->result = v; self->state = -1 (ready); return; }
     auto block = makeNode(ProjectOopHirNodeKind::Block, ret->syntax, "builtin:void");
-    auto resultField = makeNode(
-        ProjectOopHirNodeKind::FutureFieldAddress, ret->syntax, std::string(resultTypeKey));
+    auto resultField = makeNode(ProjectOopHirNodeKind::FutureFieldAddress, ret->syntax, std::string(resultTypeKey));
     resultField->memberOrdinal = 2; // result
     resultField->elementTypeKey = futureKey;
-    resultField->children.push_back(
-        makeAsyncSelfParameter(ret->syntax, selfParameterOrdinal, futureKey));
-    std::unique_ptr<ProjectOopHirNode> value = !ret->children.empty()
-        ? std::move(ret->children[0])
-        : makeNode(ProjectOopHirNodeKind::DefaultValue, ret->syntax, std::string(resultTypeKey));
+    resultField->children.push_back(makeAsyncSelfParameter(ret->syntax, selfParameterOrdinal, futureKey));
+    std::unique_ptr<ProjectOopHirNode> value =
+        !ret->children.empty() ? std::move(ret->children[0])
+                               : makeNode(ProjectOopHirNodeKind::DefaultValue, ret->syntax, std::string(resultTypeKey));
     // NS304-T07-F06: a Future<void> has no result slot — emitting a store through a void field
     // fails and drops the state store, leaving the poll stuck. Only store a non-void result.
     if (resultTypeKey != "builtin:void")
     {
-        auto resultStore = makeNode(
-            ProjectOopHirNodeKind::Assignment, ret->syntax, std::string(resultTypeKey));
+        auto resultStore = makeNode(ProjectOopHirNodeKind::Assignment, ret->syntax, std::string(resultTypeKey));
         resultStore->operation = lexer::TokenKind::Equal;
         resultStore->children.push_back(std::move(resultField));
         resultStore->children.push_back(std::move(value));
         block->children.push_back(std::move(resultStore));
     }
-    auto stateField = makeNode(
-        ProjectOopHirNodeKind::FutureFieldAddress, ret->syntax, "builtin:int");
+    auto stateField = makeNode(ProjectOopHirNodeKind::FutureFieldAddress, ret->syntax, "builtin:int");
     stateField->memberOrdinal = 0; // state
     stateField->elementTypeKey = futureKey;
-    stateField->children.push_back(
-        makeAsyncSelfParameter(ret->syntax, selfParameterOrdinal, futureKey));
+    stateField->children.push_back(makeAsyncSelfParameter(ret->syntax, selfParameterOrdinal, futureKey));
     auto ready = makeNode(ProjectOopHirNodeKind::IntegerConstant, ret->syntax, "builtin:int");
     ready->integerValue = ~0ULL; // ready = -1 (uniform); pending/resume states are 1..N
-    auto stateStore = makeNode(
-        ProjectOopHirNodeKind::Assignment, ret->syntax, "builtin:int");
+    auto stateStore = makeNode(ProjectOopHirNodeKind::Assignment, ret->syntax, "builtin:int");
     stateStore->operation = lexer::TokenKind::Equal;
     stateStore->children.push_back(std::move(stateField));
     stateStore->children.push_back(std::move(ready));
     block->children.push_back(std::move(stateStore));
     // NS304-T05-F06: the synthesized `return;` must carry the original return's cleanup
     // regions, so owned locals drop exactly once on completion.
-    auto synthesizedReturn = makeNode(
-        ProjectOopHirNodeKind::Return, ret->syntax, "builtin:void");
+    auto synthesizedReturn = makeNode(ProjectOopHirNodeKind::Return, ret->syntax, "builtin:void");
     synthesizedReturn->cleanupRegionOrdinals = ret->cleanupRegionOrdinals;
     synthesizedReturn->cleanupContinuationKind = ret->cleanupContinuationKind;
     block->children.push_back(std::move(synthesizedReturn));
     return block;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rewriteAsyncYield(
-    std::unique_ptr<ProjectOopHirNode> yielding)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rewriteAsyncYield(std::unique_ptr<ProjectOopHirNode> yielding)
 {
     // NS304-T07-F02: `yield return v;` in the async-generator poll -> AsyncYieldValue(v). The
     // poll stores the item + the demand future's result/state; integerValue is the resume state.
-    auto node = makeNode(
-        ProjectOopHirNodeKind::AsyncYieldValue, yielding->syntax, "builtin:void");
+    auto node = makeNode(ProjectOopHirNodeKind::AsyncYieldValue, yielding->syntax, "builtin:void");
     node->integerValue = yielding->integerValue;
     // NS304-T07-F05: the cancellation path must run the same finally/defer as the terminal
     // return, so carry the yield's cleanup regions.
     node->cleanupRegionOrdinals = yielding->cleanupRegionOrdinals;
     node->cleanupContinuationKind = yielding->cleanupContinuationKind;
     if (!yielding->children.empty() && yielding->children[0] != nullptr)
+    {
         node->children.push_back(std::move(yielding->children[0]));
+    }
     return node;
 }
 
-void ProjectOopHirModel::appendImplicitAsyncReturn(
-    ProjectOopHirNode& body,
-    std::size_t selfParameterOrdinal,
-    std::string_view resultTypeKey,
-    std::string_view futureKey)
+void ProjectOopHirModel::appendImplicitAsyncReturn(ProjectOopHirNode& body, std::size_t selfParameterOrdinal,
+                                                   std::string_view resultTypeKey, std::string_view futureKey)
 {
     // NS304-T07-F06: a TOP-LEVEL body that falls off the end (implicit return) still parks the
     // ready state (state = -1); without it a blocking await polls forever. Nested blocks (e.g. the
     // finally body) must not get the terminal. A rewritten Throw/Return already ends in a Block
     // whose last child is a Return, and a Yield ends in AsyncYieldValue.
-    if (body.kind != ProjectOopHirNodeKind::Block) return;
+    if (body.kind != ProjectOopHirNodeKind::Block)
+    {
+        return;
+    }
     bool terminal = false;
     if (!body.children.empty())
     {
         const ProjectOopHirNode* last = body.children.back().get();
         if (last->kind == ProjectOopHirNodeKind::AsyncYieldValue)
+        {
             terminal = true;
+        }
         else if (last->kind == ProjectOopHirNodeKind::Block && !last->children.empty() &&
                  last->children.back()->kind == ProjectOopHirNodeKind::Return)
+        {
             terminal = true;
+        }
     }
-    if (terminal) return;
+    if (terminal)
+    {
+        return;
+    }
     auto implicitReturn = makeNode(ProjectOopHirNodeKind::Return, body.syntax, "builtin:void");
-    body.children.push_back(rewriteAsyncReturn(
-        std::move(implicitReturn), selfParameterOrdinal, resultTypeKey, futureKey));
+    body.children.push_back(
+        rewriteAsyncReturn(std::move(implicitReturn), selfParameterOrdinal, resultTypeKey, futureKey));
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rewriteAsyncPollReturns(
-    std::unique_ptr<ProjectOopHirNode> body,
-    std::size_t selfParameterOrdinal,
-    std::string_view resultTypeKey,
-    std::string_view futureKey,
-    std::string& error,
-    bool topLevel)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rewriteAsyncPollReturns(std::unique_ptr<ProjectOopHirNode> body,
+                                                                               std::size_t selfParameterOrdinal,
+                                                                               std::string_view resultTypeKey,
+                                                                               std::string_view futureKey,
+                                                                               std::string& error, bool topLevel)
 {
-    if (body == nullptr) return nullptr;
+    if (body == nullptr)
+    {
+        return nullptr;
+    }
     (void)error;
 
     // H02B3: transform terminal nodes through stable owning slots. Replacing a unique_ptr does not
@@ -295,7 +285,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rewriteAsyncPollReturns(
     {
         auto* slot = pending.back();
         pending.pop_back();
-        if (*slot == nullptr) return nullptr;
+        if (*slot == nullptr)
+        {
+            return nullptr;
+        }
         ProjectOopHirNode* node = slot->get();
         // EN: Freeze C-13: a throw inside a try of this body stays a native throw, so its
         //     catch runs; only a throw that leaves the body becomes the future's error.
@@ -304,14 +297,12 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rewriteAsyncPollReturns(
         //     error del future.
         if (node->kind == ProjectOopHirNodeKind::Throw && !node->exceptionTargetRegionOrdinal.has_value())
         {
-            *slot = rewriteAsyncThrow(
-                std::move(*slot), selfParameterOrdinal, futureKey);
+            *slot = rewriteAsyncThrow(std::move(*slot), selfParameterOrdinal, futureKey);
             continue;
         }
         if (node->kind == ProjectOopHirNodeKind::Return)
         {
-            *slot = rewriteAsyncReturn(
-                std::move(*slot), selfParameterOrdinal, resultTypeKey, futureKey);
+            *slot = rewriteAsyncReturn(std::move(*slot), selfParameterOrdinal, resultTypeKey, futureKey);
             continue;
         }
         if (node->kind == ProjectOopHirNodeKind::YieldValue)
@@ -320,19 +311,21 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rewriteAsyncPollReturns(
             continue;
         }
         for (auto child = node->children.rbegin(); child != node->children.rend(); ++child)
+        {
             pending.push_back(&*child);
+        }
     }
     if (topLevel)
-        appendImplicitAsyncReturn(
-            *body, selfParameterOrdinal, resultTypeKey, futureKey);
+    {
+        appendImplicitAsyncReturn(*body, selfParameterOrdinal, resultTypeKey, futureKey);
+    }
     return body;
 }
 
-std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncPollFunction(
-    ProjectOopHirFunction& function,
-    const std::string& futureKey,
-    const std::string& resultTypeKey,
-    std::string& error)
+std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncPollFunction(ProjectOopHirFunction& function,
+                                                                                   const std::string& futureKey,
+                                                                                   const std::string& resultTypeKey,
+                                                                                   std::string& error)
 {
     auto poll = std::make_unique<ProjectOopHirFunction>();
     poll->memberOrdinal = function.memberOrdinal;
@@ -351,19 +344,19 @@ std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncPollFuncti
     poll->parameterTypeKeys.push_back(futureKey + "*");
     poll->parameterPassKinds.push_back(ParameterPassKind::Value);
     poll->parameterOwnerships.push_back(sema::OwnershipKind::None);
-    poll->body = rewriteAsyncPollReturns(
-        std::move(function.body), 0, resultTypeKey, futureKey, error);
-    if (poll->body == nullptr) return nullptr;
+    poll->body = rewriteAsyncPollReturns(std::move(function.body), 0, resultTypeKey, futureKey, error);
+    if (poll->body == nullptr)
+    {
+        return nullptr;
+    }
     // NS304-T07-F06: the poll captures the original callable's parameters into its frame (the
     // constructor stores them), so a `ref`/`in` parameter used after a `yield` reaches the source.
     poll->generatorParameterTypeKeys = function.parameterTypeKeys;
     return poll;
 }
 
-void ProjectOopHirModel::buildAsyncConstructorBody(
-    ProjectOopHirFunction& function,
-    const std::string& futureKey,
-    const ast::AstNode* syntax)
+void ProjectOopHirModel::buildAsyncConstructorBody(ProjectOopHirFunction& function, const std::string& futureKey,
+                                                   const ast::AstNode* syntax)
 {
     // Constructor: `future<T> self = default; self.pollFn = F$poll; return self;` -- lazy, never
     // runs the body, but carries the poll function pointer so `await` over a variable works.
@@ -420,10 +413,9 @@ void ProjectOopHirModel::buildAsyncConstructorBody(
 //     owned parameters its constructor stored in the frame, and the frame itself.
 // ES: Congelamiento C-14: `void F$drop(future<T>* self)` libera un future que no completo: los
 //     parametros owned que su constructor guardo en el frame, y el frame mismo.
-std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncFunctionDrop(
-    const ProjectOopHirFunction& function,
-    const std::string& futureKey,
-    const ast::AstNode* syntax)
+std::unique_ptr<ProjectOopHirFunction>
+ProjectOopHirModel::createAsyncFunctionDrop(const ProjectOopHirFunction& function, const std::string& futureKey,
+                                            const ast::AstNode* syntax)
 {
     auto drop = std::make_unique<ProjectOopHirFunction>();
     drop->memberOrdinal = function.memberOrdinal;
@@ -449,9 +441,8 @@ std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncFunctionDr
     return drop;
 }
 
-std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::splitAsyncFunction(
-    ProjectOopHirFunction& function,
-    std::string& error)
+std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::splitAsyncFunction(ProjectOopHirFunction& function,
+                                                                              std::string& error)
 {
     if (function.body == nullptr)
     {
@@ -468,26 +459,30 @@ std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::splitAsyncFunction(
     const std::string resultTypeKey(*inner);
     const ast::AstNode* syntax = function.body->syntax;
     auto poll = createAsyncPollFunction(function, futureKey, resultTypeKey, error);
-    if (poll == nullptr) return nullptr;
+    if (poll == nullptr)
+    {
+        return nullptr;
+    }
     buildAsyncConstructorBody(function, futureKey, syntax);
     return poll;
 }
 
 bool ProjectOopHirModel::isAsyncEntryMain(const ProjectOopHirFunction& function) const
 {
-    if (function.namespaceFunctionOrdinal.has_value() || function.isLambda ||
-        function.constructor || function.destructor || memberModel_ == nullptr ||
-        function.memberOrdinal >= memberModel_->members().size()) return false;
+    if (function.namespaceFunctionOrdinal.has_value() || function.isLambda || function.constructor ||
+        function.destructor || memberModel_ == nullptr || function.memberOrdinal >= memberModel_->members().size())
+    {
+        return false;
+    }
     const ClassMemberSymbol& member = memberModel_->members()[function.memberOrdinal];
     const auto inner = language::futureInnerTypeKey(function.returnTypeKey);
     return member.kind == ClassMemberKind::Method && member.name == "Main" && member.isStatic &&
-        member.parameters.empty() && !member.isPrecompiled && inner.has_value() &&
-        *inner == "builtin:int" && !function.effects.contains(sema::Effect::Generator);
+           member.parameters.empty() && !member.isPrecompiled && inner.has_value() && *inner == "builtin:int" &&
+           !function.effects.contains(sema::Effect::Generator);
 }
 
-std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncEntryFunction(
-    const ProjectOopHirFunction& asyncFunction,
-    std::string& error)
+std::unique_ptr<ProjectOopHirFunction>
+ProjectOopHirModel::createAsyncEntryFunction(const ProjectOopHirFunction& asyncFunction, std::string& error)
 {
     // `int Main$entry() { return await Main(); }`, whose await (integerValue 2) polls until the
     // future is ready instead of polling once.
@@ -504,10 +499,12 @@ std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncEntryFunct
     call->memberOrdinal = asyncFunction.memberOrdinal;
     const bool savedAsyncBody = loweringAsyncBody_;
     loweringAsyncBody_ = false;
-    auto await = lowerAwaitExpression(
-        syntax, std::move(call), asyncFunction.memberOrdinal, {}, std::nullopt, error);
+    auto await = lowerAwaitExpression(syntax, std::move(call), asyncFunction.memberOrdinal, {}, std::nullopt, error);
     loweringAsyncBody_ = savedAsyncBody;
-    if (await == nullptr) return nullptr;
+    if (await == nullptr)
+    {
+        return nullptr;
+    }
     await->integerValue = 2;
     auto ret = makeNode(ProjectOopHirNodeKind::Return, syntax, "builtin:int");
     ret->children.push_back(std::move(await));
@@ -517,10 +514,9 @@ std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncEntryFunct
     return entry;
 }
 
-std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createGeneratorMoveNext(
-    ProjectOopHirFunction& function,
-    const std::string& iteratorKey,
-    const ast::AstNode* syntax)
+std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createGeneratorMoveNext(ProjectOopHirFunction& function,
+                                                                                   const std::string& iteratorKey,
+                                                                                   const ast::AstNode* syntax)
 {
     // MoveNext: `bool Gen$moveNext(iterator<T>* self)` runs the body to the next yield. The body's
     // YieldValue/YieldBreak nodes are lowered by the LLVM (item + state + return true/false).
@@ -547,7 +543,10 @@ std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createGeneratorMoveNe
     // NS304-T06-F07: `throw E;` becomes a typed generator error, not a native unwind:
     // { self->error = E; return false; } (the consumer checks state/error and rethrows).
     const std::optional<std::string_view> errorType = language::iteratorErrorTypeKey(iteratorKey);
-    if (errorType.has_value()) rewriteGeneratorThrows(moveNext->body.get(), *errorType, iteratorKey);
+    if (errorType.has_value())
+    {
+        rewriteGeneratorThrows(moveNext->body.get(), *errorType, iteratorKey);
+    }
 
     // NS304-T06-F03: number the yields 1..N (the state set after each yield; 0 is the entry state)
     // and append the terminal `return false` after the last yield.
@@ -564,10 +563,8 @@ std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createGeneratorMoveNe
     return moveNext;
 }
 
-void ProjectOopHirModel::buildGeneratorConstructorBody(
-    ProjectOopHirFunction& function,
-    const std::string& iteratorKey,
-    const ast::AstNode* syntax)
+void ProjectOopHirModel::buildGeneratorConstructorBody(ProjectOopHirFunction& function, const std::string& iteratorKey,
+                                                       const ast::AstNode* syntax)
 {
     // Constructor: `iterator<T> self = default; self.moveNextFn = Gen$moveNext; return self;` --
     // lazy, never runs the body, but carries the MoveNext pointer so `it.MoveNext()` works.
@@ -579,8 +576,7 @@ void ProjectOopHirModel::buildGeneratorConstructorBody(
     selfDecl->children.push_back(makeNode(ProjectOopHirNodeKind::DefaultValue, syntax, iteratorKey));
     constructorBody->children.push_back(std::move(selfDecl));
 
-    auto moveNextField = makeNode(
-        ProjectOopHirNodeKind::FutureFieldAddress, syntax, "builtin:void*");
+    auto moveNextField = makeNode(ProjectOopHirNodeKind::FutureFieldAddress, syntax, "builtin:void*");
     moveNextField->memberOrdinal = 3; // moveNextFn
     moveNextField->elementTypeKey = iteratorKey;
     auto selfAddress = makeNode(ProjectOopHirNodeKind::LocalAddress, syntax, iteratorKey + "*");
@@ -620,10 +616,9 @@ void ProjectOopHirModel::buildGeneratorConstructorBody(
     function.isGeneratorConstructor = true;
 }
 
-std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createGeneratorDrop(
-    const ProjectOopHirFunction& function,
-    const std::string& iteratorKey,
-    const ast::AstNode* syntax)
+std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createGeneratorDrop(const ProjectOopHirFunction& function,
+                                                                               const std::string& iteratorKey,
+                                                                               const ast::AstNode* syntax)
 {
     // Drop: `void Gen$drop(iterator<T>* self)` destroys the frame's live locals on early stop.
     // The drop-glue body is emitted by the LLVM from the MoveNext's frame locals.
@@ -654,9 +649,7 @@ std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createGeneratorDrop(
 }
 
 std::pair<std::unique_ptr<ProjectOopHirFunction>, std::unique_ptr<ProjectOopHirFunction>>
-ProjectOopHirModel::splitGeneratorFunction(
-    ProjectOopHirFunction& function,
-    std::string& error)
+ProjectOopHirModel::splitGeneratorFunction(ProjectOopHirFunction& function, std::string& error)
 {
     if (function.body == nullptr)
     {
@@ -665,7 +658,10 @@ ProjectOopHirModel::splitGeneratorFunction(
     }
     const std::string iteratorKey = function.returnTypeKey;
     auto item = language::iteratorInnerTypeKey(iteratorKey);
-    if (!item.has_value()) item = language::asyncIteratorInnerTypeKey(iteratorKey);
+    if (!item.has_value())
+    {
+        item = language::asyncIteratorInnerTypeKey(iteratorKey);
+    }
     if (!item.has_value())
     {
         error = "generator return type is not an iterator surface: " + iteratorKey;
@@ -679,9 +675,7 @@ ProjectOopHirModel::splitGeneratorFunction(
     return {std::move(moveNext), std::move(drop)};
 }
 
-void ProjectOopHirModel::wrapAsyncGeneratorBody(
-    ProjectOopHirFunction& function,
-    const ast::AstNode* syntax)
+void ProjectOopHirModel::wrapAsyncGeneratorBody(ProjectOopHirFunction& function, const ast::AstNode* syntax)
 {
     // NS304-T07-F02: number the yields 1..N (state after each yield) and append the terminal
     // `return false` (no more items), exactly like splitGeneratorFunction.
@@ -697,11 +691,10 @@ void ProjectOopHirModel::wrapAsyncGeneratorBody(
     function.body = std::move(wrapped);
 }
 
-std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncGeneratorPoll(
-    ProjectOopHirFunction& function,
-    const std::string& futureKey,
-    const std::string& errorTypeKey,
-    std::string& error)
+std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncGeneratorPoll(ProjectOopHirFunction& function,
+                                                                                    const std::string& futureKey,
+                                                                                    const std::string& errorTypeKey,
+                                                                                    std::string& error)
 {
     // 1. The poll: `void Gen$moveNext$poll(future<bool>* self)` — runs the body to the next yield
     //    or await. rewriteAsyncPollReturns maps `return` -> result/state and `yield` -> AsyncYieldValue.
@@ -716,9 +709,18 @@ std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncGeneratorP
     const auto item = language::asyncIteratorInnerTypeKey(function.returnTypeKey);
     if (item.has_value() && !item->empty())
     {
-        if (item->starts_with("refmut:")) poll->asyncYieldItemMode = ProjectOopYieldItemMode::MutableReference;
-        else if (item->starts_with("ref:")) poll->asyncYieldItemMode = ProjectOopYieldItemMode::Reference;
-        else poll->asyncYieldItemMode = ProjectOopYieldItemMode::Value;
+        if (item->starts_with("refmut:"))
+        {
+            poll->asyncYieldItemMode = ProjectOopYieldItemMode::MutableReference;
+        }
+        else if (item->starts_with("ref:"))
+        {
+            poll->asyncYieldItemMode = ProjectOopYieldItemMode::Reference;
+        }
+        else
+        {
+            poll->asyncYieldItemMode = ProjectOopYieldItemMode::Value;
+        }
     }
     poll->debugDisplayName = function.debugDisplayName + "$moveNext$poll";
     poll->returnTypeKey = "builtin:void";
@@ -734,17 +736,14 @@ std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncGeneratorP
     // Without this the poll's asyncFrameParameters stays empty and a `ParameterValue` (e.g. `n` in
     // `if (n < 0) yield return -1`) falls back to the poll's `self` future pointer — a garbage read.
     poll->generatorParameterTypeKeys = function.parameterTypeKeys;
-    poll->body = rewriteAsyncPollReturns(
-        std::move(function.body), 0, "builtin:bool", futureKey, error);
+    poll->body = rewriteAsyncPollReturns(std::move(function.body), 0, "builtin:bool", futureKey, error);
     return poll;
 }
 
-std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncGeneratorMoveNext(
-    const ProjectOopHirFunction& function,
-    const std::string& iteratorKey,
-    const std::string& futureKey,
-    const std::string& errorTypeKey,
-    const ast::AstNode* syntax)
+std::unique_ptr<ProjectOopHirFunction>
+ProjectOopHirModel::createAsyncGeneratorMoveNext(const ProjectOopHirFunction& function, const std::string& iteratorKey,
+                                                 const std::string& futureKey, const std::string& errorTypeKey,
+                                                 const ast::AstNode* syntax)
 {
     // 2. The MoveNext: `future<bool> Gen$moveNext(async-iterator* self)` — creates the demand future,
     //    carries the async-iterator in future.frame, and points future.pollFn at the poll.
@@ -770,8 +769,7 @@ std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncGeneratorM
     auto futureDecl = makeNode(ProjectOopHirNodeKind::LocalDeclaration, syntax, futureKey);
     futureDecl->localOrdinal = futureOrdinal;
     futureDecl->stringValue = "f";
-    futureDecl->children.push_back(makeNode(
-        ProjectOopHirNodeKind::DefaultValue, syntax, futureKey));
+    futureDecl->children.push_back(makeNode(ProjectOopHirNodeKind::DefaultValue, syntax, futureKey));
     moveNextBody->children.push_back(std::move(futureDecl));
     // future.frame = self (the async-iterator).
     auto frameField = makeNode(ProjectOopHirNodeKind::FutureFieldAddress, syntax, "builtin:void*");
@@ -811,10 +809,9 @@ std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncGeneratorM
     return moveNext;
 }
 
-std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncGeneratorDrop(
-    const ProjectOopHirFunction& function,
-    const std::string& iteratorKey,
-    const ast::AstNode* syntax)
+std::unique_ptr<ProjectOopHirFunction>
+ProjectOopHirModel::createAsyncGeneratorDrop(const ProjectOopHirFunction& function, const std::string& iteratorKey,
+                                             const ast::AstNode* syntax)
 {
     // 3. The drop: `void Gen$drop(async-iterator* self)` — destroys the frame's live locals.
     auto drop = std::make_unique<ProjectOopHirFunction>();
@@ -843,10 +840,8 @@ std::unique_ptr<ProjectOopHirFunction> ProjectOopHirModel::createAsyncGeneratorD
     return drop;
 }
 
-void ProjectOopHirModel::buildAsyncGeneratorConstructorBody(
-    ProjectOopHirFunction& function,
-    const std::string& iteratorKey,
-    const ast::AstNode* syntax)
+void ProjectOopHirModel::buildAsyncGeneratorConstructorBody(ProjectOopHirFunction& function,
+                                                            const std::string& iteratorKey, const ast::AstNode* syntax)
 {
     // 4. The constructor (the original function): async-iterator + moveNextFn + dropFn.
     auto constructorBody = makeNode(ProjectOopHirNodeKind::Block, syntax, "builtin:void");
@@ -856,8 +851,7 @@ void ProjectOopHirModel::buildAsyncGeneratorConstructorBody(
     selfDecl->stringValue = "self";
     selfDecl->children.push_back(makeNode(ProjectOopHirNodeKind::DefaultValue, syntax, iteratorKey));
     constructorBody->children.push_back(std::move(selfDecl));
-    auto moveNextField = makeNode(
-        ProjectOopHirNodeKind::FutureFieldAddress, syntax, "builtin:void*");
+    auto moveNextField = makeNode(ProjectOopHirNodeKind::FutureFieldAddress, syntax, "builtin:void*");
     moveNextField->memberOrdinal = 3; // moveNextFn
     moveNextField->elementTypeKey = iteratorKey;
     auto selfAddress = makeNode(ProjectOopHirNodeKind::LocalAddress, syntax, iteratorKey + "*");
@@ -894,9 +888,8 @@ void ProjectOopHirModel::buildAsyncGeneratorConstructorBody(
     function.isGeneratorConstructor = true;
 }
 
-std::vector<std::unique_ptr<ProjectOopHirFunction>> ProjectOopHirModel::splitAsyncGeneratorFunction(
-    ProjectOopHirFunction& function,
-    std::string& error)
+std::vector<std::unique_ptr<ProjectOopHirFunction>>
+ProjectOopHirModel::splitAsyncGeneratorFunction(ProjectOopHirFunction& function, std::string& error)
 {
     if (function.body == nullptr)
     {
@@ -910,22 +903,22 @@ std::vector<std::unique_ptr<ProjectOopHirFunction>> ProjectOopHirModel::splitAsy
         error = "async generator return type is not an async-iterator surface: " + iteratorKey;
         return {};
     }
-    const std::string futureKey = language::futureTypeKey(
-        "builtin:bool",
-        language::asyncIteratorErrorTypeKey(iteratorKey).has_value()
-            ? std::string(*language::asyncIteratorErrorTypeKey(iteratorKey))
-            : std::string{});
-    const std::string errorTypeKey =
-        language::asyncIteratorErrorTypeKey(iteratorKey).has_value()
-            ? std::string(*language::asyncIteratorErrorTypeKey(iteratorKey))
-            : std::string{};
+    const std::string futureKey =
+        language::futureTypeKey("builtin:bool", language::asyncIteratorErrorTypeKey(iteratorKey).has_value()
+                                                    ? std::string(*language::asyncIteratorErrorTypeKey(iteratorKey))
+                                                    : std::string{});
+    const std::string errorTypeKey = language::asyncIteratorErrorTypeKey(iteratorKey).has_value()
+                                         ? std::string(*language::asyncIteratorErrorTypeKey(iteratorKey))
+                                         : std::string{};
     const ast::AstNode* syntax = function.body->syntax;
 
     wrapAsyncGeneratorBody(function, syntax);
     auto poll = createAsyncGeneratorPoll(function, futureKey, errorTypeKey, error);
-    if (poll->body == nullptr) return {};
-    auto moveNext = createAsyncGeneratorMoveNext(
-        function, iteratorKey, futureKey, errorTypeKey, syntax);
+    if (poll->body == nullptr)
+    {
+        return {};
+    }
+    auto moveNext = createAsyncGeneratorMoveNext(function, iteratorKey, futureKey, errorTypeKey, syntax);
     auto drop = createAsyncGeneratorDrop(function, iteratorKey, syntax);
     buildAsyncGeneratorConstructorBody(function, iteratorKey, syntax);
 
@@ -936,8 +929,7 @@ std::vector<std::unique_ptr<ProjectOopHirFunction>> ProjectOopHirModel::splitAsy
     return result;
 }
 
-std::vector<std::size_t> ProjectOopHirModel::collectAwaitedMemberOrdinals(
-    const ast::AstNode* root) const
+std::vector<std::size_t> ProjectOopHirModel::collectAwaitedMemberOrdinals(const ast::AstNode* root) const
 {
     std::vector<std::size_t> result;
     std::vector<const ast::AstNode*> pending;
@@ -946,23 +938,29 @@ std::vector<std::size_t> ProjectOopHirModel::collectAwaitedMemberOrdinals(
     {
         const ast::AstNode* node = pending.back();
         pending.pop_back();
-        if (node == nullptr) continue;
+        if (node == nullptr)
+        {
+            continue;
+        }
         if (node->kind() == ast::AstNodeKind::AwaitExpression)
         {
             const MethodCallBinding* awaitedBinding = callBinding(node->first());
             if (awaitedBinding != nullptr && awaitedBinding->selectedMemberOrdinal.has_value())
+            {
                 result.push_back(*awaitedBinding->selectedMemberOrdinal);
+            }
             continue;
         }
         const auto children = node->children();
         for (auto child = children.rbegin(); child != children.rend(); ++child)
+        {
             pending.push_back(*child);
+        }
         pending.push_back(node->second());
         pending.push_back(node->first());
     }
     return result;
 }
-
 
 bool ProjectOopHirModel::awaitProducerCanSuspend(std::size_t rootMemberOrdinal) const
 {
@@ -972,13 +970,27 @@ bool ProjectOopHirModel::awaitProducerCanSuspend(std::size_t rootMemberOrdinal) 
     {
         const std::size_t memberIdx = pendingMembers.back();
         pendingMembers.pop_back();
-        if (!visitedSuspendMembers.insert(memberIdx).second) continue;
-        if (memberIdx >= memberModel_->members().size()) continue;
+        if (!visitedSuspendMembers.insert(memberIdx).second)
+        {
+            continue;
+        }
+        if (memberIdx >= memberModel_->members().size())
+        {
+            continue;
+        }
         const ClassMemberSymbol& awaitedMember = memberModel_->members()[memberIdx];
-        if (awaitedMember.syntax == nullptr) continue;
+        if (awaitedMember.syntax == nullptr)
+        {
+            continue;
+        }
         const auto awaitedOrdinals = collectAwaitedMemberOrdinals(awaitedMember.syntax->first());
         for (auto awaited = awaitedOrdinals.rbegin(); awaited != awaitedOrdinals.rend(); ++awaited)
-            if (*awaited < memberModel_->members().size()) pendingMembers.push_back(*awaited);
+        {
+            if (*awaited < memberModel_->members().size())
+            {
+                pendingMembers.push_back(*awaited);
+            }
+        }
     }
     // Preserve the effective Stage 34 policy: the scan is cycle-safe but currently never rejects.
     // Freeze C-02: the semantic check ProjectMethodBodyModel::verifySynchronousAwaits now
@@ -987,20 +999,18 @@ bool ProjectOopHirModel::awaitProducerCanSuspend(std::size_t rootMemberOrdinal) 
     return false;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAwaitExpression(
-    const ast::AstNode* expression,
-    std::unique_ptr<ProjectOopHirNode> operand,
-    std::optional<std::size_t> selectedMemberOrdinal,
-    std::vector<std::size_t> cleanupRegionOrdinals,
-    std::optional<std::size_t> exceptionTargetRegionOrdinal,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode>
+ProjectOopHirModel::lowerAwaitExpression(const ast::AstNode* expression, std::unique_ptr<ProjectOopHirNode> operand,
+                                         std::optional<std::size_t> selectedMemberOrdinal,
+                                         std::vector<std::size_t> cleanupRegionOrdinals,
+                                         std::optional<std::size_t> exceptionTargetRegionOrdinal, std::string& error)
 {
     const auto inner = language::futureInnerTypeKey(operand->typeKey);
     if (!inner.has_value())
     {
         error = selectedMemberOrdinal.has_value()
-            ? "await operand does not produce a future surface: " + operand->typeKey
-            : "await operand is neither an async call nor a future value: " + operand->typeKey;
+                    ? "await operand does not produce a future surface: " + operand->typeKey
+                    : "await operand is neither an async call nor a future value: " + operand->typeKey;
         return nullptr;
     }
 
@@ -1014,8 +1024,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAwaitExpression(
         // A synchronous factory can return a future produced by another function.
         // Its actual poll belongs to that future, not to the factory member.
         if (callee.effects.contains(sema::Effect::Async))
-            await->stringValue = mangleCallable(
-                nameLookup_->namedTypes()[callee.declaringTypeOrdinal], callee) + "$poll";
+        {
+            await->stringValue =
+                mangleCallable(nameLookup_->namedTypes()[callee.declaringTypeOrdinal], callee) + "$poll";
+        }
     }
     // EN: Freeze C-17: every awaited future hands its error to the enclosing handler.
     // ES: Congelamiento C-17: todo future esperado entrega su error al handler envolvente.
@@ -1025,10 +1037,9 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAwaitExpression(
     return await;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerCoroutineStatement(
-    const ast::AstNode* statement,
-    std::size_t memberOrdinal,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerCoroutineStatement(const ast::AstNode* statement,
+                                                                               std::size_t memberOrdinal,
+                                                                               std::string& error)
 {
     const auto attachStructuredExit = [&](ProjectOopHirNode& node)
     {
@@ -1037,53 +1048,53 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerCoroutineStatement(
 
     switch (statement->kind())
     {
-        case ast::AstNodeKind::SuspendStatement:
-        {
-            // NS304-T05-F09: a bare `yield;` suspends the poll once. integerValue is the resume
-            // state index (1 for the single-suspension case; multi-suspension generalizes like
-            // the await resume indices).
-            auto node = makeNode(ProjectOopHirNodeKind::SuspendPoint, statement, "builtin:void");
-            node->integerValue = 1;
-            return node;
-        }
+    case ast::AstNodeKind::SuspendStatement:
+    {
+        // NS304-T05-F09: a bare `yield;` suspends the poll once. integerValue is the resume
+        // state index (1 for the single-suspension case; multi-suspension generalizes like
+        // the await resume indices).
+        auto node = makeNode(ProjectOopHirNodeKind::SuspendPoint, statement, "builtin:void");
+        node->integerValue = 1;
+        return node;
+    }
 
-        case ast::AstNodeKind::YieldReturnStatement:
+    case ast::AstNodeKind::YieldReturnStatement:
+    {
+        if (statement->first() != nullptr)
         {
-            if (statement->first() != nullptr)
-                return lowerCoroutineValueStatement(statement, memberOrdinal, error);
-            // NS304-T06-F03: `yield return v` becomes a YieldValue node. integerValue is the yield
-            // state index, assigned by splitGeneratorFunction (the MoveNext rewrite).
-            auto node = makeNode(ProjectOopHirNodeKind::YieldValue, statement, "builtin:void");
-            node->integerValue = 0;
-            // NS304-T07-F05: a `yield return` inside a try/finally suspends while the finally is
-            // still active; capture those regions directly so a cooperative cancellation runs them
-            // once. (Not a structured exit, so the structuredExitBinding path does not apply.)
-            node->cleanupRegionOrdinals.assign(
-                activeHirCleanupRegions_.begin(), activeHirCleanupRegions_.end());
-            node->cleanupContinuationKind = MethodCleanupContinuationKind::Return;
-            return node;
+            return lowerCoroutineValueStatement(statement, memberOrdinal, error);
         }
+        // NS304-T06-F03: `yield return v` becomes a YieldValue node. integerValue is the yield
+        // state index, assigned by splitGeneratorFunction (the MoveNext rewrite).
+        auto node = makeNode(ProjectOopHirNodeKind::YieldValue, statement, "builtin:void");
+        node->integerValue = 0;
+        // NS304-T07-F05: a `yield return` inside a try/finally suspends while the finally is
+        // still active; capture those regions directly so a cooperative cancellation runs them
+        // once. (Not a structured exit, so the structuredExitBinding path does not apply.)
+        node->cleanupRegionOrdinals.assign(activeHirCleanupRegions_.begin(), activeHirCleanupRegions_.end());
+        node->cleanupContinuationKind = MethodCleanupContinuationKind::Return;
+        return node;
+    }
 
-        case ast::AstNodeKind::YieldBreakStatement:
-        {
-            // NS304-T06-F07: `yield break` terminates the generator and must run the active cleanup
-            // regions (defer/drop) exactly once before returning false.
-            auto node = makeNode(ProjectOopHirNodeKind::YieldBreak, statement, "builtin:void");
-            attachStructuredExit(*node);
-            // EN: Freeze C-02: `yield break` leaves the whole generator, so every region active
-            //     here runs, finally blocks included (the exit binding alone skipped them), in the
-            //     same outer-to-inner order a `yield return` records.
-            // ES: Congelamiento C-02: `yield break` sale de todo el generador, asi que corre
-            //     toda region activa aqui, finally incluidos (el binding de salida los omitia), en
-            //     el mismo orden de afuera hacia adentro que registra un `yield return`.
-            node->cleanupRegionOrdinals.assign(
-                activeHirCleanupRegions_.begin(), activeHirCleanupRegions_.end());
-            node->cleanupContinuationKind = MethodCleanupContinuationKind::Return;
-            return node;
-        }
-        default:
-            error = "non-coroutine statement reached HIR coroutine lowering";
-            return nullptr;
+    case ast::AstNodeKind::YieldBreakStatement:
+    {
+        // NS304-T06-F07: `yield break` terminates the generator and must run the active cleanup
+        // regions (defer/drop) exactly once before returning false.
+        auto node = makeNode(ProjectOopHirNodeKind::YieldBreak, statement, "builtin:void");
+        attachStructuredExit(*node);
+        // EN: Freeze C-02: `yield break` leaves the whole generator, so every region active
+        //     here runs, finally blocks included (the exit binding alone skipped them), in the
+        //     same outer-to-inner order a `yield return` records.
+        // ES: Congelamiento C-02: `yield break` sale de todo el generador, asi que corre
+        //     toda region activa aqui, finally incluidos (el binding de salida los omitia), en
+        //     el mismo orden de afuera hacia adentro que registra un `yield return`.
+        node->cleanupRegionOrdinals.assign(activeHirCleanupRegions_.begin(), activeHirCleanupRegions_.end());
+        node->cleanupContinuationKind = MethodCleanupContinuationKind::Return;
+        return node;
+    }
+    default:
+        error = "non-coroutine statement reached HIR coroutine lowering";
+        return nullptr;
     }
 }
-}
+} // namespace nativesharp::frontend

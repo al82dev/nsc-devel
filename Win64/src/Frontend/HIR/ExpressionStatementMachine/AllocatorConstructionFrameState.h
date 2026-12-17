@@ -8,8 +8,7 @@ namespace nativesharp::frontend::internal
 struct AllocatorConstructionFrameState final
 {
     const ObjectConstructionBinding* binding = nullptr;
-    AllocatorConstructionFrameStage stage =
-        AllocatorConstructionFrameStage::Receiver;
+    AllocatorConstructionFrameStage stage = AllocatorConstructionFrameStage::Receiver;
     std::size_t constructionOrdinal = 0U;
     std::size_t computedSize = 0U;
     // EN: alignof(T) passed to IAllocator.Allocate (freeze, C-08).
@@ -26,4 +25,4 @@ struct AllocatorConstructionFrameState final
     std::vector<std::size_t> argumentParameterOrdinals;
     std::size_t nextArgument = 0U;
 };
-}
+} // namespace nativesharp::frontend::internal

@@ -14,33 +14,51 @@ namespace
 {
 std::string_view trimmed(std::string_view line)
 {
-    while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.remove_prefix(1);
-    while (!line.empty() && (line.back() == ' ' || line.back() == '\t' || line.back() == '\r')) line.remove_suffix(1);
+    while (!line.empty() && (line.front() == ' ' || line.front() == '\t'))
+    {
+        line.remove_prefix(1);
+    }
+    while (!line.empty() && (line.back() == ' ' || line.back() == '\t' || line.back() == '\r'))
+    {
+        line.remove_suffix(1);
+    }
     return line;
 }
 
 // `#include <...>` with nothing after the closing bracket but blanks or a `//` comment.
 bool isAngleInclude(std::string_view line)
 {
-    if (!line.starts_with('#')) return false;
+    if (!line.starts_with('#'))
+    {
+        return false;
+    }
     line = trimmed(line.substr(1));
-    if (!line.starts_with("include")) return false;
+    if (!line.starts_with("include"))
+    {
+        return false;
+    }
     line = trimmed(line.substr(7));
-    if (!line.starts_with('<')) return false;
+    if (!line.starts_with('<'))
+    {
+        return false;
+    }
     const auto close = line.find('>');
-    if (close == std::string_view::npos || close == 1) return false;
+    if (close == std::string_view::npos || close == 1)
+    {
+        return false;
+    }
     const auto after = trimmed(line.substr(close + 1));
     return after.empty() || after.starts_with("//");
 }
-}
+} // namespace
 
 bool cppBasePchEnabled()
 {
 #ifdef _WIN32
     char* value = nullptr;
     std::size_t length = 0;
-    const bool enabled = _dupenv_s(&value, &length, "NSC_CPP_BASE_PCH") == 0 && value != nullptr &&
-        value[0] != '\0' && value[0] != '0';
+    const bool enabled =
+        _dupenv_s(&value, &length, "NSC_CPP_BASE_PCH") == 0 && value != nullptr && value[0] != '\0' && value[0] != '0';
     std::free(value);
     return enabled;
 #else
@@ -53,7 +71,10 @@ std::optional<CppBasePchPlan> planCppBasePch(const CppSessionOptions& options, s
                                              std::string_view clangVersion)
 {
     const auto* buffer = std::get_if<CppBufferInput>(&options.input);
-    if (!buffer || (options.precompiledHeaderPath && !options.precompiledHeaderPath->empty())) return std::nullopt;
+    if (!buffer || (options.precompiledHeaderPath && !options.precompiledHeaderPath->empty()))
+    {
+        return std::nullopt;
+    }
     const std::string_view text = buffer->contents;
     std::size_t position = 0;
     std::size_t baseEnd = 0;
@@ -68,10 +89,16 @@ std::optional<CppBasePchPlan> planCppBasePch(const CppSessionOptions& options, s
             ++headers;
             baseEnd = next;
         }
-        else if (!line.empty() && !line.starts_with("//")) break;
+        else if (!line.empty() && !line.starts_with("//"))
+        {
+            break;
+        }
         position = next;
     }
-    if (headers == 0 || baseEnd >= text.size()) return std::nullopt;
+    if (headers == 0 || baseEnd >= text.size())
+    {
+        return std::nullopt;
+    }
     CppBasePchPlan plan;
     plan.baseSource.assign(text.substr(0, baseEnd));
     plan.restSource.assign(text.substr(baseEnd));
@@ -87,8 +114,8 @@ std::filesystem::path cppBasePchPath(const std::filesystem::path& directory, con
     return directory / ("base-" + plan.baseKey + ".pch");
 }
 
-bool ensureCppBasePch(const CppSessionOptions& options, const CppBasePchPlan& plan,
-                      const std::filesystem::path& path, bool& built, std::string& error)
+bool ensureCppBasePch(const CppSessionOptions& options, const CppBasePchPlan& plan, const std::filesystem::path& path,
+                      bool& built, std::string& error)
 {
     built = false;
     error.clear();
@@ -106,7 +133,10 @@ bool ensureCppBasePch(const CppSessionOptions& options, const CppBasePchPlan& pl
     }
     CppSessionOptions baseOptions = options;
     baseOptions.input = CppBufferInput{buffer->virtualPath.parent_path() / "nsc-base-pch.h", plan.baseSource};
-    if (!emitClangPrecompiledHeader(baseOptions, path, error)) return false;
+    if (!emitClangPrecompiledHeader(baseOptions, path, error))
+    {
+        return false;
+    }
     built = true;
     basic::PhaseCounters::add("cpp.base-pch.built");
     return true;
@@ -125,8 +155,11 @@ bool emitStackedCppGroupPch(const CppSessionOptions& options, const CppBasePchPl
     CppSessionOptions groupOptions = options;
     groupOptions.input = CppBufferInput{buffer->virtualPath, plan.restSource};
     groupOptions.precompiledHeaderPath = basePath;
-    if (!emitClangPrecompiledHeader(groupOptions, groupPath, error)) return false;
+    if (!emitClangPrecompiledHeader(groupOptions, groupPath, error))
+    {
+        return false;
+    }
     basic::PhaseCounters::add("cpp.base-pch.stacked");
     return true;
 }
-}
+} // namespace nativesharp::interop

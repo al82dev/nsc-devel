@@ -3,23 +3,13 @@
 namespace nativesharp::frontend
 {
 ProjectCallableAnalysisContext::ProjectCallableAnalysisContext(
-    std::size_t callableOrdinal,
-    std::size_t waveOrdinal,
-    const ProjectNameLookup& nameLookup,
-    const ProjectMemberModel& memberModel,
-    const ProjectNamespaceFunctionModel& namespaceFunctionModel,
-    const ProjectInheritanceModel& inheritanceModel,
-    const ProjectInterfaceModel& interfaceModel,
-    const ProjectGenericModel* genericModel,
-    const ProjectGenericConstraintModel* genericConstraintModel) noexcept
-    : callableOrdinal_(callableOrdinal),
-      waveOrdinal_(waveOrdinal),
-      nameLookup_(&nameLookup),
-      memberModel_(&memberModel),
-      namespaceFunctionModel_(&namespaceFunctionModel),
-      inheritanceModel_(&inheritanceModel),
-      interfaceModel_(&interfaceModel),
-      genericModel_(genericModel),
+    std::size_t callableOrdinal, std::size_t waveOrdinal, const ProjectNameLookup& nameLookup,
+    const ProjectMemberModel& memberModel, const ProjectNamespaceFunctionModel& namespaceFunctionModel,
+    const ProjectInheritanceModel& inheritanceModel, const ProjectInterfaceModel& interfaceModel,
+    const ProjectGenericModel* genericModel, const ProjectGenericConstraintModel* genericConstraintModel) noexcept
+    : callableOrdinal_(callableOrdinal), waveOrdinal_(waveOrdinal), nameLookup_(&nameLookup),
+      memberModel_(&memberModel), namespaceFunctionModel_(&namespaceFunctionModel),
+      inheritanceModel_(&inheritanceModel), interfaceModel_(&interfaceModel), genericModel_(genericModel),
       genericConstraintModel_(genericConstraintModel)
 {
 }
@@ -44,8 +34,7 @@ const ProjectMemberModel& ProjectCallableAnalysisContext::memberModel() const no
     return *memberModel_;
 }
 
-const ProjectNamespaceFunctionModel&
-ProjectCallableAnalysisContext::namespaceFunctionModel() const noexcept
+const ProjectNamespaceFunctionModel& ProjectCallableAnalysisContext::namespaceFunctionModel() const noexcept
 {
     return *namespaceFunctionModel_;
 }
@@ -65,10 +54,9 @@ const ProjectGenericModel* ProjectCallableAnalysisContext::genericModel() const 
     return genericModel_;
 }
 
-const ProjectGenericConstraintModel*
-ProjectCallableAnalysisContext::genericConstraintModel() const noexcept
+const ProjectGenericConstraintModel* ProjectCallableAnalysisContext::genericConstraintModel() const noexcept
 {
     return genericConstraintModel_;
 }
 
-}
+} // namespace nativesharp::frontend

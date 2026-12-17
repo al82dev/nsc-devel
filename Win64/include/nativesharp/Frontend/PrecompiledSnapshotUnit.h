@@ -27,4 +27,4 @@ struct PrecompiledSnapshotUnit final
     compilation::PrecompiledSemanticSnapshot snapshot;
     PrecompiledSyntaxNodeIndex index;
 };
-}
+} // namespace nativesharp::frontend

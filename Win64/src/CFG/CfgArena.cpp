@@ -9,10 +9,22 @@ namespace nativesharp::cfg
 {
 CfgArena::~CfgArena()
 {
-    for (CfgEdge* value : edges_) { delete value; }
-    for (CfgNode* value : nodes_) { delete value; }
-    for (CfgFunction* value : functions_) { delete value; }
-    for (CfgModule* value : modules_) { delete value; }
+    for (CfgEdge* value : edges_)
+    {
+        delete value;
+    }
+    for (CfgNode* value : nodes_)
+    {
+        delete value;
+    }
+    for (CfgFunction* value : functions_)
+    {
+        delete value;
+    }
+    for (CfgModule* value : modules_)
+    {
+        delete value;
+    }
 }
 
 CfgModule* CfgArena::makeModule(const mir::MirModule* mirModule)
@@ -42,4 +54,4 @@ CfgEdge* CfgArena::makeEdge(CfgNode* source, CfgNode* target, CfgEdgeKind kind)
     edges_.push_back(value);
     return value;
 }
-}
+} // namespace nativesharp::cfg

@@ -24,4 +24,4 @@ struct LoopTargets final
     std::string label;
     LLVMValueRef resultStorage = nullptr;
 };
-}
+} // namespace nativesharp::llvm_backend

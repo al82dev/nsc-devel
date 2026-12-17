@@ -13,8 +13,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -24,23 +24,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -51,15 +44,11 @@ ExitCode runDriver(
     return result;
 }
 
-bool rejected(
-    const std::filesystem::path& directory,
-    std::string_view source,
-    std::string& diagnostic)
+bool rejected(const std::filesystem::path& directory, std::string_view source, std::string& diagnostic)
 {
     writeProject(directory, "Rejected", source);
     const std::string project = (directory / "Rejected.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--check-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--check-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
@@ -70,20 +59,18 @@ bool rejected(
 std::size_t occurrences(std::string_view text, std::string_view needle)
 {
     std::size_t count = 0;
-    for (std::size_t at = 0; (at = text.find(needle, at)) != std::string_view::npos;
-         at += needle.size())
+    for (std::size_t at = 0; (at = text.find(needle, at)) != std::string_view::npos; at += needle.size())
     {
         ++count;
     }
     return count;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t01_null_aware_operators";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t01_null_aware_operators";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
@@ -239,50 +226,43 @@ namespace NullAware
 
     const std::string positiveProject = (positive / "NullAware.nsproj").string();
     const std::string executable = (positive / "NullAware.exe").string();
-    const std::array<std::string_view, 5> emitArguments = {
-        "--emit-project-oop-exe", positiveProject, "-O0", "-o", executable};
+    const std::array<std::string_view, 5> emitArguments = {"--emit-project-oop-exe", positiveProject, "-O0", "-o",
+                                                           executable};
     std::string output;
     std::string error;
     const ExitCode emitted = runDriver(emitArguments, output, error);
-    tests.expect(
-        emitted == ExitCode::Success,
-        "O0 compiles pointer/reference/Optional null-aware operators with NSLink (" + error + output + ")");
+    tests.expect(emitted == ExitCode::Success,
+                 "O0 compiles pointer/reference/Optional null-aware operators with NSLink (" + error + output + ")");
     if (emitted == ExitCode::Success)
     {
-        tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
-            "coalescing, conditional assignment, property/method access, and chains preserve laziness");
+        tests.expect(std::system(("\"" + executable + "\"").c_str()) == 42,
+                     "coalescing, conditional assignment, property/method access, and chains preserve laziness");
     }
 
-    const std::array<std::string_view, 3> hirArguments = {
-        "--dump-project-oop-hir", positiveProject, "-O0"};
+    const std::array<std::string_view, 3> hirArguments = {"--dump-project-oop-hir", positiveProject, "-O0"};
     output.clear();
     error.clear();
     const bool hirDumped = runDriver(hirArguments, output, error) == ExitCode::Success;
-    tests.expect(
-        hirDumped && occurrences(output, "null-conditional=true") >= 2U &&
-            output.find("null-conditional-field-value") != std::string::npos &&
-            output.find("optional-coalescing") != std::string::npos &&
-            output.find("null-coalescing-assignment") != std::string::npos,
-        "HIR publishes conditional calls, fields, Optional coalescing, and conditional stores (" +
-            error + " null-calls=" +
-            std::to_string(occurrences(output, "null-conditional=true")) +
-            " field=" + std::to_string(output.find("null-conditional-field-value") != std::string::npos) +
-            " optional=" + std::to_string(output.find("optional-coalescing") != std::string::npos) +
-            " store=" + std::to_string(output.find("null-coalescing-assignment") != std::string::npos) + ")");
+    tests.expect(hirDumped && occurrences(output, "null-conditional=true") >= 2U &&
+                     output.find("null-conditional-field-value") != std::string::npos &&
+                     output.find("optional-coalescing") != std::string::npos &&
+                     output.find("null-coalescing-assignment") != std::string::npos,
+                 "HIR publishes conditional calls, fields, Optional coalescing, and conditional stores (" + error +
+                     " null-calls=" + std::to_string(occurrences(output, "null-conditional=true")) +
+                     " field=" + std::to_string(output.find("null-conditional-field-value") != std::string::npos) +
+                     " optional=" + std::to_string(output.find("optional-coalescing") != std::string::npos) +
+                     " store=" + std::to_string(output.find("null-coalescing-assignment") != std::string::npos) + ")");
 
-    const std::array<std::string_view, 3> llvmArguments = {
-        "--dump-project-oop-llvm", positiveProject, "-O0"};
+    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", positiveProject, "-O0"};
     output.clear();
     error.clear();
     const bool llvmDumped = runDriver(llvmArguments, output, error) == ExitCode::Success;
-    tests.expect(
-        llvmDumped && output.find("nullcall.hasreceiver") != std::string::npos &&
-            output.find("nullcall.invoke") != std::string::npos &&
-            output.find("optional.hasvalue") != std::string::npos &&
-            output.find("coalesce.store.fallback") != std::string::npos &&
-            output.find("box") == std::string::npos,
-        "LLVM O0 uses explicit lazy branches and introduces no boxing path (" + error + ")");
+    tests.expect(llvmDumped && output.find("nullcall.hasreceiver") != std::string::npos &&
+                     output.find("nullcall.invoke") != std::string::npos &&
+                     output.find("optional.hasvalue") != std::string::npos &&
+                     output.find("coalesce.store.fallback") != std::string::npos &&
+                     output.find("box") == std::string::npos,
+                 "LLVM O0 uses explicit lazy branches and introduces no boxing path (" + error + ")");
 
     std::string diagnostic;
     const bool valueMethodRejected = rejected(root / "value-method", R"NS(
@@ -296,11 +276,11 @@ class Program
         return value;
     }
 }
-)NS", diagnostic);
-    tests.expect(
-        valueMethodRejected && diagnostic.find("Optional<T>") != std::string::npos,
-        "?. rejects value-returning calls until an Optional<T> result carrier is explicit (" +
-            diagnostic + ")");
+)NS",
+                                              diagnostic);
+    tests.expect(valueMethodRejected && diagnostic.find("Optional<T>") != std::string::npos,
+                 "?. rejects value-returning calls until an Optional<T> result carrier is explicit (" + diagnostic +
+                     ")");
 
     diagnostic.clear();
     const bool lookalikeRejected = rejected(root / "lookalike", R"NS(
@@ -318,11 +298,11 @@ class Program
         return value ?? 42;
     }
 }
-)NS", diagnostic);
-    tests.expect(
-        lookalikeRejected && diagnostic.find("supported Optional<T> carrier") != std::string::npos,
-        "lookalike methods cannot overload ?? or acquire the sealed Core Optional protocol (" +
-            diagnostic + ")");
+)NS",
+                                            diagnostic);
+    tests.expect(lookalikeRejected && diagnostic.find("supported Optional<T> carrier") != std::string::npos,
+                 "lookalike methods cannot overload ?? or acquire the sealed Core Optional protocol (" + diagnostic +
+                     ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

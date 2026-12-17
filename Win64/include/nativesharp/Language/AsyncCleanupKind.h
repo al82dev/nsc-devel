@@ -2,5 +2,9 @@
 
 namespace nativesharp::language
 {
-enum class AsyncCleanupKind { Defer, LocalDrop };
-}
+enum class AsyncCleanupKind
+{
+    Defer,
+    LocalDrop
+};
+} // namespace nativesharp::language

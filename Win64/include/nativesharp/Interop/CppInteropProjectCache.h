@@ -29,12 +29,8 @@ struct CppInteropLibraryIdentity
 
     bool matches(const CppInteropLibraryIdentity& other) const noexcept
     {
-        return libraryKey == other.libraryKey &&
-               optionsHash == other.optionsHash &&
-               headersHash == other.headersHash &&
-               clangVersion == other.clangVersion &&
-               abi == other.abi &&
-               compilerRelease == other.compilerRelease;
+        return libraryKey == other.libraryKey && optionsHash == other.optionsHash && headersHash == other.headersHash &&
+               clangVersion == other.clangVersion && abi == other.abi && compilerRelease == other.compilerRelease;
     }
 };
 
@@ -124,27 +120,21 @@ public:
     static std::string deriveLibraryName(const CppSessionOptions& options);
     static std::string computeAbiString(const CppSessionOptions& options);
     static std::filesystem::path libraryDirectoryFor(const std::filesystem::path& cppInteropRoot,
-                                                     const CppSessionOptions& options,
-                                                     std::string_view libraryKey);
+                                                     const CppSessionOptions& options, std::string_view libraryKey);
 
     static CppInteropLibraryIdentity makeLibraryIdentity(const std::filesystem::path& cppInteropRoot,
-                                                         const CppSessionOptions& options,
-                                                         std::string_view libraryKey,
-                                                         std::string_view optionsHash,
-                                                         std::string_view headersHash,
+                                                         const CppSessionOptions& options, std::string_view libraryKey,
+                                                         std::string_view optionsHash, std::string_view headersHash,
                                                          std::string_view clangVersion,
                                                          std::string_view compilerRelease);
 
     // Computes a digest capturing the exact emission request + any NativeSharp mirror struct layouts
     // active in the session so specialization or mirror layout changes invalidate only affected objects.
-    static std::string computeSpecializationHash(const CppInteropSession& session,
-                                                 std::string_view kind,
+    static std::string computeSpecializationHash(const CppInteropSession& session, std::string_view kind,
                                                  std::string_view requestDigest);
 
-    static std::string computeObjectKey(const CppInteropLibraryIdentity& identity,
-                                        std::string_view kind,
-                                        std::string_view specializationHash,
-                                        std::string_view optLevel,
+    static std::string computeObjectKey(const CppInteropLibraryIdentity& identity, std::string_view kind,
+                                        std::string_view specializationHash, std::string_view optLevel,
                                         std::string_view debugInfo);
 
     // Experimental in-process RAM cache controls (enabled by default; disable with NSC_CPP_RAM_CACHE=0).
@@ -154,11 +144,9 @@ public:
     static void invalidateLibraryInRam(const std::filesystem::path& libraryDir);
 
     // Manifest persistence & granular invalidation.
-    static bool loadManifest(const std::filesystem::path& libraryDir,
-                             CppInteropLibraryManifest& out,
+    static bool loadManifest(const std::filesystem::path& libraryDir, CppInteropLibraryManifest& out,
                              std::string& error);
-    static bool saveManifestAtomic(const std::filesystem::path& libraryDir,
-                                   const CppInteropLibraryManifest& manifest,
+    static bool saveManifestAtomic(const std::filesystem::path& libraryDir, const CppInteropLibraryManifest& manifest,
                                    std::string& error);
 
     // Synchronizes manifest.json for a single library; if headersHash / options / clang / ABI / compilerRelease
@@ -173,32 +161,22 @@ public:
 
     // Looks up verified compiled COFF object bytes (RAM first, then disk with SHA-256 verification).
     // Returns std::nullopt on miss or any validation failure (caller falls back to normal Clang/LLVM emission).
-    static std::optional<CppInteropCachedObjectsResult> lookupObjects(
-        const CppInteropLibraryIdentity& identity,
-        std::string_view kind,
-        std::string_view specializationHash,
-        std::string_view optLevel,
-        std::string_view debugInfo);
+    static std::optional<CppInteropCachedObjectsResult>
+    lookupObjects(const CppInteropLibraryIdentity& identity, std::string_view kind, std::string_view specializationHash,
+                  std::string_view optLevel, std::string_view debugInfo);
 
     // Atomically stores compiled COFF object bytes under <libraryDir>/objects/, updates manifest.json,
     // and populates the experimental RAM cache.
-    static bool storeObjects(const CppInteropLibraryIdentity& identity,
-                             std::string_view kind,
-                             std::string_view specializationHash,
-                             std::string_view optLevel,
-                             std::string_view debugInfo,
+    static bool storeObjects(const CppInteropLibraryIdentity& identity, std::string_view kind,
+                             std::string_view specializationHash, std::string_view optLevel, std::string_view debugInfo,
                              std::vector<std::string> emittedSymbols,
-                             std::vector<std::vector<std::uint8_t>> objectBytes,
-                             std::string& error);
+                             std::vector<std::vector<std::uint8_t>> objectBytes, std::string& error);
 
     // Reads a file's full binary contents safely.
-    static bool readFileBytes(const std::filesystem::path& path,
-                              std::vector<std::uint8_t>& out,
-                              std::string& error);
+    static bool readFileBytes(const std::filesystem::path& path, std::vector<std::uint8_t>& out, std::string& error);
 
     // Writes binary bytes to a destination file atomically (or directly when inside bundle temp dir).
-    static bool writeFileBytes(const std::filesystem::path& path,
-                               const std::vector<std::uint8_t>& bytes,
+    static bool writeFileBytes(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes,
                                std::string& error);
 };
-}
+} // namespace nativesharp::interop

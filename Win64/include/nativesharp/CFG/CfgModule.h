@@ -7,7 +7,7 @@ namespace nativesharp::mir
 {
 class MirFunction;
 class MirModule;
-}
+} // namespace nativesharp::mir
 
 namespace nativesharp::cfg
 {
@@ -28,4 +28,4 @@ private:
     std::vector<CfgFunction*> functions_;
     std::unordered_map<const mir::MirFunction*, CfgFunction*> functionsByMir_;
 };
-}
+} // namespace nativesharp::cfg

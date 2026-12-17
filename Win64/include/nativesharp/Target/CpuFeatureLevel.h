@@ -9,4 +9,4 @@ enum class CpuFeatureLevel
     X86_64_V3,
     X86_64_V4
 };
-}
+} // namespace nativesharp::target

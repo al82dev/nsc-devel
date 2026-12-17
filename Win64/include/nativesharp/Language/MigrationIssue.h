@@ -12,4 +12,4 @@ enum class MigrationIssue
     NumericNarrowing,
     CleanupOrder
 };
-}
+} // namespace nativesharp::language

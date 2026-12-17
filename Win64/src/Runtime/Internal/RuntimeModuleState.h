@@ -171,4 +171,4 @@ struct RuntimeModuleState final
     LLVMValueRef threadTrampoline = nullptr;
     bool builtEhInit = false;
 };
-}
+} // namespace nativesharp::runtime::internal

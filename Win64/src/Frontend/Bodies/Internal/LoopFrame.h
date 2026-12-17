@@ -17,11 +17,10 @@ struct ProjectMethodBodyModel::LoopFrame final
     std::size_t eventCountAtEntry = 0;
     const ClassMemberSymbol* loopMethod = nullptr;
     std::optional<OwnershipFlowSnapshot> restoreAfterExit;
-    static void validateViewOutputBackEdge(
-        ProjectMethodBodyModel& model, const ast::AstNode* statement,
-        std::size_t firstCall, std::size_t firstNamespaceCall, std::size_t firstDelegate, std::size_t firstEvent,
-        std::size_t callable,
-        diagnostics::DiagnosticEngine& diagnostics);
+    static void validateViewOutputBackEdge(ProjectMethodBodyModel& model, const ast::AstNode* statement,
+                                           std::size_t firstCall, std::size_t firstNamespaceCall,
+                                           std::size_t firstDelegate, std::size_t firstEvent, std::size_t callable,
+                                           diagnostics::DiagnosticEngine& diagnostics);
     std::optional<ArrayReferenceFlowState> arrayReferencesBeforeLoop;
 };
-}
+} // namespace nativesharp::frontend

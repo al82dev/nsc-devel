@@ -39,4 +39,4 @@ private:
     std::vector<sema::Symbol*> locals_;
     std::vector<MirBlock*> blocks_;
 };
-}
+} // namespace nativesharp::mir

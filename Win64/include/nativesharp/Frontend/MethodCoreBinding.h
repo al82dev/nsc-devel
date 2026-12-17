@@ -108,6 +108,5 @@ struct MethodCoreBinding final
     // ES: LKF-314: un InterpolationHandler lleva la sobrecarga de AppendFormatted elegida para cada
     //     hueco, en orden de fuente; builderMemberOrdinals[1] sigue siendo la primera declarada.
     std::vector<std::size_t> interpolationHoleMemberOrdinals{};
-
 };
-}
+} // namespace nativesharp::frontend

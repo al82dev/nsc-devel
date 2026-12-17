@@ -25,7 +25,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 struct ProjectOopMirNonlocalExit final
@@ -37,4 +36,4 @@ struct ProjectOopMirNonlocalExit final
     std::optional<std::size_t> exceptionTargetRegionOrdinal;
     std::optional<MethodCleanupContinuationKind> cleanupContinuationKind;
 };
-}
+} // namespace nativesharp::frontend

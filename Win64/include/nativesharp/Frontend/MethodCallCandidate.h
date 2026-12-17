@@ -75,4 +75,4 @@ struct MethodCallCandidate final
     // ES: Un dueño o un move expandido en un span params temporal, que no puede poseerlo (LKF-282).
     std::optional<std::size_t> invalidPackOwnershipArgumentOrdinal;
 };
-}
+} // namespace nativesharp::frontend

@@ -13,4 +13,4 @@ struct RenameResult final
     std::string error;
     std::vector<LanguageTextEdit> edits;
 };
-}
+} // namespace nativesharp::language_service

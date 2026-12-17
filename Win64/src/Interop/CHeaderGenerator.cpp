@@ -47,8 +47,14 @@ std::string sanitizeIdentifier(std::string_view text)
     for (const char character : text)
     {
         const unsigned char value = static_cast<unsigned char>(character);
-        if (std::isalnum(value) != 0 || character == '_') result.push_back(character);
-        else result.push_back('_');
+        if (std::isalnum(value) != 0 || character == '_')
+        {
+            result.push_back(character);
+        }
+        else
+        {
+            result.push_back('_');
+        }
     }
     if (result.empty() || std::isdigit(static_cast<unsigned char>(result.front())) != 0)
     {
@@ -84,9 +90,7 @@ std::string stableHostIdentifier(std::string_view text)
     {
         const auto byte = static_cast<unsigned char>(character);
         const bool asciiAlphaNumeric =
-            (byte >= 'a' && byte <= 'z') ||
-            (byte >= 'A' && byte <= 'Z') ||
-            (byte >= '0' && byte <= '9');
+            (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9');
         if (asciiAlphaNumeric)
         {
             result.push_back(static_cast<char>(byte));
@@ -111,9 +115,11 @@ std::string stableHostIdentifier(std::string_view text)
 std::string upperIdentifier(std::string_view text)
 {
     std::string result = sanitizeIdentifier(text);
-    std::transform(
-        result.begin(), result.end(), result.begin(),
-        [](unsigned char value) { return static_cast<char>(std::toupper(value)); });
+    std::transform(result.begin(), result.end(), result.begin(),
+                   [](unsigned char value)
+                   {
+                       return static_cast<char>(std::toupper(value));
+                   });
     return result;
 }
 
@@ -130,37 +136,47 @@ std::pair<std::string_view, std::size_t> splitPointerType(std::string_view typeK
 
 /// Ordinal of the named type with this identity: the shared type index (it keeps the first type
 /// of an identity, as the scan), or the scan for hand-assembled models without a type index.
-std::optional<std::size_t> namedTypeOrdinalForIdentity(
-    const ProjectNameLookup& names,
-    std::string_view identity) noexcept
+std::optional<std::size_t> namedTypeOrdinalForIdentity(const ProjectNameLookup& names,
+                                                       std::string_view identity) noexcept
 {
     if constexpr (frontend::internal::kIndexShadowCheckEnabled)
+    {
         frontend::internal::shadowCheckTypeIdentityIndex(names, identity, "namedTypeOrdinalForIdentity");
+    }
     const auto types = names.namedTypes();
     if (const std::optional<std::size_t> indexed = names.typeOrdinalForIdentity(identity))
+    {
         return *indexed < types.size() ? indexed : std::nullopt;
-    if (names.hasTypeIndex()) return std::nullopt;
+    }
+    if (names.hasTypeIndex())
+    {
+        return std::nullopt;
+    }
     for (std::size_t ordinal = 0; ordinal < types.size(); ++ordinal)
     {
-        if (types[ordinal].identity.key() == identity) return ordinal;
+        if (types[ordinal].identity.key() == identity)
+        {
+            return ordinal;
+        }
     }
     return std::nullopt;
 }
 
-const NamedTypeDeclaration* namedTypeForCoreKey(
-    std::string_view coreKey,
-    const ProjectNameLookup& names) noexcept
+const NamedTypeDeclaration* namedTypeForCoreKey(std::string_view coreKey, const ProjectNameLookup& names) noexcept
 {
-    if (!coreKey.starts_with("type:")) return nullptr;
+    if (!coreKey.starts_with("type:"))
+    {
+        return nullptr;
+    }
     const std::string_view identityKey = coreKey.substr(5);
     if (const std::optional<std::size_t> ordinal = namedTypeOrdinalForIdentity(names, identityKey))
+    {
         return &names.namedTypes()[*ordinal];
+    }
     return nullptr;
 }
 
-const NamedTypeDeclaration* namedTypeForKey(
-    std::string_view typeKey,
-    const ProjectNameLookup& names) noexcept
+const NamedTypeDeclaration* namedTypeForKey(std::string_view typeKey, const ProjectNameLookup& names) noexcept
 {
     return namedTypeForCoreKey(splitPointerType(typeKey).first, names);
 }
@@ -168,7 +184,10 @@ const NamedTypeDeclaration* namedTypeForKey(
 std::unordered_map<std::string, std::string> buildHostTypeNames(const ProjectNameLookup& names)
 {
     std::unordered_map<std::string, std::size_t> simpleCounts;
-    for (const NamedTypeDeclaration& type : names.namedTypes()) ++simpleCounts[type.identity.name()];
+    for (const NamedTypeDeclaration& type : names.namedTypes())
+    {
+        ++simpleCounts[type.identity.name()];
+    }
 
     // EN ORDEN CANONICO, no en orden de declaracion. El desempate de mas abajo asigna nombres
     // distintos a candidatos iguales, asi que quien llega primero se queda el nombre limpio: en
@@ -176,13 +195,15 @@ std::unordered_map<std::string, std::string> buildHostTypeNames(const ProjectNam
     // clave de identidad --que no depende de donde se escribio-- lo vuelve reproducible.
     std::vector<const NamedTypeDeclaration*> ordered;
     ordered.reserve(names.namedTypes().size());
-    for (const NamedTypeDeclaration& type : names.namedTypes()) ordered.push_back(&type);
-    std::sort(
-        ordered.begin(), ordered.end(),
-        [](const NamedTypeDeclaration* left, const NamedTypeDeclaration* right)
-        {
-            return left->identity.key() < right->identity.key();
-        });
+    for (const NamedTypeDeclaration& type : names.namedTypes())
+    {
+        ordered.push_back(&type);
+    }
+    std::sort(ordered.begin(), ordered.end(),
+              [](const NamedTypeDeclaration* left, const NamedTypeDeclaration* right)
+              {
+                  return left->identity.key() < right->identity.key();
+              });
 
     std::unordered_map<std::string, std::string> result;
     std::unordered_set<std::string> used;
@@ -193,8 +214,8 @@ std::unordered_map<std::string, std::string> buildHostTypeNames(const ProjectNam
         // inyectiva por construccion, asi que dos tipos distintos ya no pueden pedir el mismo
         // nombre por ese camino.
         std::string base = simpleCounts[type->identity.name()] == 1
-            ? "NS_" + sanitizeIdentifier(type->identity.name())
-            : "NS_" + stableHostIdentifier(type->identity.key());
+                               ? "NS_" + sanitizeIdentifier(type->identity.name())
+                               : "NS_" + stableHostIdentifier(type->identity.key());
         // El desempate se conserva como DEFENSA, no como mecanismo: con la codificacion de arriba
         // los choques dentro de cada familia son imposibles, y el unico residuo concebible es que
         // un nombre corto coincida con la codificacion de otra identidad. Si llegara a pasar, el
@@ -213,7 +234,10 @@ std::unordered_map<std::string, std::string> buildHostTypeNames(const ProjectNam
 std::string hostNamedTypeName(const HostContext& context, const NamedTypeDeclaration& type)
 {
     const auto found = context.cNames.find(type.identity.key());
-    if (found != context.cNames.end()) return found->second;
+    if (found != context.cNames.end())
+    {
+        return found->second;
+    }
     return "NS_" + stableHostIdentifier(type.identity.key());
 }
 
@@ -221,25 +245,66 @@ std::string hostType(std::string_view typeKey, const HostContext& context, std::
 {
     const auto [coreKey, pointerDepth] = splitPointerType(typeKey);
     std::string result;
-    if (coreKey == "builtin:void") result = "void";
+    if (coreKey == "builtin:void")
+    {
+        result = "void";
+    }
     // ID 89. `sbyte` es `int8_t`, que es la RAZON DE SER de este tipo: una API de C con
     // `signed char` no se podia declarar honestamente sin el.
-    else if (coreKey == "builtin:sbyte") result = "int8_t";
-    else if (coreKey == "builtin:bool" || coreKey == "builtin:byte" ||
-             coreKey == "builtin:char") result = "uint8_t";
-    else if (coreKey == "builtin:short") result = "int16_t";
-    else if (coreKey == "builtin:ushort") result = "uint16_t";
-    else if (coreKey == "builtin:int") result = "int32_t";
-    else if (coreKey == "builtin:uint") result = "uint32_t";
-    else if (coreKey == "builtin:long") result = "int64_t";
-    else if (coreKey == "builtin:ulong") result = "uint64_t";
-    else if (coreKey == "builtin:nint") result = "intptr_t";
-    else if (coreKey == "builtin:nuint") result = "uintptr_t";
-    else if (coreKey == "builtin:float") result = "float";
-    else if (coreKey == "builtin:double") result = "double";
+    else if (coreKey == "builtin:sbyte")
+    {
+        result = "int8_t";
+    }
+    else if (coreKey == "builtin:bool" || coreKey == "builtin:byte" || coreKey == "builtin:char")
+    {
+        result = "uint8_t";
+    }
+    else if (coreKey == "builtin:short")
+    {
+        result = "int16_t";
+    }
+    else if (coreKey == "builtin:ushort")
+    {
+        result = "uint16_t";
+    }
+    else if (coreKey == "builtin:int")
+    {
+        result = "int32_t";
+    }
+    else if (coreKey == "builtin:uint")
+    {
+        result = "uint32_t";
+    }
+    else if (coreKey == "builtin:long")
+    {
+        result = "int64_t";
+    }
+    else if (coreKey == "builtin:ulong")
+    {
+        result = "uint64_t";
+    }
+    else if (coreKey == "builtin:nint")
+    {
+        result = "intptr_t";
+    }
+    else if (coreKey == "builtin:nuint")
+    {
+        result = "uintptr_t";
+    }
+    else if (coreKey == "builtin:float")
+    {
+        result = "float";
+    }
+    else if (coreKey == "builtin:double")
+    {
+        result = "double";
+    }
     // NS304-T15-F03: decimal is expressed as a DECLARED 128-bit carrier (see the NS_Decimal
     // typedef emitted in the header), not an assumed externally-compatible __int128 layout.
-    else if (coreKey == "builtin:decimal") result = "NS_Decimal";
+    else if (coreKey == "builtin:decimal")
+    {
+        result = "NS_Decimal";
+    }
     else
     {
         const NamedTypeDeclaration* named = namedTypeForCoreKey(coreKey, context.names);
@@ -249,8 +314,7 @@ std::string hostType(std::string_view typeKey, const HostContext& context, std::
             return {};
         }
         result = hostNamedTypeName(context, *named);
-        if (named->kind == NamedTypeDeclarationKind::Class ||
-            named->kind == NamedTypeDeclarationKind::Interface)
+        if (named->kind == NamedTypeDeclarationKind::Class || named->kind == NamedTypeDeclarationKind::Interface)
         {
             result.push_back('*');
         }
@@ -259,13 +323,13 @@ std::string hostType(std::string_view typeKey, const HostContext& context, std::
     return result;
 }
 
-void collectNamedTypeFromKey(
-    std::string_view typeKey,
-    const ProjectNameLookup& names,
-    std::set<std::string>& keys)
+void collectNamedTypeFromKey(std::string_view typeKey, const ProjectNameLookup& names, std::set<std::string>& keys)
 {
     const NamedTypeDeclaration* named = namedTypeForKey(typeKey, names);
-    if (named != nullptr) keys.insert(named->identity.key());
+    if (named != nullptr)
+    {
+        keys.insert(named->identity.key());
+    }
 }
 
 std::set<std::string> collectReachableHostTypes(const HostContext& context)
@@ -274,8 +338,14 @@ std::set<std::string> collectReachableHostTypes(const HostContext& context)
     const auto types = context.names.namedTypes();
     for (const ClassMemberSymbol& member : context.members.members())
     {
-        if (!member.isExportedC || member.declaringTypeOrdinal >= types.size()) continue;
-        if (types[member.declaringTypeOrdinal].projectOrdinal != context.rootProjectOrdinal) continue;
+        if (!member.isExportedC || member.declaringTypeOrdinal >= types.size())
+        {
+            continue;
+        }
+        if (types[member.declaringTypeOrdinal].projectOrdinal != context.rootProjectOrdinal)
+        {
+            continue;
+        }
         collectNamedTypeFromKey(member.declaredTypeKey, context.names, keys);
         for (const auto& parameter : member.parameters)
         {
@@ -283,17 +353,17 @@ std::set<std::string> collectReachableHostTypes(const HostContext& context)
         }
     }
 
-    for (const frontend::NamespaceFunctionSymbol& function :
-         context.namespaceFunctions.functions())
+    for (const frontend::NamespaceFunctionSymbol& function : context.namespaceFunctions.functions())
     {
-        if (!function.isExportedC ||
-            function.projectOrdinal != context.rootProjectOrdinal)
+        if (!function.isExportedC || function.projectOrdinal != context.rootProjectOrdinal)
         {
             continue;
         }
         collectNamedTypeFromKey(function.declaredTypeKey, context.names, keys);
         for (const auto& parameter : function.parameters)
+        {
             collectNamedTypeFromKey(parameter.typeKey, context.names, keys);
+        }
     }
     bool changed = true;
     while (changed)
@@ -303,7 +373,10 @@ std::set<std::string> collectReachableHostTypes(const HostContext& context)
         for (const std::string& key : snapshot)
         {
             const std::optional<std::size_t> found = namedTypeOrdinalForIdentity(context.names, key);
-            if (!found.has_value()) continue;
+            if (!found.has_value())
+            {
+                continue;
+            }
             const NamedTypeDeclaration* type = &types[*found];
             const std::size_t typeOrdinal = *found;
 
@@ -312,7 +385,10 @@ std::set<std::string> collectReachableHostTypes(const HostContext& context)
                 for (const std::size_t ordinal : context.members.membersOfType(typeOrdinal))
                 {
                     const ClassMemberSymbol& field = context.members.members()[ordinal];
-                    if (field.kind != ClassMemberKind::Field || field.isStatic) continue;
+                    if (field.kind != ClassMemberKind::Field || field.isStatic)
+                    {
+                        continue;
+                    }
                     const std::size_t before = keys.size();
                     collectNamedTypeFromKey(field.declaredTypeKey, context.names, keys);
                     changed = changed || keys.size() != before;
@@ -320,14 +396,19 @@ std::set<std::string> collectReachableHostTypes(const HostContext& context)
             }
             else if (type->kind == NamedTypeDeclarationKind::Delegate && type->syntax != nullptr)
             {
-                const std::string returnKey = context.members.canonicalTypeKey(type->syntax->typeSyntax(), context.names);
+                const std::string returnKey =
+                    context.members.canonicalTypeKey(type->syntax->typeSyntax(), context.names);
                 const std::size_t beforeReturn = keys.size();
                 collectNamedTypeFromKey(returnKey, context.names, keys);
                 changed = changed || keys.size() != beforeReturn;
                 for (const ast::AstNode* parameter : type->syntax->children())
                 {
-                    if (parameter == nullptr || parameter->kind() != ast::AstNodeKind::ParameterDeclaration) continue;
-                    const std::string parameterKey = context.members.canonicalTypeKey(parameter->typeSyntax(), context.names);
+                    if (parameter == nullptr || parameter->kind() != ast::AstNodeKind::ParameterDeclaration)
+                    {
+                        continue;
+                    }
+                    const std::string parameterKey =
+                        context.members.canonicalTypeKey(parameter->typeSyntax(), context.names);
                     const std::size_t before = keys.size();
                     collectNamedTypeFromKey(parameterKey, context.names, keys);
                     changed = changed || keys.size() != before;
@@ -353,13 +434,12 @@ std::optional<HostContext> makeContext(const ProjectCompilation& compilation, st
         error = "Stage 48.1 C header generation requires a root project";
         return std::nullopt;
     }
-    return HostContext{
-        *compilation.nameLookup(),
-        *compilation.memberModel(),
-        *compilation.objectLayoutModel(),
-        *compilation.namespaceFunctionModel(),
-        projects.size() - 1,
-        buildHostTypeNames(*compilation.nameLookup())};
+    return HostContext{*compilation.nameLookup(),
+                       *compilation.memberModel(),
+                       *compilation.objectLayoutModel(),
+                       *compilation.namespaceFunctionModel(),
+                       projects.size() - 1,
+                       buildHostTypeNames(*compilation.nameLookup())};
 }
 
 bool writeText(const std::filesystem::path& destination, const std::string& text, std::string& error)
@@ -367,11 +447,7 @@ bool writeText(const std::filesystem::path& destination, const std::string& text
     return basic::writeTextTransactionally(destination, text, error);
 }
 
-void emitOpaque(
-    std::ostringstream& out,
-    const HostContext& context,
-    const NamedTypeDeclaration& type,
-    bool isUnion)
+void emitOpaque(std::ostringstream& out, const HostContext& context, const NamedTypeDeclaration& type, bool isUnion)
 {
     // C2.2: the forward typedef's tag kind must MATCH the definition -- C rejects
     // `typedef struct X X;` followed by `union X { ... };` outright.
@@ -379,11 +455,8 @@ void emitOpaque(
     out << "typedef " << (isUnion ? "union " : "struct ") << hostName << ' ' << hostName << ";\n";
 }
 
-bool emitDelegate(
-    std::ostringstream& out,
-    const HostContext& context,
-    const NamedTypeDeclaration& type,
-    std::string& error)
+bool emitDelegate(std::ostringstream& out, const HostContext& context, const NamedTypeDeclaration& type,
+                  std::string& error)
 {
     if (type.syntax == nullptr)
     {
@@ -392,7 +465,10 @@ bool emitDelegate(
     }
     const std::string returnKey = context.members.canonicalTypeKey(type.syntax->typeSyntax(), context.names);
     const std::string returnType = hostType(returnKey, context, error);
-    if (!error.empty()) return false;
+    if (!error.empty())
+    {
+        return false;
+    }
 
     const bool vectorCall = type.syntax->hasModifier(lexer::TokenKind::KwVectorCall);
     out << "typedef " << returnType << " (" << (vectorCall ? "NS_VECTORCALL" : "NS_CALL") << " *"
@@ -400,15 +476,27 @@ bool emitDelegate(
     bool first = true;
     for (const ast::AstNode* parameter : type.syntax->children())
     {
-        if (parameter == nullptr || parameter->kind() != ast::AstNodeKind::ParameterDeclaration) continue;
-        if (!first) out << ", ";
+        if (parameter == nullptr || parameter->kind() != ast::AstNodeKind::ParameterDeclaration)
+        {
+            continue;
+        }
+        if (!first)
+        {
+            out << ", ";
+        }
         first = false;
         const std::string parameterKey = context.members.canonicalTypeKey(parameter->typeSyntax(), context.names);
         const std::string parameterType = hostType(parameterKey, context, error);
-        if (!error.empty()) return false;
+        if (!error.empty())
+        {
+            return false;
+        }
         out << parameterType << ' ' << sanitizeIdentifier(parameter->text());
     }
-    if (first) out << "void";
+    if (first)
+    {
+        out << "void";
+    }
     out << ");\n";
     return true;
 }
@@ -416,100 +504,82 @@ bool emitDelegate(
 bool isAnonymousMemberCarrier(const ClassMemberSymbol& member) noexcept
 {
     return member.isCompilerGenerated && member.syntax != nullptr &&
-        member.syntax->auxiliaryText().find("anonymous-member-carrier") != std::string::npos;
+           member.syntax->auxiliaryText().find("anonymous-member-carrier") != std::string::npos;
 }
 
 bool isPromotedAnonymousLayoutType(const NamedTypeDeclaration& type) noexcept
 {
-    return type.syntax != nullptr &&
-        type.syntax->auxiliaryText().find("promote") != std::string::npos;
+    return type.syntax != nullptr && type.syntax->auxiliaryText().find("promote") != std::string::npos;
 }
 
-bool emitStructField(
-    std::ostringstream& out,
-    const HostContext& context,
-    const ClassMemberSymbol& field,
-    std::string_view indentation,
-    bool& aggregatePendingAlignment,
-    std::uint64_t aggregateMinimumAlignment,
-    std::string& error);
+bool emitStructField(std::ostringstream& out, const HostContext& context, const ClassMemberSymbol& field,
+                     std::string_view indentation, bool& aggregatePendingAlignment,
+                     std::uint64_t aggregateMinimumAlignment, std::string& error);
 
-bool emitAnonymousStructField(
-    std::ostringstream& out,
-    const HostContext& context,
-    const ClassMemberSymbol& field,
-    std::string_view indentation,
-    bool& aggregatePendingAlignment,
-    std::uint64_t aggregateMinimumAlignment,
-    std::string& error)
+bool emitAnonymousStructField(std::ostringstream& out, const HostContext& context, const ClassMemberSymbol& field,
+                              std::string_view indentation, bool& aggregatePendingAlignment,
+                              std::uint64_t aggregateMinimumAlignment, std::string& error)
 {
-    const NamedTypeDeclaration* nestedType =
-        namedTypeForCoreKey(field.declaredTypeKey, context.names);
+    const NamedTypeDeclaration* nestedType = namedTypeForCoreKey(field.declaredTypeKey, context.names);
     const auto namedTypes = context.names.namedTypes();
     if (nestedType == nullptr || nestedType->kind != NamedTypeDeclarationKind::Struct)
     {
-        error = "host header cannot resolve anonymous carrier type '" +
-            field.declaredTypeKey + "'";
+        error = "host header cannot resolve anonymous carrier type '" + field.declaredTypeKey + "'";
         return false;
     }
-    const std::size_t nestedOrdinal =
-        static_cast<std::size_t>(nestedType - namedTypes.data());
-    const frontend::StructValueLayout* nestedLayout =
-        context.layouts.structLayoutForType(nestedOrdinal);
+    const std::size_t nestedOrdinal = static_cast<std::size_t>(nestedType - namedTypes.data());
+    const frontend::StructValueLayout* nestedLayout = context.layouts.structLayoutForType(nestedOrdinal);
     if (nestedLayout == nullptr)
     {
-        error = "missing layout for anonymous host aggregate '" +
-            nestedType->identity.fullyQualifiedName() + "'";
+        error = "missing layout for anonymous host aggregate '" + nestedType->identity.fullyQualifiedName() + "'";
         return false;
     }
     if (nestedLayout->hasExplicitFieldOffsets)
     {
         error = "host header cannot express explicit field offsets in anonymous aggregate '" +
-            nestedType->identity.fullyQualifiedName() + "'";
+                nestedType->identity.fullyQualifiedName() + "'";
         return false;
     }
     if (nestedLayout->pack != 0)
+    {
         out << "#pragma pack(push, " << nestedLayout->pack << ")\n";
+    }
     out << indentation;
     if (field.explicitFieldAlignment.has_value())
+    {
         out << "NS_ALIGNAS(" << *field.explicitFieldAlignment << ") ";
+    }
     if (aggregatePendingAlignment)
     {
         out << "NS_ALIGNAS(" << aggregateMinimumAlignment << ") ";
         aggregatePendingAlignment = false;
     }
-    out << (nestedLayout->isUnion ? "union" : "struct") << "\n"
-        << indentation << "{\n";
+    out << (nestedLayout->isUnion ? "union" : "struct") << "\n" << indentation << "{\n";
     bool nestedPendingAlignment = nestedLayout->minimumAlignment != 0;
     for (const std::size_t nestedMemberOrdinal : context.members.membersOfType(nestedOrdinal))
     {
         const ClassMemberSymbol& nestedField = context.members.members()[nestedMemberOrdinal];
-        if (nestedField.kind != ClassMemberKind::Field || nestedField.isStatic) continue;
-        if (!emitStructField(
-                out,
-                context,
-                nestedField,
-                std::string(indentation) + "    ",
-                nestedPendingAlignment,
-                nestedLayout->minimumAlignment,
-                error))
+        if (nestedField.kind != ClassMemberKind::Field || nestedField.isStatic)
+        {
+            continue;
+        }
+        if (!emitStructField(out, context, nestedField, std::string(indentation) + "    ", nestedPendingAlignment,
+                             nestedLayout->minimumAlignment, error))
         {
             return false;
         }
     }
     out << indentation << "};\n";
-    if (nestedLayout->pack != 0) out << "#pragma pack(pop)\n";
+    if (nestedLayout->pack != 0)
+    {
+        out << "#pragma pack(pop)\n";
+    }
     return true;
 }
 
-bool emitRegularStructField(
-    std::ostringstream& out,
-    const HostContext& context,
-    const ClassMemberSymbol& field,
-    std::string_view indentation,
-    bool& aggregatePendingAlignment,
-    std::uint64_t aggregateMinimumAlignment,
-    std::string& error)
+bool emitRegularStructField(std::ostringstream& out, const HostContext& context, const ClassMemberSymbol& field,
+                            std::string_view indentation, bool& aggregatePendingAlignment,
+                            std::uint64_t aggregateMinimumAlignment, std::string& error)
 {
     // C2.1 "fixed arrays": C spells an array field with the extent AFTER the name, so the
     // element type and the count are emitted on either side of it.
@@ -517,15 +587,19 @@ bool emitRegularStructField(
         frontend::ProjectMemberModel::fixedArrayElementTypeKey(field.declaredTypeKey);
     const std::optional<std::string> flexibleElement =
         frontend::ProjectMemberModel::flexibleArrayElementTypeKey(field.declaredTypeKey);
-    const std::string fieldType = hostType(
-        element.has_value() ? *element
-            : flexibleElement.has_value() ? *flexibleElement : field.declaredTypeKey,
-        context,
-        error);
-    if (!error.empty()) return false;
+    const std::string fieldType = hostType(element.has_value()           ? *element
+                                           : flexibleElement.has_value() ? *flexibleElement
+                                                                         : field.declaredTypeKey,
+                                           context, error);
+    if (!error.empty())
+    {
+        return false;
+    }
     out << indentation;
     if (field.explicitFieldAlignment.has_value())
+    {
         out << "NS_ALIGNAS(" << *field.explicitFieldAlignment << ") ";
+    }
     if (aggregatePendingAlignment)
     {
         out << "NS_ALIGNAS(" << aggregateMinimumAlignment << ") ";
@@ -533,11 +607,12 @@ bool emitRegularStructField(
     }
     out << fieldType;
     if (!field.isUnnamedBitField)
+    {
         out << ' ' << sanitizeIdentifier(field.name);
+    }
     if (element.has_value())
     {
-        const std::optional<std::uint64_t> count =
-            frontend::ProjectMemberModel::fixedArrayCount(field.declaredTypeKey);
+        const std::optional<std::uint64_t> count = frontend::ProjectMemberModel::fixedArrayCount(field.declaredTypeKey);
         if (!count.has_value())
         {
             error = "host header cannot express fixed-array field '" + field.name + "'";
@@ -552,8 +627,7 @@ bool emitRegularStructField(
     if (field.isBitField)
     {
         const frontend::ObjectFieldLayout* bitLayout =
-            context.layouts.fieldLayoutForMember(static_cast<std::size_t>(
-                &field - context.members.members().data()));
+            context.layouts.fieldLayoutForMember(static_cast<std::size_t>(&field - context.members.members().data()));
         if (bitLayout == nullptr || !bitLayout->bitWidth.has_value())
         {
             error = "missing physical width for host bit-field '" + field.name + "'";
@@ -565,40 +639,21 @@ bool emitRegularStructField(
     return true;
 }
 
-bool emitStructField(
-    std::ostringstream& out,
-    const HostContext& context,
-    const ClassMemberSymbol& field,
-    std::string_view indentation,
-    bool& aggregatePendingAlignment,
-    std::uint64_t aggregateMinimumAlignment,
-    std::string& error)
+bool emitStructField(std::ostringstream& out, const HostContext& context, const ClassMemberSymbol& field,
+                     std::string_view indentation, bool& aggregatePendingAlignment,
+                     std::uint64_t aggregateMinimumAlignment, std::string& error)
 {
     if (isAnonymousMemberCarrier(field))
-        return emitAnonymousStructField(
-            out,
-            context,
-            field,
-            indentation,
-            aggregatePendingAlignment,
-            aggregateMinimumAlignment,
-            error);
-    return emitRegularStructField(
-        out,
-        context,
-        field,
-        indentation,
-        aggregatePendingAlignment,
-        aggregateMinimumAlignment,
-        error);
+    {
+        return emitAnonymousStructField(out, context, field, indentation, aggregatePendingAlignment,
+                                        aggregateMinimumAlignment, error);
+    }
+    return emitRegularStructField(out, context, field, indentation, aggregatePendingAlignment,
+                                  aggregateMinimumAlignment, error);
 }
 
-void emitStructAssertions(
-    std::ostringstream& out,
-    const HostContext& context,
-    std::size_t typeOrdinal,
-    const frontend::StructValueLayout& layout,
-    std::string_view hostName)
+void emitStructAssertions(std::ostringstream& out, const HostContext& context, std::size_t typeOrdinal,
+                          const frontend::StructValueLayout& layout, std::string_view hostName)
 {
     out << "NS_STATIC_ASSERT(sizeof(" << hostName << ") == " << layout.size
         << ", \"NativeSharp host struct size mismatch: " << hostName << "\");\n";
@@ -606,33 +661,43 @@ void emitStructAssertions(
         << ", \"NativeSharp host struct alignment mismatch: " << hostName << "\");\n";
     for (const frontend::ObjectFieldLayout& fieldLayout : layout.fields)
     {
-        if (fieldLayout.memberOrdinal >= context.members.members().size()) continue;
+        if (fieldLayout.memberOrdinal >= context.members.members().size())
+        {
+            continue;
+        }
         const ClassMemberSymbol& field = context.members.members()[fieldLayout.memberOrdinal];
-        if (isAnonymousMemberCarrier(field) || field.isBitField) continue;
+        if (isAnonymousMemberCarrier(field) || field.isBitField)
+        {
+            continue;
+        }
         out << "NS_STATIC_ASSERT(offsetof(" << hostName << ", " << sanitizeIdentifier(field.name)
-            << ") == " << fieldLayout.offset << ", \"NativeSharp host struct offset mismatch: "
-            << hostName << '.' << sanitizeIdentifier(field.name) << "\");\n";
+            << ") == " << fieldLayout.offset << ", \"NativeSharp host struct offset mismatch: " << hostName << '.'
+            << sanitizeIdentifier(field.name) << "\");\n";
     }
     for (const std::size_t promotedOrdinal : context.members.promotedMembersOfType(typeOrdinal))
     {
-        if (promotedOrdinal >= context.members.members().size()) continue;
+        if (promotedOrdinal >= context.members.members().size())
+        {
+            continue;
+        }
         const ClassMemberSymbol& promoted = context.members.members()[promotedOrdinal];
-        if (promoted.isBitField) continue;
-        const frontend::ObjectFieldLayout* promotedLayout =
-            context.layouts.fieldLayoutForMember(promotedOrdinal);
-        if (promotedLayout == nullptr) continue;
+        if (promoted.isBitField)
+        {
+            continue;
+        }
+        const frontend::ObjectFieldLayout* promotedLayout = context.layouts.fieldLayoutForMember(promotedOrdinal);
+        if (promotedLayout == nullptr)
+        {
+            continue;
+        }
         out << "NS_STATIC_ASSERT(offsetof(" << hostName << ", " << sanitizeIdentifier(promoted.name)
-            << ") == " << promotedLayout->offset << ", \"NativeSharp host struct offset mismatch: "
-            << hostName << '.' << sanitizeIdentifier(promoted.name) << "\");\n";
+            << ") == " << promotedLayout->offset << ", \"NativeSharp host struct offset mismatch: " << hostName << '.'
+            << sanitizeIdentifier(promoted.name) << "\");\n";
     }
 }
 
-bool emitStruct(
-    std::ostringstream& out,
-    const HostContext& context,
-    std::size_t typeOrdinal,
-    const NamedTypeDeclaration& type,
-    std::string& error)
+bool emitStruct(std::ostringstream& out, const HostContext& context, std::size_t typeOrdinal,
+                const NamedTypeDeclaration& type, std::string& error)
 {
     const frontend::StructValueLayout* layout = context.layouts.structLayoutForType(typeOrdinal);
     if (layout == nullptr)
@@ -652,8 +717,8 @@ bool emitStruct(
     // here with the reason -- an overlapping record crosses the boundary as a union.
     if (layout->hasExplicitFieldOffsets)
     {
-        error = "host header cannot express explicit field offsets in struct '" +
-            type.identity.fullyQualifiedName() + "'; expose it as a union across the C boundary";
+        error = "host header cannot express explicit field offsets in struct '" + type.identity.fullyQualifiedName() +
+                "'; expose it as a union across the C boundary";
         return false;
     }
     if (layout->pack != 0)
@@ -667,10 +732,14 @@ bool emitStruct(
     for (const std::size_t ordinal : context.members.membersOfType(typeOrdinal))
     {
         const ClassMemberSymbol& field = context.members.members()[ordinal];
-        if (field.kind != ClassMemberKind::Field || field.isStatic) continue;
-        if (!emitStructField(
-                out, context, field, "    ", pendingAlignment, layout->minimumAlignment, error))
+        if (field.kind != ClassMemberKind::Field || field.isStatic)
+        {
+            continue;
+        }
+        if (!emitStructField(out, context, field, "    ", pendingAlignment, layout->minimumAlignment, error))
+        {
             return false;
+        }
     }
     out << "};\n";
     if (layout->pack != 0)
@@ -681,24 +750,33 @@ bool emitStruct(
     return true;
 }
 
-bool emitExport(
-    std::ostringstream& out,
-    const HostContext& context,
-    const ClassMemberSymbol& member,
-    std::string& error)
+bool emitExport(std::ostringstream& out, const HostContext& context, const ClassMemberSymbol& member,
+                std::string& error)
 {
     const std::string returnType = hostType(member.declaredTypeKey, context, error);
-    if (!error.empty()) return false;
+    if (!error.empty())
+    {
+        return false;
+    }
     out << "NS_API " << returnType << " NS_CALL " << sanitizeIdentifier(member.cAbiName) << '(';
-    if (member.parameters.empty()) out << "void";
+    if (member.parameters.empty())
+    {
+        out << "void";
+    }
     else
     {
         for (std::size_t index = 0; index < member.parameters.size(); ++index)
         {
-            if (index != 0) out << ", ";
+            if (index != 0)
+            {
+                out << ", ";
+            }
             const auto& parameter = member.parameters[index];
             const std::string parameterType = hostType(parameter.typeKey, context, error);
-            if (!error.empty()) return false;
+            if (!error.empty())
+            {
+                return false;
+            }
             out << parameterType << ' ' << sanitizeIdentifier(parameter.name);
         }
     }
@@ -706,27 +784,33 @@ bool emitExport(
     return true;
 }
 
-bool emitExport(
-    std::ostringstream& out,
-    const HostContext& context,
-    const frontend::NamespaceFunctionSymbol& function,
-    std::string& error)
+bool emitExport(std::ostringstream& out, const HostContext& context, const frontend::NamespaceFunctionSymbol& function,
+                std::string& error)
 {
-    const std::string returnType =
-        hostType(function.declaredTypeKey, context, error);
-    if (!error.empty()) return false;
-    out << "NS_API " << returnType << " NS_CALL "
-        << sanitizeIdentifier(function.name) << '(';
-    if (function.parameters.empty()) out << "void";
+    const std::string returnType = hostType(function.declaredTypeKey, context, error);
+    if (!error.empty())
+    {
+        return false;
+    }
+    out << "NS_API " << returnType << " NS_CALL " << sanitizeIdentifier(function.name) << '(';
+    if (function.parameters.empty())
+    {
+        out << "void";
+    }
     else
     {
         for (std::size_t index = 0; index < function.parameters.size(); ++index)
         {
-            if (index != 0) out << ", ";
+            if (index != 0)
+            {
+                out << ", ";
+            }
             const auto& parameter = function.parameters[index];
-            const std::string parameterType =
-                hostType(parameter.typeKey, context, error);
-            if (!error.empty()) return false;
+            const std::string parameterType = hostType(parameter.typeKey, context, error);
+            if (!error.empty())
+            {
+                return false;
+            }
             out << parameterType << ' ' << sanitizeIdentifier(parameter.name);
         }
     }
@@ -734,17 +818,18 @@ bool emitExport(
     return true;
 }
 
-std::vector<std::string> definitionDependencies(
-    const HostContext& context,
-    const NamedTypeDeclaration& type,
-    std::size_t typeOrdinal)
+std::vector<std::string> definitionDependencies(const HostContext& context, const NamedTypeDeclaration& type,
+                                                std::size_t typeOrdinal)
 {
     std::vector<std::string> dependencies;
     auto consider = [&](std::string_view typeKey)
     {
         const auto [coreKey, pointerDepth] = splitPointerType(typeKey);
         const NamedTypeDeclaration* dependency = namedTypeForCoreKey(coreKey, context.names);
-        if (dependency == nullptr) return;
+        if (dependency == nullptr)
+        {
+            return;
+        }
         if (dependency->kind == NamedTypeDeclarationKind::Delegate ||
             (dependency->kind == NamedTypeDeclarationKind::Struct && pointerDepth == 0))
         {
@@ -763,17 +848,21 @@ std::vector<std::string> definitionDependencies(
             for (const std::size_t ordinal : context.members.membersOfType(ownerOrdinal))
             {
                 const ClassMemberSymbol& field = context.members.members()[ordinal];
-                if (field.kind != ClassMemberKind::Field || field.isStatic) continue;
+                if (field.kind != ClassMemberKind::Field || field.isStatic)
+                {
+                    continue;
+                }
                 if (!isAnonymousMemberCarrier(field))
                 {
                     consider(field.declaredTypeKey);
                     continue;
                 }
-                const NamedTypeDeclaration* nested =
-                    namedTypeForCoreKey(field.declaredTypeKey, context.names);
+                const NamedTypeDeclaration* nested = namedTypeForCoreKey(field.declaredTypeKey, context.names);
                 const auto types = context.names.namedTypes();
                 if (nested != nullptr)
+                {
                     considerFields(static_cast<std::size_t>(nested - types.data()));
+                }
             }
         };
         considerFields(typeOrdinal);
@@ -792,11 +881,8 @@ std::vector<std::string> definitionDependencies(
     return dependencies;
 }
 
-bool emitOrderedDefinitions(
-    std::ostringstream& out,
-    const HostContext& context,
-    const std::set<std::string>& reachable,
-    std::string& error)
+bool emitOrderedDefinitions(std::ostringstream& out, const HostContext& context, const std::set<std::string>& reachable,
+                            std::string& error)
 {
     const auto types = context.names.namedTypes();
     std::unordered_map<std::string, std::size_t> ordinalByKey;
@@ -805,18 +891,35 @@ bool emitOrderedDefinitions(
         ordinalByKey.emplace(types[ordinal].identity.key(), ordinal);
     }
 
-    enum class State { None, Visiting, Done };
+    enum class State
+    {
+        None,
+        Visiting,
+        Done
+    };
     std::unordered_map<std::string, State> states;
     std::function<bool(const std::string&)> visit = [&](const std::string& key) -> bool
     {
         const auto foundOrdinal = ordinalByKey.find(key);
-        if (foundOrdinal == ordinalByKey.end()) return true;
+        if (foundOrdinal == ordinalByKey.end())
+        {
+            return true;
+        }
         const NamedTypeDeclaration& type = types[foundOrdinal->second];
-        if (type.kind != NamedTypeDeclarationKind::Struct && type.kind != NamedTypeDeclarationKind::Delegate) return true;
-        if (!reachable.contains(key)) return true;
+        if (type.kind != NamedTypeDeclarationKind::Struct && type.kind != NamedTypeDeclarationKind::Delegate)
+        {
+            return true;
+        }
+        if (!reachable.contains(key))
+        {
+            return true;
+        }
 
         State& state = states[key];
-        if (state == State::Done) return true;
+        if (state == State::Done)
+        {
+            return true;
+        }
         if (state == State::Visiting)
         {
             error = "cyclic by-value C header dependency involving '" + type.identity.fullyQualifiedName() + "'";
@@ -825,7 +928,10 @@ bool emitOrderedDefinitions(
         state = State::Visiting;
         for (const std::string& dependency : definitionDependencies(context, type, foundOrdinal->second))
         {
-            if (!visit(dependency)) return false;
+            if (!visit(dependency))
+            {
+                return false;
+            }
         }
 
         if (isPromotedAnonymousLayoutType(type))
@@ -836,11 +942,17 @@ bool emitOrderedDefinitions(
 
         if (type.kind == NamedTypeDeclarationKind::Struct)
         {
-            if (!emitStruct(out, context, foundOrdinal->second, type, error)) return false;
+            if (!emitStruct(out, context, foundOrdinal->second, type, error))
+            {
+                return false;
+            }
         }
         else
         {
-            if (!emitDelegate(out, context, type, error)) return false;
+            if (!emitDelegate(out, context, type, error))
+            {
+                return false;
+            }
         }
         out << '\n';
         state = State::Done;
@@ -852,16 +964,16 @@ bool emitOrderedDefinitions(
         if (reachable.contains(type.identity.key()) &&
             (type.kind == NamedTypeDeclarationKind::Struct || type.kind == NamedTypeDeclarationKind::Delegate))
         {
-            if (!visit(type.identity.key())) return false;
+            if (!visit(type.identity.key()))
+            {
+                return false;
+            }
         }
     }
     return true;
 }
 
-void emitHeaderPreamble(
-    std::ostringstream& out,
-    const compilation::Project& root,
-    std::string_view guard)
+void emitHeaderPreamble(std::ostringstream& out, const compilation::Project& root, std::string_view guard)
 {
     out << "/* Generated by nsc " << kCompilerVersion << ". Do not edit. */\n";
     out << "#ifndef " << guard << "\n#define " << guard << "\n\n";
@@ -895,7 +1007,8 @@ void emitHeaderPreamble(
            "#endif\n";
     if (root.outputKind() == compilation::ProjectOutputKind::SharedLibrary)
     {
-        out << "#if defined(" << upperIdentifier(root.moduleName()) << "_BUILDING_DLL)\n"
+        out << "#if defined(" << upperIdentifier(root.moduleName())
+            << "_BUILDING_DLL)\n"
                "#define NS_API __declspec(dllexport)\n"
                "#else\n"
                "#define NS_API __declspec(dllimport)\n"
@@ -915,42 +1028,44 @@ void emitHeaderPreamble(
            "typedef struct { uint64_t lo; uint64_t hi; } NS_Decimal;\n\n";
 }
 
-void emitForwardDeclarations(
-    std::ostringstream& out,
-    const HostContext& context,
-    const std::set<std::string>& reachable,
-    std::span<const NamedTypeDeclaration> namedTypes)
+void emitForwardDeclarations(std::ostringstream& out, const HostContext& context,
+                             const std::set<std::string>& reachable, std::span<const NamedTypeDeclaration> namedTypes)
 {
     for (const NamedTypeDeclaration& type : namedTypes)
     {
-        if (!reachable.contains(type.identity.key())) continue;
-        if (isPromotedAnonymousLayoutType(type)) continue;
-        if (type.kind == NamedTypeDeclarationKind::Class ||
-            type.kind == NamedTypeDeclarationKind::Interface ||
+        if (!reachable.contains(type.identity.key()))
+        {
+            continue;
+        }
+        if (isPromotedAnonymousLayoutType(type))
+        {
+            continue;
+        }
+        if (type.kind == NamedTypeDeclarationKind::Class || type.kind == NamedTypeDeclarationKind::Interface ||
             type.kind == NamedTypeDeclarationKind::Struct)
         {
             const frontend::StructValueLayout* forwardLayout =
                 type.kind == NamedTypeDeclarationKind::Struct
-                    ? context.layouts.structLayoutForType(
-                          static_cast<std::size_t>(&type - namedTypes.data()))
+                    ? context.layouts.structLayoutForType(static_cast<std::size_t>(&type - namedTypes.data()))
                     : nullptr;
             emitOpaque(out, context, type, forwardLayout != nullptr && forwardLayout->isUnion);
         }
     }
-    if (!reachable.empty()) out << '\n';
+    if (!reachable.empty())
+    {
+        out << '\n';
+    }
 }
 
-bool emitEnumDeclarations(
-    std::ostringstream& out,
-    const HostContext& context,
-    const std::set<std::string>& reachable,
-    std::span<const NamedTypeDeclaration> namedTypes,
-    std::string& error)
+bool emitEnumDeclarations(std::ostringstream& out, const HostContext& context, const std::set<std::string>& reachable,
+                          std::span<const NamedTypeDeclaration> namedTypes, std::string& error)
 {
     for (const NamedTypeDeclaration& type : namedTypes)
     {
         if (!reachable.contains(type.identity.key()) || type.kind != NamedTypeDeclarationKind::Enum)
+        {
             continue;
+        }
         // EL TYPEDEF LLEVA EL TIPO SUBYACENTE, no `int32_t` siempre.
         //
         // Esta linea es la cara de C del contrato: un `enum E : byte` que se declarara aqui como
@@ -962,8 +1077,7 @@ bool emitEnumDeclarations(
         // La traduccion la hace hostType(), que ya sabe pasar cada clave de entero a su tipo de
         // <stdint.h>; no se escribe aqui una segunda tabla.
         std::string enumError;
-        const std::string carrier =
-            hostType(frontend::enumUnderlyingTypeKey(type.syntax), context, enumError);
+        const std::string carrier = hostType(frontend::enumUnderlyingTypeKey(type.syntax), context, enumError);
         if (carrier.empty())
         {
             error = enumError;
@@ -971,48 +1085,64 @@ bool emitEnumDeclarations(
         }
         out << "typedef " << carrier << " " << hostNamedTypeName(context, type) << ";\n";
     }
-    if (!reachable.empty()) out << '\n';
+    if (!reachable.empty())
+    {
+        out << '\n';
+    }
     return true;
 }
 
-bool emitExports(
-    std::ostringstream& out,
-    const HostContext& context,
-    std::span<const NamedTypeDeclaration> namedTypes,
-    std::string& error)
+bool emitExports(std::ostringstream& out, const HostContext& context, std::span<const NamedTypeDeclaration> namedTypes,
+                 std::string& error)
 {
     out << "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n";
     std::size_t exportCount = 0;
     for (const ClassMemberSymbol& member : context.members.members())
     {
-        if (!member.isExportedC || member.declaringTypeOrdinal >= namedTypes.size()) continue;
-        if (namedTypes[member.declaringTypeOrdinal].projectOrdinal != context.rootProjectOrdinal)
+        if (!member.isExportedC || member.declaringTypeOrdinal >= namedTypes.size())
+        {
             continue;
-        if (!emitExport(out, context, member, error)) return false;
+        }
+        if (namedTypes[member.declaringTypeOrdinal].projectOrdinal != context.rootProjectOrdinal)
+        {
+            continue;
+        }
+        if (!emitExport(out, context, member, error))
+        {
+            return false;
+        }
         ++exportCount;
     }
-    for (const frontend::NamespaceFunctionSymbol& function :
-         context.namespaceFunctions.functions())
+    for (const frontend::NamespaceFunctionSymbol& function : context.namespaceFunctions.functions())
     {
         if (!function.isExportedC || function.projectOrdinal != context.rootProjectOrdinal)
+        {
             continue;
-        if (!emitExport(out, context, function, error)) return false;
+        }
+        if (!emitExport(out, context, function, error))
+        {
+            return false;
+        }
         ++exportCount;
     }
-    if (exportCount == 0) out << "/* This library has no export extern C host functions. */\n";
+    if (exportCount == 0)
+    {
+        out << "/* This library has no export extern C host functions. */\n";
+    }
     out << "\n#ifdef __cplusplus\n}\n#endif\n\n";
     return true;
 }
-}
+} // namespace
 
-bool CHeaderGenerator::writeHeader(
-    const ProjectCompilation& compilation,
-    const std::filesystem::path& destination,
-    std::string& error) const
+bool CHeaderGenerator::writeHeader(const ProjectCompilation& compilation, const std::filesystem::path& destination,
+                                   std::string& error) const
 {
     error.clear();
     const std::optional<HostContext> maybeContext = makeContext(compilation, error);
-    if (!maybeContext.has_value()) return false;
+    if (!maybeContext.has_value())
+    {
+        return false;
+    }
     const HostContext& context = *maybeContext;
     const compilation::Project* root = compilation.projectGraph()->rootProject();
     if (root == nullptr)
@@ -1028,11 +1158,21 @@ bool CHeaderGenerator::writeHeader(
     const std::set<std::string> reachable = collectReachableHostTypes(context);
     const auto namedTypes = context.names.namedTypes();
     emitForwardDeclarations(out, context, reachable, namedTypes);
-    if (!emitEnumDeclarations(out, context, reachable, namedTypes, error)) return false;
-    if (!emitOrderedDefinitions(out, context, reachable, error)) return false;
-    if (!emitExports(out, context, namedTypes, error)) return false;
-    out << "#undef NS_API\n#undef NS_CALL\n#undef NS_VECTORCALL\n#undef NS_ALIGNOF\n#undef NS_ALIGNAS\n#undef NS_STATIC_ASSERT\n\n";
+    if (!emitEnumDeclarations(out, context, reachable, namedTypes, error))
+    {
+        return false;
+    }
+    if (!emitOrderedDefinitions(out, context, reachable, error))
+    {
+        return false;
+    }
+    if (!emitExports(out, context, namedTypes, error))
+    {
+        return false;
+    }
+    out << "#undef NS_API\n#undef NS_CALL\n#undef NS_VECTORCALL\n#undef NS_ALIGNOF\n#undef NS_ALIGNAS\n#undef "
+           "NS_STATIC_ASSERT\n\n";
     out << "#endif /* " << guard << " */\n";
     return writeText(destination, out.str(), error);
 }
-}
+} // namespace nativesharp::interop

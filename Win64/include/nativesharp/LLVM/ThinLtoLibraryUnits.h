@@ -18,4 +18,4 @@ struct ThinLtoLibraryUnits final
     // Object bytes carried by sidecar v3, linked alongside backend objects.
     std::vector<std::string> nativeObjects;
 };
-}
+} // namespace nativesharp::llvm_backend

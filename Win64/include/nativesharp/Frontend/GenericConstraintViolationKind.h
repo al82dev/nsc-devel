@@ -32,4 +32,4 @@ enum class GenericConstraintViolationKind
     EqualityMismatch,
     InvalidConstraintCombination
 };
-}
+} // namespace nativesharp::frontend

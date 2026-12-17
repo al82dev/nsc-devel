@@ -21,7 +21,6 @@
 #include <unordered_map>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 enum class ProjectOopHirNodeKind
@@ -542,4 +541,4 @@ enum class ProjectOopHirNodeKind
     VaCopy,
     VaArg
 };
-}
+} // namespace nativesharp::frontend

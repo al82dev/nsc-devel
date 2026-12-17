@@ -11,4 +11,4 @@ struct PerformanceAssessment final
     bool backendAndToolchainExcluded = true;
     std::vector<std::string> violations;
 };
-}
+} // namespace nativesharp::language

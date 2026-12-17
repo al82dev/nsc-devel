@@ -27,7 +27,8 @@ void addFlowEntry(TestRegistry& registry, const char* id, const char* component,
         component,
         "historical flow contract",
         {"legacy-parity", "exclusive"},
-        [entry](TestContext& context) {
+        [entry](TestContext& context)
+        {
             if (entry() != 0)
             {
                 context.fail("historical flow contract reported at least one failed assertion");
@@ -43,7 +44,8 @@ void addFlowCc1Entry(TestRegistry& registry, const char* id, const char* selecto
         "cfg",
         "historical CC1 flow fixture",
         {"legacy-parity", "cc1", "exclusive"},
-        [selector](TestContext& context) {
+        [selector](TestContext& context)
+        {
             std::string executable = "nsc_unit_tests";
             std::string selectedFixture = selector;
             std::array<char*, 2> arguments{executable.data(), selectedFixture.data()};
@@ -54,7 +56,7 @@ void addFlowCc1Entry(TestRegistry& registry, const char* id, const char* selecto
         },
     });
 }
-}
+} // namespace
 
 void registerFlowUnitTests(TestRegistry& registry)
 {
@@ -64,4 +66,4 @@ void registerFlowUnitTests(TestRegistry& registry)
 #undef NSC_FLOW_CC1_ENTRY
 #undef NSC_FLOW_ENTRY
 }
-}
+} // namespace nsc::test

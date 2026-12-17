@@ -28,9 +28,7 @@ PreservedAnalyses CopyPropagationPass::preservedAnalyses() const noexcept
     return PreservedAnalyses::cfgAndDominance();
 }
 
-PassRunResult CopyPropagationPass::run(
-    PassContext& context,
-    std::string& error)
+PassRunResult CopyPropagationPass::run(PassContext& context, std::string& error)
 {
     (void)error;
     PassRunResult result;
@@ -51,15 +49,11 @@ PassRunResult CopyPropagationPass::run(
         {
             for (mir::MirInstruction* instruction : block->instructions())
             {
-                if (instruction != nullptr &&
-                    instruction->opcode() == mir::MirOpcode::Copy &&
-                    instruction->result() != nullptr &&
-                    instruction->operands().size() == 1 &&
+                if (instruction != nullptr && instruction->opcode() == mir::MirOpcode::Copy &&
+                    instruction->result() != nullptr && instruction->operands().size() == 1 &&
                     instruction->operands()[0] != instruction->result())
                 {
-                    replacements.emplace(
-                        instruction->result(),
-                        instruction->operands()[0]);
+                    replacements.emplace(instruction->result(), instruction->operands()[0]);
                 }
             }
         }
@@ -82,14 +76,21 @@ PassRunResult CopyPropagationPass::run(
         while (current)
         {
             const auto found = replacements.find(current);
-            if (found == replacements.end()) break;
+            if (found == replacements.end())
+            {
+                break;
+            }
             path.push_back(&found->second);
             current = found->second;
             found->second = nullptr;
         }
-        for (auto* edge : path) *edge = current;
+        for (auto* edge : path)
+        {
+            *edge = current;
+        }
     }
-    const auto rewrite = [&](mir::MirValue* value) {
+    const auto rewrite = [&](mir::MirValue* value)
+    {
         const auto found = replacements.find(value);
         return found == replacements.end() || !found->second ? value : found->second;
     };
@@ -106,16 +107,17 @@ PassRunResult CopyPropagationPass::run(
             retained.reserve(block->instructions().size());
             for (mir::MirInstruction* instruction : block->instructions())
             {
-                if (instruction != nullptr &&
-                    instruction->opcode() == mir::MirOpcode::Copy &&
-                    instruction->result() != nullptr &&
-                    rewrite(instruction->result()) != instruction->result())
+                if (instruction != nullptr && instruction->opcode() == mir::MirOpcode::Copy &&
+                    instruction->result() != nullptr && rewrite(instruction->result()) != instruction->result())
                 {
                     result.changed = true;
                     ++result.transformations;
                     continue;
                 }
-                if (instruction) instruction->rewriteValueUses(rewrite);
+                if (instruction)
+                {
+                    instruction->rewriteValueUses(rewrite);
+                }
                 retained.push_back(instruction);
             }
             block->replaceInstructions(std::move(retained));
@@ -124,4 +126,4 @@ PassRunResult CopyPropagationPass::run(
 
     return result;
 }
-}
+} // namespace nativesharp::passes

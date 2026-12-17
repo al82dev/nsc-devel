@@ -16,9 +16,6 @@ class ProjectCompilation;
 //     API capturada: el símbolo de cada función y estado de namespace calculado desde la unidad.
 //     Falla (sin sección) si la referencia tiene diagnósticos o si un símbolo no se puede
 //     reconstruir desde su unidad.
-bool captureNamespaceMemberSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error);
-}
+bool captureNamespaceMemberSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                                    std::string& payload, std::string& error);
+} // namespace nativesharp::frontend

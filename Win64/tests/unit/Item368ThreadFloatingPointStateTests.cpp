@@ -22,26 +22,35 @@ int main()
         mainScope.setRoundingMode(FloatingPointRoundingMode::NearestEven);
         mainScope.setDenormalMode(FloatingPointDenormalMode::Preserve);
 
-        std::thread worker([&] {
-            workerStartedWithDefaults = captureFloatingPointState() == FloatingPointState{};
-            FloatingPointModeScope workerScope;
-            workerScope.set(FloatingPointMode::Fast);
-            workerScope.setFmaContractPolicy(FmaContractPolicy::Fast);
-            workerScope.setRoundingMode(FloatingPointRoundingMode::TowardZero);
-            workerScope.setDenormalMode(FloatingPointDenormalMode::FlushToZeroAndDenormalsAreZero);
-            workerConfigured.store(true, std::memory_order_release);
-            while (!mainObserved.load(std::memory_order_acquire)) std::this_thread::yield();
-            const FloatingPointState workerState = captureFloatingPointState();
-            workerKeptItsState = workerState.mode == FloatingPointMode::Fast &&
-                workerState.roundingMode == FloatingPointRoundingMode::TowardZero &&
-                workerState.denormalMode == FloatingPointDenormalMode::FlushToZeroAndDenormalsAreZero;
-        });
-        while (!workerConfigured.load(std::memory_order_acquire)) std::this_thread::yield();
+        std::thread worker(
+            [&]
+            {
+                workerStartedWithDefaults = captureFloatingPointState() == FloatingPointState{};
+                FloatingPointModeScope workerScope;
+                workerScope.set(FloatingPointMode::Fast);
+                workerScope.setFmaContractPolicy(FmaContractPolicy::Fast);
+                workerScope.setRoundingMode(FloatingPointRoundingMode::TowardZero);
+                workerScope.setDenormalMode(FloatingPointDenormalMode::FlushToZeroAndDenormalsAreZero);
+                workerConfigured.store(true, std::memory_order_release);
+                while (!mainObserved.load(std::memory_order_acquire))
+                {
+                    std::this_thread::yield();
+                }
+                const FloatingPointState workerState = captureFloatingPointState();
+                workerKeptItsState =
+                    workerState.mode == FloatingPointMode::Fast &&
+                    workerState.roundingMode == FloatingPointRoundingMode::TowardZero &&
+                    workerState.denormalMode == FloatingPointDenormalMode::FlushToZeroAndDenormalsAreZero;
+            });
+        while (!workerConfigured.load(std::memory_order_acquire))
+        {
+            std::this_thread::yield();
+        }
         const FloatingPointState mainState = captureFloatingPointState();
         tests.expect(mainState.mode == FloatingPointMode::Deterministic &&
-                mainState.roundingMode == FloatingPointRoundingMode::NearestEven &&
-                mainState.denormalMode == FloatingPointDenormalMode::Preserve,
-            "worker policy changes do not leak into the submitting thread");
+                         mainState.roundingMode == FloatingPointRoundingMode::NearestEven &&
+                         mainState.denormalMode == FloatingPointDenormalMode::Preserve,
+                     "worker policy changes do not leak into the submitting thread");
         mainObserved.store(true, std::memory_order_release);
         worker.join();
     }
@@ -49,6 +58,6 @@ int main()
     tests.expect(workerStartedWithDefaults, "a new thread starts with the strict default state");
     tests.expect(workerKeptItsState, "a worker retains its own complete floating-point state");
     tests.expect(captureFloatingPointState() == initial,
-        "scope destruction restores the complete calling-thread state");
+                 "scope destruction restores the complete calling-thread state");
     return tests.result();
 }

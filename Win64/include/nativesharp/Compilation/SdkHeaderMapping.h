@@ -9,4 +9,4 @@ struct SdkHeaderMapping final
     std::string include;
     std::string targetNamespace;
 };
-}
+} // namespace nativesharp::compilation

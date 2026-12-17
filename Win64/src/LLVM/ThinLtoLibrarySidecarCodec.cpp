@@ -24,7 +24,9 @@ constexpr std::size_t kDigestSize = 32;
 void appendInteger(std::string& bytes, std::uint64_t value, std::size_t size)
 {
     for (std::size_t index = 0; index < size; ++index)
+    {
         bytes.push_back(static_cast<char>((value >> (8U * index)) & 0xFFU));
+    }
 }
 
 void appendString(std::string& bytes, std::string_view text)
@@ -35,25 +37,33 @@ void appendString(std::string& bytes, std::string_view text)
 
 basic::Sha256Digest digestOf(std::string_view bytes)
 {
-    return basic::sha256(std::span<const std::uint8_t>(
-        reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()));
+    return basic::sha256(
+        std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()));
 }
 
 // Sequential reads over the sidecar bytes from `offset`; each fails instead of running past the end.
 // Lecturas secuenciales sobre los bytes del sidecar desde `offset`; cada una falla en vez de pasar del final.
 bool readInteger(std::string_view bytes, std::size_t& offset, std::uint64_t& value, std::size_t size) noexcept
 {
-    if (bytes.size() - offset < size) return false;
+    if (bytes.size() - offset < size)
+    {
+        return false;
+    }
     value = 0;
     for (std::size_t index = 0; index < size; ++index)
+    {
         value |= static_cast<std::uint64_t>(static_cast<unsigned char>(bytes[offset + index])) << (8U * index);
+    }
     offset += size;
     return true;
 }
 
 bool readText(std::string_view bytes, std::size_t& offset, std::string& value, std::size_t size)
 {
-    if (bytes.size() - offset < size) return false;
+    if (bytes.size() - offset < size)
+    {
+        return false;
+    }
     value.assign(bytes.substr(offset, size));
     offset += size;
     return true;
@@ -74,8 +84,7 @@ bool decode(std::string_view bytes, ThinLtoLibrarySidecar& sidecar, std::string&
     }
     const std::string_view body = bytes.substr(0, bytes.size() - kDigestSize);
     const basic::Sha256Digest digest = digestOf(body);
-    if (std::string_view(reinterpret_cast<const char*>(digest.data()), digest.size()) !=
-        bytes.substr(body.size()))
+    if (std::string_view(reinterpret_cast<const char*>(digest.data()), digest.size()) != bytes.substr(body.size()))
     {
         error = "the sidecar integrity digest does not match";
         return false;
@@ -136,7 +145,7 @@ bool decode(std::string_view bytes, ThinLtoLibrarySidecar& sidecar, std::string&
     sidecar = std::move(decoded);
     return true;
 }
-}
+} // namespace
 
 std::filesystem::path ThinLtoLibrarySidecarCodec::pathFor(const std::filesystem::path& library)
 {
@@ -145,10 +154,8 @@ std::filesystem::path ThinLtoLibrarySidecarCodec::pathFor(const std::filesystem:
     return sidecar;
 }
 
-bool ThinLtoLibrarySidecarCodec::write(
-    const std::filesystem::path& path,
-    const ThinLtoLibrarySidecar& sidecar,
-    std::string& error)
+bool ThinLtoLibrarySidecarCodec::write(const std::filesystem::path& path, const ThinLtoLibrarySidecar& sidecar,
+                                       std::string& error)
 {
     if (sidecar.nativeObjects.size() > kMaximumUnits)
     {
@@ -156,11 +163,13 @@ bool ThinLtoLibrarySidecarCodec::write(
         return false;
     }
     for (const auto& object : sidecar.nativeObjects)
+    {
         if (object.empty())
         {
             error = "empty ThinLTO native object";
             return false;
         }
+    }
     std::string bytes(kSignature);
     appendInteger(bytes, sidecar.nativeObjects.empty() ? kVersion : kNativeObjectsVersion, 4);
     appendString(bytes, sidecar.compatibility);
@@ -195,10 +204,8 @@ bool ThinLtoLibrarySidecarCodec::write(
     return true;
 }
 
-bool ThinLtoLibrarySidecarCodec::read(
-    const std::filesystem::path& path,
-    ThinLtoLibrarySidecar& sidecar,
-    std::string& error)
+bool ThinLtoLibrarySidecarCodec::read(const std::filesystem::path& path, ThinLtoLibrarySidecar& sidecar,
+                                      std::string& error)
 {
     std::ifstream stream(path, std::ios::binary);
     if (!stream)
@@ -214,4 +221,4 @@ bool ThinLtoLibrarySidecarCodec::read(
     }
     return decode(bytes, sidecar, error);
 }
-}
+} // namespace nativesharp::llvm_backend

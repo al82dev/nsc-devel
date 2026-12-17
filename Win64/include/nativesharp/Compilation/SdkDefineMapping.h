@@ -9,4 +9,4 @@ struct SdkDefineMapping final
     std::string name;
     std::string value;
 };
-}
+} // namespace nativesharp::compilation

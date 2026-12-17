@@ -34,67 +34,48 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-ExitCode emitLibrary(
-    const std::filesystem::path& project,
-    const std::filesystem::path& destination,
-    std::string& error)
+ExitCode emitLibrary(const std::filesystem::path& project, const std::filesystem::path& destination, std::string& error)
 {
     Driver driver;
     std::ostringstream output;
     std::ostringstream diagnostics;
     const std::string projectText = utf8Path(project);
     const std::string destinationText = utf8Path(destination);
-    const std::array<std::string_view, 5> arguments = {
-        "-O0", "--emit-project-oop-lib", projectText, "-o", destinationText};
+    const std::array<std::string_view, 5> arguments = {"-O0", "--emit-project-oop-lib", projectText, "-o",
+                                                       destinationText};
     const ExitCode result = driver.run(arguments, output, diagnostics);
     error = diagnostics.str();
     return result;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view module,
-    std::string_view source,
-    std::string_view references = {})
+void writeProject(const std::filesystem::path& directory, std::string_view module, std::string_view source,
+                  std::string_view references = {})
 {
     writeFile(directory / (std::string(module) + ".ns"), source);
-    writeFile(
-        directory / (std::string(module) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(module) +
-            "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup><ItemGroup>"
-            "<Compile Include=\"**/*.ns\" />" + std::string(references) +
-            "</ItemGroup></Project>");
+    writeFile(directory / (std::string(module) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(module) +
+                  "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup><ItemGroup>"
+                  "<Compile Include=\"**/*.ns\" />" +
+                  std::string(references) + "</ItemGroup></Project>");
 }
 
-bool buildModule(
-    TestContext& tests,
-    const std::filesystem::path& directory,
-    std::string_view module)
+bool buildModule(TestContext& tests, const std::filesystem::path& directory, std::string_view module)
 {
     std::string error;
-    const ExitCode result = emitLibrary(
-        directory / (std::string(module) + ".nsproj"),
-        directory / (std::string(module) + ".lib"),
-        error);
+    const ExitCode result =
+        emitLibrary(directory / (std::string(module) + ".nsproj"), directory / (std::string(module) + ".lib"), error);
     tests.expect(result == ExitCode::Success,
-        "O0 module " + std::string(module) + " emits library and NSMETA (" + error + ")");
+                 "O0 module " + std::string(module) + " emits library and NSMETA (" + error + ")");
     return result == ExitCode::Success;
 }
 
-std::string reference(
-    const std::filesystem::path& directory,
-    std::string_view module)
+std::string reference(const std::filesystem::path& directory, std::string_view module)
 {
-    return "<LibraryReference Include=\"" +
-        (directory / (std::string(module) + ".lib")).generic_string() +
-        "\" Metadata=\"" +
-        (directory / (std::string(module) + ".nsmeta")).generic_string() +
-        "\" />";
+    return "<LibraryReference Include=\"" + (directory / (std::string(module) + ".lib")).generic_string() +
+           "\" Metadata=\"" + (directory / (std::string(module) + ".nsmeta")).generic_string() + "\" />";
 }
 
-void testCallableWithProviderOwnedGenericOfForeignType(
-    TestContext& tests,
-    const std::filesystem::path& root)
+void testCallableWithProviderOwnedGenericOfForeignType(TestContext& tests, const std::filesystem::path& root)
 {
     const auto store = root / "Store";
     const auto ids = root / "Ids";
@@ -118,7 +99,10 @@ namespace Native.Store
         public int count;
     }
 )NS");
-    if (!buildModule(tests, store, "SpanStore")) return;
+    if (!buildModule(tests, store, "SpanStore"))
+    {
+        return;
+    }
 
     writeProject(ids, "GraphIds", R"NS(
 namespace Native.Graph
@@ -129,7 +113,10 @@ namespace Native.Graph
     }
 }
 )NS");
-    if (!buildModule(tests, ids, "GraphIds")) return;
+    if (!buildModule(tests, ids, "GraphIds"))
+    {
+        return;
+    }
 
     writeProject(storage, "GraphStorage", R"NS(
 using Native.Graph;
@@ -141,8 +128,12 @@ namespace Native.Graph.Storage
         public NodeId root;
     }
 }
-)NS", reference(ids, "GraphIds"));
-    if (!buildModule(tests, storage, "GraphStorage")) return;
+)NS",
+                 reference(ids, "GraphIds"));
+    if (!buildModule(tests, storage, "GraphStorage"))
+    {
+        return;
+    }
 
     writeProject(core, "GraphCore", R"NS(
 using Native.Store;
@@ -165,23 +156,33 @@ namespace Native.Graph
         }
     }
 }
-)NS", reference(store, "SpanStore") +
-        reference(ids, "GraphIds") +
-        reference(storage, "GraphStorage"));
-    if (!buildModule(tests, core, "GraphCore")) return;
+)NS",
+                 reference(store, "SpanStore") + reference(ids, "GraphIds") + reference(storage, "GraphStorage"));
+    if (!buildModule(tests, core, "GraphCore"))
+    {
+        return;
+    }
 
     LibraryMetadata metadata;
     LibraryMetadataCodec codec;
     std::string error;
     const bool read = codec.read(core / "GraphCore.nsmeta", metadata, error);
     tests.expect(read, "GraphCore NSMETA remains readable (" + error + ")");
-    if (!read) return;
-    const auto run = std::ranges::find_if(
-        metadata.members,
-        [](const LibraryMetadataMember& member) { return member.name == "Run"; });
+    if (!read)
+    {
+        return;
+    }
+    const auto run = std::ranges::find_if(metadata.members,
+                                          [](const LibraryMetadataMember& member)
+                                          {
+                                              return member.name == "Run";
+                                          });
     tests.expect(run != metadata.members.end() && !run->mangledName.empty(),
-        "producer publishes Bfs.Run with a physical identity");
-    if (run == metadata.members.end()) return;
+                 "producer publishes Bfs.Run with a physical identity");
+    if (run == metadata.members.end())
+    {
+        return;
+    }
 
     writeProject(ordering, "GraphOrdering", R"NS(
 namespace Native.Graph.Ordering
@@ -191,29 +192,25 @@ namespace Native.Graph.Ordering
         public static int Value() { return 42; }
     }
 }
-)NS", reference(store, "SpanStore") +
-        reference(ids, "GraphIds") +
-        reference(storage, "GraphStorage") +
-        reference(core, "GraphCore"));
+)NS",
+                 reference(store, "SpanStore") + reference(ids, "GraphIds") + reference(storage, "GraphStorage") +
+                     reference(core, "GraphCore"));
 
     error.clear();
-    const ExitCode consumerResult = emitLibrary(
-        ordering / "GraphOrdering.nsproj",
-        ordering / "GraphOrdering.lib",
-        error);
+    const ExitCode consumerResult =
+        emitLibrary(ordering / "GraphOrdering.nsproj", ordering / "GraphOrdering.lib", error);
     tests.expect(
         consumerResult == ExitCode::Success,
-        "consumer binds Bfs.Run across ReadOnlySpan<NodeId>, Span<NodeId>, repeated Span<int>, and callback (" +
-            error + "; published=" + run->signatureKey + ")");
+        "consumer binds Bfs.Run across ReadOnlySpan<NodeId>, Span<NodeId>, repeated Span<int>, and callback (" + error +
+            "; published=" + run->signatureKey + ")");
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
     const std::filesystem::path root =
-        std::filesystem::temp_directory_path() /
-        "nativesharp_stage48_2_cross_module_callable_identity";
+        std::filesystem::temp_directory_path() / "nativesharp_stage48_2_cross_module_callable_identity";
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
     std::filesystem::create_directories(root);

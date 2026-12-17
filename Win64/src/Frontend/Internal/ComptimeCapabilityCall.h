@@ -9,4 +9,4 @@ struct ComptimeCapabilityCall final
     std::string_view name;
     std::string_view kind;
 };
-}
+} // namespace nativesharp::frontend::internal

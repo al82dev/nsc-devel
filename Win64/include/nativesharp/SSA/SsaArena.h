@@ -18,7 +18,7 @@ namespace nativesharp::mir
 {
 class MirFunction;
 class MirModule;
-}
+} // namespace nativesharp::mir
 
 namespace nativesharp::ssa
 {
@@ -36,15 +36,13 @@ public:
     mir::MirArena& mirArena() noexcept;
 
     SsaModule* makeModule(const mir::MirModule* sourceModule, mir::MirModule* module);
-    SsaFunction* makeFunction(
-        const mir::MirFunction* sourceFunction,
-        mir::MirFunction* function,
-        const cfg::CfgFunction* cfgFunction,
-        const dominance::DominanceFunction* dominanceFunction);
+    SsaFunction* makeFunction(const mir::MirFunction* sourceFunction, mir::MirFunction* function,
+                              const cfg::CfgFunction* cfgFunction,
+                              const dominance::DominanceFunction* dominanceFunction);
 
 private:
     mir::MirArena mirArena_;
     std::vector<SsaModule*> modules_;
     std::vector<SsaFunction*> functions_;
 };
-}
+} // namespace nativesharp::ssa

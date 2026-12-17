@@ -3,7 +3,10 @@
 #include <memory>
 #include <span>
 
-namespace nativesharp::diagnostics { class DiagnosticEngine; }
+namespace nativesharp::diagnostics
+{
+class DiagnosticEngine;
+}
 
 namespace nativesharp::frontend
 {
@@ -16,8 +19,6 @@ class ProjectSyntaxUnit;
 class ProjectOpaqueResultModel final
 {
 public:
-    bool build(
-        std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
-        diagnostics::DiagnosticEngine& diagnostics);
+    bool build(std::span<const std::unique_ptr<ProjectSyntaxUnit>> units, diagnostics::DiagnosticEngine& diagnostics);
 };
-}
+} // namespace nativesharp::frontend

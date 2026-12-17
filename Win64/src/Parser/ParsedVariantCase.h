@@ -13,4 +13,4 @@ struct ParsedVariantCase final
     SourceRange range;
     ast::TypeSyntax* payloadType = nullptr;
 };
-}
+} // namespace nativesharp::parser

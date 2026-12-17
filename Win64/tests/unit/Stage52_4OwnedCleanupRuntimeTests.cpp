@@ -100,10 +100,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 // Extracts the LLVM IR text of one function whose mangled name contains `nameFragment` -- same
@@ -116,15 +115,22 @@ std::string extractFunctionBody(const std::string& llvm, std::string_view nameFr
     while (true)
     {
         const std::size_t defineAt = llvm.find("\ndefine ", searchFrom);
-        if (defineAt == std::string::npos) return {};
+        if (defineAt == std::string::npos)
+        {
+            return {};
+        }
         const std::size_t lineEnd = llvm.find('\n', defineAt + 1);
-        const std::string headerLine = llvm.substr(defineAt, lineEnd == std::string::npos ? std::string::npos : lineEnd - defineAt);
+        const std::string headerLine =
+            llvm.substr(defineAt, lineEnd == std::string::npos ? std::string::npos : lineEnd - defineAt);
         const std::size_t bodyEnd = llvm.find("\n}", defineAt);
         if (headerLine.find(nameFragment) != std::string::npos && bodyEnd != std::string::npos)
         {
             return llvm.substr(defineAt, bodyEnd + 2 - defineAt);
         }
-        if (bodyEnd == std::string::npos) return {};
+        if (bodyEnd == std::string::npos)
+        {
+            return {};
+        }
         searchFrom = bodyEnd + 2;
     }
 }
@@ -144,9 +150,18 @@ bool commandAvailable(std::string_view command)
 // wherever it can, and degrades to a structural-only check (never a hard failure) otherwise.
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
@@ -155,17 +170,15 @@ std::string wineCommand()
 // exactly like every other real-execution check in this Stage 52.x closure effort) via
 // `exitCode`, and whether Wine itself reported an unhandled native crash (a page fault / access
 // violation) via `crashed`. Returns false only if Wine could not be invoked at all.
-bool runUnderWine(
-    const std::string& wine,
-    const std::filesystem::path& exePath,
-    const std::filesystem::path& logPath,
-    int& exitCode,
-    bool& crashed)
+bool runUnderWine(const std::string& wine, const std::filesystem::path& exePath, const std::filesystem::path& logPath,
+                  int& exitCode, bool& crashed)
 {
-    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >" + logPath.string() + " 2>&1";
     const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -175,8 +188,7 @@ bool runUnderWine(
     std::ostringstream logText;
     logText << logStream.rdbuf();
     const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
+    crashed = log.find("page fault") != std::string::npos || log.find("Unhandled exception") != std::string::npos;
     return true;
 }
 
@@ -184,16 +196,12 @@ bool runUnderWine(
 // the actual `nsc` Driver (the exact code path `nsc --emit-project-oop-exe ... -o out.exe` runs
 // -- not a hand-rolled subset of it), and also returns the generated LLVM IR text for tests that
 // want to inspect specific instructions/absence-of-instructions.
-std::string emitExecutable(
-    TestContext& tests,
-    const std::filesystem::path& directory,
-    const std::filesystem::path& exePath,
-    std::string_view label)
+std::string emitExecutable(TestContext& tests, const std::filesystem::path& directory,
+                           const std::filesystem::path& exePath, std::string_view label)
 {
     const std::string projectText = (directory / (directory.filename().string() + ".nsproj")).string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
 
     Driver driver;
     std::ostringstream out;
@@ -215,7 +223,10 @@ std::string emitExecutable(
     }
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
-    if (module == nullptr) return {};
+    if (module == nullptr)
+    {
+        return {};
+    }
     return module->text();
 }
 
@@ -271,7 +282,10 @@ namespace OwnedIntNestedCall
     const auto exePath = root / "OwnedIntNestedCall.exe";
     const std::string llvm = emitExecutable(tests, directory, exePath, "owned int + nested call (Bug A)");
     tests.expect(!llvm.empty(), "owned int + nested call fixture reaches LLVM IR");
-    if (llvm.empty()) return;
+    if (llvm.empty())
+    {
+        return;
+    }
 
     // Checklist item 4: HIR/MIR/LLVM must not treat the int parameter as reference-like -- the
     // most direct, mechanical way to confirm that from the emitted IR text is that Consume()'s
@@ -283,9 +297,9 @@ namespace OwnedIntNestedCall
     const std::string consumeBody = extractFunctionBody(llvm, "Consume");
     tests.expect(!consumeBody.empty(), "Consume() function body found in the emitted LLVM IR");
     tests.expect(consumeBody.find("owned.param.destroy") == std::string::npos,
-        "Consume()'s IR contains no owned-parameter dynamic-destruction block for its int parameter");
+                 "Consume()'s IR contains no owned-parameter dynamic-destruction block for its int parameter");
     tests.expect(consumeBody.find("owned.param.descriptor") == std::string::npos,
-        "Consume()'s IR never loads a class descriptor for its int parameter");
+                 "Consume()'s IR never loads a class descriptor for its int parameter");
 
     // Checklist items 5/6: real COFF, and (per this repo's own "no basta con verificar
     // únicamente COFF/PE" lesson) real execution with the real expected exit code. Expected:
@@ -294,8 +308,9 @@ namespace OwnedIntNestedCall
     const std::string wine = wineCommand();
     if (wine.empty())
     {
-        tests.expect(true, "Wine not available in this environment -- real-execution check skipped, "
-            "structural checks above still ran (see WINE_CHECKLIST_STAGE52.md priority: real Windows first)");
+        tests.expect(true,
+                     "Wine not available in this environment -- real-execution check skipped, "
+                     "structural checks above still ran (see WINE_CHECKLIST_STAGE52.md priority: real Windows first)");
         return;
     }
     int exitCode = 0;
@@ -389,20 +404,17 @@ namespace OwnedRefStoredWithoutMove
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode result = driver.run(args, out, err);
-    tests.expect(
-        result != ExitCode::Success,
-        "owned reference parameter stored without move() is rejected at compile time");
+    tests.expect(result != ExitCode::Success,
+                 "owned reference parameter stored without move() is rejected at compile time");
 
     // Assert on the MESSAGE, not merely on failure. A rejection for some unrelated reason would
     // leave the actual hazard unguarded while this check kept passing -- which is the failure mode
     // that let the original bug live in seven library files.
     const std::string diagnostics = err.str() + out.str();
-    tests.expect(
-        diagnostics.find("cannot copy owned value 'value' by assignment") != std::string::npos,
-        "the diagnostic names the copied owner and the fix (got: " + diagnostics.substr(0, 240) + ")");
-    tests.expect(
-        diagnostics.find("use move(value)") != std::string::npos,
-        "the diagnostic points at move(value) as the correction");
+    tests.expect(diagnostics.find("cannot copy owned value 'value' by assignment") != std::string::npos,
+                 "the diagnostic names the copied owner and the fix (got: " + diagnostics.substr(0, 240) + ")");
+    tests.expect(diagnostics.find("use move(value)") != std::string::npos,
+                 "the diagnostic points at move(value) as the correction");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -460,19 +472,23 @@ namespace OwnedRefStoredWithMove
 )NS");
 
     const auto exePath = root / "OwnedRefStoredWithMove.exe";
-    const std::string llvm = emitExecutable(tests, directory, exePath, "owned reference param stored with move() (Bug B fix)");
+    const std::string llvm =
+        emitExecutable(tests, directory, exePath, "owned reference param stored with move() (Bug B fix)");
     tests.expect(!llvm.empty(), "owned-reference-with-move fixture compiles and reaches LLVM IR");
-    if (llvm.empty()) return;
+    if (llvm.empty())
+    {
+        return;
+    }
 
     tests.expect(llvm.find("store ptr null") != std::string::npos,
-        "move(value) into the array slot nulls the parameter's own storage, "
-        "so its end-of-scope cleanup correctly becomes a no-op");
+                 "move(value) into the array slot nulls the parameter's own storage, "
+                 "so its end-of-scope cleanup correctly becomes a no-op");
 
     const std::string wine = wineCommand();
     if (wine.empty())
     {
         tests.expect(true, "Wine not available in this environment -- real-execution check skipped, "
-            "structural checks above still ran");
+                           "structural checks above still ran");
         return;
     }
     int exitCode = 0;
@@ -482,7 +498,7 @@ namespace OwnedRefStoredWithMove
     tests.expect(!crashed, "owned reference parameter stored with move() does not crash under real execution");
     tests.expect(exitCode == 30, "owned reference parameter stored with move() returns the exact expected value (30)");
 }
-}
+} // namespace
 
 int main()
 {

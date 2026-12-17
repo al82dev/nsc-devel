@@ -38,4 +38,4 @@ struct CppImportedStaticField final
     double constantFloating = 0.0;
     bool constantBoolean = false;
 };
-}
+} // namespace nativesharp::frontend

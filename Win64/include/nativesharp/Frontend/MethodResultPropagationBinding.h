@@ -61,4 +61,4 @@ struct MethodResultPropagationBinding final
     std::size_t sourceSuccessFactoryMemberOrdinal = 0;
     std::optional<std::size_t> errorConversionMemberOrdinal;
 };
-}
+} // namespace nativesharp::frontend

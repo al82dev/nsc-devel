@@ -19,4 +19,4 @@ struct InteractionCase final
     bool changesOwnership = true;
     bool minimizesOnFailure = true;
 };
-}
+} // namespace nativesharp::language

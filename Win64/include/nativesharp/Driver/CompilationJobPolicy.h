@@ -29,6 +29,6 @@ private:
 };
 
 const CompilationJobPolicy* activeCompilationJobPolicy() noexcept;
-}
+} // namespace nativesharp::driver
 
 #include "nativesharp/Driver/CompilationJobPolicyScope.h"

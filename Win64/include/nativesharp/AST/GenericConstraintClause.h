@@ -43,8 +43,8 @@ struct GenericConstraintClause
     //     `List<T>`). The constraint model checks it on each closed type and keeps a failing member
     //     out of overload resolution, reporting the clause at the call that selects it.
     // ES: Congelamiento P1. Verdadero cuando la clausula esta en un metodo no generico (o en un
-    //     constructor) de un tipo generico y restringe un parametro de ese tipo (`public T[] ToArray() where T : copy` dentro
-    //     de `List<T>`). El modelo de constraints la comprueba en cada tipo cerrado y deja fuera de la
+    //     constructor) de un tipo generico y restringe un parametro de ese tipo (`public T[] ToArray() where T : copy`
+    //     dentro de `List<T>`). El modelo de constraints la comprueba en cada tipo cerrado y deja fuera de la
     //     resolucion de sobrecargas al miembro que falla, con el mensaje en la llamada que lo elige.
     bool enclosingTypeParameter = false;
     // `where T == U` and `where N == 4`. A const value uses the same deterministic TypeSyntax
@@ -69,4 +69,4 @@ struct GenericConstraintClause
     // ordinaria, y la validacion no necesita una segunda copia de la resolucion de nombres.
     const TypeSyntax* substitutedArgument = nullptr;
 };
-}
+} // namespace nativesharp::ast

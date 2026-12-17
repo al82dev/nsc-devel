@@ -19,4 +19,4 @@ enum class ProjectOopCodePartitionPolicy
     ///     MIR, asi que el numero de unidades siempre es min(solicitadas, candidatas).
     DeterministicIncremental
 };
-}
+} // namespace nativesharp::llvm_backend

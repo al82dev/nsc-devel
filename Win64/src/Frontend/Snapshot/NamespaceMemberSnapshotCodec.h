@@ -23,4 +23,4 @@ bool readNamespaceFunctionSnapshot(PrecompiledSnapshotReader& reader, NamespaceF
 // ES: Igual para un estado de namespace: los campos copiados de la declaración no se escriben.
 void writeNamespaceStateSnapshot(PrecompiledSnapshotWriter& writer, const NamespaceStateSymbol& state);
 bool readNamespaceStateSnapshot(PrecompiledSnapshotReader& reader, NamespaceStateSymbol& state);
-}
+} // namespace nativesharp::frontend

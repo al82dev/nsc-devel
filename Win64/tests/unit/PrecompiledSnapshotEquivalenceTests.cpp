@@ -28,7 +28,10 @@ using namespace nativesharp;
 
 void printReport(const std::vector<std::string>& report, std::string_view prefix)
 {
-    for (const std::string& line : report) std::cout << prefix << line << '\n';
+    for (const std::string& line : report)
+    {
+        std::cout << prefix << line << '\n';
+    }
 }
 
 // EN: Emits the fixture under the build folder and returns its consumer project.
@@ -43,7 +46,7 @@ std::optional<std::filesystem::path> prepareFixture(tests::TestContext& tests)
         std::filesystem::path(NSC_BINARY_DIR) / "precompiled_snapshot_equivalence", output);
     tests.expect(consumer.has_value(), "the fixture libraries emit: " + output);
     tests.expect(output.find("precompiled-snapshot-reference: written") != std::string::npos,
-        "the fixture libraries publish their snapshots: " + output);
+                 "the fixture libraries publish their snapshots: " + output);
     return consumer;
 }
 
@@ -52,17 +55,18 @@ std::optional<std::filesystem::path> prepareFixture(tests::TestContext& tests)
 void expectFixtureInstalls(tests::TestContext& tests, const std::vector<std::string>& report)
 {
     tests.expect(tests::snapshot::reportContains(report, "precompiled-snapshot: loaded=2 "),
-        "the consumer loads the snapshots of both fixture libraries");
-    for (const std::string_view empty : {"name-declarations=0", "members=0", "namespace-functions=0",
-             "namespace-states=0", "classes=0", "interfaces=0", "implementing-types=0", "dispatch-classes=0",
-             "destruction-classes=0", "layout-structs=0", "layout-classes=0"})
+                 "the consumer loads the snapshots of both fixture libraries");
+    for (const std::string_view empty :
+         {"name-declarations=0", "members=0", "namespace-functions=0", "namespace-states=0", "classes=0",
+          "interfaces=0", "implementing-types=0", "dispatch-classes=0", "destruction-classes=0", "layout-structs=0",
+          "layout-classes=0"})
     {
         tests.expect(!tests::snapshot::reportContains(report, std::string("install: ") + std::string(empty)) &&
-                !tests::snapshot::reportContains(report, " " + std::string(empty)),
-            "the consumer installs fixture entries (" + std::string(empty) + " not reported)");
+                         !tests::snapshot::reportContains(report, " " + std::string(empty)),
+                     "the consumer installs fixture entries (" + std::string(empty) + " not reported)");
     }
 }
-}
+} // namespace
 
 int main(int argc, char** argv)
 {
@@ -70,7 +74,10 @@ int main(int argc, char** argv)
     const bool fixture = argc < 2;
     const std::optional<std::filesystem::path> project =
         fixture ? prepareFixture(tests) : std::optional<std::filesystem::path>(argv[1]);
-    if (!project.has_value()) return tests.result();
+    if (!project.has_value())
+    {
+        return tests.result();
+    }
     std::vector<std::string> offReport;
     std::vector<std::string> onReport;
     std::string offError;
@@ -83,13 +90,20 @@ int main(int argc, char** argv)
     printReport(onReport, "[on] ");
     tests.expect(off.has_value(), "the consumer compiles with snapshots off: " + offError);
     tests.expect(on.has_value(), "the consumer compiles with snapshots on: " + onError);
-    if (!off.has_value() || !on.has_value()) return tests.result();
+    if (!off.has_value() || !on.has_value())
+    {
+        return tests.result();
+    }
     for (const auto& [model, dump] : *off)
     {
         const std::string& other = on->at(model);
-        tests.expect(dump == other, "model '" + model + "' is identical with snapshots on and off" +
-            (dump == other ? std::string{} : " (" + tests::snapshot::firstDifference(dump, other) + ")"));
+        tests.expect(dump == other,
+                     "model '" + model + "' is identical with snapshots on and off" +
+                         (dump == other ? std::string{} : " (" + tests::snapshot::firstDifference(dump, other) + ")"));
     }
-    if (fixture) expectFixtureInstalls(tests, onReport);
+    if (fixture)
+    {
+        expectFixtureInstalls(tests, onReport);
+    }
     return tests.result();
 }

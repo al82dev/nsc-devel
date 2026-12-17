@@ -17,4 +17,4 @@ struct SyntaxFreezeManifest final
     bool formatterRoundTripPassed = false;
     bool specificationSnippetsPassed = false;
 };
-}
+} // namespace nativesharp::language

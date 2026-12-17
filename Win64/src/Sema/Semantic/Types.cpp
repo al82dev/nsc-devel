@@ -25,7 +25,7 @@ using semantic_analyzer::isNegativeConstant;
 using semantic_analyzer::maskForWidth;
 using semantic_analyzer::signedFromBits;
 using semantic_analyzer::underlyingBinaryOperator;
-}
+} // namespace
 
 Type* SemanticAnalyzer::resolveType(ast::TypeSyntax* syntax)
 {
@@ -50,10 +50,8 @@ Type* SemanticAnalyzer::resolveType(ast::TypeSyntax* syntax)
 
         if (type->kind() == TypeKind::Void || !type->isComplete())
         {
-            report(
-                modifier.range,
-                diagnostics::DiagnosticId::InvalidArrayCount,
-                "fixed array element type must be complete and non-void in NativeSharp");
+            report(modifier.range, diagnostics::DiagnosticId::InvalidArrayCount,
+                   "fixed array element type must be complete and non-void in NativeSharp");
             type = types_.builtin(TypeKind::Error);
             continue;
         }
@@ -61,15 +59,11 @@ Type* SemanticAnalyzer::resolveType(ast::TypeSyntax* syntax)
         ExpressionInfo countInfo = analyzeExpression(modifier.arrayCount);
         const std::optional<std::int64_t> signedCount = constantAsSigned(countInfo);
         const std::optional<std::uint64_t> unsignedCountValue = constantAsUnsigned(countInfo);
-        if (!countInfo.isConstant || !isInteger(countInfo.type) ||
-            (signedCount.has_value() && *signedCount <= 0) ||
-            !unsignedCountValue.has_value() ||
-            *unsignedCountValue == 0)
+        if (!countInfo.isConstant || !isInteger(countInfo.type) || (signedCount.has_value() && *signedCount <= 0) ||
+            !unsignedCountValue.has_value() || *unsignedCountValue == 0)
         {
-            report(
-                modifier.range,
-                diagnostics::DiagnosticId::InvalidArrayCount,
-                "fixed array count must be a positive integer constant expression representable as nuint");
+            report(modifier.range, diagnostics::DiagnosticId::InvalidArrayCount,
+                   "fixed array count must be a positive integer constant expression representable as nuint");
             type = types_.builtin(TypeKind::Error);
             continue;
         }
@@ -78,10 +72,8 @@ Type* SemanticAnalyzer::resolveType(ast::TypeSyntax* syntax)
         const std::optional<target::TypeLayout> elementLayout = layoutOfType(type);
         if (!elementLayout.has_value() || !dataLayout_.layoutArray(*elementLayout, unsignedCount).has_value())
         {
-            report(
-                modifier.range,
-                diagnostics::DiagnosticId::InvalidArrayCount,
-                "fixed array size overflows the target object-size calculation");
+            report(modifier.range, diagnostics::DiagnosticId::InvalidArrayCount,
+                   "fixed array size overflows the target object-size calculation");
             type = types_.builtin(TypeKind::Error);
             continue;
         }
@@ -92,15 +84,15 @@ Type* SemanticAnalyzer::resolveType(ast::TypeSyntax* syntax)
     OwnershipKind ownership = OwnershipKind::None;
     switch (syntax->ownershipQualifier())
     {
-        case ast::OwnershipQualifierSyntaxKind::None:
-            ownership = OwnershipKind::None;
-            break;
-        case ast::OwnershipQualifierSyntaxKind::Owned:
-            ownership = OwnershipKind::Owned;
-            break;
-        case ast::OwnershipQualifierSyntaxKind::Borrowed:
-            ownership = OwnershipKind::Borrowed;
-            break;
+    case ast::OwnershipQualifierSyntaxKind::None:
+        ownership = OwnershipKind::None;
+        break;
+    case ast::OwnershipQualifierSyntaxKind::Owned:
+        ownership = OwnershipKind::Owned;
+        break;
+    case ast::OwnershipQualifierSyntaxKind::Borrowed:
+        ownership = OwnershipKind::Borrowed;
+        break;
     }
 
     return types_.qualified(type, ownership);
@@ -110,35 +102,47 @@ Type* SemanticAnalyzer::resolveBaseType(ast::TypeSyntax* syntax)
 {
     switch (syntax->baseTokenKind())
     {
-        case TokenKind::KwVoid: return types_.builtin(TypeKind::Void);
-        case TokenKind::KwBool: return types_.builtin(TypeKind::Bool);
-        case TokenKind::KwByte: return types_.builtin(TypeKind::Byte);
-        case TokenKind::KwChar: return types_.builtin(TypeKind::Char);
-        case TokenKind::KwShort: return types_.builtin(TypeKind::Short);
-        case TokenKind::KwUShort: return types_.builtin(TypeKind::UShort);
-        case TokenKind::KwInt: return types_.builtin(TypeKind::Int);
-        case TokenKind::KwUInt: return types_.builtin(TypeKind::UInt);
-        case TokenKind::KwLong: return types_.builtin(TypeKind::Long);
-        case TokenKind::KwULong: return types_.builtin(TypeKind::ULong);
-        case TokenKind::KwNInt: return types_.builtin(TypeKind::NInt);
-        case TokenKind::KwNUInt: return types_.builtin(TypeKind::NUInt);
-        case TokenKind::KwFloat: return types_.builtin(TypeKind::Float);
-        case TokenKind::KwDouble: return types_.builtin(TypeKind::Double);
-        case TokenKind::Identifier:
+    case TokenKind::KwVoid:
+        return types_.builtin(TypeKind::Void);
+    case TokenKind::KwBool:
+        return types_.builtin(TypeKind::Bool);
+    case TokenKind::KwByte:
+        return types_.builtin(TypeKind::Byte);
+    case TokenKind::KwChar:
+        return types_.builtin(TypeKind::Char);
+    case TokenKind::KwShort:
+        return types_.builtin(TypeKind::Short);
+    case TokenKind::KwUShort:
+        return types_.builtin(TypeKind::UShort);
+    case TokenKind::KwInt:
+        return types_.builtin(TypeKind::Int);
+    case TokenKind::KwUInt:
+        return types_.builtin(TypeKind::UInt);
+    case TokenKind::KwLong:
+        return types_.builtin(TypeKind::Long);
+    case TokenKind::KwULong:
+        return types_.builtin(TypeKind::ULong);
+    case TokenKind::KwNInt:
+        return types_.builtin(TypeKind::NInt);
+    case TokenKind::KwNUInt:
+        return types_.builtin(TypeKind::NUInt);
+    case TokenKind::KwFloat:
+        return types_.builtin(TypeKind::Float);
+    case TokenKind::KwDouble:
+        return types_.builtin(TypeKind::Double);
+    case TokenKind::Identifier:
+    {
+        Symbol* symbol = globalScope_->lookupLocal(syntax->baseName());
+        if (symbol == nullptr || (symbol->kind() != SymbolKind::Struct && symbol->kind() != SymbolKind::Enum))
         {
-            Symbol* symbol = globalScope_->lookupLocal(syntax->baseName());
-            if (symbol == nullptr || (symbol->kind() != SymbolKind::Struct && symbol->kind() != SymbolKind::Enum))
-            {
-                report(
-                    syntax->range(),
-                    diagnostics::DiagnosticId::UnknownTypeName,
-                    "unknown type name '" + syntax->baseName() + "'");
-                return types_.builtin(TypeKind::Error);
-            }
-            return symbol->type();
+            report(syntax->range(), diagnostics::DiagnosticId::UnknownTypeName,
+                   "unknown type name '" + syntax->baseName() + "'");
+            return types_.builtin(TypeKind::Error);
         }
-        default:
-            break;
+        return symbol->type();
+    }
+    default:
+        break;
     }
 
     report(syntax->range(), diagnostics::DiagnosticId::ExpectedType, "invalid type syntax");
@@ -174,18 +178,14 @@ bool SemanticAnalyzer::validateObjectType(Type* type, SourceRange range, bool al
     return true;
 }
 
-bool SemanticAnalyzer::validateExternCSignature(
-    ast::AstNode* functionNode,
-    Type* returnType,
-    std::span<Type* const> parameterTypes)
+bool SemanticAnalyzer::validateExternCSignature(ast::AstNode* functionNode, Type* returnType,
+                                                std::span<Type* const> parameterTypes)
 {
     bool valid = true;
     if (!isCAbiCompatibleDirectType(returnType, true))
     {
-        report(
-            functionNode->range(),
-            diagnostics::DiagnosticId::InvalidExternCSignature,
-            "extern C return type '" + returnType->displayName() + "' is not ABI-compatible in NativeSharp");
+        report(functionNode->range(), diagnostics::DiagnosticId::InvalidExternCSignature,
+               "extern C return type '" + returnType->displayName() + "' is not ABI-compatible in NativeSharp");
         valid = false;
     }
 
@@ -199,11 +199,9 @@ bool SemanticAnalyzer::validateExternCSignature(
             {
                 range = functionNode->children()[index]->range();
             }
-            report(
-                range,
-                diagnostics::DiagnosticId::InvalidExternCSignature,
-                "extern C parameter type '" + parameterType->displayName() +
-                    "' is not ABI-compatible in NativeSharp");
+            report(range, diagnostics::DiagnosticId::InvalidExternCSignature,
+                   "extern C parameter type '" + parameterType->displayName() +
+                       "' is not ABI-compatible in NativeSharp");
             valid = false;
         }
     }
@@ -227,26 +225,26 @@ bool SemanticAnalyzer::isCAbiCompatibleDirectType(Type* type, bool allowVoid) co
 
     switch (type->kind())
     {
-        case TypeKind::Bool:
-        case TypeKind::Byte:
-        case TypeKind::Char:
-        case TypeKind::Short:
-        case TypeKind::UShort:
-        case TypeKind::Int:
-        case TypeKind::UInt:
-        case TypeKind::Long:
-        case TypeKind::ULong:
-        case TypeKind::NInt:
-        case TypeKind::NUInt:
-        case TypeKind::Float:
-        case TypeKind::Double:
-        case TypeKind::Pointer:
-        case TypeKind::Enum:
-            return true;
-        case TypeKind::Struct:
-            return isCAbiCompatibleStruct(type);
-        default:
-            return false;
+    case TypeKind::Bool:
+    case TypeKind::Byte:
+    case TypeKind::Char:
+    case TypeKind::Short:
+    case TypeKind::UShort:
+    case TypeKind::Int:
+    case TypeKind::UInt:
+    case TypeKind::Long:
+    case TypeKind::ULong:
+    case TypeKind::NInt:
+    case TypeKind::NUInt:
+    case TypeKind::Float:
+    case TypeKind::Double:
+    case TypeKind::Pointer:
+    case TypeKind::Enum:
+        return true;
+    case TypeKind::Struct:
+        return isCAbiCompatibleStruct(type);
+    default:
+        return false;
     }
 }
 
@@ -335,15 +333,15 @@ bool SemanticAnalyzer::isInteger(Type* type) const noexcept
         return false;
     }
     return type->kind() == TypeKind::Byte || type->kind() == TypeKind::Char || type->kind() == TypeKind::Short ||
-        type->kind() == TypeKind::UShort || type->kind() == TypeKind::Int || type->kind() == TypeKind::UInt ||
-        type->kind() == TypeKind::Long || type->kind() == TypeKind::ULong || type->kind() == TypeKind::NInt ||
-        type->kind() == TypeKind::NUInt;
+           type->kind() == TypeKind::UShort || type->kind() == TypeKind::Int || type->kind() == TypeKind::UInt ||
+           type->kind() == TypeKind::Long || type->kind() == TypeKind::ULong || type->kind() == TypeKind::NInt ||
+           type->kind() == TypeKind::NUInt;
 }
 
 bool SemanticAnalyzer::isSignedInteger(Type* type) const noexcept
 {
     return type != nullptr && (type->kind() == TypeKind::Short || type->kind() == TypeKind::Int ||
-        type->kind() == TypeKind::Long || type->kind() == TypeKind::NInt);
+                               type->kind() == TypeKind::Long || type->kind() == TypeKind::NInt);
 }
 
 bool SemanticAnalyzer::isUnsignedInteger(Type* type) const noexcept
@@ -369,9 +367,7 @@ bool SemanticAnalyzer::isPointer(Type* type) const noexcept
 bool SemanticAnalyzer::isScalarIncrementType(Type* type) const noexcept
 {
     return isNumeric(type) ||
-        (isPointer(type) &&
-         type->elementType()->kind() != TypeKind::Void &&
-         type->elementType()->isComplete());
+           (isPointer(type) && type->elementType()->kind() != TypeKind::Void && type->elementType()->isComplete());
 }
 
 bool SemanticAnalyzer::isSized(Type* type) const noexcept
@@ -383,22 +379,22 @@ std::uint32_t SemanticAnalyzer::integerWidth(Type* type) const noexcept
 {
     switch (type->kind())
     {
-        case TypeKind::Byte:
-        case TypeKind::Char:
-            return 8;
-        case TypeKind::Short:
-        case TypeKind::UShort:
-            return 16;
-        case TypeKind::Int:
-        case TypeKind::UInt:
-            return 32;
-        case TypeKind::Long:
-        case TypeKind::ULong:
-        case TypeKind::NInt:
-        case TypeKind::NUInt:
-            return 64;
-        default:
-            return 0;
+    case TypeKind::Byte:
+    case TypeKind::Char:
+        return 8;
+    case TypeKind::Short:
+    case TypeKind::UShort:
+        return 16;
+    case TypeKind::Int:
+    case TypeKind::UInt:
+        return 32;
+    case TypeKind::Long:
+    case TypeKind::ULong:
+    case TypeKind::NInt:
+    case TypeKind::NUInt:
+        return 64;
+    default:
+        return 0;
     }
 }
 
@@ -426,13 +422,8 @@ Type* SemanticAnalyzer::commonIntegralType(Type* left, Type* right) const noexce
         return left;
     }
 
-    const std::array<TypeKind, 6> candidates = {
-        TypeKind::Int,
-        TypeKind::UInt,
-        TypeKind::Long,
-        TypeKind::ULong,
-        TypeKind::NInt,
-        TypeKind::NUInt};
+    const std::array<TypeKind, 6> candidates = {TypeKind::Int,   TypeKind::UInt, TypeKind::Long,
+                                                TypeKind::ULong, TypeKind::NInt, TypeKind::NUInt};
 
     for (TypeKind kind : candidates)
     {
@@ -456,24 +447,23 @@ Type* SemanticAnalyzer::commonNumericType(Type* left, Type* right) const noexcep
     {
         Type* destination = types_.builtin(TypeKind::Double);
         return canStandardImplicitConvert(left, destination) && canStandardImplicitConvert(right, destination)
-            ? destination
-            : nullptr;
+                   ? destination
+                   : nullptr;
     }
 
     if (left->kind() == TypeKind::Float || right->kind() == TypeKind::Float)
     {
         Type* destination = types_.builtin(TypeKind::Float);
         return canStandardImplicitConvert(left, destination) && canStandardImplicitConvert(right, destination)
-            ? destination
-            : nullptr;
+                   ? destination
+                   : nullptr;
     }
 
     return commonIntegralType(left, right);
 }
 
-ConversionKind SemanticAnalyzer::classifyImplicitConversion(
-    const ExpressionInfo& source,
-    Type* destination) const noexcept
+ConversionKind SemanticAnalyzer::classifyImplicitConversion(const ExpressionInfo& source,
+                                                            Type* destination) const noexcept
 {
     if (source.type == destination)
     {
@@ -543,96 +533,53 @@ ConversionKind SemanticAnalyzer::classifyExplicitConversion(Type* source, Type* 
     return ConversionKind::ExplicitNumeric;
 }
 
-void SemanticAnalyzer::recordImplicitConversion(
-    const ast::AstNode* owner,
-    const ast::AstNode* operand,
-    const ExpressionInfo& source,
-    Type* destination,
-    int operandIndex)
+void SemanticAnalyzer::recordImplicitConversion(const ast::AstNode* owner, const ast::AstNode* operand,
+                                                const ExpressionInfo& source, Type* destination, int operandIndex)
 {
-    if (owner == nullptr ||
-        operand == nullptr ||
-        source.type == nullptr ||
-        destination == nullptr ||
-        source.type == destination ||
-        source.type->kind() == TypeKind::Error || destination->kind() == TypeKind::Error)
+    if (owner == nullptr || operand == nullptr || source.type == nullptr || destination == nullptr ||
+        source.type == destination || source.type->kind() == TypeKind::Error || destination->kind() == TypeKind::Error)
     {
         return;
     }
 
-    model_.addConversion(
-        owner,
-        ConversionInfo{
-            classifyImplicitConversion(source, destination),
-            operandIndex >= 0 ? ConversionRole::Operand : ConversionRole::Contextual,
-            operand,
-            source.type,
-            destination,
-            operandIndex});
+    model_.addConversion(owner, ConversionInfo{classifyImplicitConversion(source, destination),
+                                               operandIndex >= 0 ? ConversionRole::Operand : ConversionRole::Contextual,
+                                               operand, source.type, destination, operandIndex});
 }
 
-void SemanticAnalyzer::recordIntegralPromotion(
-    const ast::AstNode* owner,
-    const ast::AstNode* operand,
-    Type* source,
-    Type* destination,
-    int operandIndex)
+void SemanticAnalyzer::recordIntegralPromotion(const ast::AstNode* owner, const ast::AstNode* operand, Type* source,
+                                               Type* destination, int operandIndex)
 {
     if (owner == nullptr || operand == nullptr || source == nullptr || destination == nullptr || source == destination)
     {
         return;
     }
 
-    model_.addConversion(
-        owner,
-        ConversionInfo{
-            ConversionKind::IntegralPromotion,
-            ConversionRole::Operand,
-            operand,
-            source,
-            destination,
-            operandIndex});
+    model_.addConversion(owner, ConversionInfo{ConversionKind::IntegralPromotion, ConversionRole::Operand, operand,
+                                               source, destination, operandIndex});
 }
 
-void SemanticAnalyzer::recordExplicitConversion(
-    const ast::AstNode* owner,
-    const ast::AstNode* operand,
-    Type* source,
-    Type* destination)
+void SemanticAnalyzer::recordExplicitConversion(const ast::AstNode* owner, const ast::AstNode* operand, Type* source,
+                                                Type* destination)
 {
     if (owner == nullptr || operand == nullptr || source == nullptr || destination == nullptr)
     {
         return;
     }
 
-    model_.addConversion(
-        owner,
-        ConversionInfo{
-            classifyExplicitConversion(source, destination),
-            ConversionRole::Contextual,
-            operand,
-            source,
-            destination,
-            0});
+    model_.addConversion(owner, ConversionInfo{classifyExplicitConversion(source, destination),
+                                               ConversionRole::Contextual, operand, source, destination, 0});
 }
 
-void SemanticAnalyzer::recordOperator(
-    const ast::AstNode* node,
-    lexer::TokenKind tokenKind,
-    Type* leftType,
-    Type* rightType,
-    Type* operationType,
-    Type* resultType,
-    bool unary)
+void SemanticAnalyzer::recordOperator(const ast::AstNode* node, lexer::TokenKind tokenKind, Type* leftType,
+                                      Type* rightType, Type* operationType, Type* resultType, bool unary)
 {
     if (node == nullptr)
     {
         return;
     }
 
-    model_.setOperator(
-        node,
-        ResolvedOperatorInfo{tokenKind, leftType, rightType, operationType, resultType, unary});
+    model_.setOperator(node, ResolvedOperatorInfo{tokenKind, leftType, rightType, operationType, resultType, unary});
 }
 
 bool SemanticAnalyzer::canImplicitlyConvert(const ExpressionInfo& source, Type* destination) const
@@ -642,9 +589,7 @@ bool SemanticAnalyzer::canImplicitlyConvert(const ExpressionInfo& source, Type* 
         return true;
     }
 
-    if (source.isConstant &&
-        isInteger(source.type) &&
-        isInteger(destination) &&
+    if (source.isConstant && isInteger(source.type) && isInteger(destination) &&
         constantFits(source.constantValue, destination))
     {
         return true;
@@ -678,38 +623,38 @@ bool SemanticAnalyzer::canStandardImplicitConvert(Type* source, Type* destinatio
 
     switch (source->kind())
     {
-        case TypeKind::Byte:
-        case TypeKind::Char:
-            return destination->kind() == TypeKind::Short || destination->kind() == TypeKind::UShort ||
-                destination->kind() == TypeKind::Int || destination->kind() == TypeKind::UInt ||
-                destination->kind() == TypeKind::Long || destination->kind() == TypeKind::ULong ||
-                destination->kind() == TypeKind::NInt || destination->kind() == TypeKind::NUInt ||
-                destination->kind() == TypeKind::Float || destination->kind() == TypeKind::Double;
-        case TypeKind::Short:
-            return destination->kind() == TypeKind::Int || destination->kind() == TypeKind::Long ||
-                destination->kind() == TypeKind::NInt || destination->kind() == TypeKind::Float ||
-                destination->kind() == TypeKind::Double;
-        case TypeKind::UShort:
-            return destination->kind() == TypeKind::Int || destination->kind() == TypeKind::UInt ||
-                destination->kind() == TypeKind::Long || destination->kind() == TypeKind::ULong ||
-                destination->kind() == TypeKind::NInt || destination->kind() == TypeKind::NUInt ||
-                destination->kind() == TypeKind::Float || destination->kind() == TypeKind::Double;
-        case TypeKind::Int:
-            return destination->kind() == TypeKind::Long || destination->kind() == TypeKind::NInt ||
-                destination->kind() == TypeKind::Float || destination->kind() == TypeKind::Double;
-        case TypeKind::UInt:
-            return destination->kind() == TypeKind::Long || destination->kind() == TypeKind::ULong ||
-                destination->kind() == TypeKind::NUInt || destination->kind() == TypeKind::Float ||
-                destination->kind() == TypeKind::Double;
-        case TypeKind::Long:
-        case TypeKind::ULong:
-        case TypeKind::NInt:
-        case TypeKind::NUInt:
-            return destination->kind() == TypeKind::Float || destination->kind() == TypeKind::Double;
-        case TypeKind::Float:
-            return destination->kind() == TypeKind::Double;
-        default:
-            return false;
+    case TypeKind::Byte:
+    case TypeKind::Char:
+        return destination->kind() == TypeKind::Short || destination->kind() == TypeKind::UShort ||
+               destination->kind() == TypeKind::Int || destination->kind() == TypeKind::UInt ||
+               destination->kind() == TypeKind::Long || destination->kind() == TypeKind::ULong ||
+               destination->kind() == TypeKind::NInt || destination->kind() == TypeKind::NUInt ||
+               destination->kind() == TypeKind::Float || destination->kind() == TypeKind::Double;
+    case TypeKind::Short:
+        return destination->kind() == TypeKind::Int || destination->kind() == TypeKind::Long ||
+               destination->kind() == TypeKind::NInt || destination->kind() == TypeKind::Float ||
+               destination->kind() == TypeKind::Double;
+    case TypeKind::UShort:
+        return destination->kind() == TypeKind::Int || destination->kind() == TypeKind::UInt ||
+               destination->kind() == TypeKind::Long || destination->kind() == TypeKind::ULong ||
+               destination->kind() == TypeKind::NInt || destination->kind() == TypeKind::NUInt ||
+               destination->kind() == TypeKind::Float || destination->kind() == TypeKind::Double;
+    case TypeKind::Int:
+        return destination->kind() == TypeKind::Long || destination->kind() == TypeKind::NInt ||
+               destination->kind() == TypeKind::Float || destination->kind() == TypeKind::Double;
+    case TypeKind::UInt:
+        return destination->kind() == TypeKind::Long || destination->kind() == TypeKind::ULong ||
+               destination->kind() == TypeKind::NUInt || destination->kind() == TypeKind::Float ||
+               destination->kind() == TypeKind::Double;
+    case TypeKind::Long:
+    case TypeKind::ULong:
+    case TypeKind::NInt:
+    case TypeKind::NUInt:
+        return destination->kind() == TypeKind::Float || destination->kind() == TypeKind::Double;
+    case TypeKind::Float:
+        return destination->kind() == TypeKind::Double;
+    default:
+        return false;
     }
 }
 
@@ -765,7 +710,10 @@ bool SemanticAnalyzer::constantFits(const ConstantValue& value, Type* destinatio
         const std::int64_t source = value.signedInteger();
         if (isSignedInteger(destination))
         {
-            if (width == 64) return true;
+            if (width == 64)
+            {
+                return true;
+            }
             const std::int64_t minimum = -(std::int64_t{1} << (width - 1));
             const std::int64_t maximum = (std::int64_t{1} << (width - 1)) - 1;
             return source >= minimum && source <= maximum;
@@ -785,19 +733,15 @@ bool SemanticAnalyzer::constantFits(const ConstantValue& value, Type* destinatio
         {
             return source <= maskForWidth(width);
         }
-        const std::uint64_t maximum = width == 64
-            ? static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())
-            : (std::uint64_t{1} << (width - 1)) - 1;
+        const std::uint64_t maximum = width == 64 ? static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())
+                                                  : (std::uint64_t{1} << (width - 1)) - 1;
         return source <= maximum;
     }
 
     return false;
 }
 
-ConstantValue SemanticAnalyzer::convertConstant(
-    const ConstantValue& value,
-    Type* source,
-    Type* destination) const
+ConstantValue SemanticAnalyzer::convertConstant(const ConstantValue& value, Type* source, Type* destination) const
 {
     if (destination->kind() == TypeKind::Enum)
     {
@@ -824,28 +768,24 @@ ConstantValue SemanticAnalyzer::convertConstant(
         }
         bits &= maskForWidth(integerWidth(destination));
         return isSignedInteger(destination)
-            ? ConstantValue::signedInteger(signedFromBits(bits, integerWidth(destination)))
-            : ConstantValue::unsignedInteger(bits);
+                   ? ConstantValue::signedInteger(signedFromBits(bits, integerWidth(destination)))
+                   : ConstantValue::unsignedInteger(bits);
     }
 
     if (isInteger(source) && isFloating(destination))
     {
         const double number = value.kind() == ConstantKind::SignedInteger
-            ? static_cast<double>(value.signedInteger())
-            : static_cast<double>(value.unsignedInteger());
+                                  ? static_cast<double>(value.signedInteger())
+                                  : static_cast<double>(value.unsignedInteger());
         return ConstantValue::floating(
-            destination->kind() == TypeKind::Float
-                ? static_cast<double>(static_cast<float>(number))
-                : number);
+            destination->kind() == TypeKind::Float ? static_cast<double>(static_cast<float>(number)) : number);
     }
 
     if (isFloating(source) && isFloating(destination))
     {
         const double number = value.floating();
         return ConstantValue::floating(
-            destination->kind() == TypeKind::Float
-                ? static_cast<double>(static_cast<float>(number))
-                : number);
+            destination->kind() == TypeKind::Float ? static_cast<double>(static_cast<float>(number)) : number);
     }
 
     if (isFloating(source) && isInteger(destination))
@@ -875,49 +815,79 @@ std::optional<target::TypeLayout> SemanticAnalyzer::layoutOfType(Type* type) con
     using target::BuiltinLayoutKind;
     switch (type->kind())
     {
-        case TypeKind::Bool: return dataLayout_.layoutOf(BuiltinLayoutKind::Bool);
-        case TypeKind::Byte: return dataLayout_.layoutOf(BuiltinLayoutKind::Byte);
-        case TypeKind::Char: return dataLayout_.layoutOf(BuiltinLayoutKind::Char);
-        case TypeKind::Short: return dataLayout_.layoutOf(BuiltinLayoutKind::Short);
-        case TypeKind::UShort: return dataLayout_.layoutOf(BuiltinLayoutKind::UShort);
-        case TypeKind::Int: return dataLayout_.layoutOf(BuiltinLayoutKind::Int);
-        case TypeKind::UInt: return dataLayout_.layoutOf(BuiltinLayoutKind::UInt);
-        case TypeKind::Long: return dataLayout_.layoutOf(BuiltinLayoutKind::Long);
-        case TypeKind::ULong: return dataLayout_.layoutOf(BuiltinLayoutKind::ULong);
-        case TypeKind::NInt: return dataLayout_.layoutOf(BuiltinLayoutKind::NInt);
-        case TypeKind::NUInt: return dataLayout_.layoutOf(BuiltinLayoutKind::NUInt);
-        case TypeKind::Float: return dataLayout_.layoutOf(BuiltinLayoutKind::Float);
-        case TypeKind::Double: return dataLayout_.layoutOf(BuiltinLayoutKind::Double);
-        case TypeKind::Pointer: return dataLayout_.layoutOf(BuiltinLayoutKind::Pointer);
-        case TypeKind::Enum: return dataLayout_.layoutOf(BuiltinLayoutKind::Enum);
-        case TypeKind::StringLiteral:
-            return target::TypeLayout{type->count(), 1};
-        case TypeKind::Array:
+    case TypeKind::Bool:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::Bool);
+    case TypeKind::Byte:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::Byte);
+    case TypeKind::Char:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::Char);
+    case TypeKind::Short:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::Short);
+    case TypeKind::UShort:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::UShort);
+    case TypeKind::Int:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::Int);
+    case TypeKind::UInt:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::UInt);
+    case TypeKind::Long:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::Long);
+    case TypeKind::ULong:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::ULong);
+    case TypeKind::NInt:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::NInt);
+    case TypeKind::NUInt:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::NUInt);
+    case TypeKind::Float:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::Float);
+    case TypeKind::Double:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::Double);
+    case TypeKind::Pointer:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::Pointer);
+    case TypeKind::Enum:
+        return dataLayout_.layoutOf(BuiltinLayoutKind::Enum);
+    case TypeKind::StringLiteral:
+        return target::TypeLayout{type->count(), 1};
+    case TypeKind::Array:
+    {
+        const std::optional<target::TypeLayout> element = layoutOfType(type->elementType());
+        if (!element.has_value())
         {
-            const std::optional<target::TypeLayout> element = layoutOfType(type->elementType());
-            if (!element.has_value()) return std::nullopt;
-            const auto layout = dataLayout_.layoutArray(*element, type->count());
-            if (!layout.has_value()) return std::nullopt;
-            return target::TypeLayout{layout->size, layout->alignment};
-        }
-        case TypeKind::Struct:
-        {
-            const auto iterator = structFieldTypes_.find(type);
-            if (iterator == structFieldTypes_.end()) return std::nullopt;
-            std::vector<target::TypeLayout> fields;
-            fields.reserve(iterator->second.size());
-            for (Type* fieldType : iterator->second)
-            {
-                const std::optional<target::TypeLayout> field = layoutOfType(fieldType);
-                if (!field.has_value()) return std::nullopt;
-                fields.push_back(*field);
-            }
-            const auto layout = dataLayout_.layoutStruct(fields);
-            if (!layout.has_value()) return std::nullopt;
-            return target::TypeLayout{layout->size, layout->alignment};
-        }
-        default:
             return std::nullopt;
+        }
+        const auto layout = dataLayout_.layoutArray(*element, type->count());
+        if (!layout.has_value())
+        {
+            return std::nullopt;
+        }
+        return target::TypeLayout{layout->size, layout->alignment};
+    }
+    case TypeKind::Struct:
+    {
+        const auto iterator = structFieldTypes_.find(type);
+        if (iterator == structFieldTypes_.end())
+        {
+            return std::nullopt;
+        }
+        std::vector<target::TypeLayout> fields;
+        fields.reserve(iterator->second.size());
+        for (Type* fieldType : iterator->second)
+        {
+            const std::optional<target::TypeLayout> field = layoutOfType(fieldType);
+            if (!field.has_value())
+            {
+                return std::nullopt;
+            }
+            fields.push_back(*field);
+        }
+        const auto layout = dataLayout_.layoutStruct(fields);
+        if (!layout.has_value())
+        {
+            return std::nullopt;
+        }
+        return target::TypeLayout{layout->size, layout->alignment};
+    }
+    default:
+        return std::nullopt;
     }
 }
 
@@ -985,5 +955,4 @@ ExpressionInfo SemanticAnalyzer::record(ast::AstNode* node, ExpressionInfo info)
     return info;
 }
 
-
-}
+} // namespace nativesharp::sema

@@ -45,4 +45,4 @@ enum class MethodCallResolutionKind
     NoViableCandidate,
     Ambiguous
 };
-}
+} // namespace nativesharp::frontend

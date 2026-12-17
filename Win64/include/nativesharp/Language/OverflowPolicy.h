@@ -2,5 +2,11 @@
 
 namespace nativesharp::language
 {
-enum class OverflowPolicy { Checked, Wrapping, Saturating, Unchecked };
-}
+enum class OverflowPolicy
+{
+    Checked,
+    Wrapping,
+    Saturating,
+    Unchecked
+};
+} // namespace nativesharp::language

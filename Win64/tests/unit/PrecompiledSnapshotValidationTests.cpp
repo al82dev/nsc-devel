@@ -22,11 +22,8 @@ namespace
 {
 using namespace nativesharp;
 
-const ast::AstNode* parse(
-    const char* text,
-    source::SourceManager& sources,
-    ast::AstArena& arena,
-    std::vector<lexer::Token>& tokens)
+const ast::AstNode* parse(const char* text, source::SourceManager& sources, ast::AstArena& arena,
+                          std::vector<lexer::Token>& tokens)
 {
     diagnostics::DiagnosticEngine diagnostics;
     const FileId id = sources.addBuffer("Sample.ns", text);
@@ -35,7 +32,7 @@ const ast::AstNode* parse(
     parser::Parser parser(tokens, arena, diagnostics);
     return parser.parseCompilationUnit();
 }
-}
+} // namespace
 
 int main()
 {
@@ -44,11 +41,9 @@ int main()
     ast::AstArena arena;
     std::vector<lexer::Token> tokens;
     std::vector<lexer::Token> otherTokens;
-    const ast::AstNode* root = parse(
-        "namespace Sample { public class A { public int X; } }", sources, arena, tokens);
-    const ast::AstNode* otherRoot = parse(
-        "namespace Sample { public class A { public int X; public int Y; } }", sources, arena,
-        otherTokens);
+    const ast::AstNode* root = parse("namespace Sample { public class A { public int X; } }", sources, arena, tokens);
+    const ast::AstNode* otherRoot =
+        parse("namespace Sample { public class A { public int X; public int Y; } }", sources, arena, otherTokens);
     frontend::PrecompiledSyntaxNodeIndex index;
     index.build(root);
     frontend::PrecompiledSyntaxNodeIndex otherIndex;
@@ -59,24 +54,26 @@ int main()
     snapshot.nodeCount = index.nodes().size();
     snapshot.typeCount = index.types().size();
     snapshot.nodeKindDigest = index.kindDigest();
-    const std::vector<compilation::PrecompiledSnapshotDependency> loaded = {
-        {"NativeSharp.Core", std::string(64, 'a')}, {"Other", std::string(64, 'f')}};
+    const std::vector<compilation::PrecompiledSnapshotDependency> loaded = {{"NativeSharp.Core", std::string(64, 'a')},
+                                                                            {"Other", std::string(64, 'f')}};
     std::string reason;
     tests.expect(frontend::validatePrecompiledSnapshot(snapshot, loaded, index, reason) && reason.empty(),
-        "a matching snapshot is accepted");
+                 "a matching snapshot is accepted");
 
     const std::vector<compilation::PrecompiledSnapshotDependency> changed = {
         {"NativeSharp.Core", std::string(64, 'b')}};
     tests.expect(!frontend::validatePrecompiledSnapshot(snapshot, changed, index, reason) &&
-        reason == "dependency-digest:NativeSharp.Core", "another dependency NSMETA is rejected");
+                     reason == "dependency-digest:NativeSharp.Core",
+                 "another dependency NSMETA is rejected");
     tests.expect(!frontend::validatePrecompiledSnapshot(snapshot, {}, index, reason) &&
-        reason == "dependency-not-loaded:NativeSharp.Core", "a missing dependency is rejected");
-    tests.expect(!frontend::validatePrecompiledSnapshot(snapshot, loaded, otherIndex, reason) &&
-        reason == "node-count", "another tree shape is rejected by its counts");
+                     reason == "dependency-not-loaded:NativeSharp.Core",
+                 "a missing dependency is rejected");
+    tests.expect(!frontend::validatePrecompiledSnapshot(snapshot, loaded, otherIndex, reason) && reason == "node-count",
+                 "another tree shape is rejected by its counts");
 
     compilation::PrecompiledSemanticSnapshot wrongKinds = snapshot;
     wrongKinds.nodeKindDigest = std::string(64, '0');
-    tests.expect(!frontend::validatePrecompiledSnapshot(wrongKinds, loaded, index, reason) &&
-        reason == "node-kinds", "another kind digest is rejected");
+    tests.expect(!frontend::validatePrecompiledSnapshot(wrongKinds, loaded, index, reason) && reason == "node-kinds",
+                 "another kind digest is rejected");
     return tests.result();
 }

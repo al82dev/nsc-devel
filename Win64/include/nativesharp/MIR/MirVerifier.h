@@ -31,9 +31,7 @@ private:
     bool verifyUndefInstruction(const MirInstruction* instruction, const MirFunction* function);
     bool verifyPhiInstruction(const MirInstruction* instruction, const MirFunction* function);
     bool verifyParameterInstruction(const MirInstruction* instruction, const MirFunction* function);
-    bool verifySimpleStorageInstruction(
-        const MirInstruction* instruction,
-        const MirFunction* function);
+    bool verifySimpleStorageInstruction(const MirInstruction* instruction, const MirFunction* function);
     bool verifyMemoryInstruction(const MirInstruction* instruction);
     bool verifyUnaryInstruction(const MirInstruction* instruction);
     bool verifyArithmeticInstruction(const MirInstruction* instruction);
@@ -42,9 +40,7 @@ private:
     bool verifyCallInstruction(const MirInstruction* instruction);
     bool verifyAggregateInstruction(const MirInstruction* instruction);
     bool verifyAllocationInstruction(const MirInstruction* instruction);
-    bool verifyTerminatorInstruction(
-        const MirInstruction* instruction,
-        const MirFunction* function);
+    bool verifyTerminatorInstruction(const MirInstruction* instruction, const MirFunction* function);
     bool verifyStorageSymbol(const sema::Symbol* symbol, const MirFunction* function) const noexcept;
     bool verifyTarget(const MirBlock* target, const MirFunction* function);
     bool verifyValue(const MirValue* value) const noexcept;
@@ -55,4 +51,4 @@ private:
     std::unordered_set<const MirValue*> knownValues_;
     std::string error_;
 };
-}
+} // namespace nativesharp::mir

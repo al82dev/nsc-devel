@@ -16,9 +16,7 @@ namespace nativesharp::parser
 class KnownGenericTypeScope final
 {
 public:
-    KnownGenericTypeScope(
-        KnownTypeNameSet& knownTypeNames,
-        const ast::AstNode* declaration);
+    KnownGenericTypeScope(KnownTypeNameSet& knownTypeNames, const ast::AstNode* declaration);
 
     ~KnownGenericTypeScope();
 
@@ -29,4 +27,4 @@ private:
     KnownTypeNameSet& knownTypeNames_;
     std::vector<std::string> inserted_;
 };
-}
+} // namespace nativesharp::parser

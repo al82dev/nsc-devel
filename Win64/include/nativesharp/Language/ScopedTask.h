@@ -11,4 +11,4 @@ struct ScopedTask final
     bool borrowOutlivesScope = false;
     bool joinedBeforeScopeExit = true;
 };
-}
+} // namespace nativesharp::language

@@ -45,4 +45,4 @@ enum class MethodEventOperationKind
     Remove,
     Invoke
 };
-}
+} // namespace nativesharp::frontend

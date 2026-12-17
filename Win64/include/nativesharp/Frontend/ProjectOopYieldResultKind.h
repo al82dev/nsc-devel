@@ -10,4 +10,4 @@ enum class ProjectOopYieldResultKind
     TrivialScalar,
     BorrowedReference
 };
-}
+} // namespace nativesharp::frontend

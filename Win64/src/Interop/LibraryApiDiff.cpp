@@ -23,8 +23,7 @@ constexpr std::uint8_t kProtectedAccessibility = 1U;
 constexpr std::uint8_t kPublicAccessibility = 3U;
 constexpr std::uint16_t kPartialTypeFlag = 1U << 0U;
 constexpr std::uint32_t kSemanticOnlyMemberFlags =
-    kMetadataMemberInliningMask | kMetadataMemberNoHeap |
-    kMetadataMemberDynamicTrait;
+    kMetadataMemberInliningMask | kMetadataMemberNoHeap | kMetadataMemberDynamicTrait;
 
 void field(std::string& output, std::string_view value)
 {
@@ -34,19 +33,23 @@ void field(std::string& output, std::string_view value)
     output.push_back(';');
 }
 
-template <typename Integer>
-void number(std::string& output, Integer value)
+template <typename Integer> void number(std::string& output, Integer value)
 {
     field(output, std::to_string(static_cast<std::uint64_t>(value)));
 }
 
-template <typename Values>
-void strings(std::string& output, const Values& values, bool sortValues)
+template <typename Values> void strings(std::string& output, const Values& values, bool sortValues)
 {
     std::vector<std::string> ordered(values.begin(), values.end());
-    if (sortValues) std::ranges::sort(ordered);
+    if (sortValues)
+    {
+        std::ranges::sort(ordered);
+    }
     number(output, ordered.size());
-    for (const std::string& value : ordered) field(output, value);
+    for (const std::string& value : ordered)
+    {
+        field(output, value);
+    }
 }
 
 void parameterSourceContract(std::string& output, const LibraryMetadataParameter& parameter)
@@ -68,8 +71,7 @@ void parameterSourceContract(std::string& output, const LibraryMetadataParameter
     number(output, parameter.pointeeQualifiers);
 }
 
-template <typename Callable>
-void lifetimeSourceContract(std::string& output, const Callable& callable)
+template <typename Callable> void lifetimeSourceContract(std::string& output, const Callable& callable)
 {
     field(output, callable.returnLifetimeName);
     strings(output, callable.lifetimeParameters, false);
@@ -81,12 +83,13 @@ void lifetimeSourceContract(std::string& output, const Callable& callable)
     }
 }
 
-template <typename Callable>
-void escapeSourceContract(std::string& output, const Callable& callable)
+template <typename Callable> void escapeSourceContract(std::string& output, const Callable& callable)
 {
     number(output, callable.parameterEscapeSummary.size());
     for (const LibraryMetadataEscapeClass item : callable.parameterEscapeSummary)
+    {
         number(output, item);
+    }
 }
 
 void parameterAbiContract(std::string& output, const LibraryMetadataParameter& parameter)
@@ -110,18 +113,27 @@ std::string canonicalGenericSource(std::string_view source)
     while (cursor < source.size())
     {
         const unsigned char value = static_cast<unsigned char>(source[cursor]);
-        if (std::isspace(value)) { ++cursor; continue; }
+        if (std::isspace(value))
+        {
+            ++cursor;
+            continue;
+        }
         if (source[cursor] == '/' && cursor + 1 < source.size() && source[cursor + 1] == '/')
         {
             cursor += 2;
-            while (cursor < source.size() && source[cursor] != '\n' && source[cursor] != '\r') ++cursor;
+            while (cursor < source.size() && source[cursor] != '\n' && source[cursor] != '\r')
+            {
+                ++cursor;
+            }
             continue;
         }
         if (source[cursor] == '/' && cursor + 1 < source.size() && source[cursor + 1] == '*')
         {
             cursor += 2;
-            while (cursor + 1 < source.size() &&
-                   !(source[cursor] == '*' && source[cursor + 1] == '/')) ++cursor;
+            while (cursor + 1 < source.size() && !(source[cursor] == '*' && source[cursor + 1] == '/'))
+            {
+                ++cursor;
+            }
             cursor = std::min(source.size(), cursor + 2);
             continue;
         }
@@ -133,9 +145,20 @@ std::string canonicalGenericSource(std::string_view source)
             while (cursor < source.size())
             {
                 const char current = source[cursor++];
-                if (escaped) { escaped = false; continue; }
-                if (current == '\\') { escaped = true; continue; }
-                if (current == quote) break;
+                if (escaped)
+                {
+                    escaped = false;
+                    continue;
+                }
+                if (current == '\\')
+                {
+                    escaped = true;
+                    continue;
+                }
+                if (current == quote)
+                {
+                    break;
+                }
             }
         }
         else if (std::isalnum(value) || source[cursor] == '_')
@@ -144,15 +167,21 @@ std::string canonicalGenericSource(std::string_view source)
             while (cursor < source.size())
             {
                 const unsigned char next = static_cast<unsigned char>(source[cursor]);
-                if (!std::isalnum(next) && source[cursor] != '_') break;
+                if (!std::isalnum(next) && source[cursor] != '_')
+                {
+                    break;
+                }
                 ++cursor;
             }
         }
         else
         {
             ++cursor;
-            while (cursor < source.size() && std::string_view("=<>!&|+-*/%?:.").find(source[cursor]) !=
-                    std::string_view::npos) ++cursor;
+            while (cursor < source.size() &&
+                   std::string_view("=<>!&|+-*/%?:.").find(source[cursor]) != std::string_view::npos)
+            {
+                ++cursor;
+            }
         }
         field(result, source.substr(begin, cursor - begin));
     }
@@ -163,8 +192,7 @@ void appendSourceTypes(const LibraryMetadata& metadata, Surface& result)
 {
     for (const LibraryMetadataType& type : metadata.types)
     {
-        if (type.accessibility != kPublicAccessibility &&
-            type.accessibility != kProtectedAccessibility)
+        if (type.accessibility != kPublicAccessibility && type.accessibility != kProtectedAccessibility)
         {
             continue;
         }
@@ -182,7 +210,9 @@ void appendSourceTypes(const LibraryMetadata& metadata, Surface& result)
         number(contract, type.delegateReturnDynamicTrait);
         number(contract, type.delegateParameterDynamicTraits.size());
         for (const std::uint8_t dynamicTrait : type.delegateParameterDynamicTraits)
+        {
             number(contract, dynamicTrait);
+        }
         number(contract, type.delegateReturnPointeeQualifiers);
         // EN: The payload writes pointee qualifiers only when some value of the library is non-zero, so a
         //     delegate reads back either an empty list or one zero per parameter for the same declaration.
@@ -194,9 +224,11 @@ void appendSourceTypes(const LibraryMetadata& metadata, Surface& result)
         //     PublicSurfaceBuilder; un cambio real de calificador sigue cambiando el contrato.
         number(contract, type.delegateParameterTypeKeys.size());
         for (std::size_t index = 0; index < type.delegateParameterTypeKeys.size(); ++index)
+        {
             number(contract, index < type.delegateParameterPointeeQualifiers.size()
                                  ? type.delegateParameterPointeeQualifiers[index]
                                  : std::uint8_t{0});
+        }
         strings(contract, type.lifetimeParameters, false);
         number(contract, type.lifetimeOutlivesConstraints.size());
         for (const auto& [longer, shorter] : type.lifetimeOutlivesConstraints)
@@ -208,7 +240,9 @@ void appendSourceTypes(const LibraryMetadata& metadata, Surface& result)
         field(contract, type.delegateReturnLifetimeName);
         number(contract, type.delegateParameterPassKinds.size());
         for (const LibraryMetadataParameterPassKind pass : type.delegateParameterPassKinds)
+        {
             number(contract, pass);
+        }
         strings(contract, type.delegateParameterLifetimeNames, false);
         field(contract, type.dropGlueEntryName);
         number(contract, type.fields.size());
@@ -243,8 +277,7 @@ void appendSourceMembers(const LibraryMetadata& metadata, Surface& result)
 {
     for (const LibraryMetadataMember& member : metadata.members)
     {
-        if (member.accessibility != kPublicAccessibility &&
-            member.accessibility != kProtectedAccessibility)
+        if (member.accessibility != kPublicAccessibility && member.accessibility != kProtectedAccessibility)
         {
             continue;
         }
@@ -262,14 +295,15 @@ void appendSourceMembers(const LibraryMetadata& metadata, Surface& result)
         field(contract, member.constantText);
         number(contract, member.parameters.size());
         for (const LibraryMetadataParameter& parameter : member.parameters)
+        {
             parameterSourceContract(contract, parameter);
+        }
         lifetimeSourceContract(contract, member);
         escapeSourceContract(contract, member);
         number(contract, member.ffiUnwindPolicy);
-        result.emplace(
-            "member:" + member.declaringTypeKey + ":" +
-                std::to_string(member.kind) + ":" + member.signatureKey,
-            std::move(contract));
+        result.emplace("member:" + member.declaringTypeKey + ":" + std::to_string(member.kind) + ":" +
+                           member.signatureKey,
+                       std::move(contract));
     }
 }
 
@@ -286,12 +320,13 @@ void appendSourceNamespaceFunctions(const LibraryMetadata& metadata, Surface& re
         number(contract, function.declaredOwnership);
         number(contract, function.parameters.size());
         for (const LibraryMetadataParameter& parameter : function.parameters)
+        {
             parameterSourceContract(contract, parameter);
+        }
         lifetimeSourceContract(contract, function);
         escapeSourceContract(contract, function);
-        result.emplace(
-            "namespace-function:" + function.namespaceName + ":" + function.signatureKey,
-            std::move(contract));
+        result.emplace("namespace-function:" + function.namespaceName + ":" + function.signatureKey,
+                       std::move(contract));
     }
 }
 
@@ -306,9 +341,7 @@ void appendSourceNamespaceStates(const LibraryMetadata& metadata, Surface& resul
         number(contract, state.initializerKind);
         number(contract, state.initializerBits);
         field(contract, state.initializerText);
-        result.emplace(
-            "namespace-state:" + state.namespaceName + ":" + state.name,
-            std::move(contract));
+        result.emplace("namespace-state:" + state.namespaceName + ":" + state.name, std::move(contract));
     }
 }
 
@@ -316,7 +349,10 @@ void appendSourceGenericTemplates(const LibraryMetadata& metadata, Surface& resu
 {
     for (const LibraryMetadataGenericTemplate& generic : metadata.genericTemplates)
     {
-        if (generic.accessibility != kPublicAccessibility) continue;
+        if (generic.accessibility != kPublicAccessibility)
+        {
+            continue;
+        }
         std::string contract;
         number(contract, generic.kind);
         field(contract, canonicalModule(generic.moduleName));
@@ -325,8 +361,7 @@ void appendSourceGenericTemplates(const LibraryMetadata& metadata, Surface& resu
         field(contract, generic.name);
         strings(contract, generic.parameters, false);
         number(contract, generic.parameterContracts.size());
-        for (const LibraryMetadataGenericTemplate::ParameterContract& parameter :
-             generic.parameterContracts)
+        for (const LibraryMetadataGenericTemplate::ParameterContract& parameter : generic.parameterContracts)
         {
             field(contract, parameter.name);
             number(contract, parameter.kind);
@@ -392,8 +427,10 @@ void appendAbiTypes(const LibraryMetadata& metadata, Surface& result)
 {
     for (const LibraryMetadataType& type : metadata.types)
     {
-        if (type.accessibility != kPublicAccessibility &&
-            type.accessibility != kProtectedAccessibility) continue;
+        if (type.accessibility != kPublicAccessibility && type.accessibility != kProtectedAccessibility)
+        {
+            continue;
+        }
         std::string contract;
         number(contract, type.kind);
         number(contract, type.flags & ~kPartialTypeFlag);
@@ -449,13 +486,16 @@ void appendAbiMembers(const LibraryMetadata& metadata, Surface& result)
 {
     for (const LibraryMetadataMember& member : metadata.members)
     {
-        if (member.accessibility != kPublicAccessibility &&
-            member.accessibility != kProtectedAccessibility) continue;
+        if (member.accessibility != kPublicAccessibility && member.accessibility != kProtectedAccessibility)
+        {
+            continue;
+        }
         std::string contract;
         number(contract, member.kind);
-        const std::uint32_t semanticFlags = kSemanticOnlyMemberFlags |
-            (member.kind == static_cast<std::uint8_t>(frontend::ClassMemberKind::Method)
-                ? kMetadataMemberReceiverNoReferenceFieldEffects : 0U);
+        const std::uint32_t semanticFlags =
+            kSemanticOnlyMemberFlags | (member.kind == static_cast<std::uint8_t>(frontend::ClassMemberKind::Method)
+                                            ? kMetadataMemberReceiverNoReferenceFieldEffects
+                                            : 0U);
         number(contract, member.flags & ~semanticFlags);
         field(contract, member.declaredTypeKey);
         field(contract, member.declaredErrorTypeKey);
@@ -463,11 +503,12 @@ void appendAbiMembers(const LibraryMetadata& metadata, Surface& result)
         field(contract, member.mangledName);
         number(contract, member.parameters.size());
         for (const LibraryMetadataParameter& parameter : member.parameters)
+        {
             parameterAbiContract(contract, parameter);
-        result.emplace(
-            "member:" + member.declaringTypeKey + ":" +
-                std::to_string(member.kind) + ":" + member.signatureKey,
-            std::move(contract));
+        }
+        result.emplace("member:" + member.declaringTypeKey + ":" + std::to_string(member.kind) + ":" +
+                           member.signatureKey,
+                       std::move(contract));
     }
 }
 
@@ -476,17 +517,17 @@ void appendAbiNamespaceFunctions(const LibraryMetadata& metadata, Surface& resul
     for (const LibraryMetadataNamespaceFunction& function : metadata.namespaceFunctions)
     {
         std::string contract;
-        number(contract, function.flags & static_cast<std::uint8_t>(
-            ~(16U | kMetadataNamespaceFunctionExtension)));
+        number(contract, function.flags & static_cast<std::uint8_t>(~(16U | kMetadataNamespaceFunctionExtension)));
         field(contract, function.declaredTypeKey);
         field(contract, function.declaredErrorTypeKey);
         field(contract, function.mangledName);
         number(contract, function.parameters.size());
         for (const LibraryMetadataParameter& parameter : function.parameters)
+        {
             parameterAbiContract(contract, parameter);
-        result.emplace(
-            "namespace-function:" + function.namespaceName + ":" + function.signatureKey,
-            std::move(contract));
+        }
+        result.emplace("namespace-function:" + function.namespaceName + ":" + function.signatureKey,
+                       std::move(contract));
     }
 }
 
@@ -499,16 +540,13 @@ void appendAbiNamespaceStates(const LibraryMetadata& metadata, Surface& result)
         field(contract, state.declaredTypeKey);
         field(contract, state.storageName);
         field(contract, state.accessorName);
-        result.emplace(
-            "namespace-state:" + state.namespaceName + ":" + state.name,
-            std::move(contract));
+        result.emplace("namespace-state:" + state.namespaceName + ":" + state.name, std::move(contract));
     }
 }
 
 void appendAbiSpecializations(const LibraryMetadata& metadata, Surface& result)
 {
-    for (const LibraryMetadataGenericSpecialization& specialization :
-         metadata.genericSpecializations)
+    for (const LibraryMetadataGenericSpecialization& specialization : metadata.genericSpecializations)
     {
         std::string contract;
         number(contract, specialization.kind);
@@ -597,8 +635,7 @@ std::string fingerprint(std::string_view schema, const Surface& surface)
         field(projection, identity);
         field(projection, contract);
     }
-    const auto bytes = std::span(
-        reinterpret_cast<const std::uint8_t*>(projection.data()), projection.size());
+    const auto bytes = std::span(reinterpret_cast<const std::uint8_t*>(projection.data()), projection.size());
     return basic::sha256Hex(basic::sha256(bytes));
 }
 
@@ -615,12 +652,8 @@ std::string manifest(std::string_view schema, const Surface& surface)
     return projection;
 }
 
-void compareSurface(
-    std::string_view domain,
-    const Surface& oldSurface,
-    const Surface& newSurface,
-    LibraryApiChangeImpact breakingImpact,
-    std::vector<LibraryApiChange>& changes)
+void compareSurface(std::string_view domain, const Surface& oldSurface, const Surface& newSurface,
+                    LibraryApiChangeImpact breakingImpact, std::vector<LibraryApiChange>& changes)
 {
     for (const auto& [identity, oldContract] : oldSurface)
     {
@@ -638,14 +671,14 @@ void compareSurface(
     {
         (void)ignored;
         if (!oldSurface.contains(identity))
+        {
             changes.push_back({LibraryApiChangeImpact::Additive, std::string(domain), identity, "added"});
+        }
     }
 }
-}
+} // namespace
 
-LibraryApiDiffReport LibraryApiDiffer::compare(
-    const LibraryMetadata& oldMetadata,
-    const LibraryMetadata& newMetadata)
+LibraryApiDiffReport LibraryApiDiffer::compare(const LibraryMetadata& oldMetadata, const LibraryMetadata& newMetadata)
 {
     LibraryApiDiffReport report;
     const Surface oldSource = sourceSurface(oldMetadata);
@@ -657,26 +690,25 @@ LibraryApiDiffReport LibraryApiDiffer::compare(
     report.oldAbiSurfaceFingerprint = fingerprint("NativeSharp.abi-surface.v2", oldAbi);
     report.newAbiSurfaceFingerprint = fingerprint("NativeSharp.abi-surface.v2", newAbi);
 
-    compareSurface(
-        "source", oldSource, newSource,
-        LibraryApiChangeImpact::SourceBreaking, report.changes);
-    compareSurface(
-        "abi", oldAbi, newAbi,
-        LibraryApiChangeImpact::AbiBreaking, report.changes);
+    compareSurface("source", oldSource, newSource, LibraryApiChangeImpact::SourceBreaking, report.changes);
+    compareSurface("abi", oldAbi, newAbi, LibraryApiChangeImpact::AbiBreaking, report.changes);
 
-    report.sourceCompatible = std::ranges::none_of(report.changes, [](const LibraryApiChange& change)
-    {
-        return change.impact == LibraryApiChangeImpact::SourceBreaking;
-    });
-    report.abiCompatible = std::ranges::none_of(report.changes, [](const LibraryApiChange& change)
-    {
-        return change.impact == LibraryApiChangeImpact::AbiBreaking;
-    });
-    std::ranges::sort(report.changes, [](const LibraryApiChange& left, const LibraryApiChange& right)
-    {
-        return std::tie(left.domain, left.identity, left.impact, left.detail) <
-            std::tie(right.domain, right.identity, right.impact, right.detail);
-    });
+    report.sourceCompatible = std::ranges::none_of(report.changes,
+                                                   [](const LibraryApiChange& change)
+                                                   {
+                                                       return change.impact == LibraryApiChangeImpact::SourceBreaking;
+                                                   });
+    report.abiCompatible = std::ranges::none_of(report.changes,
+                                                [](const LibraryApiChange& change)
+                                                {
+                                                    return change.impact == LibraryApiChangeImpact::AbiBreaking;
+                                                });
+    std::ranges::sort(report.changes,
+                      [](const LibraryApiChange& left, const LibraryApiChange& right)
+                      {
+                          return std::tie(left.domain, left.identity, left.impact, left.detail) <
+                                 std::tie(right.domain, right.identity, right.impact, right.detail);
+                      });
     return report;
 }
 
@@ -704,18 +736,30 @@ const char* LibraryApiDiffer::impactName(LibraryApiChangeImpact impact) noexcept
 {
     switch (impact)
     {
-        case LibraryApiChangeImpact::Additive: return "additive";
-        case LibraryApiChangeImpact::SourceBreaking: return "source-breaking";
-        case LibraryApiChangeImpact::AbiBreaking: return "abi-breaking";
+    case LibraryApiChangeImpact::Additive:
+        return "additive";
+    case LibraryApiChangeImpact::SourceBreaking:
+        return "source-breaking";
+    case LibraryApiChangeImpact::AbiBreaking:
+        return "abi-breaking";
     }
     return "unknown";
 }
 
 std::string LibraryApiDiffer::classification(const LibraryApiDiffReport& report)
 {
-    if (report.changes.empty()) return "identical";
-    if (report.sourceCompatible && report.abiCompatible) return "additive";
-    if (!report.sourceCompatible && !report.abiCompatible) return "source-and-abi-breaking";
+    if (report.changes.empty())
+    {
+        return "identical";
+    }
+    if (report.sourceCompatible && report.abiCompatible)
+    {
+        return "additive";
+    }
+    if (!report.sourceCompatible && !report.abiCompatible)
+    {
+        return "source-and-abi-breaking";
+    }
     return report.sourceCompatible ? "abi-breaking" : "source-breaking";
 }
-}
+} // namespace nativesharp::interop

@@ -10,9 +10,7 @@
 
 namespace nativesharp::frontend
 {
-bool ProjectInheritanceModel::build(
-    const ProjectNameLookup& nameLookup,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectInheritanceModel::build(const ProjectNameLookup& nameLookup, diagnostics::DiagnosticEngine& diagnostics)
 {
     if (built_ || nameLookup_ != nullptr || !classes_.empty() || !classInfoByType_.empty())
     {
@@ -54,11 +52,9 @@ bool ProjectInheritanceModel::build(
         {
             continue;
         }
-        if (*info.baseTypeOrdinal < classInfoByType_.size() &&
-            classInfoByType_[*info.baseTypeOrdinal].has_value())
+        if (*info.baseTypeOrdinal < classInfoByType_.size() && classInfoByType_[*info.baseTypeOrdinal].has_value())
         {
-            classes_[*classInfoByType_[*info.baseTypeOrdinal]].directlyDerivedTypeOrdinals.push_back(
-                info.typeOrdinal);
+            classes_[*classInfoByType_[*info.baseTypeOrdinal]].directlyDerivedTypeOrdinals.push_back(info.typeOrdinal);
         }
     }
 
@@ -70,17 +66,27 @@ bool ProjectInheritanceModel::build(
         for (std::size_t typeOrdinal = 0; typeOrdinal < nameLookup.namedTypes().size(); ++typeOrdinal)
         {
             const NamedTypeDeclaration& decl = nameLookup.namedTypes()[typeOrdinal];
-            if (decl.kind != NamedTypeDeclarationKind::Struct) continue;
-            if (decl.syntax != nullptr) structOrdinalByNode.emplace(decl.syntax, typeOrdinal);
+            if (decl.kind != NamedTypeDeclarationKind::Struct)
+            {
+                continue;
+            }
+            if (decl.syntax != nullptr)
+            {
+                structOrdinalByNode.emplace(decl.syntax, typeOrdinal);
+            }
             for (const NamedTypeDeclarationPart& part : decl.parts)
-                if (part.syntax != nullptr) structOrdinalByNode.emplace(part.syntax, typeOrdinal);
+            {
+                if (part.syntax != nullptr)
+                {
+                    structOrdinalByNode.emplace(part.syntax, typeOrdinal);
+                }
+            }
         }
         for (const auto& [derivedNode, baseNode] : structBaseNodes_)
         {
             const auto dIt = structOrdinalByNode.find(derivedNode);
             const auto bIt = structOrdinalByNode.find(baseNode);
-            if (dIt != structOrdinalByNode.end() && bIt != structOrdinalByNode.end() &&
-                dIt->second != bIt->second)
+            if (dIt != structOrdinalByNode.end() && bIt != structOrdinalByNode.end() && dIt->second != bIt->second)
             {
                 structBaseByType_.emplace(dIt->second, bIt->second);
             }
@@ -96,34 +102,43 @@ void ProjectInheritanceModel::setStructBaseNodes(
     structBaseNodes_ = structBases;
 }
 
-std::optional<std::size_t> ProjectInheritanceModel::structBaseTypeOrdinal(
-    std::size_t typeOrdinal) const noexcept
+std::optional<std::size_t> ProjectInheritanceModel::structBaseTypeOrdinal(std::size_t typeOrdinal) const noexcept
 {
     const auto it = structBaseByType_.find(typeOrdinal);
-    if (it == structBaseByType_.end()) return std::nullopt;
+    if (it == structBaseByType_.end())
+    {
+        return std::nullopt;
+    }
     return it->second;
 }
 
-bool ProjectInheritanceModel::isStructDerivedFrom(
-    std::size_t derivedTypeOrdinal,
-    std::size_t targetBaseTypeOrdinal,
-    bool includeIdentity) const noexcept
+bool ProjectInheritanceModel::isStructDerivedFrom(std::size_t derivedTypeOrdinal, std::size_t targetBaseTypeOrdinal,
+                                                  bool includeIdentity) const noexcept
 {
-    if (derivedTypeOrdinal == targetBaseTypeOrdinal) return includeIdentity;
-    if (nameLookup_ == nullptr) return false;
+    if (derivedTypeOrdinal == targetBaseTypeOrdinal)
+    {
+        return includeIdentity;
+    }
+    if (nameLookup_ == nullptr)
+    {
+        return false;
+    }
     const std::size_t limit = nameLookup_->namedTypes().size();
     std::optional<std::size_t> current = structBaseTypeOrdinal(derivedTypeOrdinal);
     for (std::size_t depth = 0; current.has_value() && depth < limit; ++depth)
     {
-        if (*current == targetBaseTypeOrdinal) return true;
+        if (*current == targetBaseTypeOrdinal)
+        {
+            return true;
+        }
         current = structBaseTypeOrdinal(*current);
     }
     return false;
 }
 
-std::optional<std::size_t> ProjectInheritanceModel::firstUnreachableProtectedLink(
-    std::size_t typeOrdinal,
-    std::span<const std::size_t> enclosingTypes) const
+std::optional<std::size_t>
+ProjectInheritanceModel::firstUnreachableProtectedLink(std::size_t typeOrdinal,
+                                                       std::span<const std::size_t> enclosingTypes) const
 {
     // Hacia fuera por la cadena de contenedores: basta con que UN eslabon protegido quede fuera
     // de alcance para que el nombre entero no lo este, aunque el ultimo sea public dentro de su
@@ -158,8 +173,7 @@ std::optional<std::size_t> ProjectInheritanceModel::firstUnreachableProtectedLin
     return std::nullopt;
 }
 
-void ProjectInheritanceModel::checkProtectedNestedTypeUses(
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectInheritanceModel::checkProtectedNestedTypeUses(diagnostics::DiagnosticEngine& diagnostics)
 {
     // Un anidado `protected` se ve desde su contenedor, desde los tipos anidados en el, y desde
     // cualquier tipo que DERIVE del contenedor. Esa tercera es la que obliga a esperar hasta
@@ -172,14 +186,11 @@ void ProjectInheritanceModel::checkProtectedNestedTypeUses(
     {
         const NamedTypeDeclaration& type = nameLookup_->namedTypes()[blockedOrdinal];
         const std::size_t container = *type.containingTypeOrdinal;
-        diagnostics.report(
-            diagnostics::DiagnosticId::UnknownTypeName,
-            diagnostics::DiagnosticSeverity::Error,
-            range,
-            "nested type '" + type.identity.fullyQualifiedName() +
-                "' is protected and is not accessible here; it is visible inside '" +
-                nameLookup_->namedTypes()[container].identity.fullyQualifiedName() +
-                "' and inside types derived from it");
+        diagnostics.report(diagnostics::DiagnosticId::UnknownTypeName, diagnostics::DiagnosticSeverity::Error, range,
+                           "nested type '" + type.identity.fullyQualifiedName() +
+                               "' is protected and is not accessible here; it is visible inside '" +
+                               nameLookup_->namedTypes()[container].identity.fullyQualifiedName() +
+                               "' and inside types derived from it");
     };
 
     for (const TypeNameBinding& binding : nameLookup_->bindings())
@@ -188,8 +199,8 @@ void ProjectInheritanceModel::checkProtectedNestedTypeUses(
         {
             continue;
         }
-        const std::optional<std::size_t> blocked = firstUnreachableProtectedLink(
-            *binding.targetTypeOrdinal, binding.enclosingTypeOrdinals);
+        const std::optional<std::size_t> blocked =
+            firstUnreachableProtectedLink(*binding.targetTypeOrdinal, binding.enclosingTypeOrdinals);
         if (blocked.has_value())
         {
             report(*blocked, binding.syntax != nullptr ? binding.syntax->range() : SourceRange{});
@@ -232,9 +243,7 @@ void ProjectInheritanceModel::checkProtectedNestedTypeUses(
         }
         if (!anyReachable && firstBlocked.has_value())
         {
-            report(
-                *firstBlocked,
-                binding.expression != nullptr ? binding.expression->range() : SourceRange{});
+            report(*firstBlocked, binding.expression != nullptr ? binding.expression->range() : SourceRange{});
         }
     }
 }
@@ -265,10 +274,8 @@ bool ProjectInheritanceModel::isClass(std::size_t typeOrdinal) const noexcept
     return classInfo(typeOrdinal) != nullptr;
 }
 
-bool ProjectInheritanceModel::isDerivedFrom(
-    std::size_t derivedTypeOrdinal,
-    std::size_t targetBaseTypeOrdinal,
-    bool includeIdentity) const noexcept
+bool ProjectInheritanceModel::isDerivedFrom(std::size_t derivedTypeOrdinal, std::size_t targetBaseTypeOrdinal,
+                                            bool includeIdentity) const noexcept
 {
     if (includeIdentity && derivedTypeOrdinal == targetBaseTypeOrdinal)
     {
@@ -288,16 +295,14 @@ bool ProjectInheritanceModel::isDerivedFrom(
 }
 
 bool ProjectInheritanceModel::protectedNestedTypeIsAccessibleFrom(
-    std::size_t typeOrdinal,
-    std::span<const std::size_t> enclosingTypeOrdinals) const noexcept
+    std::size_t typeOrdinal, std::span<const std::size_t> enclosingTypeOrdinals) const noexcept
 {
-    return !firstUnreachableProtectedLink(
-        typeOrdinal, enclosingTypeOrdinals).has_value();
+    return !firstUnreachableProtectedLink(typeOrdinal, enclosingTypeOrdinals).has_value();
 }
 
-std::optional<std::size_t> ProjectInheritanceModel::inheritanceDistance(
-    std::size_t derivedTypeOrdinal,
-    std::size_t targetBaseTypeOrdinal) const noexcept
+std::optional<std::size_t>
+ProjectInheritanceModel::inheritanceDistance(std::size_t derivedTypeOrdinal,
+                                             std::size_t targetBaseTypeOrdinal) const noexcept
 {
     if (derivedTypeOrdinal == targetBaseTypeOrdinal && isClass(derivedTypeOrdinal))
     {
@@ -323,8 +328,7 @@ std::optional<std::size_t> ProjectInheritanceModel::inheritanceDistance(
     return std::nullopt;
 }
 
-std::optional<std::size_t> ProjectInheritanceModel::typeOrdinalForTypeKey(
-    std::string_view typeKey) const noexcept
+std::optional<std::size_t> ProjectInheritanceModel::typeOrdinalForTypeKey(std::string_view typeKey) const noexcept
 {
     if (nameLookup_ == nullptr || !typeKey.starts_with("type:"))
     {
@@ -371,65 +375,58 @@ std::optional<std::size_t> ProjectInheritanceModel::objectRootTypeOrdinal() cons
 }
 
 bool ProjectInheritanceModel::validateBaseClassDerivation(
-    const NamedTypeDeclaration& type,
-    const ClassInheritanceInfo& info,
-    const NamedTypeDeclaration& candidateType,
-    std::size_t candidateOrdinal,
-    const ast::TypeSyntax* baseSyntax,
-    diagnostics::DiagnosticEngine& diagnostics) const
+    const NamedTypeDeclaration& type, const ClassInheritanceInfo& info, const NamedTypeDeclaration& candidateType,
+    std::size_t candidateOrdinal, const ast::TypeSyntax* baseSyntax, diagnostics::DiagnosticEngine& diagnostics) const
 {
     if (candidateType.isSealed)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidBaseType,
-            diagnostics::DiagnosticSeverity::Error,
-            baseSyntax->range(),
-            "class '" + type.identity.key() + "' cannot derive from sealed class '" +
-                candidateType.identity.key() + "'");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidBaseType, diagnostics::DiagnosticSeverity::Error,
+                           baseSyntax->range(),
+                           "class '" + type.identity.key() + "' cannot derive from sealed class '" +
+                               candidateType.identity.key() + "'");
         return false;
     }
     if (candidateType.isStatic)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidBaseType,
-            diagnostics::DiagnosticSeverity::Error,
-            baseSyntax->range(),
-            "class '" + type.identity.key() + "' cannot derive from static class '" +
-                candidateType.identity.key() + "'");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidBaseType, diagnostics::DiagnosticSeverity::Error,
+                           baseSyntax->range(),
+                           "class '" + type.identity.key() + "' cannot derive from static class '" +
+                               candidateType.identity.key() + "'");
         return false;
     }
     if (candidateOrdinal == info.typeOrdinal)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InheritanceCycle,
-            diagnostics::DiagnosticSeverity::Error,
-            baseSyntax->range(),
-            "class '" + type.identity.key() + "' cannot derive directly from itself");
+        diagnostics.report(diagnostics::DiagnosticId::InheritanceCycle, diagnostics::DiagnosticSeverity::Error,
+                           baseSyntax->range(),
+                           "class '" + type.identity.key() + "' cannot derive directly from itself");
         return false;
     }
     return true;
 }
 
-bool ProjectInheritanceModel::resolveBaseSpecification(
-    const NamedTypeDeclaration& type,
-    const ClassInheritanceInfo& info,
-    const ast::TypeSyntax* baseSyntax,
-    std::optional<std::size_t>& selectedBase,
-    const ast::TypeSyntax*& selectedSyntax,
-    diagnostics::DiagnosticEngine& diagnostics) const
+bool ProjectInheritanceModel::resolveBaseSpecification(const NamedTypeDeclaration& type,
+                                                       const ClassInheritanceInfo& info,
+                                                       const ast::TypeSyntax* baseSyntax,
+                                                       std::optional<std::size_t>& selectedBase,
+                                                       const ast::TypeSyntax*& selectedSyntax,
+                                                       diagnostics::DiagnosticEngine& diagnostics) const
 {
-    if (baseSyntax == nullptr) return true;
+    if (baseSyntax == nullptr)
+    {
+        return true;
+    }
     if (!baseSyntax->modifiers().empty())
     {
         diagnostics.report(
-            diagnostics::DiagnosticId::InvalidBaseType,
-            diagnostics::DiagnosticSeverity::Error,
-            baseSyntax->range(),
+            diagnostics::DiagnosticId::InvalidBaseType, diagnostics::DiagnosticSeverity::Error, baseSyntax->range(),
             "class base/interface specification must name a type directly; pointer and array modifiers are invalid");
         return false;
     }
     const std::optional<std::size_t> candidate = nameLookup_->resolvedTypeOrdinal(baseSyntax);
-    if (!candidate.has_value() || *candidate >= nameLookup_->namedTypes().size()) return false;
+    if (!candidate.has_value() || *candidate >= nameLookup_->namedTypes().size())
+    {
+        return false;
+    }
     const NamedTypeDeclaration& candidateType = nameLookup_->namedTypes()[*candidate];
     if (candidateType.kind == NamedTypeDeclarationKind::Interface)
     {
@@ -442,7 +439,9 @@ bool ProjectInheritanceModel::resolveBaseSpecification(
     //     el objeto C++ en campos ocultos.
     if (const auto* imported = nameLookup_->cppImportedType(*candidate);
         imported != nullptr && !imported->cppInterfaceMethods.empty())
+    {
         return true;
+    }
     if (candidateType.kind != NamedTypeDeclarationKind::Class)
     {
         // EN: Item 14.0 (D11). A NativeSharp class cannot derive from a C/C++ record yet; the diagnostic says so
@@ -451,45 +450,42 @@ bool ProjectInheritanceModel::resolveBaseSpecification(
         //     dice en lugar de describir la lista de bases.
         const bool cppBase = nameLookup_->cppImportedType(*candidate) != nullptr;
         diagnostics.report(
-            diagnostics::DiagnosticId::InvalidBaseType,
-            diagnostics::DiagnosticSeverity::Error,
-            baseSyntax->range(),
+            diagnostics::DiagnosticId::InvalidBaseType, diagnostics::DiagnosticSeverity::Error, baseSyntax->range(),
             cppBase ? "class '" + type.identity.key() + "' cannot derive from the C/C++ record '" +
-                          candidateType.identity.fullyQualifiedName() + "': deriving NativeSharp classes from C++ "
+                          candidateType.identity.fullyQualifiedName() +
+                          "': deriving NativeSharp classes from C++ "
                           "classes (overrides called by the library) is not supported yet"
-                    : "class '" + type.identity.key() +
-                          "' may list only one class base followed by interfaces");
+                    : "class '" + type.identity.key() + "' may list only one class base followed by interfaces");
         return false;
     }
-    if (!validateBaseClassDerivation(
-            type, info, candidateType, *candidate, baseSyntax, diagnostics))
+    if (!validateBaseClassDerivation(type, info, candidateType, *candidate, baseSyntax, diagnostics))
+    {
         return false;
+    }
     if (!selectedBase.has_value())
     {
         selectedBase = candidate;
         selectedSyntax = baseSyntax;
         return true;
     }
-    if (*selectedBase == *candidate) return true;
-    diagnostics.report(
-        diagnostics::DiagnosticId::PartialTypeConflict,
-        diagnostics::DiagnosticSeverity::Error,
-        baseSyntax->range(),
-        "partial declarations of class '" + type.identity.key() +
-            "' specify different base classes");
+    if (*selectedBase == *candidate)
+    {
+        return true;
+    }
+    diagnostics.report(diagnostics::DiagnosticId::PartialTypeConflict, diagnostics::DiagnosticSeverity::Error,
+                       baseSyntax->range(),
+                       "partial declarations of class '" + type.identity.key() + "' specify different base classes");
     if (selectedSyntax != nullptr)
-        diagnostics.report(
-            diagnostics::DiagnosticId::PreviousDeclaration,
-            diagnostics::DiagnosticSeverity::Note,
-            selectedSyntax->range(),
-            "previous base-class specification is here");
+    {
+        diagnostics.report(diagnostics::DiagnosticId::PreviousDeclaration, diagnostics::DiagnosticSeverity::Note,
+                           selectedSyntax->range(), "previous base-class specification is here");
+    }
     return false;
 }
 
-bool ProjectInheritanceModel::resolveClassBaseSpecifications(
-    ClassInheritanceInfo& info,
-    std::optional<std::size_t> objectRootOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics) const
+bool ProjectInheritanceModel::resolveClassBaseSpecifications(ClassInheritanceInfo& info,
+                                                             std::optional<std::size_t> objectRootOrdinal,
+                                                             diagnostics::DiagnosticEngine& diagnostics) const
 {
     const NamedTypeDeclaration& type = nameLookup_->namedTypes()[info.typeOrdinal];
     std::optional<std::size_t> selectedBase;
@@ -497,17 +493,26 @@ bool ProjectInheritanceModel::resolveClassBaseSpecifications(
     bool ok = true;
     for (const NamedTypeDeclarationPart& part : type.parts)
     {
-        if (part.syntax == nullptr) continue;
+        if (part.syntax == nullptr)
+        {
+            continue;
+        }
         std::vector<const ast::TypeSyntax*> specifications;
         if (!part.syntax->typeSyntaxes().empty())
-            specifications.assign(
-                part.syntax->typeSyntaxes().begin(), part.syntax->typeSyntaxes().end());
+        {
+            specifications.assign(part.syntax->typeSyntaxes().begin(), part.syntax->typeSyntaxes().end());
+        }
         else if (part.syntax->typeSyntax() != nullptr)
+        {
             specifications.push_back(part.syntax->typeSyntax());
+        }
         for (const ast::TypeSyntax* baseSyntax : specifications)
-            if (!resolveBaseSpecification(
-                    type, info, baseSyntax, selectedBase, selectedSyntax, diagnostics))
+        {
+            if (!resolveBaseSpecification(type, info, baseSyntax, selectedBase, selectedSyntax, diagnostics))
+            {
                 ok = false;
+            }
+        }
     }
 
     // C8 "type root": a class that named no base derives from Object -- except Object
@@ -515,19 +520,25 @@ bool ProjectInheritanceModel::resolveClassBaseSpecifications(
     // (the vtable builder, the descriptor emitter, `base.` lookup, the constructor chain, the
     // RTTI walk) then sees an ordinary base class and needs no special case at all: the root
     // is a real class, not a compiler fiction.
-    if (!selectedBase.has_value() && objectRootOrdinal.has_value() &&
-        info.typeOrdinal != *objectRootOrdinal)
+    if (!selectedBase.has_value() && objectRootOrdinal.has_value() && info.typeOrdinal != *objectRootOrdinal)
+    {
         selectedBase = objectRootOrdinal;
+    }
 
     info.baseTypeOrdinal = selectedBase;
-    if (selectedBase.has_value()) info.baseTypeKey = typeKeyForOrdinal(*selectedBase);
+    if (selectedBase.has_value())
+    {
+        info.baseTypeKey = typeKeyForOrdinal(*selectedBase);
+    }
     return ok;
 }
 
-bool ProjectInheritanceModel::resolveBaseSpecifications(
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectInheritanceModel::resolveBaseSpecifications(diagnostics::DiagnosticEngine& diagnostics)
 {
-    if (nameLookup_ == nullptr) return false;
+    if (nameLookup_ == nullptr)
+    {
+        return false;
+    }
     const std::optional<std::size_t> objectRootOrdinal = objectRootTypeOrdinal();
     bool ok = true;
     for (ClassInheritanceInfo& info : classes_)
@@ -535,17 +546,21 @@ bool ProjectInheritanceModel::resolveBaseSpecifications(
         // EN: A class of a restored API unit with a snapshot entry takes its base from it (plan 3.6).
         // ES: Una clase de una unidad de API restaurada con entrada en el snapshot toma de ella su base
         //     (plan 3.6).
-        if (installSnapshotBase(info)) continue;
-        if (!resolveClassBaseSpecifications(info, objectRootOrdinal, diagnostics)) ok = false;
+        if (installSnapshotBase(info))
+        {
+            continue;
+        }
+        if (!resolveClassBaseSpecifications(info, objectRootOrdinal, diagnostics))
+        {
+            ok = false;
+        }
         captureSnapshotBase(info);
     }
     return ok;
 }
 
-bool ProjectInheritanceModel::visitClass(
-    std::size_t typeOrdinal,
-    std::vector<VisitState>& states,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectInheritanceModel::visitClass(std::size_t typeOrdinal, std::vector<VisitState>& states,
+                                         diagnostics::DiagnosticEngine& diagnostics)
 {
     if (typeOrdinal >= states.size())
     {
@@ -562,11 +577,8 @@ bool ProjectInheritanceModel::visitClass(
     if (states[typeOrdinal] == VisitState::Visiting)
     {
         const NamedTypeDeclaration& type = nameLookup_->namedTypes()[typeOrdinal];
-        diagnostics.report(
-            diagnostics::DiagnosticId::InheritanceCycle,
-            diagnostics::DiagnosticSeverity::Error,
-            type.range,
-            "inheritance cycle reaches class '" + type.identity.key() + "'");
+        diagnostics.report(diagnostics::DiagnosticId::InheritanceCycle, diagnostics::DiagnosticSeverity::Error,
+                           type.range, "inheritance cycle reaches class '" + type.identity.key() + "'");
         states[typeOrdinal] = VisitState::Failed;
         return false;
     }
@@ -595,4 +607,4 @@ bool ProjectInheritanceModel::visitClass(
     states[typeOrdinal] = VisitState::Complete;
     return true;
 }
-}
+} // namespace nativesharp::frontend

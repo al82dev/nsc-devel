@@ -9,9 +9,9 @@ namespace nativesharp::driver
 {
 struct AnonymousCarrierFrame final
 {
-    const interop::LibraryMetadataType *owner = nullptr;
-    const interop::LibraryMetadataField *carrier = nullptr;
-    const interop::LibraryMetadataType *nested = nullptr;
+    const interop::LibraryMetadataType* owner = nullptr;
+    const interop::LibraryMetadataField* carrier = nullptr;
+    const interop::LibraryMetadataType* nested = nullptr;
     std::string indentation;
     std::size_t nextChild = 0;
 };

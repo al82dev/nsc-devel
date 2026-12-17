@@ -5,8 +5,7 @@
 
 namespace nativesharp::compilation
 {
-LibraryMetadataRepositoryEntry::LibraryMetadataRepositoryEntry(std::filesystem::path path)
-    : path_(std::move(path))
+LibraryMetadataRepositoryEntry::LibraryMetadataRepositoryEntry(std::filesystem::path path) : path_(std::move(path))
 {
 }
 
@@ -62,4 +61,4 @@ const basic::Sha256Digest& LibraryMetadataRepositoryEntry::contentDigest() const
 {
     return contentDigest_;
 }
-}
+} // namespace nativesharp::compilation

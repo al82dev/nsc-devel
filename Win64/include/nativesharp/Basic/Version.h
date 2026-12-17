@@ -12,4 +12,4 @@ inline constexpr std::string_view kPreviousCompilerReleaseVersion = "none";
 inline constexpr std::string_view kCompilerStage = "70";
 extern const std::string_view kCompilerVersion;
 extern const std::string_view kCompilerBuildId;
-}
+} // namespace nativesharp

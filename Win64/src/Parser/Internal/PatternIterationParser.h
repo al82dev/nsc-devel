@@ -72,4 +72,4 @@ private:
     std::vector<Work> work_;
     std::vector<Pattern> values_;
 };
-}
+} // namespace nativesharp::parser

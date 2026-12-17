@@ -21,4 +21,4 @@ public:
 private:
     FloatingPointState previous_;
 };
-}
+} // namespace nativesharp::llvm_backend

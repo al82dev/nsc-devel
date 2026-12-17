@@ -30,4 +30,4 @@ private:
     std::chrono::nanoseconds elapsed_{};
     std::size_t invocations_ = 0;
 };
-}
+} // namespace nativesharp::llvm_backend

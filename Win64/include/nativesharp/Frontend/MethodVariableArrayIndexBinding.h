@@ -44,4 +44,4 @@ struct MethodVariableArrayIndexBinding final
     const ast::AstNode* syntax = nullptr;
     std::vector<std::size_t> extentLocalOrdinals;
 };
-}
+} // namespace nativesharp::frontend

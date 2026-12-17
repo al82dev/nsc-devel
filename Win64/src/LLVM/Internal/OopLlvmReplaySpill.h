@@ -26,4 +26,4 @@ struct OopLlvmReplaySpill final
     LLVMBasicBlockRef loadBlock = nullptr;
     LLVMBasicBlockRef computeBlock = nullptr;
 };
-}
+} // namespace nativesharp::llvm_backend

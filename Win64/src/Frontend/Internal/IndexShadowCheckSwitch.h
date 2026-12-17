@@ -11,4 +11,4 @@ inline constexpr bool kIndexShadowCheckEnabled = true;
 #else
 inline constexpr bool kIndexShadowCheckEnabled = false;
 #endif
-}
+} // namespace nativesharp::frontend::internal

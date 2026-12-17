@@ -15,4 +15,4 @@ struct PatternWork final
     std::string typeKey;
     std::string path;
 };
-}
+} // namespace nativesharp::frontend

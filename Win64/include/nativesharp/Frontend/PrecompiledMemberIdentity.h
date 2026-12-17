@@ -23,4 +23,4 @@ struct PrecompiledMemberIdentity final
     bool verifiedNoEscapeOut = false;
     std::vector<std::vector<std::uint32_t>> pointerOutputObjectOrigins{};
 };
-}
+} // namespace nativesharp::frontend

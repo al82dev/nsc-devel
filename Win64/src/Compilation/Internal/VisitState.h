@@ -7,4 +7,4 @@ enum class VisitState
     Visiting,
     Complete
 };
-}
+} // namespace nativesharp::compilation::detail

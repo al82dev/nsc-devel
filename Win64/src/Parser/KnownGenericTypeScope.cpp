@@ -2,14 +2,14 @@
 
 namespace nativesharp::parser
 {
-KnownGenericTypeScope::KnownGenericTypeScope(
-    KnownTypeNameSet& knownTypeNames,
-    const ast::AstNode* declaration)
+KnownGenericTypeScope::KnownGenericTypeScope(KnownTypeNameSet& knownTypeNames, const ast::AstNode* declaration)
     : knownTypeNames_(knownTypeNames)
 {
-    if (declaration == nullptr) return;
-    for (const ast::GenericParameterSyntax& parameter :
-         declaration->genericParameterSyntaxes())
+    if (declaration == nullptr)
+    {
+        return;
+    }
+    for (const ast::GenericParameterSyntax& parameter : declaration->genericParameterSyntaxes())
     {
         if (parameter.kind != ast::GenericParameterSyntaxKind::Type &&
             parameter.kind != ast::GenericParameterSyntaxKind::TypePack)
@@ -25,6 +25,9 @@ KnownGenericTypeScope::KnownGenericTypeScope(
 
 KnownGenericTypeScope::~KnownGenericTypeScope()
 {
-    for (const std::string& name : inserted_) knownTypeNames_.erase(name);
+    for (const std::string& name : inserted_)
+    {
+        knownTypeNames_.erase(name);
+    }
 }
-}
+} // namespace nativesharp::parser

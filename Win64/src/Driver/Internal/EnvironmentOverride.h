@@ -7,12 +7,12 @@ namespace nativesharp::driver
 {
 class EnvironmentOverride final
 {
-  public:
+public:
     EnvironmentOverride(std::string name, std::optional<std::string> value);
     ~EnvironmentOverride();
 
-  private:
-    void set(const std::string &value);
+private:
+    void set(const std::string& value);
     void clear();
 
     std::string name_;

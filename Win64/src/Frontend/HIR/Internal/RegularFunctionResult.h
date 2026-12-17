@@ -17,4 +17,4 @@ struct RegularFunctionResult final
     SourceRange errorRange;
     bool success = false;
 };
-}
+} // namespace nativesharp::frontend::internal

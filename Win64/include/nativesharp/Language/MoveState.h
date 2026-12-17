@@ -10,4 +10,4 @@ struct MoveState final
     bool hasCustomDestructor = false;
     std::vector<bool> initializedFields;
 };
-}
+} // namespace nativesharp::language

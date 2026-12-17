@@ -22,7 +22,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 struct ProjectOopMirDispatchTable final
@@ -107,7 +106,7 @@ struct ProjectOopMirDispatchTable final
     // (__nsc_cpp_interface_vptr), even when the C++ base has a trivial or implicit destructor.
     bool hasCppInterfaceAdapter = false;
 };
-}
+} // namespace nativesharp::frontend
 
 #include "nativesharp/Frontend/ProjectOopMirDispatchTableOwnedField.h"
 #include "nativesharp/Frontend/ProjectOopMirDispatchTableDestructionStep.h"

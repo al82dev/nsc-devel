@@ -44,11 +44,15 @@
 #include <unordered_set>
 #include <utility>
 #include "TemplateSpelling.h"
+
 namespace nativesharp::frontend::internal
 {
 std::string qualifiedName(std::string_view ns, std::string_view name)
 {
-    if (ns.empty()) return std::string(name);
+    if (ns.empty())
+    {
+        return std::string(name);
+    }
     return std::string(ns) + "." + std::string(name);
 }
 
@@ -61,7 +65,10 @@ std::string qualifiedName(std::string_view ns, std::string_view name)
 // podian compartir especializacion. La cadena entera es lo unico que las separa.
 std::string appendOwner(std::string_view chain, std::string_view name)
 {
-    if (chain.empty()) return std::string(name);
+    if (chain.empty())
+    {
+        return std::string(name);
+    }
     return std::string(chain) + "+" + std::string(name);
 }
 
@@ -82,8 +89,14 @@ std::string appendOwner(std::string_view chain, std::string_view name)
 // llamada--; entonces se conserva el comportamiento anterior.
 std::string receiverSourceSpelling(const ast::AstNode* receiver)
 {
-    if (receiver == nullptr) return {};
-    if (receiver->kind() == ast::AstNodeKind::IdentifierExpression) return receiver->text();
+    if (receiver == nullptr)
+    {
+        return {};
+    }
+    if (receiver->kind() == ast::AstNodeKind::IdentifierExpression)
+    {
+        return receiver->text();
+    }
     std::vector<std::string_view> members;
     std::size_t resultSize = 0;
     const ast::AstNode* current = receiver;
@@ -93,8 +106,7 @@ std::string receiverSourceSpelling(const ast::AstNode* receiver)
         resultSize += current->text().size() + 1U;
         current = current->first();
     }
-    if (current == nullptr || current->kind() != ast::AstNodeKind::IdentifierExpression ||
-        current->text().empty())
+    if (current == nullptr || current->kind() != ast::AstNodeKind::IdentifierExpression || current->text().empty())
     {
         return {};
     }
@@ -119,7 +131,10 @@ std::string templateSourceSpelling(std::string_view namespaceName, std::string_v
     std::string owner(ownerChain);
     for (char& character : owner)
     {
-        if (character == '+') character = '.';
+        if (character == '+')
+        {
+            character = '.';
+        }
     }
     return qualifiedName(namespaceName, owner);
 }
@@ -133,8 +148,14 @@ std::vector<std::string> splitDotted(std::string_view text)
     {
         const std::size_t dot = text.find('.', begin);
         const std::size_t stop = dot == std::string_view::npos ? text.size() : dot;
-        if (stop > begin) segments.emplace_back(text.substr(begin, stop - begin));
-        if (dot == std::string_view::npos) break;
+        if (stop > begin)
+        {
+            segments.emplace_back(text.substr(begin, stop - begin));
+        }
+        if (dot == std::string_view::npos)
+        {
+            break;
+        }
         begin = dot + 1;
     }
     return segments;
@@ -144,8 +165,7 @@ std::vector<std::string> splitDotted(std::string_view text)
 // cadena de duenos con `+` --es la identidad canonica-- y aqui hace falta con puntos y ACUMULADA:
 // dentro de `A.Outer+Medio` los contenedores son `A.Outer` y `A.Outer.Medio`, en ese orden, que es
 // lo que el escalon de contenedores necesita para probar de dentro afuera.
-std::vector<std::string> enclosingTypeSpellings(
-    std::string_view namespaceName, std::string_view ownerChain)
+std::vector<std::string> enclosingTypeSpellings(std::string_view namespaceName, std::string_view ownerChain)
 {
     std::vector<std::string> spellings;
     std::string current(namespaceName);
@@ -156,11 +176,17 @@ std::vector<std::string> enclosingTypeSpellings(
         const std::size_t stop = plus == std::string_view::npos ? ownerChain.size() : plus;
         if (stop > begin)
         {
-            if (!current.empty()) current.push_back('.');
+            if (!current.empty())
+            {
+                current.push_back('.');
+            }
             current.append(ownerChain.substr(begin, stop - begin));
             spellings.push_back(current);
         }
-        if (plus == std::string_view::npos) break;
+        if (plus == std::string_view::npos)
+        {
+            break;
+        }
         begin = plus + 1;
     }
     return spellings;
@@ -179,4 +205,4 @@ std::string stableHashSuffix(std::string_view text)
     stream << std::hex << std::setfill('0') << std::setw(16) << hash;
     return stream.str();
 }
-}
+} // namespace nativesharp::frontend::internal

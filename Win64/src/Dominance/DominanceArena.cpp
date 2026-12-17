@@ -10,11 +10,26 @@ namespace nativesharp::dominance
 {
 DominanceArena::~DominanceArena()
 {
-    for (DominanceFrontier* value : frontiers_) { delete value; }
-    for (DominatorTreeNode* value : treeNodes_) { delete value; }
-    for (DominatorTree* value : trees_) { delete value; }
-    for (DominanceFunction* value : functions_) { delete value; }
-    for (DominanceModule* value : modules_) { delete value; }
+    for (DominanceFrontier* value : frontiers_)
+    {
+        delete value;
+    }
+    for (DominatorTreeNode* value : treeNodes_)
+    {
+        delete value;
+    }
+    for (DominatorTree* value : trees_)
+    {
+        delete value;
+    }
+    for (DominanceFunction* value : functions_)
+    {
+        delete value;
+    }
+    for (DominanceModule* value : modules_)
+    {
+        delete value;
+    }
 }
 
 DominanceModule* DominanceArena::makeModule(const cfg::CfgModule* cfgModule)
@@ -51,4 +66,4 @@ DominanceFrontier* DominanceArena::makeFrontier(const DominatorTree* tree)
     frontiers_.push_back(value);
     return value;
 }
-}
+} // namespace nativesharp::dominance

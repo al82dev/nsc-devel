@@ -54,4 +54,4 @@ enum class MethodBorrowKind
     BorrowedLocalToBorrowedReturn,
     BorrowedReturnForward
 };
-}
+} // namespace nativesharp::frontend

@@ -20,9 +20,11 @@ void TestRegistry::add(TestCase testCase)
         throw std::invalid_argument("duplicate test id: " + testCase.id);
     }
     cases_.push_back(std::move(testCase));
-    std::sort(cases_.begin(), cases_.end(), [](const TestCase& left, const TestCase& right) {
-        return left.id < right.id;
-    });
+    std::sort(cases_.begin(), cases_.end(),
+              [](const TestCase& left, const TestCase& right)
+              {
+                  return left.id < right.id;
+              });
 }
 
 const std::vector<TestCase>& TestRegistry::cases() const noexcept
@@ -56,9 +58,11 @@ std::vector<const TestCase*> TestRegistry::byComponent(std::string_view componen
 
 const TestCase* TestRegistry::find(std::string_view id) const noexcept
 {
-    const auto found = std::find_if(cases_.begin(), cases_.end(), [id](const TestCase& testCase) {
-        return testCase.id == id;
-    });
+    const auto found = std::find_if(cases_.begin(), cases_.end(),
+                                    [id](const TestCase& testCase)
+                                    {
+                                        return testCase.id == id;
+                                    });
     return found == cases_.end() ? nullptr : &*found;
 }
 
@@ -82,8 +86,8 @@ std::vector<TestResult> TestRegistry::run(const std::vector<const TestCase*>& se
         {
             context.fail("uncaught non-standard exception");
         }
-        const auto duration = std::chrono::duration_cast<std::chrono::microseconds>(
-            std::chrono::steady_clock::now() - started);
+        const auto duration =
+            std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - started);
         results.push_back(TestResult{
             testCase->id,
             testCase->component,
@@ -94,4 +98,4 @@ std::vector<TestResult> TestRegistry::run(const std::vector<const TestCase*>& se
     }
     return results;
 }
-}
+} // namespace nsc::test

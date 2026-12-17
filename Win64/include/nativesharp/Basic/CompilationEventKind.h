@@ -13,4 +13,4 @@ enum class CompilationEventKind
     Skipped,
     Failed
 };
-}
+} // namespace nativesharp::basic

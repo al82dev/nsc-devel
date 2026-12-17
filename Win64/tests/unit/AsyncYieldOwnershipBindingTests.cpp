@@ -23,12 +23,17 @@ struct ProjectOopHirModelTestAccess final
         std::size_t result = 0;
         const auto count = std::min(model.functions_.size(), model.mirCachePayloads_.size());
         for (std::size_t index = 0; index < count; ++index)
+        {
             if (model.functions_[index].mangledName.find("$moveNext$poll") != std::string::npos &&
-                model.mirCachePayloads_[index].has_value()) ++result;
+                model.mirCachePayloads_[index].has_value())
+            {
+                ++result;
+            }
+        }
         return result;
     }
 };
-}
+} // namespace nativesharp::frontend
 
 namespace
 {
@@ -68,9 +73,18 @@ class Program { public static Payload Shared;
         {
             const auto* node = pending.back();
             pending.pop_back();
-            if (node == nullptr) continue;
-            for (const auto& child : node->children) pending.push_back(child.get());
-            if (node->kind != ProjectOopHirNodeKind::AsyncYieldValue) continue;
+            if (node == nullptr)
+            {
+                continue;
+            }
+            for (const auto& child : node->children)
+            {
+                pending.push_back(child.get());
+            }
+            if (node->kind != ProjectOopHirNodeKind::AsyncYieldValue)
+            {
+                continue;
+            }
             ++yields;
             if (node->syntax == nullptr || node->syntax->first() == nullptr)
             {
@@ -82,47 +96,61 @@ class Program { public static Payload Shared;
             std::size_t matches = 0;
             for (const auto& binding : bodyModel.expressionTypes())
             {
-                if (binding.syntax != operand || binding.methodMemberOrdinal != function.memberOrdinal) continue;
+                if (binding.syntax != operand || binding.methodMemberOrdinal != function.memberOrdinal)
+                {
+                    continue;
+                }
                 ++matches;
-                std::cout << name << " syntax=" << static_cast<int>(operand->kind())
-                    << " type=" << binding.typeKey
-                    << " category=" << static_cast<int>(binding.valueCategory)
-                    << " ownership=" << static_cast<int>(binding.ownership)
-                    << " transfer=" << binding.ownershipTransfer
-                    << " fresh=" << binding.ownershipFreshOwner
-                    << " object=" << static_cast<int>(binding.objectLifetimeOwnership)
-                    << " storage=" << static_cast<int>(binding.storageOwnership)
-                    << " local=" << binding.ownershipSourceLocalOrdinal.has_value()
-                    << " parameter=" << binding.ownershipSourceParameterOrdinal.has_value()
-                    << '\n';
+                std::cout << name << " syntax=" << static_cast<int>(operand->kind()) << " type=" << binding.typeKey
+                          << " category=" << static_cast<int>(binding.valueCategory)
+                          << " ownership=" << static_cast<int>(binding.ownership)
+                          << " transfer=" << binding.ownershipTransfer << " fresh=" << binding.ownershipFreshOwner
+                          << " object=" << static_cast<int>(binding.objectLifetimeOwnership)
+                          << " storage=" << static_cast<int>(binding.storageOwnership)
+                          << " local=" << binding.ownershipSourceLocalOrdinal.has_value()
+                          << " parameter=" << binding.ownershipSourceParameterOrdinal.has_value() << '\n';
                 using nativesharp::sema::OwnershipKind;
                 using nativesharp::sema::ValueCategory;
                 bool expected = true;
                 if (name == "class_move" || name == "value_move")
+                {
                     expected = binding.ownership == OwnershipKind::Owned && binding.ownershipTransfer &&
-                        !binding.ownershipFreshOwner && binding.ownershipSourceLocalOrdinal.has_value();
+                               !binding.ownershipFreshOwner && binding.ownershipSourceLocalOrdinal.has_value();
+                }
                 else if (name == "class_factory")
+                {
                     expected = binding.ownership == OwnershipKind::Owned && binding.ownershipTransfer &&
-                        binding.ownershipFreshOwner;
+                               binding.ownershipFreshOwner;
+                }
                 else if (name == "class_fresh")
+                {
                     expected = binding.ownership == OwnershipKind::None && !binding.ownershipTransfer &&
-                        binding.ownershipFreshOwner && binding.objectLifetimeOwnership == OwnershipKind::Owned &&
-                        binding.storageOwnership == OwnershipKind::Owned;
+                               binding.ownershipFreshOwner && binding.objectLifetimeOwnership == OwnershipKind::Owned &&
+                               binding.storageOwnership == OwnershipKind::Owned;
+                }
                 else if (name == "value_fresh")
+                {
                     expected = binding.ownership == OwnershipKind::None && !binding.ownershipTransfer &&
-                        !binding.ownershipFreshOwner && binding.valueCategory == ValueCategory::Temporary;
+                               !binding.ownershipFreshOwner && binding.valueCategory == ValueCategory::Temporary;
+                }
                 else if (name == "class_owner_alias")
+                {
                     expected = binding.ownership == OwnershipKind::Owned && !binding.ownershipTransfer &&
-                        !binding.ownershipFreshOwner && binding.valueCategory == ValueCategory::Place &&
-                        binding.ownershipSourceLocalOrdinal.has_value();
+                               !binding.ownershipFreshOwner && binding.valueCategory == ValueCategory::Place &&
+                               binding.ownershipSourceLocalOrdinal.has_value();
+                }
                 else if (name == "class_local_alias")
+                {
                     expected = binding.ownership == OwnershipKind::None && !binding.ownershipTransfer &&
-                        !binding.ownershipFreshOwner && binding.valueCategory == ValueCategory::Place &&
-                        binding.objectLifetimeOwnership == OwnershipKind::None &&
-                        binding.storageOwnership == OwnershipKind::None;
+                               !binding.ownershipFreshOwner && binding.valueCategory == ValueCategory::Place &&
+                               binding.objectLifetimeOwnership == OwnershipKind::None &&
+                               binding.storageOwnership == OwnershipKind::None;
+                }
                 else
+                {
                     expected = binding.ownership == OwnershipKind::None && !binding.ownershipTransfer &&
-                        !binding.ownershipFreshOwner && binding.valueCategory == ValueCategory::Place;
+                               !binding.ownershipFreshOwner && binding.valueCategory == ValueCategory::Place;
+                }
                 if (!expected)
                 {
                     std::cerr << name << ": unexpected ownership binding\n";
@@ -138,44 +166,61 @@ class Program { public static Payload Shared;
                  name == "class_local_alias") &&
                 (node->children.size() != 1 || node->children.front() == nullptr ||
                  node->children.front()->kind != (name == "scalar_copy" || name == "class_local_alias"
-                                                                         ? ProjectOopHirNodeKind::LocalValue
-                                                                         : ProjectOopHirNodeKind::LocalAddress)))
+                                                      ? ProjectOopHirNodeKind::LocalValue
+                                                      : ProjectOopHirNodeKind::LocalAddress)))
             {
                 std::cerr << name << ": reference/value HIR shape changed\n";
                 valid = false;
             }
         }
     }
-    if (yields != 1) std::cerr << name << ": expected one async yield, found " << yields << '\n';
+    if (yields != 1)
+    {
+        std::cerr << name << ": expected one async yield, found " << yields << '\n';
+    }
     std::size_t mirYields = 0;
     for (const auto& function : compilation.oopMirModel()->functions())
     {
         std::vector<const ProjectOopMirNode*> pending{function.body.get()};
         while (!pending.empty())
         {
-            const auto* node = pending.back(); pending.pop_back();
-            if (node == nullptr) continue;
-            for (const auto& child : node->children) pending.push_back(child.get());
-            if (node->kind != ProjectOopMirNodeKind::AsyncYieldValue) continue;
+            const auto* node = pending.back();
+            pending.pop_back();
+            if (node == nullptr)
+            {
+                continue;
+            }
+            for (const auto& child : node->children)
+            {
+                pending.push_back(child.get());
+            }
+            if (node->kind != ProjectOopMirNodeKind::AsyncYieldValue)
+            {
+                continue;
+            }
             ++mirYields;
             if (node->children.size() != 1 || node->children.front() == nullptr ||
                 node->children.front()->syntax == nullptr)
             {
                 std::cerr << name << ": MIR producer UNKNOWN: missing syntax\n";
-                valid = false; continue;
+                valid = false;
+                continue;
             }
             const auto* producer = node->children.front().get();
             const auto* binding = bodyModel.expressionTypeBinding(producer->syntax, function.memberOrdinal);
             if (binding == nullptr || binding->typeKey != producer->typeKey)
             {
                 std::cerr << name << ": MIR producer UNKNOWN: missing or mismatched binding\n";
-                valid = false; continue;
+                valid = false;
+                continue;
             }
-            std::cout << name << " MIR producer=" << producer->typeKey
-                << " binding=" << binding->typeKey << '\n';
+            std::cout << name << " MIR producer=" << producer->typeKey << " binding=" << binding->typeKey << '\n';
         }
     }
-    if (mirYields != 1) std::cerr << name << ": expected one MIR yield, found " << mirYields << '\n';
+    if (mirYields != 1)
+    {
+        std::cerr << name << ": expected one MIR yield, found " << mirYields << '\n';
+    }
     return yields == 1 && mirYields == 1 && valid;
 }
 
@@ -214,15 +259,27 @@ class Program { public static async int Main() { try {
     bool valid = true;
     for (const auto& function : compilation.oopHirModel()->functions())
     {
-        if (function.mangledName.find("$moveNext$poll") == std::string::npos) continue;
+        if (function.mangledName.find("$moveNext$poll") == std::string::npos)
+        {
+            continue;
+        }
         std::vector<const ProjectOopHirNode*> pending{function.body.get()};
         while (!pending.empty())
         {
             const auto* node = pending.back();
             pending.pop_back();
-            if (node == nullptr) continue;
-            for (const auto& child : node->children) pending.push_back(child.get());
-            if (node->kind != ProjectOopHirNodeKind::AsyncYieldValue) continue;
+            if (node == nullptr)
+            {
+                continue;
+            }
+            for (const auto& child : node->children)
+            {
+                pending.push_back(child.get());
+            }
+            if (node->kind != ProjectOopHirNodeKind::AsyncYieldValue)
+            {
+                continue;
+            }
             ++count;
             if (node->syntax == nullptr || node->syntax->first() == nullptr)
             {
@@ -232,37 +289,67 @@ class Program { public static async int Main() { try {
             }
             const auto* binding = body.expressionTypeBinding(node->syntax->first(), function.memberOrdinal);
             const std::string operandType = node->children.empty() ? "<none>" : node->children.front()->typeKey;
-            if (binding == nullptr || binding->typeKey != operandType) valid = false;
-            if (operandType == "builtin:int") ++intCount;
-            if (operandType == "type:Probe::Payload") ++payloadCount;
+            if (binding == nullptr || binding->typeKey != operandType)
+            {
+                valid = false;
+            }
+            if (operandType == "builtin:int")
+            {
+                ++intCount;
+            }
+            if (operandType == "type:Probe::Payload")
+            {
+                ++payloadCount;
+            }
             std::size_t matches = 0;
             for (const auto& candidate : body.expressionTypes())
-                if (candidate.syntax == node->syntax->first() && candidate.methodMemberOrdinal == function.memberOrdinal)
+            {
+                if (candidate.syntax == node->syntax->first() &&
+                    candidate.methodMemberOrdinal == function.memberOrdinal)
+                {
                     ++matches;
-            if (matches != 1) valid = false;
+                }
+            }
+            if (matches != 1)
+            {
+                valid = false;
+            }
             std::cout << "generic function=" << function.mangledName << " ordinal=" << function.memberOrdinal
-                << " generic=" << function.genericSpecializationKey
-                << " operand=" << operandType
-                << " binding=" << (binding == nullptr ? "<none>" : binding->typeKey) << '\n';
+                      << " generic=" << function.genericSpecializationKey << " operand=" << operandType
+                      << " binding=" << (binding == nullptr ? "<none>" : binding->typeKey) << '\n';
         }
     }
     std::size_t mirCount = 0;
     for (const auto& function : compilation.oopMirModel()->functions())
     {
-        if (function.mangledName.find("$moveNext$poll") == std::string::npos) continue;
+        if (function.mangledName.find("$moveNext$poll") == std::string::npos)
+        {
+            continue;
+        }
         std::vector<const ProjectOopMirNode*> pending{function.body.get()};
         while (!pending.empty())
         {
-            const auto* node = pending.back(); pending.pop_back();
-            if (node == nullptr) continue;
-            for (const auto& child : node->children) pending.push_back(child.get());
-            if (node->kind != ProjectOopMirNodeKind::AsyncYieldValue) continue;
+            const auto* node = pending.back();
+            pending.pop_back();
+            if (node == nullptr)
+            {
+                continue;
+            }
+            for (const auto& child : node->children)
+            {
+                pending.push_back(child.get());
+            }
+            if (node->kind != ProjectOopMirNodeKind::AsyncYieldValue)
+            {
+                continue;
+            }
             ++mirCount;
             if (node->children.size() != 1 || node->children.front() == nullptr ||
                 node->children.front()->syntax == nullptr)
             {
                 std::cerr << "generic MIR producer UNKNOWN: missing syntax\n";
-                valid = false; continue;
+                valid = false;
+                continue;
             }
             const auto* producer = node->children.front().get();
             const auto* binding = body.expressionTypeBinding(producer->syntax, function.memberOrdinal);
@@ -297,16 +384,17 @@ class Program { public static Payload Shared;
            "<ItemGroup><Compile Include=\"Main.ns\" /></ItemGroup></Project>";
     ProjectCompilation compilation;
     std::string error;
-    if (!compilation.compileProjectOopHir(directory / "Probe.nsproj", error) ||
-        !compilation.methodBodyModel() || !compilation.oopHirModel() || !compilation.nameLookup() ||
-        !compilation.memberModel() || !compilation.objectLayoutModel() || !compilation.virtualDispatchModel() ||
-        !compilation.interfaceModel() || !compilation.destructionModel() || !compilation.namespaceFunctionModel())
+    if (!compilation.compileProjectOopHir(directory / "Probe.nsproj", error) || !compilation.methodBodyModel() ||
+        !compilation.oopHirModel() || !compilation.nameLookup() || !compilation.memberModel() ||
+        !compilation.objectLayoutModel() || !compilation.virtualDispatchModel() || !compilation.interfaceModel() ||
+        !compilation.destructionModel() || !compilation.namespaceFunctionModel())
     {
         std::cerr << "mixed HIR compilation failed: " << error << '\n';
         return false;
     }
     const auto& body = *compilation.methodBodyModel();
-    const auto lookup = [&](const ProjectOopMirNode* node, std::size_t ordinal) {
+    const auto lookup = [&](const ProjectOopMirNode* node, std::size_t ordinal)
+    {
         return node == nullptr || node->syntax == nullptr ? nullptr : body.expressionTypeBinding(node->syntax, ordinal);
     };
     ProjectOopMirNode synthetic;
@@ -316,50 +404,80 @@ class Program { public static Payload Shared;
         return false;
     }
     std::cout << "synthetic MIR producer UNKNOWN: missing syntax\n";
-    const auto inspectModel = [&](const ProjectOopMirModel& model, std::string_view label) {
+    const auto inspectModel = [&](const ProjectOopMirModel& model, std::string_view label)
+    {
         std::size_t matches = 0;
         bool valid = true;
         for (const auto& function : model.functions())
         {
-            if (function.mangledName.find("$moveNext$poll") == std::string::npos) continue;
+            if (function.mangledName.find("$moveNext$poll") == std::string::npos)
+            {
+                continue;
+            }
             std::vector<const ProjectOopMirNode*> pending{function.body.get()};
             while (!pending.empty())
             {
-                const auto* node = pending.back(); pending.pop_back();
-                if (!node) continue;
-                for (const auto& child : node->children) pending.push_back(child.get());
+                const auto* node = pending.back();
+                pending.pop_back();
+                if (!node)
+                {
+                    continue;
+                }
+                for (const auto& child : node->children)
+                {
+                    pending.push_back(child.get());
+                }
                 if (node->kind != ProjectOopMirNodeKind::AsyncYieldValue || node->children.size() != 1 ||
-                    !node->children.front() || node->children.front()->kind != ProjectOopMirNodeKind::Conditional) continue;
+                    !node->children.front() || node->children.front()->kind != ProjectOopMirNodeKind::Conditional)
+                {
+                    continue;
+                }
                 ++matches;
                 const auto* conditional = node->children.front().get();
                 if (conditional->children.size() != 3 || !conditional->children[1] || !conditional->children[2])
-                { valid = false; continue; }
+                {
+                    valid = false;
+                    continue;
+                }
                 const auto* owned = lookup(conditional->children[1].get(), function.memberOrdinal);
                 const auto* borrowed = lookup(conditional->children[2].get(), function.memberOrdinal);
                 if (!owned || !borrowed)
                 {
                     std::cerr << label << " conditional branch UNKNOWN: missing syntax or binding\n";
-                    valid = false; continue;
+                    valid = false;
+                    continue;
                 }
                 if (owned->ownership != nativesharp::sema::OwnershipKind::Owned || !owned->ownershipTransfer ||
                     borrowed->ownership != nativesharp::sema::OwnershipKind::None || borrowed->ownershipTransfer)
+                {
                     valid = false;
+                }
             }
         }
         std::cout << label << " conditional-yields=" << matches << '\n';
         return matches == 1 && valid;
     };
-    auto build = [&](ProjectOopMirModel& model) {
+    auto build = [&](ProjectOopMirModel& model)
+    {
         model.setMirCacheRoot(directory / "cache");
         return model.build(*compilation.nameLookup(), *compilation.memberModel(), *compilation.objectLayoutModel(),
-            *compilation.virtualDispatchModel(), *compilation.interfaceModel(), *compilation.destructionModel(),
-            *compilation.oopHirModel(), *compilation.namespaceFunctionModel(), error, 1);
+                           *compilation.virtualDispatchModel(), *compilation.interfaceModel(),
+                           *compilation.destructionModel(), *compilation.oopHirModel(),
+                           *compilation.namespaceFunctionModel(), error, 1);
     };
     ProjectOopMirModel cold;
-    if (!build(cold)) { std::cerr << "cold MIR failed: " << error << '\n'; return false; }
+    if (!build(cold))
+    {
+        std::cerr << "cold MIR failed: " << error << '\n';
+        return false;
+    }
     const bool coldOk = inspectModel(cold, "cold");
     ProjectOopMirModel warm;
-    if (!build(warm)) { std::cerr << "warm MIR failed: " << error << '\n'; return false; }
+    if (!build(warm))
+    {
+        std::cerr << "warm MIR failed: " << error << '\n';
+        return false;
+    }
     const std::size_t restored = ProjectOopHirModelTestAccess::restoredPolls(warm);
     std::cout << "warm restored-polls=" << restored << '\n';
     return coldOk && restored > 0 && inspectModel(warm, "warm");
@@ -385,8 +503,8 @@ class Program {
            "<ItemGroup><Compile Include=\"Main.ns\" /></ItemGroup></Project>";
     ProjectCompilation compilation;
     std::string error;
-    if (!compilation.compileProjectOopMir(directory / "Probe.nsproj", error) ||
-        !compilation.methodBodyModel() || !compilation.oopMirModel())
+    if (!compilation.compileProjectOopMir(directory / "Probe.nsproj", error) || !compilation.methodBodyModel() ||
+        !compilation.oopMirModel())
     {
         std::cerr << "full-expression wrapper compilation failed: " << error << '\n';
         return false;
@@ -397,40 +515,75 @@ class Program {
     const auto& body = *compilation.methodBodyModel();
     for (const auto& function : compilation.oopMirModel()->functions())
     {
-        if (function.mangledName.find("$moveNext$poll") == std::string::npos) continue;
+        if (function.mangledName.find("$moveNext$poll") == std::string::npos)
+        {
+            continue;
+        }
         std::vector<const ProjectOopMirNode*> pending{function.body.get()};
         while (!pending.empty())
         {
-            const auto* node = pending.back(); pending.pop_back();
-            if (!node) continue;
-            for (const auto& child : node->children) pending.push_back(child.get());
+            const auto* node = pending.back();
+            pending.pop_back();
+            if (!node)
+            {
+                continue;
+            }
+            for (const auto& child : node->children)
+            {
+                pending.push_back(child.get());
+            }
             if (node->kind != ProjectOopMirNodeKind::AsyncYieldValue || node->children.size() != 1 ||
-                !node->children.front()) continue;
+                !node->children.front())
+            {
+                continue;
+            }
             std::vector<const ProjectOopMirNode*> operands{node->children.front().get()};
             while (!operands.empty())
             {
-                const auto* operand = operands.back(); operands.pop_back();
-                if (!operand) continue;
-                for (const auto& child : operand->children) operands.push_back(child.get());
+                const auto* operand = operands.back();
+                operands.pop_back();
+                if (!operand)
+                {
+                    continue;
+                }
+                for (const auto& child : operand->children)
+                {
+                    operands.push_back(child.get());
+                }
                 if (operand->kind != ProjectOopMirNodeKind::FullExpressionCleanup &&
-                    operand->kind != ProjectOopMirNodeKind::OwnedTemporaryBorrow) continue;
-                if (operand->kind == ProjectOopMirNodeKind::FullExpressionCleanup) ++wrappers;
-                else ++temporaries;
-                const auto* binding = operand->syntax == nullptr ? nullptr :
-                    body.expressionTypeBinding(operand->syntax, function.memberOrdinal);
-                if (binding == nullptr) ++unknown;
+                    operand->kind != ProjectOopMirNodeKind::OwnedTemporaryBorrow)
+                {
+                    continue;
+                }
+                if (operand->kind == ProjectOopMirNodeKind::FullExpressionCleanup)
+                {
+                    ++wrappers;
+                }
+                else
+                {
+                    ++temporaries;
+                }
+                const auto* binding = operand->syntax == nullptr
+                                          ? nullptr
+                                          : body.expressionTypeBinding(operand->syntax, function.memberOrdinal);
+                if (binding == nullptr)
+                {
+                    ++unknown;
+                }
                 std::cout << "wrapper kind=" << static_cast<int>(operand->kind)
-                    << " binding=" << (binding == nullptr ? "UNKNOWN" : binding->typeKey) << '\n';
+                          << " binding=" << (binding == nullptr ? "UNKNOWN" : binding->typeKey) << '\n';
             }
         }
     }
-    std::cout << "full-expression wrappers=" << wrappers << " temporaries=" << temporaries
-        << " unknown=" << unknown << '\n';
+    std::cout << "full-expression wrappers=" << wrappers << " temporaries=" << temporaries << " unknown=" << unknown
+              << '\n';
     if (wrappers == 0 || temporaries == 0)
+    {
         std::cerr << "expected wrapper and owned temporary in async-yield operand\n";
+    }
     return wrappers > 0 && temporaries > 0;
 }
-}
+} // namespace
 
 int main()
 {
@@ -441,10 +594,22 @@ int main()
     {
         auto candidate = base / ("nsc-async-yield-binding-" + std::to_string(nonce) + "-" + std::to_string(index));
         std::error_code error;
-        if (std::filesystem::create_directory(candidate, error)) { root = candidate; break; }
-        if (error) { std::cerr << "cannot create test directory: " << error.message() << '\n'; return 1; }
+        if (std::filesystem::create_directory(candidate, error))
+        {
+            root = candidate;
+            break;
+        }
+        if (error)
+        {
+            std::cerr << "cannot create test directory: " << error.message() << '\n';
+            return 1;
+        }
     }
-    if (root.empty()) { std::cerr << "no unique test directory available\n"; return 1; }
+    if (root.empty())
+    {
+        std::cerr << "no unique test directory available\n";
+        return 1;
+    }
     bool ok = true;
     ok &= inspect(root, "class_move", R"NS(public static AsyncIterator<Payload, Exception> Gen() {
  owned Payload value = new Payload(); yield return move(value); })NS");

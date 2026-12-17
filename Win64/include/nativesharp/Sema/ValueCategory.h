@@ -15,4 +15,4 @@ enum class ValueCategory
     LValue = Place,
     RValue = Value
 };
-}
+} // namespace nativesharp::sema

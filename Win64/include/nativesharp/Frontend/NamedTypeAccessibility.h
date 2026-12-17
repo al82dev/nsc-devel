@@ -35,4 +35,4 @@ enum class NamedTypeAccessibility
     Protected,
     Public
 };
-}
+} // namespace nativesharp::frontend

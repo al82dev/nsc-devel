@@ -18,4 +18,4 @@ struct InterpolationPart final
     std::size_t expressionOffset = 0;
     std::size_t expressionLength = 0;
 };
-}
+} // namespace nativesharp::language

@@ -14,4 +14,4 @@ struct StaticFieldIterationSelection final
     std::string queriedTypeIdentity;
     std::vector<StaticFieldAccessSelection> fields;
 };
-}
+} // namespace nativesharp::frontend

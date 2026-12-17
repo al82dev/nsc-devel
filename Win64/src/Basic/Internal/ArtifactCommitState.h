@@ -12,4 +12,4 @@ struct ArtifactCommitState final
     bool backedUp = false;
     bool installed = false;
 };
-}
+} // namespace nativesharp::basic::detail

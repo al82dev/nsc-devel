@@ -11,4 +11,4 @@ struct FusionDecision final
     FusionRejection rejection = FusionRejection::None;
     TraversalCategory resultCategory = TraversalCategory::SinglePass;
 };
-}
+} // namespace nativesharp::language

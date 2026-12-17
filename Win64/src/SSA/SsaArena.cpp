@@ -17,7 +17,10 @@ SsaArena::~SsaArena()
     }
 }
 
-mir::MirArena& SsaArena::mirArena() noexcept { return mirArena_; }
+mir::MirArena& SsaArena::mirArena() noexcept
+{
+    return mirArena_;
+}
 
 SsaModule* SsaArena::makeModule(const mir::MirModule* sourceModule, mir::MirModule* module)
 {
@@ -26,18 +29,12 @@ SsaModule* SsaArena::makeModule(const mir::MirModule* sourceModule, mir::MirModu
     return value;
 }
 
-SsaFunction* SsaArena::makeFunction(
-    const mir::MirFunction* sourceFunction,
-    mir::MirFunction* function,
-    const cfg::CfgFunction* cfgFunction,
-    const dominance::DominanceFunction* dominanceFunction)
+SsaFunction* SsaArena::makeFunction(const mir::MirFunction* sourceFunction, mir::MirFunction* function,
+                                    const cfg::CfgFunction* cfgFunction,
+                                    const dominance::DominanceFunction* dominanceFunction)
 {
-    SsaFunction* value = new SsaFunction(
-        sourceFunction,
-        function,
-        cfgFunction,
-        dominanceFunction);
+    SsaFunction* value = new SsaFunction(sourceFunction, function, cfgFunction, dominanceFunction);
     functions_.push_back(value);
     return value;
 }
-}
+} // namespace nativesharp::ssa

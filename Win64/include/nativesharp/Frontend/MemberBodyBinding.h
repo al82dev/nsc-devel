@@ -19,4 +19,4 @@ struct MemberBodyBinding final
     std::string memberName;
     std::vector<std::size_t> candidateMemberOrdinals;
 };
-}
+} // namespace nativesharp::frontend

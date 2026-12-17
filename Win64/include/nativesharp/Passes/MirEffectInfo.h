@@ -10,4 +10,4 @@ struct MirEffectInfo
     bool writesMemory = false;
     bool structural = false;
 };
-}
+} // namespace nativesharp::passes

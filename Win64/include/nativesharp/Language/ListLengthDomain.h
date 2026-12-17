@@ -11,4 +11,4 @@ struct ListLengthDomain final
 
     bool operator==(const ListLengthDomain&) const = default;
 };
-}
+} // namespace nativesharp::language

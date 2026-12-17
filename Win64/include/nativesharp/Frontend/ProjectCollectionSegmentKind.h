@@ -21,7 +21,6 @@
 #include <unordered_map>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 enum class ProjectCollectionSegmentKind : std::uint8_t
@@ -29,4 +28,4 @@ enum class ProjectCollectionSegmentKind : std::uint8_t
     Element,
     Spread
 };
-}
+} // namespace nativesharp::frontend

@@ -12,12 +12,10 @@ std::string displayUtf8Path(const std::filesystem::path& path)
     const auto encoded = path.u8string();
     return std::string(reinterpret_cast<const char*>(encoded.data()), encoded.size());
 }
-}
+} // namespace
+
 SourceFile::SourceFile(FileId id, std::filesystem::path path, std::string buffer)
-    : id_(id),
-      path_(std::move(path)),
-      displayPath_(displayUtf8Path(path_)),
-      buffer_(std::move(buffer))
+    : id_(id), path_(std::move(path)), displayPath_(displayUtf8Path(path_)), buffer_(std::move(buffer))
 {
     buildLineStarts();
 }
@@ -61,14 +59,12 @@ SourcePosition SourceFile::positionForOffset(std::uint32_t offset) const noexcep
 {
     const std::uint32_t clamped = std::min(offset, size());
     const auto upper = std::upper_bound(lineStarts_.begin(), lineStarts_.end(), clamped);
-    const std::size_t lineIndex = upper == lineStarts_.begin()
-        ? 0
-        : static_cast<std::size_t>(upper - lineStarts_.begin() - 1);
+    const std::size_t lineIndex =
+        upper == lineStarts_.begin() ? 0 : static_cast<std::size_t>(upper - lineStarts_.begin() - 1);
     const std::uint32_t lineStart = lineStarts_[lineIndex];
 
-    return SourcePosition{
-        static_cast<std::uint32_t>(lineIndex + 1),
-        static_cast<std::uint32_t>(clamped - lineStart + 1)};
+    return SourcePosition{static_cast<std::uint32_t>(lineIndex + 1),
+                          static_cast<std::uint32_t>(clamped - lineStart + 1)};
 }
 
 std::string_view SourceFile::lineText(std::uint32_t oneBasedLine) const noexcept
@@ -125,4 +121,4 @@ void SourceFile::buildLineStarts()
         ++index;
     }
 }
-}
+} // namespace nativesharp::source

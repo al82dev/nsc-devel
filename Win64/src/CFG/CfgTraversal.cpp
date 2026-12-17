@@ -53,4 +53,4 @@ std::vector<CfgNode*> CfgTraversal::reversePostOrder(CfgNode* entry)
     std::reverse(postOrder.begin(), postOrder.end());
     return postOrder;
 }
-}
+} // namespace nativesharp::cfg

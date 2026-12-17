@@ -15,4 +15,4 @@ struct LibraryReference final
     // Optional acceleration product; absence preserves the three-part library contract above.
     std::filesystem::path productSidecarPath{};
 };
-}
+} // namespace nativesharp::compilation

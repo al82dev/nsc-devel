@@ -17,13 +17,9 @@ int main()
 
     TestContext tests;
     DiagnosticEngine diagnostics;
-    diagnostics.report(
-        DiagnosticId::InvalidCall,
-        DiagnosticSeverity::Error,
-        SourceLocation(),
-        "callable-local diagnostic");
-    ProjectCallableAnalysisResult result(
-        17, 3, std::make_unique<ProjectMethodBodyModel>(), std::move(diagnostics));
+    diagnostics.report(DiagnosticId::InvalidCall, DiagnosticSeverity::Error, SourceLocation(),
+                       "callable-local diagnostic");
+    ProjectCallableAnalysisResult result(17, 3, std::make_unique<ProjectMethodBodyModel>(), std::move(diagnostics));
     result.addDiscoveredCallable(9);
     result.addDiscoveredCallable(4);
     result.addDiscoveredCallable(9);
@@ -31,16 +27,13 @@ int main()
 
     tests.expect(result.callableOrdinal() == 17, "result preserves stable callable ordinal");
     tests.expect(result.waveOrdinal() == 3, "result preserves stable wave ordinal");
-    tests.expect(result.diagnostics().errorCount() == 1,
-        "result owns callable-local diagnostics");
-    tests.expect(result.discoveredCallables().size() == 2,
-        "result removes duplicate discoveries");
-    tests.expect(result.discoveredCallables()[0] == 4 &&
-            result.discoveredCallables()[1] == 9,
-        "result publishes discoveries in canonical order");
+    tests.expect(result.diagnostics().errorCount() == 1, "result owns callable-local diagnostics");
+    tests.expect(result.discoveredCallables().size() == 2, "result removes duplicate discoveries");
+    tests.expect(result.discoveredCallables()[0] == 4 && result.discoveredCallables()[1] == 9,
+                 "result publishes discoveries in canonical order");
 
     ProjectCallableAnalysisResult moved(std::move(result));
     tests.expect(moved.callableOrdinal() == 17 && moved.shard().scopes().empty(),
-        "result transfers exclusive shard ownership without copying");
+                 "result transfers exclusive shard ownership without copying");
     return tests.result();
 }

@@ -70,6 +70,7 @@ public:
     bool appendCppLifetimeMethods(std::span<const CppImportedLifetimeMethod> methods,
                                   const ProjectNameLookup& nameLookup);
     bool setExperimentalCppInstanceFields(std::vector<CppImportedInstanceField> fields, std::string& error);
+
     // EN: Item 1.4. Why a C/C++ field of the type with identity `ownerIdentityKey` was not imported, if it exists.
     // ES: Item 1.4. Por que no se importo un campo C/C++ del tipo con identidad `ownerIdentityKey`, si existe.
     const std::string* cppNotImportedFieldReason(std::string_view ownerIdentityKey, std::string_view name) const
@@ -77,21 +78,16 @@ public:
         const auto found = cppNotImportedFields_.find({std::string(ownerIdentityKey), std::string(name)});
         return found == cppNotImportedFields_.end() ? nullptr : &found->second;
     }
+
     bool setExperimentalCppStaticMethods(std::vector<CppImportedStaticMethod> methods, std::string& error);
     bool setExperimentalCppStaticFields(std::vector<CppImportedStaticField> fields, std::string& error);
 
-    bool build(
-        const ProjectNameLookup& nameLookup,
-        std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
-        diagnostics::DiagnosticEngine& diagnostics,
-        const ProjectGenericModel* genericModel = nullptr);
-    bool bindPrecompiledPhysicalNames(
-        std::span<const PrecompiledMemberIdentity> identities,
-        std::span<const std::pair<std::string, std::string>> typeKeyAliases,
-        std::string& error);
-    bool buildModuleInitializationPlan(
-        const compilation::ProjectGraph& graph,
-        std::string& error);
+    bool build(const ProjectNameLookup& nameLookup, std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
+               diagnostics::DiagnosticEngine& diagnostics, const ProjectGenericModel* genericModel = nullptr);
+    bool bindPrecompiledPhysicalNames(std::span<const PrecompiledMemberIdentity> identities,
+                                      std::span<const std::pair<std::string, std::string>> typeKeyAliases,
+                                      std::string& error);
+    bool buildModuleInitializationPlan(const compilation::ProjectGraph& graph, std::string& error);
 
     std::span<const ClassMemberSymbol> members() const noexcept;
     std::span<const ModuleInitializationRecord> moduleInitializers() const noexcept;
@@ -101,8 +97,7 @@ public:
     // EN: BM1. A method declared with `;` instead of a body, for which no declaration of the same method in the
     //     type supplied a body. It has no code: it is not lowered, not published, and any use of it is an error.
     static bool isUndefinedMethodDeclaration(const ClassMemberSymbol& member) noexcept;
-    std::span<const std::size_t> membersDeclaredByType(
-        std::size_t typeOrdinal) const noexcept;
+    std::span<const std::size_t> membersDeclaredByType(std::size_t typeOrdinal) const noexcept;
     bool hasMembersDeclaredByTypeIndex() const noexcept;
     void addTrivialCleanupRootTypeKey(std::string key);
     bool isTrivialCleanupRootTypeKey(const std::string& key) const noexcept;
@@ -118,29 +113,21 @@ public:
     bool hasUserConversionIndex() const noexcept;
     std::span<const std::size_t> constructorsOfType(std::size_t typeOrdinal) const noexcept;
     std::span<const std::size_t> promotedMembersOfType(std::size_t typeOrdinal) const noexcept;
-    std::span<const std::size_t> findMembers(
-        std::size_t typeOrdinal,
-        std::string_view name) const noexcept;
+    std::span<const std::size_t> findMembers(std::size_t typeOrdinal, std::string_view name) const noexcept;
     std::span<const std::size_t> findMembers(std::string_view name) const noexcept;
     // MM1: records a C++ mirror symbol of a struct method. / Registra un simbolo del espejo C++ de un metodo.
     void addCppMirrorSymbol(std::size_t memberOrdinal, const std::string& symbol);
-    std::span<const std::size_t> findMembersBySignature(
-        std::size_t typeOrdinal,
-        std::string_view signature) const noexcept;
-    std::optional<std::size_t> typeOrdinalForTypeKey(
-        std::string_view typeKey) const noexcept;
+    std::span<const std::size_t> findMembersBySignature(std::size_t typeOrdinal,
+                                                        std::string_view signature) const noexcept;
+    std::optional<std::size_t> typeOrdinalForTypeKey(std::string_view typeKey) const noexcept;
     bool isBuilt() const noexcept;
-    std::string canonicalTypeKey(
-        const ast::TypeSyntax* syntax,
-        const ProjectNameLookup& nameLookup) const;
+    std::string canonicalTypeKey(const ast::TypeSyntax* syntax, const ProjectNameLookup& nameLookup) const;
     // Returns the single argument of a deferred unsafe thread-marker impl only
     // when its declaration and all three marker identities are exact.
-    std::optional<std::string> conditionalUnsafeThreadArgument(
-        const NamedTypeDeclaration& declaration, std::string_view markerTypeKey,
-        const ProjectNameLookup& nameLookup) const;
-    static std::string canonicalGenericArgumentKey(
-        std::string_view spelling,
-        const ProjectNameLookup& nameLookup);
+    std::optional<std::string> conditionalUnsafeThreadArgument(const NamedTypeDeclaration& declaration,
+                                                               std::string_view markerTypeKey,
+                                                               const ProjectNameLookup& nameLookup) const;
+    static std::string canonicalGenericArgumentKey(std::string_view spelling, const ProjectNameLookup& nameLookup);
 
     // True when a by-value type contains an `owned` instance field at any depth. Fixed arrays
     // are traversed through their element type. Reference-like and scalar types return false:
@@ -218,445 +205,237 @@ public:
     //     antes de build(); cada símbolo de miembro recolectado de una parte de ese archivo se
     //     conserva y lo escribe writePrecompiledSnapshotMembers como la sección `members`.
     void setPrecompiledSnapshotCaptureFile(FileId fileId) noexcept;
-    bool writePrecompiledSnapshotMembers(
-        const PrecompiledSyntaxNodeIndex& index,
-        std::string& payload,
-        std::string& error) const;
+    bool writePrecompiledSnapshotMembers(const PrecompiledSyntaxNodeIndex& index, std::string& payload,
+                                         std::string& error) const;
 
 private:
-    bool addCppLifetimeMember(
-        const CppImportedLifetimeMethod& imported,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics);
+    bool addCppLifetimeMember(const CppImportedLifetimeMethod& imported, const ProjectNameLookup& nameLookup,
+                              diagnostics::DiagnosticEngine& diagnostics);
     std::unordered_set<std::string> trivialCleanupRootTypeKeys_;
     std::unordered_set<std::string> nonEscapingLifecycleTypeKeys_;
     std::unordered_set<std::string> identitySafeLifecycleTypeKeys_;
     friend struct ProjectOopHirModelTestAccess;
 
-    const std::string* resolvedGenericTypeIdentity(
-        const ast::TypeSyntax* syntax) const;
-    std::string canonicalFunctionTypeKey(
-        const ast::TypeSyntax* syntax,
-        const ProjectNameLookup& nameLookup) const;
-    std::string canonicalTupleTypeKey(
-        const ast::TypeSyntax* syntax,
-        const ProjectNameLookup& nameLookup) const;
-    std::string canonicalPortableSimdTypeKey(
-        const ast::TypeSyntax* syntax,
-        const ProjectNameLookup& nameLookup) const;
-    std::string canonicalNamedTypeKey(
-        const ast::TypeSyntax* syntax,
-        const ProjectNameLookup& nameLookup) const;
-    void appendCanonicalTypeModifier(
-        std::string& result,
-        const ast::TypeModifierSyntax& modifier) const;
-    void appendCanonicalTypeModifiers(
-        std::string& result,
-        const ast::TypeSyntax* syntax) const;
-    static void applyCanonicalReferenceQualifier(
-        std::string& result,
-        const ast::TypeSyntax* syntax);
+    const std::string* resolvedGenericTypeIdentity(const ast::TypeSyntax* syntax) const;
+    std::string canonicalFunctionTypeKey(const ast::TypeSyntax* syntax, const ProjectNameLookup& nameLookup) const;
+    std::string canonicalTupleTypeKey(const ast::TypeSyntax* syntax, const ProjectNameLookup& nameLookup) const;
+    std::string canonicalPortableSimdTypeKey(const ast::TypeSyntax* syntax, const ProjectNameLookup& nameLookup) const;
+    std::string canonicalNamedTypeKey(const ast::TypeSyntax* syntax, const ProjectNameLookup& nameLookup) const;
+    void appendCanonicalTypeModifier(std::string& result, const ast::TypeModifierSyntax& modifier) const;
+    void appendCanonicalTypeModifiers(std::string& result, const ast::TypeSyntax* syntax) const;
+    static void applyCanonicalReferenceQualifier(std::string& result, const ast::TypeSyntax* syntax);
 
     using TransparentStringHash = basic::TransparentStringHash;
 
-    using MemberNameIndex = std::unordered_map<
-        std::string,
-        std::vector<std::size_t>,
-        TransparentStringHash,
-        std::equal_to<>>;
+    using MemberNameIndex =
+        std::unordered_map<std::string, std::vector<std::size_t>, TransparentStringHash, std::equal_to<>>;
 
     std::string syntaxFingerprint(const ast::AstNode* node) const;
     std::optional<std::size_t> typeOrdinalForKey(std::string_view typeKey) const noexcept;
-    void initializeBuildState(
-        const ProjectNameLookup& nameLookup,
-        const ProjectGenericModel* genericModel);
-    void validateDelegateParameters(
-        const NamedTypeDeclaration& type,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateExternDelegate(
-        const NamedTypeDeclaration& type,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateDelegateType(
-        const NamedTypeDeclaration& type,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void collectDeclaredTypeMembers(
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void collectExternalTraitImplMembers(
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void validateCopyType(
-        std::size_t typeOrdinal,
-        const NamedTypeDeclaration& type,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateCopyTypes(
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateRawUnion(
-        std::size_t typeOrdinal,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateRawUnions(
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateCAbiExportNames(
-        diagnostics::DiagnosticEngine& diagnostics) const;
+    void initializeBuildState(const ProjectNameLookup& nameLookup, const ProjectGenericModel* genericModel);
+    void validateDelegateParameters(const NamedTypeDeclaration& type, const ProjectNameLookup& nameLookup,
+                                    diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateExternDelegate(const NamedTypeDeclaration& type, const ProjectNameLookup& nameLookup,
+                                diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateDelegateType(const NamedTypeDeclaration& type, const ProjectNameLookup& nameLookup,
+                              diagnostics::DiagnosticEngine& diagnostics) const;
+    void collectDeclaredTypeMembers(const ProjectNameLookup& nameLookup, diagnostics::DiagnosticEngine& diagnostics);
+    void collectExternalTraitImplMembers(const ProjectNameLookup& nameLookup,
+                                         diagnostics::DiagnosticEngine& diagnostics);
+    void validateCopyType(std::size_t typeOrdinal, const NamedTypeDeclaration& type,
+                          diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateCopyTypes(const ProjectNameLookup& nameLookup, diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateRawUnion(std::size_t typeOrdinal, diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateRawUnions(const ProjectNameLookup& nameLookup, diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateCAbiExportNames(diagnostics::DiagnosticEngine& diagnostics) const;
     static std::string importedCSignature(const ClassMemberSymbol& member);
     void collectImportedCLibraries(
-        std::unordered_map<
-            std::string,
-            std::pair<const ClassMemberSymbol*, std::string>>& importsByLibraryAndSymbol,
+        std::unordered_map<std::string, std::pair<const ClassMemberSymbol*, std::string>>& importsByLibraryAndSymbol,
         std::unordered_map<std::string, std::vector<std::string>>& librariesBySymbol,
         diagnostics::DiagnosticEngine& diagnostics) const;
-    void markRuntimeBoundImports(
-        const std::unordered_map<std::string, std::vector<std::string>>& librariesBySymbol,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void validateImportedCIdentities(
-        diagnostics::DiagnosticEngine& diagnostics);
+    void markRuntimeBoundImports(const std::unordered_map<std::string, std::vector<std::string>>& librariesBySymbol,
+                                 diagnostics::DiagnosticEngine& diagnostics);
+    void validateImportedCIdentities(diagnostics::DiagnosticEngine& diagnostics);
     void scanMemberBodies(diagnostics::DiagnosticEngine& diagnostics);
-    void scanCompilationUnits(
-        std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
-        diagnostics::DiagnosticEngine& diagnostics) const;
+    void scanCompilationUnits(std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
+                              diagnostics::DiagnosticEngine& diagnostics) const;
     void buildTransitiveOwnershipCache();
     void buildMemberNameIndex();
     void buildMembersDeclaredByTypeIndex();
     void buildUserConversionIndex();
-    bool collectTypeMembers(
-        std::size_t typeOrdinal,
-        const NamedTypeDeclaration& type,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void validateTypeLifetimeConstraints(
-        const NamedTypeDeclaration& type,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateExportedGenericMember(
-        const ast::AstNode* directMember,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateGenericMethodDispatchMember(
-        const ast::AstNode* directMember,
-        const NamedTypeDeclaration& type,
-        const NamedTypeDeclarationPart& part,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void registerTypeMemberDeclaration(
-        const ast::AstNode* declaredMember,
-        const NamedTypeDeclaration& type,
-        std::unordered_map<std::string, const ast::AstNode*>& propertyDeclarations,
-        std::unordered_map<std::string, const ast::AstNode*>& ordinaryDeclarations,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void collectExpandedPartMembers(
-        const NamedTypeDeclarationPart& part,
-        const NamedTypeDeclaration& type,
-        std::unordered_map<std::string, const ast::AstNode*>& propertyDeclarations,
-        std::unordered_map<std::string, const ast::AstNode*>& ordinaryDeclarations,
-        std::vector<const ast::AstNode*>& expandedMembers,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void collectTypePartMembers(
-        std::size_t typeOrdinal,
-        const NamedTypeDeclaration& type,
-        std::size_t partOrdinal,
-        const NamedTypeDeclarationPart& part,
-        const ProjectNameLookup& nameLookup,
-        std::unordered_map<std::string, std::vector<std::size_t>>& byName,
-        std::unordered_map<std::string, const ast::AstNode*>& propertyDeclarations,
-        std::unordered_map<std::string, const ast::AstNode*>& ordinaryDeclarations,
-        diagnostics::DiagnosticEngine& diagnostics);
+    bool collectTypeMembers(std::size_t typeOrdinal, const NamedTypeDeclaration& type,
+                            const ProjectNameLookup& nameLookup, diagnostics::DiagnosticEngine& diagnostics);
+    void validateTypeLifetimeConstraints(const NamedTypeDeclaration& type,
+                                         diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateExportedGenericMember(const ast::AstNode* directMember,
+                                       diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateGenericMethodDispatchMember(const ast::AstNode* directMember, const NamedTypeDeclaration& type,
+                                             const NamedTypeDeclarationPart& part,
+                                             diagnostics::DiagnosticEngine& diagnostics) const;
+    void registerTypeMemberDeclaration(const ast::AstNode* declaredMember, const NamedTypeDeclaration& type,
+                                       std::unordered_map<std::string, const ast::AstNode*>& propertyDeclarations,
+                                       std::unordered_map<std::string, const ast::AstNode*>& ordinaryDeclarations,
+                                       diagnostics::DiagnosticEngine& diagnostics) const;
+    void collectExpandedPartMembers(const NamedTypeDeclarationPart& part, const NamedTypeDeclaration& type,
+                                    std::unordered_map<std::string, const ast::AstNode*>& propertyDeclarations,
+                                    std::unordered_map<std::string, const ast::AstNode*>& ordinaryDeclarations,
+                                    std::vector<const ast::AstNode*>& expandedMembers,
+                                    diagnostics::DiagnosticEngine& diagnostics) const;
+    void collectTypePartMembers(std::size_t typeOrdinal, const NamedTypeDeclaration& type, std::size_t partOrdinal,
+                                const NamedTypeDeclarationPart& part, const ProjectNameLookup& nameLookup,
+                                std::unordered_map<std::string, std::vector<std::size_t>>& byName,
+                                std::unordered_map<std::string, const ast::AstNode*>& propertyDeclarations,
+                                std::unordered_map<std::string, const ast::AstNode*>& ordinaryDeclarations,
+                                diagnostics::DiagnosticEngine& diagnostics);
     static ClassMemberKind classMemberKind(const ast::AstNode* memberNode) noexcept;
-    void initializeMemberIdentity(
-        ClassMemberSymbol& symbol,
-        std::size_t typeOrdinal,
-        std::size_t partOrdinal,
-        std::size_t declarationOrdinal,
-        const NamedTypeDeclarationPart& part,
-        const ast::AstNode* memberNode) const;
-    void applyMemberGenericSpecialization(
-        ClassMemberSymbol& symbol,
-        const ast::AstNode* memberNode) const;
-    void applyMemberOrigin(
-        ClassMemberSymbol& symbol,
-        const NamedTypeDeclarationPart& part,
-        const ast::AstNode* memberNode) const;
-    bool initializeMemberDeclaredType(
-        ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        const ast::AstNode* memberNode,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void initializeMemberPointerAndOwnership(
-        ClassMemberSymbol& symbol,
-        const ast::AstNode* memberNode) const;
-    void initializeMemberLifetimeContract(
-        ClassMemberSymbol& symbol,
-        const ast::AstNode* memberNode) const;
-    void validateMemberReferenceContract(
-        const ClassMemberSymbol& symbol,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateMemberFieldLifetime(
-        const ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateMemberViewField(
-        const ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void initializeMemberEffects(
-        ClassMemberSymbol& symbol,
-        const ast::AstNode* memberNode,
-        bool isAsyncMethod) const;
-    void initializeMemberStorageModifiers(
-        ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        const ast::AstNode* memberNode) const;
-    void validateVolatileMember(
-        const ClassMemberSymbol& symbol,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateReadonlyStructMember(
-        const ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateStaticOwnedMember(
-        const ClassMemberSymbol& symbol,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void initializeMemberDispatchAndInterop(
-        ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        const ast::AstNode* memberNode,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void applyExplicitMemberLayout(
-        ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        const ast::AstNode* memberNode,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void initializeGeneratedMemberMetadata(
-        ClassMemberSymbol& symbol,
-        const ast::AstNode* memberNode) const;
+    void initializeMemberIdentity(ClassMemberSymbol& symbol, std::size_t typeOrdinal, std::size_t partOrdinal,
+                                  std::size_t declarationOrdinal, const NamedTypeDeclarationPart& part,
+                                  const ast::AstNode* memberNode) const;
+    void applyMemberGenericSpecialization(ClassMemberSymbol& symbol, const ast::AstNode* memberNode) const;
+    void applyMemberOrigin(ClassMemberSymbol& symbol, const NamedTypeDeclarationPart& part,
+                           const ast::AstNode* memberNode) const;
+    bool initializeMemberDeclaredType(ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                                      const ast::AstNode* memberNode, const ProjectNameLookup& nameLookup,
+                                      diagnostics::DiagnosticEngine& diagnostics) const;
+    void initializeMemberPointerAndOwnership(ClassMemberSymbol& symbol, const ast::AstNode* memberNode) const;
+    void initializeMemberLifetimeContract(ClassMemberSymbol& symbol, const ast::AstNode* memberNode) const;
+    void validateMemberReferenceContract(const ClassMemberSymbol& symbol,
+                                         diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateMemberFieldLifetime(const ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                                     diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateMemberViewField(const ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                                 const ProjectNameLookup& nameLookup, diagnostics::DiagnosticEngine& diagnostics) const;
+    void initializeMemberEffects(ClassMemberSymbol& symbol, const ast::AstNode* memberNode, bool isAsyncMethod) const;
+    void initializeMemberStorageModifiers(ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                                          const ast::AstNode* memberNode) const;
+    void validateVolatileMember(const ClassMemberSymbol& symbol, const ProjectNameLookup& nameLookup,
+                                diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateReadonlyStructMember(const ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                                      diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateStaticOwnedMember(const ClassMemberSymbol& symbol, diagnostics::DiagnosticEngine& diagnostics) const;
+    void initializeMemberDispatchAndInterop(ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                                            const ast::AstNode* memberNode,
+                                            diagnostics::DiagnosticEngine& diagnostics) const;
+    void applyExplicitMemberLayout(ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                                   const ast::AstNode* memberNode, diagnostics::DiagnosticEngine& diagnostics) const;
+    void initializeGeneratedMemberMetadata(ClassMemberSymbol& symbol, const ast::AstNode* memberNode) const;
     void initializeAccessorMetadata(ClassMemberSymbol& symbol) const;
-    void validateEventMember(
-        const ClassMemberSymbol& symbol,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void initializeMethodParameter(
-        MethodParameterSymbol& parameter,
-        const ast::AstNode* parameterNode,
-        const NamedTypeDeclarationPart& part,
-        const ProjectNameLookup& nameLookup) const;
-    void applyFfiParameterMarkers(
-        MethodParameterSymbol& parameter,
-        const ast::AstNode* parameterNode) const;
-    void validateParameterPack(
-        MethodParameterSymbol& parameter,
-        const ProjectNameLookup& nameLookup,
-        bool& sawParameterPack,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    static void applyParameterPassKind(
-        MethodParameterSymbol& parameter,
-        const ast::AstNode* parameterNode);
-    void validateParameterLifetime(
-        MethodParameterSymbol& parameter,
-        const ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        const ast::AstNode* parameterNode,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    bool defaultParameterValueIsCompatible(
-        const MethodParameterSymbol& parameter,
-        const ast::AstNode* valueSyntax,
-        const ProjectNameLookup& nameLookup) const;
+    void validateEventMember(const ClassMemberSymbol& symbol, const ProjectNameLookup& nameLookup,
+                             diagnostics::DiagnosticEngine& diagnostics) const;
+    void initializeMethodParameter(MethodParameterSymbol& parameter, const ast::AstNode* parameterNode,
+                                   const NamedTypeDeclarationPart& part, const ProjectNameLookup& nameLookup) const;
+    void applyFfiParameterMarkers(MethodParameterSymbol& parameter, const ast::AstNode* parameterNode) const;
+    void validateParameterPack(MethodParameterSymbol& parameter, const ProjectNameLookup& nameLookup,
+                               bool& sawParameterPack, diagnostics::DiagnosticEngine& diagnostics) const;
+    static void applyParameterPassKind(MethodParameterSymbol& parameter, const ast::AstNode* parameterNode);
+    void validateParameterLifetime(MethodParameterSymbol& parameter, const ClassMemberSymbol& symbol,
+                                   const NamedTypeDeclaration& type, const ast::AstNode* parameterNode,
+                                   diagnostics::DiagnosticEngine& diagnostics) const;
+    bool defaultParameterValueIsCompatible(const MethodParameterSymbol& parameter, const ast::AstNode* valueSyntax,
+                                           const ProjectNameLookup& nameLookup) const;
     // EN: ED1. The enum named by the qualifier of a default argument `E.Member` (or `Outer.E.Member`), when the
     //     qualifier binds to exactly one type and that type is an enum; nullopt for any other default.
-    static std::optional<std::size_t> defaultEnumConstantType(
-        const ast::AstNode* valueSyntax,
-        const ProjectNameLookup& nameLookup);
+    static std::optional<std::size_t> defaultEnumConstantType(const ast::AstNode* valueSyntax,
+                                                              const ProjectNameLookup& nameLookup);
     // EN: ED1. True when the enum declares a constant with this name.
-    bool enumDeclaresConstant(
-        std::size_t enumOrdinal,
-        std::string_view name,
-        const ProjectNameLookup& nameLookup) const;
-    void validateDefaultParameter(
-        const MethodParameterSymbol& parameter,
-        bool& sawOptionalParameter,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateCallableParameterIdentity(
-        const MethodParameterSymbol& parameter,
-        const ClassMemberSymbol& symbol,
-        std::unordered_map<std::string, const ast::AstNode*>& parameterNames,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void collectCallableParameters(
-        ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        const NamedTypeDeclarationPart& part,
-        const ast::AstNode* memberNode,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateFfiParameterContract(
-        ClassMemberSymbol& symbol,
-        std::size_t parameterOrdinal,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateMemberFfiContracts(
-        ClassMemberSymbol& symbol,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void inferReferenceReturnLifetime(
-        ClassMemberSymbol& symbol,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateReferenceReturnLifetime(
-        ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        const ast::AstNode* memberNode,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void buildCallableSignature(
-        ClassMemberSymbol& symbol,
-        diagnostics::DiagnosticEngine& diagnostics) const;
+    bool enumDeclaresConstant(std::size_t enumOrdinal, std::string_view name,
+                              const ProjectNameLookup& nameLookup) const;
+    void validateDefaultParameter(const MethodParameterSymbol& parameter, bool& sawOptionalParameter,
+                                  const ProjectNameLookup& nameLookup,
+                                  diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateCallableParameterIdentity(const MethodParameterSymbol& parameter, const ClassMemberSymbol& symbol,
+                                           std::unordered_map<std::string, const ast::AstNode*>& parameterNames,
+                                           diagnostics::DiagnosticEngine& diagnostics) const;
+    void collectCallableParameters(ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                                   const NamedTypeDeclarationPart& part, const ast::AstNode* memberNode,
+                                   const ProjectNameLookup& nameLookup,
+                                   diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateFfiParameterContract(ClassMemberSymbol& symbol, std::size_t parameterOrdinal,
+                                      const ProjectNameLookup& nameLookup,
+                                      diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateMemberFfiContracts(ClassMemberSymbol& symbol, const ProjectNameLookup& nameLookup,
+                                    diagnostics::DiagnosticEngine& diagnostics) const;
+    void inferReferenceReturnLifetime(ClassMemberSymbol& symbol, diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateReferenceReturnLifetime(ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                                         const ast::AstNode* memberNode,
+                                         diagnostics::DiagnosticEngine& diagnostics) const;
+    void buildCallableSignature(ClassMemberSymbol& symbol, diagnostics::DiagnosticEngine& diagnostics) const;
     static void markAccessorOwnership(ClassMemberSymbol& symbol);
-    void finalizeCallableMember(
-        ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        const ast::AstNode* memberNode,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateInlineArraySignature(
-        const ClassMemberSymbol& symbol,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateCAbiMember(
-        const ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        const ast::AstNode* memberNode,
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateUserOperator(
-        const ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void validateUserConversion(
-        const ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    static bool isPartialEventMerge(
-        const ClassMemberSymbol& symbol,
-        const ClassMemberSymbol& previous) noexcept;
-    static bool isPartialMethodMerge(
-        const ClassMemberSymbol& symbol,
-        const ClassMemberSymbol& previous) noexcept;
-    void mergePartialMethod(
-        const ClassMemberSymbol& symbol,
-        const ClassMemberSymbol& previous,
-        const NamedTypeDeclaration& type,
-        diagnostics::DiagnosticEngine& diagnostics) const;
+    void finalizeCallableMember(ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                                const ast::AstNode* memberNode, const ProjectNameLookup& nameLookup,
+                                diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateInlineArraySignature(const ClassMemberSymbol& symbol,
+                                      diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateCAbiMember(const ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                            const ast::AstNode* memberNode, const ProjectNameLookup& nameLookup,
+                            diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateUserOperator(const ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                              diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateUserConversion(const ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                                diagnostics::DiagnosticEngine& diagnostics) const;
+    static bool isPartialEventMerge(const ClassMemberSymbol& symbol, const ClassMemberSymbol& previous) noexcept;
+    static bool isPartialMethodMerge(const ClassMemberSymbol& symbol, const ClassMemberSymbol& previous) noexcept;
+    void mergePartialMethod(const ClassMemberSymbol& symbol, const ClassMemberSymbol& previous,
+                            const NamedTypeDeclaration& type, diagnostics::DiagnosticEngine& diagnostics) const;
     // EN: BM1. Two declarations of the same method in a type, at least one of them written with `;`.
-    static bool isMethodDeclarationMerge(
-        const ClassMemberSymbol& symbol,
-        const ClassMemberSymbol& previous) noexcept;
-    void mergeMethodDeclaration(
-        const ClassMemberSymbol& symbol,
-        const ClassMemberSymbol& previous,
-        const NamedTypeDeclaration& type,
-        diagnostics::DiagnosticEngine& diagnostics) const;
+    static bool isMethodDeclarationMerge(const ClassMemberSymbol& symbol, const ClassMemberSymbol& previous) noexcept;
+    void mergeMethodDeclaration(const ClassMemberSymbol& symbol, const ClassMemberSymbol& previous,
+                                const NamedTypeDeclaration& type, diagnostics::DiagnosticEngine& diagnostics) const;
     // EN: BM1. A method declaration left without a definition cannot take part in virtual dispatch.
     void validateUndefinedMethodDeclarations(diagnostics::DiagnosticEngine& diagnostics) const;
-    bool controlledSpecializationsMayCoexist(
-        const ClassMemberSymbol& symbol,
-        const ClassMemberSymbol& previous) const;
-    bool memberConflictsWithPrevious(
-        ClassMemberSymbol& symbol,
-        ClassMemberSymbol& previous,
-        const NamedTypeDeclaration& type,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    bool isDuplicateMember(
-        ClassMemberSymbol& symbol,
-        const NamedTypeDeclaration& type,
-        const std::unordered_map<std::string, std::vector<std::size_t>>& byName,
-        diagnostics::DiagnosticEngine& diagnostics);
-    bool installSnapshotMember(
-        std::size_t typeOrdinal,
-        const NamedTypeDeclaration& type,
-        std::size_t partOrdinal,
-        const NamedTypeDeclarationPart& part,
-        const ast::AstNode* memberNode,
-        std::size_t declarationOrdinal,
-        std::unordered_map<std::string, std::vector<std::size_t>>& byName,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void captureSnapshotMember(
-        const NamedTypeDeclarationPart& part,
-        const ClassMemberSymbol& symbol);
-    void appendCollectedMember(
-        ClassMemberSymbol symbol,
-        std::size_t typeOrdinal,
-        const ast::AstNode* memberNode,
-        std::unordered_map<std::string, std::vector<std::size_t>>& byName);
-    void collectTypeMember(
-        std::size_t typeOrdinal,
-        const NamedTypeDeclaration& type,
-        std::size_t partOrdinal,
-        const NamedTypeDeclarationPart& part,
-        const ast::AstNode* memberNode,
-        std::size_t declarationOrdinal,
-        const ProjectNameLookup& nameLookup,
-        std::unordered_map<std::string, std::vector<std::size_t>>& byName,
-        diagnostics::DiagnosticEngine& diagnostics);
-    bool collectEnumMembers(
-        std::size_t typeOrdinal,
-        const NamedTypeDeclaration& type,
-        diagnostics::DiagnosticEngine& diagnostics);
+    bool controlledSpecializationsMayCoexist(const ClassMemberSymbol& symbol, const ClassMemberSymbol& previous) const;
+    bool memberConflictsWithPrevious(ClassMemberSymbol& symbol, ClassMemberSymbol& previous,
+                                     const NamedTypeDeclaration& type,
+                                     diagnostics::DiagnosticEngine& diagnostics) const;
+    bool isDuplicateMember(ClassMemberSymbol& symbol, const NamedTypeDeclaration& type,
+                           const std::unordered_map<std::string, std::vector<std::size_t>>& byName,
+                           diagnostics::DiagnosticEngine& diagnostics);
+    bool installSnapshotMember(std::size_t typeOrdinal, const NamedTypeDeclaration& type, std::size_t partOrdinal,
+                               const NamedTypeDeclarationPart& part, const ast::AstNode* memberNode,
+                               std::size_t declarationOrdinal,
+                               std::unordered_map<std::string, std::vector<std::size_t>>& byName,
+                               diagnostics::DiagnosticEngine& diagnostics);
+    void captureSnapshotMember(const NamedTypeDeclarationPart& part, const ClassMemberSymbol& symbol);
+    void appendCollectedMember(ClassMemberSymbol symbol, std::size_t typeOrdinal, const ast::AstNode* memberNode,
+                               std::unordered_map<std::string, std::vector<std::size_t>>& byName);
+    void collectTypeMember(std::size_t typeOrdinal, const NamedTypeDeclaration& type, std::size_t partOrdinal,
+                           const NamedTypeDeclarationPart& part, const ast::AstNode* memberNode,
+                           std::size_t declarationOrdinal, const ProjectNameLookup& nameLookup,
+                           std::unordered_map<std::string, std::vector<std::size_t>>& byName,
+                           diagnostics::DiagnosticEngine& diagnostics);
+    bool collectEnumMembers(std::size_t typeOrdinal, const NamedTypeDeclaration& type,
+                            diagnostics::DiagnosticEngine& diagnostics);
     // EI1: collects the members of a project enum once, before the enum that names one of its constants in an
     //     initializer needs them. / Recoge una vez los miembros de un enum, antes de que otro enum los use.
     void ensureEnumMembersCollected(std::size_t typeOrdinal, diagnostics::DiagnosticEngine& diagnostics);
-    bool collectAnonymousMemberPromotions(
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics);
-    static ClassMemberAccessibility intersectAnonymousMemberAccessibility(
-        ClassMemberAccessibility carrier,
-        ClassMemberAccessibility member) noexcept;
-    void promoteAnonymousSourceMember(
-        std::size_t typeOrdinal,
-        std::size_t carrierOrdinal,
-        std::size_t sourceOrdinal,
-        const ProjectNameLookup& nameLookup,
-        std::unordered_map<std::string, std::size_t>& directNames,
-        std::unordered_map<std::string, std::size_t>& promotedNames,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void promoteAnonymousCarrierMembers(
-        std::size_t typeOrdinal,
-        std::size_t carrierOrdinal,
-        const ProjectNameLookup& nameLookup,
-        std::unordered_map<std::string, std::size_t>& directNames,
-        std::unordered_map<std::string, std::size_t>& promotedNames,
-        std::vector<AnonymousMemberPromotionVisitState>& states,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void visitAnonymousMemberPromotions(
-        std::size_t typeOrdinal,
-        const ProjectNameLookup& nameLookup,
-        std::vector<AnonymousMemberPromotionVisitState>& states,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void scanMethodBody(
-        const ast::AstNode* node,
-        std::size_t typeOrdinal,
-        std::size_t methodMemberOrdinal,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void completeThisMemberAccess(
-        const ast::AstNode* node,
-        std::size_t typeOrdinal,
-        std::size_t methodMemberOrdinal,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void recordThisReference(
-        const ast::AstNode* node,
-        std::size_t typeOrdinal,
-        std::size_t methodMemberOrdinal);
+    bool collectAnonymousMemberPromotions(const ProjectNameLookup& nameLookup,
+                                          diagnostics::DiagnosticEngine& diagnostics);
+    static ClassMemberAccessibility intersectAnonymousMemberAccessibility(ClassMemberAccessibility carrier,
+                                                                          ClassMemberAccessibility member) noexcept;
+    void promoteAnonymousSourceMember(std::size_t typeOrdinal, std::size_t carrierOrdinal, std::size_t sourceOrdinal,
+                                      const ProjectNameLookup& nameLookup,
+                                      std::unordered_map<std::string, std::size_t>& directNames,
+                                      std::unordered_map<std::string, std::size_t>& promotedNames,
+                                      diagnostics::DiagnosticEngine& diagnostics);
+    void promoteAnonymousCarrierMembers(std::size_t typeOrdinal, std::size_t carrierOrdinal,
+                                        const ProjectNameLookup& nameLookup,
+                                        std::unordered_map<std::string, std::size_t>& directNames,
+                                        std::unordered_map<std::string, std::size_t>& promotedNames,
+                                        std::vector<AnonymousMemberPromotionVisitState>& states,
+                                        diagnostics::DiagnosticEngine& diagnostics);
+    void visitAnonymousMemberPromotions(std::size_t typeOrdinal, const ProjectNameLookup& nameLookup,
+                                        std::vector<AnonymousMemberPromotionVisitState>& states,
+                                        diagnostics::DiagnosticEngine& diagnostics);
+    void scanMethodBody(const ast::AstNode* node, std::size_t typeOrdinal, std::size_t methodMemberOrdinal,
+                        diagnostics::DiagnosticEngine& diagnostics);
+    void completeThisMemberAccess(const ast::AstNode* node, std::size_t typeOrdinal, std::size_t methodMemberOrdinal,
+                                  diagnostics::DiagnosticEngine& diagnostics);
+    void recordThisReference(const ast::AstNode* node, std::size_t typeOrdinal, std::size_t methodMemberOrdinal);
     static bool isDirectThisMemberAccess(const ast::AstNode* node) noexcept;
-    static bool rejectThisPointerMemberAccess(
-        const ast::AstNode* node,
-        diagnostics::DiagnosticEngine& diagnostics);
-    void scanInvalidThisContexts(
-        const ast::AstNode* node,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    void reportDuplicate(
-        const ClassMemberSymbol& current,
-        const ClassMemberSymbol& previous,
-        diagnostics::DiagnosticEngine& diagnostics,
-        std::string message) const;
+    static bool rejectThisPointerMemberAccess(const ast::AstNode* node, diagnostics::DiagnosticEngine& diagnostics);
+    void scanInvalidThisContexts(const ast::AstNode* node, diagnostics::DiagnosticEngine& diagnostics) const;
+    void reportDuplicate(const ClassMemberSymbol& current, const ClassMemberSymbol& previous,
+                         diagnostics::DiagnosticEngine& diagnostics, std::string message) const;
 
     ProjectCompilationIndexes ownedIndexes_;
     ProjectCompilationIndexes* indexes_ = nullptr;
@@ -681,16 +460,9 @@ private:
     std::vector<std::vector<std::size_t>> constructorsByType_;
     std::vector<std::vector<std::size_t>> promotedMembersByType_;
     std::vector<MemberNameIndex> membersByName_;
-    std::unordered_map<
-        std::string,
-        std::size_t,
-        TransparentStringHash,
-        std::equal_to<>> typeOrdinalByKey_;
-    std::unordered_map<
-        std::string,
-        std::size_t,
-        TransparentStringHash,
-        std::equal_to<>> cppFactoryConstructorByExternalSymbol_;
+    std::unordered_map<std::string, std::size_t, TransparentStringHash, std::equal_to<>> typeOrdinalByKey_;
+    std::unordered_map<std::string, std::size_t, TransparentStringHash, std::equal_to<>>
+        cppFactoryConstructorByExternalSymbol_;
     std::vector<std::uint8_t> transitiveOwnershipCache_;
     mutable std::vector<std::uint8_t> threadLocalSharedPointerCache_;
     // EI1: 0 not collected, 1 being collected (a cycle of initializers), 2 collected. / Estado por enum.
@@ -706,4 +478,4 @@ private:
 const char* classMemberKindName(ClassMemberKind kind) noexcept;
 const char* classMemberAccessibilityName(ClassMemberAccessibility accessibility) noexcept;
 const char* memberBodyBindingKindName(MemberBodyBindingKind kind) noexcept;
-}
+} // namespace nativesharp::frontend

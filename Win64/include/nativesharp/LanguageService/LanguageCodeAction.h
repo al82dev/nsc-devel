@@ -16,4 +16,4 @@ struct LanguageCodeAction final
     std::vector<std::string> diagnosticCodes;
     std::vector<LanguageTextEdit> edits;
 };
-}
+} // namespace nativesharp::language_service

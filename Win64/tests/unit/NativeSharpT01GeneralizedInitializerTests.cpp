@@ -13,8 +13,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -24,23 +24,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -51,29 +44,24 @@ ExitCode runDriver(
     return result;
 }
 
-bool rejected(
-    const std::filesystem::path& directory,
-    std::string_view source,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejected(const std::filesystem::path& directory, std::string_view source, std::string_view expected,
+              std::string& diagnostic)
 {
     writeProject(directory, "Rejected", source);
     const std::string project = (directory / "Rejected.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--check-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--check-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
     return result != ExitCode::Success && diagnostic.find(expected) != std::string::npos;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t01_generalized_initializers";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t01_generalized_initializers";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
@@ -134,71 +122,62 @@ namespace GeneralizedInitializers
 
     const std::string positiveProject = (positive / "GeneralizedInitializers.nsproj").string();
     const std::string executable = (positive / "GeneralizedInitializers.exe").string();
-    const std::array<std::string_view, 5> emitArguments = {
-        "--emit-project-oop-exe", positiveProject, "-O0", "-o", executable};
+    const std::array<std::string_view, 5> emitArguments = {"--emit-project-oop-exe", positiveProject, "-O0", "-o",
+                                                           executable};
     std::string output;
     std::string error;
     const ExitCode emitted = runDriver(emitArguments, output, error);
-    tests.expect(
-        emitted == ExitCode::Success,
-        "O0 compiles readonly, generic, nested, spread and fixed-array initializers (" +
-            error + output + ")");
+    tests.expect(emitted == ExitCode::Success,
+                 "O0 compiles readonly, generic, nested, spread and fixed-array initializers (" + error + output + ")");
     if (emitted == ExitCode::Success)
     {
-        tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
-            "generalized initializers preserve textual evaluation and values");
+        tests.expect(std::system(("\"" + executable + "\"").c_str()) == 42,
+                     "generalized initializers preserve textual evaluation and values");
     }
 
-    const std::array<std::string_view, 3> hirArguments = {
-        "--dump-project-oop-hir", positiveProject, "-O0"};
+    const std::array<std::string_view, 3> hirArguments = {"--dump-project-oop-hir", positiveProject, "-O0"};
     output.clear();
     error.clear();
-    tests.expect(
-        runDriver(hirArguments, output, error) == ExitCode::Success &&
-            output.find("aggregate-spread") != std::string::npos,
-        "HIR exposes one aggregate-spread operation (" + error + output + ")");
+    tests.expect(runDriver(hirArguments, output, error) == ExitCode::Success &&
+                     output.find("aggregate-spread") != std::string::npos,
+                 "HIR exposes one aggregate-spread operation (" + error + output + ")");
 
-    const std::array<std::string_view, 3> llvmArguments = {
-        "--dump-project-oop-llvm", positiveProject, "-O0"};
+    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", positiveProject, "-O0"};
     output.clear();
     error.clear();
-    tests.expect(
-        runDriver(llvmArguments, output, error) == ExitCode::Success &&
-            output.find("aggregate.init") == std::string::npos &&
-            output.find("aggregate.spread.source") != std::string::npos,
-        "local aggregates initialize their final slot without aggregate.init temporaries (" +
-            error + ")");
+    tests.expect(runDriver(llvmArguments, output, error) == ExitCode::Success &&
+                     output.find("aggregate.init") == std::string::npos &&
+                     output.find("aggregate.spread.source") != std::string::npos,
+                 "local aggregates initialize their final slot without aggregate.init temporaries (" + error + ")");
 
     std::string diagnostic;
-    tests.expect(
-        rejected(root / "duplicate", R"NS(
+    tests.expect(rejected(root / "duplicate", R"NS(
 struct Pair { public int X; public int Y; }
 class Program { public static int Main() { Pair value = { X = 1, X = 2, Y = 39 }; return 0; } }
-)NS", "assigned more than once", diagnostic),
-        "duplicate named members are rejected deterministically (" + diagnostic + ")");
+)NS",
+                          "assigned more than once", diagnostic),
+                 "duplicate named members are rejected deterministically (" + diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "missing", R"NS(
+    tests.expect(rejected(root / "missing", R"NS(
 struct Pair { public int X; public int Y; }
 class Program { public static int Main() { Pair value = { X = 42 }; return value.X; } }
-)NS", "leaves 1 member(s) uninitialized", diagnostic),
-        "generalized forms cannot omit members without an explicit spread (" + diagnostic + ")");
+)NS",
+                          "leaves 1 member(s) uninitialized", diagnostic),
+                 "generalized forms cannot omit members without an explicit spread (" + diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "destructor", R"NS(
+    tests.expect(rejected(root / "destructor", R"NS(
 struct Guard { public int Value; ~Guard() { } }
 class Program { public static int Main() { Guard value = { Value = 42 }; return value.Value; } }
-)NS", "requires exactly one '..move(source)' spread", diagnostic),
-        "a destructor-bearing move-only value cannot use a generalized initializer without an "
-        "explicit move spread (" +
-            diagnostic + ")");
+)NS",
+                          "requires exactly one '..move(source)' spread", diagnostic),
+                 "a destructor-bearing move-only value cannot use a generalized initializer without an "
+                 "explicit move spread (" +
+                     diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "noncopyable", R"NS(
+    tests.expect(rejected(root / "noncopyable", R"NS(
 class Resource { }
 struct Owner { public owned Resource Value; }
 class Program
@@ -210,13 +189,13 @@ class Program
         return 0;
     }
 }
-)NS", "requires '..move(source)'", diagnostic),
-        "noncopyable owner-bearing spreads require explicit ownership transfer before lowering (" +
-            diagnostic + ")");
+)NS",
+                          "requires '..move(source)'", diagnostic),
+                 "noncopyable owner-bearing spreads require explicit ownership transfer before lowering (" +
+                     diagnostic + ")");
 
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "wrong-spread", R"NS(
+    tests.expect(rejected(root / "wrong-spread", R"NS(
 struct Left { public int X; public int Y; }
 struct Right { public int X; public int Y; }
 class Program
@@ -228,8 +207,9 @@ class Program
         return value.X + value.Y;
     }
 }
-)NS", "must have the same type", diagnostic),
-        "spread sources require exact aggregate identity (" + diagnostic + ")");
+)NS",
+                          "must have the same type", diagnostic),
+                 "spread sources require exact aggregate identity (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

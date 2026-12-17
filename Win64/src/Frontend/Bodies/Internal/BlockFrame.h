@@ -14,4 +14,4 @@ struct ProjectMethodBodyModel::BlockFrame final
     // ES: Verdadero cuando este frame creo activeScope, asi sus locales terminan con el bloque.
     bool ownsScope = false;
 };
-}
+} // namespace nativesharp::frontend

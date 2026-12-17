@@ -24,26 +24,13 @@ public:
     //     el limite por defecto de cada motor del proceso (0: sin limite).
     static void setProcessErrorLimit(std::size_t errorLimit) noexcept;
 
-    void report(
-        DiagnosticId id,
-        DiagnosticSeverity severity,
-        SourceLocation location,
-        std::string message);
+    void report(DiagnosticId id, DiagnosticSeverity severity, SourceLocation location, std::string message);
 
-    void report(
-        DiagnosticId id,
-        DiagnosticSeverity severity,
-        SourceRange range,
-        std::string message);
+    void report(DiagnosticId id, DiagnosticSeverity severity, SourceRange range, std::string message);
 
-    void reportStructured(
-        DiagnosticId id,
-        DiagnosticSeverity severity,
-        SourceRange primaryRange,
-        std::string message,
-        std::vector<DiagnosticLabel> secondaryLabels,
-        std::vector<std::string> notes,
-        std::optional<ExternalSourceLocation> externalLocation = std::nullopt);
+    void reportStructured(DiagnosticId id, DiagnosticSeverity severity, SourceRange primaryRange, std::string message,
+                          std::vector<DiagnosticLabel> secondaryLabels, std::vector<std::string> notes,
+                          std::optional<ExternalSourceLocation> externalLocation = std::nullopt);
 
     void append(const Diagnostic& diagnostic);
 
@@ -72,4 +59,4 @@ private:
     std::size_t suppressedDiagnosticCount_ = 0;
     bool errorLimitReached_ = false;
 };
-}
+} // namespace nativesharp::diagnostics

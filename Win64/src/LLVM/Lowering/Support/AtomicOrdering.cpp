@@ -105,82 +105,97 @@ using namespace llvm_api;
 // comment in WindowsRuntimeBuilder.cpp) -- also a REAL builtin:bool return, two arguments.
 std::optional<LLVMAtomicOrdering> orderedAtomicLoadOrdering(std::uint64_t encoded)
 {
-    if (encoded == 0U) return std::nullopt;
-    const std::optional<language::MemoryOrder> order =
-        language::decodeMemoryOrder(encoded - 1U);
-    if (!order.has_value() ||
-        !language::validMemoryOrder(language::AtomicOperation::Load, *order))
+    if (encoded == 0U)
+    {
         return std::nullopt;
+    }
+    const std::optional<language::MemoryOrder> order = language::decodeMemoryOrder(encoded - 1U);
+    if (!order.has_value() || !language::validMemoryOrder(language::AtomicOperation::Load, *order))
+    {
+        return std::nullopt;
+    }
     switch (*order)
     {
-        case language::MemoryOrder::Relaxed: return LLVMAtomicOrderingMonotonic;
-        case language::MemoryOrder::Acquire: return LLVMAtomicOrderingAcquire;
-        case language::MemoryOrder::SequentiallyConsistent:
-            return LLVMAtomicOrderingSequentiallyConsistent;
-        default: return std::nullopt;
+    case language::MemoryOrder::Relaxed:
+        return LLVMAtomicOrderingMonotonic;
+    case language::MemoryOrder::Acquire:
+        return LLVMAtomicOrderingAcquire;
+    case language::MemoryOrder::SequentiallyConsistent:
+        return LLVMAtomicOrderingSequentiallyConsistent;
+    default:
+        return std::nullopt;
     }
 }
 
 std::optional<LLVMAtomicOrdering> orderedAtomicStoreOrdering(std::uint64_t encoded)
 {
-    if (encoded == 0U) return std::nullopt;
-    const std::optional<language::MemoryOrder> order =
-        language::decodeMemoryOrder(encoded - 1U);
-    if (!order.has_value() ||
-        !language::validMemoryOrder(language::AtomicOperation::Store, *order))
+    if (encoded == 0U)
+    {
         return std::nullopt;
+    }
+    const std::optional<language::MemoryOrder> order = language::decodeMemoryOrder(encoded - 1U);
+    if (!order.has_value() || !language::validMemoryOrder(language::AtomicOperation::Store, *order))
+    {
+        return std::nullopt;
+    }
     switch (*order)
     {
-        case language::MemoryOrder::Relaxed: return LLVMAtomicOrderingMonotonic;
-        case language::MemoryOrder::Release: return LLVMAtomicOrderingRelease;
-        case language::MemoryOrder::SequentiallyConsistent:
-            return LLVMAtomicOrderingSequentiallyConsistent;
-        default: return std::nullopt;
+    case language::MemoryOrder::Relaxed:
+        return LLVMAtomicOrderingMonotonic;
+    case language::MemoryOrder::Release:
+        return LLVMAtomicOrderingRelease;
+    case language::MemoryOrder::SequentiallyConsistent:
+        return LLVMAtomicOrderingSequentiallyConsistent;
+    default:
+        return std::nullopt;
     }
 }
 
 std::optional<LLVMAtomicOrdering> orderedAtomicRmwOrdering(std::uint64_t encoded)
 {
-    if (encoded == 0U) return std::nullopt;
-    const std::optional<language::MemoryOrder> order =
-        language::decodeMemoryOrder(encoded - 1U);
-    if (!order.has_value() ||
-        !language::validMemoryOrder(language::AtomicOperation::ReadModifyWrite, *order))
+    if (encoded == 0U)
+    {
         return std::nullopt;
+    }
+    const std::optional<language::MemoryOrder> order = language::decodeMemoryOrder(encoded - 1U);
+    if (!order.has_value() || !language::validMemoryOrder(language::AtomicOperation::ReadModifyWrite, *order))
+    {
+        return std::nullopt;
+    }
     switch (*order)
     {
-        case language::MemoryOrder::Relaxed: return LLVMAtomicOrderingMonotonic;
-        case language::MemoryOrder::Acquire: return LLVMAtomicOrderingAcquire;
-        case language::MemoryOrder::Release: return LLVMAtomicOrderingRelease;
-        case language::MemoryOrder::AcquireRelease: return LLVMAtomicOrderingAcquireRelease;
-        case language::MemoryOrder::SequentiallyConsistent:
-            return LLVMAtomicOrderingSequentiallyConsistent;
-        default: return std::nullopt;
+    case language::MemoryOrder::Relaxed:
+        return LLVMAtomicOrderingMonotonic;
+    case language::MemoryOrder::Acquire:
+        return LLVMAtomicOrderingAcquire;
+    case language::MemoryOrder::Release:
+        return LLVMAtomicOrderingRelease;
+    case language::MemoryOrder::AcquireRelease:
+        return LLVMAtomicOrderingAcquireRelease;
+    case language::MemoryOrder::SequentiallyConsistent:
+        return LLVMAtomicOrderingSequentiallyConsistent;
+    default:
+        return std::nullopt;
     }
 }
 
-LLVMValueRef buildOrderedAtomicRmw(
-    LLVMBuilderRef builder, LLVMAtomicRMWBinOp operation, LLVMValueRef location,
-    LLVMValueRef operand, LLVMAtomicOrdering ordering, unsigned alignment,
-    bool returnNewValue, const char* resultName)
+LLVMValueRef buildOrderedAtomicRmw(LLVMBuilderRef builder, LLVMAtomicRMWBinOp operation, LLVMValueRef location,
+                                   LLVMValueRef operand, LLVMAtomicOrdering ordering, unsigned alignment,
+                                   bool returnNewValue, const char* resultName)
 {
-    LLVMValueRef oldValue =
-        LLVMBuildAtomicRMW(builder, operation, location, operand, ordering, 0);
+    LLVMValueRef oldValue = LLVMBuildAtomicRMW(builder, operation, location, operand, ordering, 0);
     LLVMSetAlignment(oldValue, alignment);
-    return returnNewValue
-        ? LLVMBuildAdd(builder, oldValue, operand, resultName)
-        : oldValue;
+    return returnNewValue ? LLVMBuildAdd(builder, oldValue, operand, resultName) : oldValue;
 }
 
-LLVMValueRef buildOrderedAtomicCompareExchange(
-    LLVMBuilderRef builder, LLVMValueRef location, LLVMValueRef value,
-    LLVMValueRef comparand, LLVMAtomicOrdering successOrder,
-    LLVMAtomicOrdering failureOrder, unsigned alignment, const char* resultName)
+LLVMValueRef buildOrderedAtomicCompareExchange(LLVMBuilderRef builder, LLVMValueRef location, LLVMValueRef value,
+                                               LLVMValueRef comparand, LLVMAtomicOrdering successOrder,
+                                               LLVMAtomicOrdering failureOrder, unsigned alignment,
+                                               const char* resultName)
 {
-    LLVMValueRef pair = LLVMBuildAtomicCmpXchg(
-        builder, location, comparand, value, successOrder, failureOrder, 0);
+    LLVMValueRef pair = LLVMBuildAtomicCmpXchg(builder, location, comparand, value, successOrder, failureOrder, 0);
     LLVMSetAlignment(pair, alignment);
     return LLVMBuildExtractValue(builder, pair, 0U, resultName);
 }
 
-}
+} // namespace nativesharp::llvm_backend

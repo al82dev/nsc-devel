@@ -20,7 +20,7 @@ void expect(bool condition, std::string_view message)
         ++failures;
     }
 }
-}
+} // namespace
 
 int main()
 {
@@ -44,19 +44,14 @@ int main()
     source::SourceManager sources;
     const FileId file = sources.addBuffer(std::filesystem::path("Unicode.ns"), text);
     diagnostics::Diagnostic diagnostic(
-        diagnostics::DiagnosticId::UnknownIdentifier,
-        diagnostics::DiagnosticSeverity::Error,
-        SourceLocation(file, 3),
-        SourceRange(SourceLocation(file, 3), SourceLocation(file, 12)),
-        "unknown identifier");
+        diagnostics::DiagnosticId::UnknownIdentifier, diagnostics::DiagnosticSeverity::Error, SourceLocation(file, 3),
+        SourceRange(SourceLocation(file, 3), SourceLocation(file, 12)), "unknown identifier");
     const auto converted = makeLanguageDiagnostic(diagnostic, sources);
     expect(converted.has_value(), "native diagnostic converts");
-    expect(converted.has_value() && converted->range == TextRange{{1, 0}, {1, 4}},
-        "diagnostic range uses UTF-16");
-    expect(converted.has_value() && converted->code == "UnknownIdentifier",
-        "diagnostic publishes stable code");
+    expect(converted.has_value() && converted->range == TextRange{{1, 0}, {1, 4}}, "diagnostic range uses UTF-16");
+    expect(converted.has_value() && converted->code == "UnknownIdentifier", "diagnostic publishes stable code");
     expect(converted.has_value() && converted->severity == LanguageDiagnosticSeverity::Error,
-        "diagnostic severity is preserved");
+           "diagnostic severity is preserved");
 
     if (failures == 0)
     {

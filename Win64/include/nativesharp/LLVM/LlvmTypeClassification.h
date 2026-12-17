@@ -12,9 +12,7 @@ namespace nativesharp::llvm_backend
 {
 bool isPointerLikeType(std::string_view typeKey) noexcept;
 
-bool isDelegateReferenceType(
-    const frontend::ProjectNameLookup& nameLookup, std::string_view typeKey) noexcept;
+bool isDelegateReferenceType(const frontend::ProjectNameLookup& nameLookup, std::string_view typeKey) noexcept;
 
-bool isClassReferenceType(
-    const frontend::ProjectNameLookup& nameLookup, std::string_view typeKey) noexcept;
+bool isClassReferenceType(const frontend::ProjectNameLookup& nameLookup, std::string_view typeKey) noexcept;
 } // namespace nativesharp::llvm_backend

@@ -15,4 +15,4 @@ struct PendingDiagnostic final
     std::string message;
     GenericConstraintViolation violation;
 };
-}
+} // namespace nativesharp::frontend::internal

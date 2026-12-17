@@ -10,4 +10,4 @@ struct ProjectMethodBodyModel::ForeachFrame final
     std::optional<ForeachAnalysisState> state;
     std::optional<OwnershipFlowSnapshot> restoreAfterExit;
 };
-}
+} // namespace nativesharp::frontend

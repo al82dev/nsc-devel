@@ -27,7 +27,7 @@ namespace nativesharp::frontend
 class ProjectMemberModel;
 class ProjectNameLookup;
 class ProjectOopMirModel;
-}
+} // namespace nativesharp::frontend
 
 namespace nativesharp::source
 {
@@ -79,10 +79,8 @@ public:
     //     `error` when it cannot be read or the host has no ThinLTO.
     // ES: Agrega a `symbols` los simbolos indefinidos del objeto o archivo COFF `file`; false con
     //     `error` si no se puede leer o el host no tiene ThinLTO.
-    static bool collectUndefinedSymbols(
-        const std::filesystem::path& file,
-        std::vector<std::string>& symbols,
-        std::string& error);
+    static bool collectUndefinedSymbols(const std::filesystem::path& file, std::vector<std::string>& symbols,
+                                        std::string& error);
     static bool validateThinLtoNativeObject(std::string_view bytes, std::string& error);
     // EN: Inspect static inputs for features requiring LLD. False means inspection failed.
     // ES: Inspecciona entradas estaticas que necesitan LLD. False indica fallo de inspeccion.
@@ -113,110 +111,65 @@ public:
     // ES: La identidad de compatibilidad de las unidades ThinLTO que este compilador escribe en
     //     `level` con `debugInformation` (seccion 5 del diseno). Devuelve false con `error` cuando no
     //     se puede crear la maquina destino.
-    static bool thinLtoCompatibility(
-        LlvmOptimizationLevel level,
-        DebugInformationKind debugInformation,
-        std::string& identity,
-        std::string& error);
+    static bool thinLtoCompatibility(LlvmOptimizationLevel level, DebugInformationKind debugInformation,
+                                     std::string& identity, std::string& error);
 
-    std::unique_ptr<ProjectOopObjectBundle> generate(
-        const frontend::ProjectNameLookup& nameLookup,
-        const frontend::ProjectMemberModel& memberModel,
-        const frontend::ProjectOopMirModel& mirModel,
-        const source::SourceManager& sourceManager,
-        DebugInformationKind debugInformation,
-        LlvmOptimizationLevel optimizationLevel,
-        std::size_t workerCount,
-        std::span<const DebugPrefixMap> debugPrefixMaps,
-        std::string& error) const;
-    std::unique_ptr<ProjectOopObjectBundle> generate(
-        const frontend::ProjectNameLookup& nameLookup,
-        const frontend::ProjectMemberModel& memberModel,
-        const frontend::ProjectOopMirModel& mirModel,
-        const source::SourceManager& sourceManager,
-        DebugInformationKind debugInformation,
-        LlvmOptimizationLevel optimizationLevel,
-        std::size_t workerCount,
-        std::span<const DebugPrefixMap> debugPrefixMaps,
-        std::string& error,
-        driver::CompilationWorkerPool* workerPool) const;
+    std::unique_ptr<ProjectOopObjectBundle>
+    generate(const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectMemberModel& memberModel,
+             const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+             DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel, std::size_t workerCount,
+             std::span<const DebugPrefixMap> debugPrefixMaps, std::string& error) const;
+    std::unique_ptr<ProjectOopObjectBundle>
+    generate(const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectMemberModel& memberModel,
+             const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+             DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel, std::size_t workerCount,
+             std::span<const DebugPrefixMap> debugPrefixMaps, std::string& error,
+             driver::CompilationWorkerPool* workerPool) const;
 
-    std::unique_ptr<ProjectOopObjectBundle> generate(
-        const frontend::ProjectNameLookup& nameLookup,
-        const frontend::ProjectMemberModel& memberModel,
-        const frontend::ProjectOopMirModel& mirModel,
-        const source::SourceManager& sourceManager,
-        DebugInformationKind debugInformation,
-        LlvmOptimizationLevel optimizationLevel,
-        std::size_t workerCount,
-        std::span<const DebugPrefixMap> debugPrefixMaps,
-        LinkTimeOptimizationMode linkTimeOptimization,
-        std::string& error) const;
-    std::unique_ptr<ProjectOopObjectBundle> generate(
-        const frontend::ProjectNameLookup& nameLookup,
-        const frontend::ProjectMemberModel& memberModel,
-        const frontend::ProjectOopMirModel& mirModel,
-        const source::SourceManager& sourceManager,
-        DebugInformationKind debugInformation,
-        LlvmOptimizationLevel optimizationLevel,
-        std::size_t workerCount,
-        std::span<const DebugPrefixMap> debugPrefixMaps,
-        LinkTimeOptimizationMode linkTimeOptimization,
-        std::string& error,
-        driver::CompilationWorkerPool* workerPool) const;
+    std::unique_ptr<ProjectOopObjectBundle>
+    generate(const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectMemberModel& memberModel,
+             const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+             DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel, std::size_t workerCount,
+             std::span<const DebugPrefixMap> debugPrefixMaps, LinkTimeOptimizationMode linkTimeOptimization,
+             std::string& error) const;
+    std::unique_ptr<ProjectOopObjectBundle>
+    generate(const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectMemberModel& memberModel,
+             const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+             DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel, std::size_t workerCount,
+             std::span<const DebugPrefixMap> debugPrefixMaps, LinkTimeOptimizationMode linkTimeOptimization,
+             std::string& error, driver::CompilationWorkerPool* workerPool) const;
 
 private:
-    bool finishCodeUnitBundle(
-        ProjectOopObjectBundle& result,
-        bool preserveModuleText,
-        LinkTimeOptimizationMode linkTimeOptimization,
-        std::vector<std::string>& moduleTexts,
-        const std::vector<std::string>& moduleErrors,
-        const std::vector<std::uint8_t>& cacheHits,
-        const std::vector<std::uint8_t>& cacheMisses,
-        std::vector<CodeUnitTelemetry>& codeUnitTelemetry,
-        std::string& error) const;
-    bool generateCodeUnits(
-        const frontend::ProjectNameLookup& nameLookup,
-        const frontend::ProjectMemberModel& memberModel,
-        const frontend::ProjectOopMirModel& mirModel,
-        const source::SourceManager& sourceManager,
-        DebugInformationKind debugInformation,
-        LlvmOptimizationLevel optimizationLevel,
-        std::size_t workerCount,
-        std::span<const DebugPrefixMap> debugPrefixMaps,
-        LinkTimeOptimizationMode linkTimeOptimization,
-        const CompilationArtifactCache* cache,
-        const ProjectOopFunctionReachabilityAnalysis& functionAnalysis,
-        std::span<const std::uint8_t> reachableDefinitions,
-        std::span<const std::size_t> coordinatorFunctionDeclarations,
-        ProjectOopCodePartition& partition,
-        bool requiresWholeModuleRequiredInlining,
-        bool usePartitions,
-        ProjectOopObjectBundle& result,
-        ColdLlvmPreambleTelemetry& preambleTelemetry,
-        std::string& error) const;
-    bool generateCodeUnits(
-        const frontend::ProjectNameLookup& nameLookup,
-        const frontend::ProjectMemberModel& memberModel,
-        const frontend::ProjectOopMirModel& mirModel,
-        const source::SourceManager& sourceManager,
-        DebugInformationKind debugInformation,
-        LlvmOptimizationLevel optimizationLevel,
-        std::size_t workerCount,
-        std::span<const DebugPrefixMap> debugPrefixMaps,
-        LinkTimeOptimizationMode linkTimeOptimization,
-        const CompilationArtifactCache* cache,
-        const ProjectOopFunctionReachabilityAnalysis& functionAnalysis,
-        std::span<const std::uint8_t> reachableDefinitions,
-        std::span<const std::size_t> coordinatorFunctionDeclarations,
-        ProjectOopCodePartition& partition,
-        bool requiresWholeModuleRequiredInlining,
-        bool usePartitions,
-        ProjectOopObjectBundle& result,
-        ColdLlvmPreambleTelemetry& preambleTelemetry,
-        std::string& error,
-        driver::CompilationWorkerPool* workerPool) const;
+    bool finishCodeUnitBundle(ProjectOopObjectBundle& result, bool preserveModuleText,
+                              LinkTimeOptimizationMode linkTimeOptimization, std::vector<std::string>& moduleTexts,
+                              const std::vector<std::string>& moduleErrors, const std::vector<std::uint8_t>& cacheHits,
+                              const std::vector<std::uint8_t>& cacheMisses,
+                              std::vector<CodeUnitTelemetry>& codeUnitTelemetry, std::string& error) const;
+    bool generateCodeUnits(const frontend::ProjectNameLookup& nameLookup,
+                           const frontend::ProjectMemberModel& memberModel,
+                           const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+                           DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel,
+                           std::size_t workerCount, std::span<const DebugPrefixMap> debugPrefixMaps,
+                           LinkTimeOptimizationMode linkTimeOptimization, const CompilationArtifactCache* cache,
+                           const ProjectOopFunctionReachabilityAnalysis& functionAnalysis,
+                           std::span<const std::uint8_t> reachableDefinitions,
+                           std::span<const std::size_t> coordinatorFunctionDeclarations,
+                           ProjectOopCodePartition& partition, bool requiresWholeModuleRequiredInlining,
+                           bool usePartitions, ProjectOopObjectBundle& result,
+                           ColdLlvmPreambleTelemetry& preambleTelemetry, std::string& error) const;
+    bool generateCodeUnits(const frontend::ProjectNameLookup& nameLookup,
+                           const frontend::ProjectMemberModel& memberModel,
+                           const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+                           DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel,
+                           std::size_t workerCount, std::span<const DebugPrefixMap> debugPrefixMaps,
+                           LinkTimeOptimizationMode linkTimeOptimization, const CompilationArtifactCache* cache,
+                           const ProjectOopFunctionReachabilityAnalysis& functionAnalysis,
+                           std::span<const std::uint8_t> reachableDefinitions,
+                           std::span<const std::size_t> coordinatorFunctionDeclarations,
+                           ProjectOopCodePartition& partition, bool requiresWholeModuleRequiredInlining,
+                           bool usePartitions, ProjectOopObjectBundle& result,
+                           ColdLlvmPreambleTelemetry& preambleTelemetry, std::string& error,
+                           driver::CompilationWorkerPool* workerPool) const;
 
     std::function<void(const basic::CompilationEvent&)> progressSink_;
     bool addressSanitizer_ = false;
@@ -227,4 +180,4 @@ private:
     std::vector<ThinLtoLibraryUnits> thinLtoLibraries_;
     std::optional<std::vector<std::string>> thinLtoPreservedSymbols_;
 };
-}
+} // namespace nativesharp::llvm_backend

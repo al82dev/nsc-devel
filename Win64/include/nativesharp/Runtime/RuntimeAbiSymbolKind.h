@@ -9,4 +9,4 @@ enum class RuntimeAbiSymbolKind : std::uint8_t
     Function,
     Data
 };
-}
+} // namespace nativesharp::runtime

@@ -10,4 +10,4 @@ enum class ProjectMethodBodyModel::TryStage
     AfterCatch,
     AfterFinally
 };
-}
+} // namespace nativesharp::frontend

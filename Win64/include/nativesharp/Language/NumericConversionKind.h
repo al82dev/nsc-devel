@@ -13,4 +13,4 @@ enum class NumericConversionKind
     ExplicitEnumUnderlying,
     Invalid
 };
-}
+} // namespace nativesharp::language

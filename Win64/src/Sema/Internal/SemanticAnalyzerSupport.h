@@ -14,17 +14,28 @@ inline lexer::TokenKind underlyingBinaryOperator(lexer::TokenKind kind) noexcept
     using lexer::TokenKind;
     switch (kind)
     {
-        case TokenKind::PlusEqual: return TokenKind::Plus;
-        case TokenKind::MinusEqual: return TokenKind::Minus;
-        case TokenKind::StarEqual: return TokenKind::Star;
-        case TokenKind::SlashEqual: return TokenKind::Slash;
-        case TokenKind::PercentEqual: return TokenKind::Percent;
-        case TokenKind::AmpEqual: return TokenKind::Amp;
-        case TokenKind::PipeEqual: return TokenKind::Pipe;
-        case TokenKind::CaretEqual: return TokenKind::Caret;
-        case TokenKind::LessLessEqual: return TokenKind::LessLess;
-        case TokenKind::GreaterGreaterEqual: return TokenKind::GreaterGreater;
-        default: return kind;
+    case TokenKind::PlusEqual:
+        return TokenKind::Plus;
+    case TokenKind::MinusEqual:
+        return TokenKind::Minus;
+    case TokenKind::StarEqual:
+        return TokenKind::Star;
+    case TokenKind::SlashEqual:
+        return TokenKind::Slash;
+    case TokenKind::PercentEqual:
+        return TokenKind::Percent;
+    case TokenKind::AmpEqual:
+        return TokenKind::Amp;
+    case TokenKind::PipeEqual:
+        return TokenKind::Pipe;
+    case TokenKind::CaretEqual:
+        return TokenKind::Caret;
+    case TokenKind::LessLessEqual:
+        return TokenKind::LessLess;
+    case TokenKind::GreaterGreaterEqual:
+        return TokenKind::GreaterGreater;
+    default:
+        return kind;
     }
 }
 
@@ -60,6 +71,6 @@ inline std::uint64_t bitsFromSigned(std::int64_t value, std::uint32_t width) noe
 inline bool isNegativeConstant(const ExpressionInfo& info) noexcept
 {
     return info.isConstant && info.constantValue.kind() == ConstantKind::SignedInteger &&
-        info.constantValue.signedInteger() < 0;
+           info.constantValue.signedInteger() < 0;
 }
-}
+} // namespace nativesharp::sema::semantic_analyzer

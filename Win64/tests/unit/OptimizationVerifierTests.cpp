@@ -43,7 +43,7 @@ bool compile(std::string_view source, FrontendCompilation& compilation)
 {
     return compilation.compileBuffer(std::filesystem::path("optimization_verifier.ns"), std::string(source), false);
 }
-}
+} // namespace
 
 int main()
 {
@@ -51,17 +51,16 @@ int main()
     using nativesharp::tests::TestContext;
     TestContext tests;
 
-    const char* mergeSource =
-        "int Merge(bool condition) { int value;"
-        " if (condition) { value = 1; } else { value = 2; }"
-        " return value; } int Main() { return Merge(true); }";
+    const char* mergeSource = "int Merge(bool condition) { int value;"
+                              " if (condition) { value = 1; } else { value = 2; }"
+                              " return value; } int Main() { return Merge(true); }";
 
     {
         FrontendCompilation compilation;
         tests.expect(compile(mergeSource, compilation), "valid merge fixture builds optimized SSA");
         OptimizationVerifier verifier;
         tests.expect(verifier.verify(compilation.optimizationModule()),
-            "standalone optimization verifier accepts generated optimized SSA");
+                     "standalone optimization verifier accepts generated optimized SSA");
     }
 
     {
@@ -85,7 +84,7 @@ int main()
             }
         }
         tests.expect(phi != nullptr && phi->phiIncoming().size() == 2,
-            "merge fixture contains two-input PHI before corruption");
+                     "merge fixture contains two-input PHI before corruption");
         if (phi != nullptr && phi->phiIncoming().size() == 2)
         {
             const auto first = phi->phiIncoming()[0];
@@ -95,14 +94,13 @@ int main()
         OptimizationVerifier verifier;
         tests.expect(!verifier.verify(module), "verifier rejects PHI missing a predecessor incoming value");
         tests.expect(verifier.error().find("PHI") != std::string::npos,
-            "PHI corruption failure identifies PHI invariant");
+                     "PHI corruption failure identifies PHI invariant");
     }
 
     {
         FrontendCompilation compilation;
-        const char* branchSource =
-            "int Choose(bool condition) { if (condition) { return 1; } return 2; }"
-            "int Main() { return Choose(true); }";
+        const char* branchSource = "int Choose(bool condition) { if (condition) { return 1; } return 2; }"
+                                   "int Main() { return Choose(true); }";
         tests.expect(compile(branchSource, compilation), "stale CFG fixture starts valid");
         OptimizationModule* module = const_cast<OptimizationModule*>(compilation.optimizationModule());
         MirFunction* function = findFunction(module, "Choose");
@@ -121,7 +119,7 @@ int main()
             }
         }
         tests.expect(branch != nullptr && branch->firstTarget() != branch->secondTarget(),
-            "stale CFG fixture contains dynamic two-target branch");
+                     "stale CFG fixture contains dynamic two-target branch");
         if (branch != nullptr)
         {
             branch->setSecondTarget(branch->firstTarget());
@@ -129,7 +127,7 @@ int main()
         OptimizationVerifier verifier;
         tests.expect(!verifier.verify(module), "standalone verifier rejects cached CFG after terminator mutation");
         tests.expect(verifier.error().find("CFG") != std::string::npos,
-            "stale CFG failure identifies cached control-flow analysis");
+                     "stale CFG failure identifies cached control-flow analysis");
     }
 
     return tests.result();

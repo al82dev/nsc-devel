@@ -12,4 +12,4 @@ struct StructAggregateCallFrameState final
     StructAggregateCallFrameStage stage = StructAggregateCallFrameStage::Receiver;
     bool equals = false;
 };
-}
+} // namespace nativesharp::frontend::internal

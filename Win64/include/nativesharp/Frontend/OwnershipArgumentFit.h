@@ -51,4 +51,4 @@ enum class OwnershipArgumentFit
     // perderia en silencio.
     UnqualifiedRejectsOwnership
 };
-}
+} // namespace nativesharp::frontend

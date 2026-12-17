@@ -17,4 +17,4 @@ struct MemberCompletionResult final
 
     bool isIncomplete() const noexcept;
 };
-}
+} // namespace nativesharp::language_service

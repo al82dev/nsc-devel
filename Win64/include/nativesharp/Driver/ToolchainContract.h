@@ -3,7 +3,8 @@
 #include <filesystem>
 #include <string>
 
-namespace nativesharp::driver {
+namespace nativesharp::driver
+{
 inline constexpr unsigned kToolchainContractFormatVersion = 2;
 
 // Returns the canonical, deterministic description of the toolchain accepted by
@@ -12,9 +13,7 @@ inline constexpr unsigned kToolchainContractFormatVersion = 2;
 // the build system.
 std::string currentToolchainContract();
 
-bool writeToolchainContract(const std::filesystem::path &destination,
-                            std::string &error);
+bool writeToolchainContract(const std::filesystem::path& destination, std::string& error);
 
-bool verifyToolchainContract(const std::filesystem::path &source,
-                             std::string &error);
+bool verifyToolchainContract(const std::filesystem::path& source, std::string& error);
 } // namespace nativesharp::driver

@@ -400,9 +400,7 @@ private:
     void startExpression(const Work& work);
     void startLoopExpression(const Work& work);
     void startComprehensionExpression(const Work& work);
-    void startExpressionContinuation(
-        const Work& work,
-        ContinuationRequestKind rootKind);
+    void startExpressionContinuation(const Work& work, ContinuationRequestKind rootKind);
     void advanceExpression(std::size_t frameIndex, ast::AstNode* completedBlock);
     void resumeExpression(const Work& work);
     void startUnaryExpression(const Work& work);
@@ -436,10 +434,7 @@ private:
     void startAwaitExpression(const Work& work);
     void startDeconstruction(const Work& work);
     void finishDeconstruction(const Work& work);
-    void startVariableDeclaration(
-        const Work& work,
-        bool isStaticLocal,
-        bool expectSemicolon = true);
+    void startVariableDeclaration(const Work& work, bool isStaticLocal, bool expectSemicolon = true);
     void parseVariablePrefix(VariableFrame& frame);
     void continueVariableDeclaration(const Work& work);
     ast::AstNode* makeVariableDeclarator(VariableFrame& frame, bool cloneType);
@@ -486,39 +481,24 @@ private:
     void parseConditionalPatternPrefix(ConditionalPatternFrame& frame);
     void analyzeConditionalPattern(ConditionalPatternFrame& frame);
     void finishConditionalPatternSource(const Work& work);
-    void scheduleConditionalPatternBody(
-        std::size_t frameIndex,
-        WorkKind finishKind,
-        WorkKind bodyKind);
+    void scheduleConditionalPatternBody(std::size_t frameIndex, WorkKind finishKind, WorkKind bodyKind);
     void finishConditionalPatternSuccess(const Work& work);
     void finishConditionalPatternFailure(const Work& work);
     void finishConditionalPatternWhile(const Work& work);
     void finishConditionalPatternLetElse(const Work& work);
-    PatternExpressionFactory makeConditionalPatternRoot(
-        const ConditionalPatternLoweringContext& context);
-    void addConditionalPatternPrelude(
-        const ConditionalPatternFrame& frame,
-        const ConditionalPatternLoweringContext& context,
-        ast::AstNode* destination);
-    ast::AstNode* makeConditionalPatternSuccess(
-        const ConditionalPatternFrame& frame,
-        const ConditionalPatternLoweringContext& context,
-        bool includeBody);
-    ast::AstNode* lowerConditionalPatternWhile(
-        ConditionalPatternFrame& frame,
-        const ConditionalPatternLoweringContext& context);
-    ast::AstNode* lowerConditionalPatternSelection(
-        ConditionalPatternFrame& frame,
-        const ConditionalPatternLoweringContext& context);
+    PatternExpressionFactory makeConditionalPatternRoot(const ConditionalPatternLoweringContext& context);
+    void addConditionalPatternPrelude(const ConditionalPatternFrame& frame,
+                                      const ConditionalPatternLoweringContext& context, ast::AstNode* destination);
+    ast::AstNode* makeConditionalPatternSuccess(const ConditionalPatternFrame& frame,
+                                                const ConditionalPatternLoweringContext& context, bool includeBody);
+    ast::AstNode* lowerConditionalPatternWhile(ConditionalPatternFrame& frame,
+                                               const ConditionalPatternLoweringContext& context);
+    ast::AstNode* lowerConditionalPatternSelection(ConditionalPatternFrame& frame,
+                                                   const ConditionalPatternLoweringContext& context);
     ast::AstNode* lowerConditionalPattern(ConditionalPatternFrame& frame);
-    ast::AstNode* makeConditionalPatternNotMatched(
-        SourceRange range,
-        const std::string& matched);
-    void finishConditionalPatternLowering(
-        ConditionalPatternFrame& frame,
-        const PatternExpressionFactory& root,
-        ast::AstNode* lowered,
-        const ConditionalPatternLoweringContext& context);
+    ast::AstNode* makeConditionalPatternNotMatched(SourceRange range, const std::string& matched);
+    void finishConditionalPatternLowering(ConditionalPatternFrame& frame, const PatternExpressionFactory& root,
+                                          ast::AstNode* lowered, const ConditionalPatternLoweringContext& context);
     void startSwitch(const Work& work);
     void finishSwitchGoverning(const Work& work);
     void continueSwitch(const Work& work);
@@ -538,57 +518,33 @@ private:
     void reportMissingMatchArmBody();
     static std::string_view matchBindingModeName(PatternBindingMode mode) noexcept;
     void reportMatchPatternDiagnostics(const Parser::MatchPatternAnalysis& analysis);
-    static void accumulateMatchOwnership(
-        MatchFrame& frame,
-        const Parser::MatchPatternAnalysis& analysis);
+    static void accumulateMatchOwnership(MatchFrame& frame, const Parser::MatchPatternAnalysis& analysis);
     void validateMatchArmReachability(MatchFrame& frame);
     void reportConstantFalseMatchGuard(const MatchArm& arm);
     void reportMatchArmAfterCatchAll(const MatchArm& arm);
-    static bool collectMatchIntegerIntervals(
-        const Pattern& root,
-        std::vector<std::pair<std::int64_t, std::int64_t>>& intervals);
-    static bool appendMatchIntegerInterval(
-        const Pattern& pattern,
-        std::vector<std::pair<std::int64_t, std::int64_t>>& intervals);
+    static bool collectMatchIntegerIntervals(const Pattern& root,
+                                             std::vector<std::pair<std::int64_t, std::int64_t>>& intervals);
+    static bool appendMatchIntegerInterval(const Pattern& pattern,
+                                           std::vector<std::pair<std::int64_t, std::int64_t>>& intervals);
     void validateMatchIntegerIntervals(MatchFrame& frame, bool guardAlwaysTrue);
-    static bool normalizeMatchIntegerIntervals(
-        std::vector<std::pair<std::int64_t, std::int64_t>>& intervals);
-    static bool matchIntervalsOverlap(
-        const std::vector<std::pair<std::int64_t, std::int64_t>>& current,
-        const MatchIntegerIntervalIndex& covered);
-    static void insertMatchIntegerInterval(
-        MatchIntegerIntervalIndex& covered,
-        std::pair<std::int64_t, std::int64_t> interval);
+    static bool normalizeMatchIntegerIntervals(std::vector<std::pair<std::int64_t, std::int64_t>>& intervals);
+    static bool matchIntervalsOverlap(const std::vector<std::pair<std::int64_t, std::int64_t>>& current,
+                                      const MatchIntegerIntervalIndex& covered);
+    static void insertMatchIntegerInterval(MatchIntegerIntervalIndex& covered,
+                                           std::pair<std::int64_t, std::int64_t> interval);
     ast::AstNode* lowerMatchStatement(MatchFrame& frame);
     void reportEmptyMatch(const MatchFrame& frame);
     std::string buildMatchCoverage(const std::vector<MatchArm>& arms);
     void appendMatchArmCoverage(std::string& coverage, const MatchArm& arm);
-    static void appendMatchListCoverage(
-        std::string& coverage,
-        std::vector<std::pair<std::size_t, bool>>& lengths,
-        bool partial);
-    static void appendMatchCaseCoverage(
-        std::string& coverage,
-        std::vector<std::string>& cases,
-        bool partial);
-    void appendMatchGoverningState(
-        ast::AstNode& lowered,
-        const MatchFrame& frame,
-        const std::string& temporary);
-    ast::AstNode* makeMatchSelectedDeclaration(
-        SourceRange range,
-        const std::string& temporary);
-    ast::AstNode* lowerMatchArm(
-        const MatchArm& arm,
-        SourceRange matchRange,
-        const std::string& temporary);
-    ast::AstNode* makeMatchSelectedBody(
-        const MatchArm& arm,
-        const std::string& temporary);
+    static void appendMatchListCoverage(std::string& coverage, std::vector<std::pair<std::size_t, bool>>& lengths,
+                                        bool partial);
+    static void appendMatchCaseCoverage(std::string& coverage, std::vector<std::string>& cases, bool partial);
+    void appendMatchGoverningState(ast::AstNode& lowered, const MatchFrame& frame, const std::string& temporary);
+    ast::AstNode* makeMatchSelectedDeclaration(SourceRange range, const std::string& temporary);
+    ast::AstNode* lowerMatchArm(const MatchArm& arm, SourceRange matchRange, const std::string& temporary);
+    ast::AstNode* makeMatchSelectedBody(const MatchArm& arm, const std::string& temporary);
     ast::AstNode* wrapMatchGuard(const MatchArm& arm, ast::AstNode* selectedBody);
-    ast::AstNode* makeMatchNotSelected(
-        SourceRange range,
-        const std::string& temporary);
+    ast::AstNode* makeMatchNotSelected(SourceRange range, const std::string& temporary);
     ast::AstNode* parseCatchHeader(std::size_t beginIndex);
     void startTry(const Work& work);
     void continueTry(const Work& work);
@@ -611,19 +567,14 @@ private:
     void completeUsing(UsingFrame& frame, ast::AstNode* body);
     void startDefer(const Work& work);
     void parseDeferCaptures(DeferFrame& frame);
-    void parseDeferCapture(
-        DeferFrame& frame,
-        std::unordered_set<std::string>& names);
+    void parseDeferCapture(DeferFrame& frame, std::unordered_set<std::string>& names);
     void scheduleDeferBody(std::size_t frameIndex);
     void finishDeferBody(const Work& work);
     void configureDeferBody(const DeferFrame& frame, ast::AstNode* body);
     ast::TypeSyntax* makeDeferVarType(SourceRange range);
     ast::AstNode* makeDeferMoveExpression(SourceRange range, std::string name);
-    void addDeferCaptureLowering(
-        const DeferCapture& capture,
-        std::size_t deferOrdinal,
-        ast::AstNode* registration,
-        ast::AstNode* cleanup);
+    void addDeferCaptureLowering(const DeferCapture& capture, std::size_t deferOrdinal, ast::AstNode* registration,
+                                 ast::AstNode* cleanup);
     ast::AstNode* lowerDeferRegistration(DeferFrame& frame, ast::AstNode* body);
     void startFloatingPointScope(const Work& work);
     void finishFloatingPointScope(const Work& work);
@@ -631,17 +582,11 @@ private:
     void finishUnsafeScope(const Work& work);
     void startInlineAssembly(const Work& work);
     void continueInlineAssembly(const Work& work);
-    void scheduleInlineAssemblyOperand(
-        std::size_t frameIndex,
-        bool output,
-        std::size_t operandBegin);
+    void scheduleInlineAssemblyOperand(std::size_t frameIndex, bool output, std::size_t operandBegin);
     void finishInlineAssemblyOutput(const Work& work);
     void finishInlineAssemblyInput(const Work& work);
-    void appendInlineAssemblyOperand(
-        InlineAssemblyFrame& frame,
-        ast::AstNode* value,
-        bool output,
-        std::size_t operandBegin);
+    void appendInlineAssemblyOperand(InlineAssemblyFrame& frame, ast::AstNode* value, bool output,
+                                     std::size_t operandBegin);
     void completeInlineAssembly(InlineAssemblyFrame& frame);
     void startComprehensionYield(const Work& work);
     void finishComprehensionYield(const Work& work);
@@ -672,4 +617,4 @@ private:
     std::deque<ComprehensionYieldFrame> comprehensionYieldFrames_;
     std::vector<Work> work_;
 };
-}
+} // namespace nativesharp::parser

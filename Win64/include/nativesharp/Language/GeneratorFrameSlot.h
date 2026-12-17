@@ -16,4 +16,4 @@ struct GeneratorFrameSlot final
     bool moveOnly = false;
     bool borrowed = false;
 };
-}
+} // namespace nativesharp::language

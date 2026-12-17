@@ -13,12 +13,8 @@ namespace nativesharp::llvm_backend
 class CodeUnitProgress final
 {
 public:
-    CodeUnitProgress(
-        const std::function<void(const basic::CompilationEvent&)>& sink,
-        std::atomic_size_t& completed,
-        std::mutex& mutex,
-        std::size_t total,
-        std::string name);
+    CodeUnitProgress(const std::function<void(const basic::CompilationEvent&)>& sink, std::atomic_size_t& completed,
+                     std::mutex& mutex, std::size_t total, std::string name);
 
     ~CodeUnitProgress();
 
@@ -29,4 +25,4 @@ private:
     std::size_t total_;
     std::string name_;
 };
-}
+} // namespace nativesharp::llvm_backend

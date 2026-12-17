@@ -63,4 +63,4 @@ struct MethodLambdaBinding final
     bool anonymousNominal = false;
     std::string generatedName;
 };
-}
+} // namespace nativesharp::frontend

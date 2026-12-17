@@ -11,4 +11,4 @@ enum class AtomicOperation : std::uint8_t
     ReadModifyWrite,
     Fence
 };
-}
+} // namespace nativesharp::language

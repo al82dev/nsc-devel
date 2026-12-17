@@ -31,4 +31,4 @@ struct TransparentStringHash final
         return (*this)(std::string_view(value));
     }
 };
-}
+} // namespace nativesharp::basic

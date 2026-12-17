@@ -7,4 +7,4 @@ enum class LanguageCodeActionKind
     QuickFix,
     SourceFixAll
 };
-}
+} // namespace nativesharp::language_service

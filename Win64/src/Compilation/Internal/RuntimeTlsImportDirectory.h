@@ -34,7 +34,8 @@ struct RuntimeTlsAdaptation
 inline std::uint32_t peRead32(std::span<const std::uint8_t> bytes, std::size_t offset)
 {
     return static_cast<std::uint32_t>(bytes[offset]) | (static_cast<std::uint32_t>(bytes[offset + 1]) << 8) |
-        (static_cast<std::uint32_t>(bytes[offset + 2]) << 16) | (static_cast<std::uint32_t>(bytes[offset + 3]) << 24);
+           (static_cast<std::uint32_t>(bytes[offset + 2]) << 16) |
+           (static_cast<std::uint32_t>(bytes[offset + 3]) << 24);
 }
 
 inline std::uint16_t peRead16(std::span<const std::uint8_t> bytes, std::size_t offset)
@@ -44,7 +45,10 @@ inline std::uint16_t peRead16(std::span<const std::uint8_t> bytes, std::size_t o
 
 inline void peWrite32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value)
 {
-    for (std::size_t i = 0; i < 4; ++i) bytes[offset + i] = static_cast<std::uint8_t>(value >> (8 * i));
+    for (std::size_t i = 0; i < 4; ++i)
+    {
+        bytes[offset + i] = static_cast<std::uint8_t>(value >> (8 * i));
+    }
 }
 
 // EN: PE image checksum (the algorithm of CheckSumMappedFile): 16-bit folded sum of the file with the CheckSum
@@ -57,8 +61,14 @@ inline std::uint32_t peImageCheckSum(std::span<const std::uint8_t> bytes, std::s
     for (std::size_t offset = 0; offset < bytes.size(); offset += 2)
     {
         std::uint32_t word = bytes[offset];
-        if (offset + 1 < bytes.size()) word |= static_cast<std::uint32_t>(bytes[offset + 1]) << 8;
-        if (offset >= checkSumOffset && offset < checkSumOffset + 4) word = 0;
+        if (offset + 1 < bytes.size())
+        {
+            word |= static_cast<std::uint32_t>(bytes[offset + 1]) << 8;
+        }
+        if (offset >= checkSumOffset && offset < checkSumOffset + 4)
+        {
+            word = 0;
+        }
         sum += word;
         sum = (sum & 0xFFFFu) + (sum >> 16);
     }
@@ -71,14 +81,23 @@ inline std::uint32_t peImageCheckSum(std::span<const std::uint8_t> bytes, std::s
 // ES: Deriva la imagen adaptada en `output`; devuelve false con la causa exacta si la DLL no puede o no necesita
 //     adaptarse.
 inline bool deriveRuntimeWithEmptyImportDirectory(std::span<const std::uint8_t> input,
-                                                  std::vector<std::uint8_t>& output,
-                                                  RuntimeTlsAdaptation& adaptation, std::string& error)
+                                                  std::vector<std::uint8_t>& output, RuntimeTlsAdaptation& adaptation,
+                                                  std::string& error)
 {
-    const auto fail = [&](const std::string& why) { error = why; return false; };
-    if (input.size() < 0x40 || input[0] != 'M' || input[1] != 'Z') return fail("is not a PE image");
+    const auto fail = [&](const std::string& why)
+    {
+        error = why;
+        return false;
+    };
+    if (input.size() < 0x40 || input[0] != 'M' || input[1] != 'Z')
+    {
+        return fail("is not a PE image");
+    }
     const std::size_t nt = peRead32(input, 0x3C);
     if (nt > input.size() || input.size() - nt < 24 + 112 || peRead32(input, nt) != 0x00004550u)
+    {
         return fail("is not a PE image");
+    }
     const std::size_t fileHeader = nt + 4;
     const std::uint16_t machine = peRead16(input, fileHeader);
     const std::uint16_t sectionCount = peRead16(input, fileHeader + 2);
@@ -87,24 +106,41 @@ inline bool deriveRuntimeWithEmptyImportDirectory(std::span<const std::uint8_t> 
     const std::size_t optional = fileHeader + 20;
     if (machine != 0x8664u || optionalSize < 112 + 13 * 8 || input.size() - optional < optionalSize ||
         peRead16(input, optional) != 0x20Bu)
+    {
         return fail("is not an AMD64 PE32+ image");
-    if ((characteristics & 0x2000u) == 0) return fail("is not a DLL");
-    if (peRead32(input, optional + 108) < 13) return fail("has too few data directories");
+    }
+    if ((characteristics & 0x2000u) == 0)
+    {
+        return fail("is not a DLL");
+    }
+    if (peRead32(input, optional + 108) < 13)
+    {
+        return fail("has too few data directories");
+    }
     const std::size_t directories = optional + 112;
     const std::size_t importDirectory = directories + 1 * 8;
     const std::size_t securityDirectory = directories + 4 * 8;
     const std::size_t tlsDirectory = directories + 9 * 8;
     const std::size_t checkSumOffset = optional + 64;
     if (peRead32(input, importDirectory) != 0 || peRead32(input, importDirectory + 4) != 0)
+    {
         return fail("already has an import directory: RuntimeTls=\"ImportDirectory\" is not needed");
-    if (peRead32(input, tlsDirectory) == 0) return fail("has no static TLS directory: RuntimeTls is not needed");
+    }
+    if (peRead32(input, tlsDirectory) == 0)
+    {
+        return fail("has no static TLS directory: RuntimeTls is not needed");
+    }
     if (peRead32(input, securityDirectory) != 0 || peRead32(input, securityDirectory + 4) != 0)
+    {
         return fail("is signed (Authenticode): NSC does not adapt a signed DLL, whose signature the change would "
                     "invalidate");
+    }
     const std::uint32_t sizeOfImage = peRead32(input, optional + 56);
     const std::size_t sections = optional + optionalSize;
     if (sectionCount == 0 || input.size() - sections < static_cast<std::size_t>(sectionCount) * 40)
+    {
         return fail("has an invalid section table");
+    }
     for (std::size_t index = 0; index < sectionCount; ++index)
     {
         const std::size_t header = sections + index * 40;
@@ -114,21 +150,40 @@ inline bool deriveRuntimeWithEmptyImportDirectory(std::span<const std::uint8_t> 
         const std::uint32_t rawPointer = peRead32(input, header + 20);
         const std::uint32_t flags = peRead32(input, header + 36);
         const bool readOnlyData = (flags & 0x00000040u) != 0 && (flags & 0x40000000u) != 0 &&
-            (flags & 0x80000000u) == 0 && (flags & 0x20000000u) == 0;
-        if (!readOnlyData || rawPointer == 0) continue;
+                                  (flags & 0x80000000u) == 0 && (flags & 0x20000000u) == 0;
+        if (!readOnlyData || rawPointer == 0)
+        {
+            continue;
+        }
         const std::uint64_t offset = (static_cast<std::uint64_t>(virtualSize) + 3u) & ~std::uint64_t{3};
-        if (offset + 20 > rawSize || static_cast<std::uint64_t>(rawPointer) + offset + 20 > input.size()) continue;
+        if (offset + 20 > rawSize || static_cast<std::uint64_t>(rawPointer) + offset + 20 > input.size())
+        {
+            continue;
+        }
         // EN: the next section (by address) and SizeOfImage bound the extended virtual range.
         // ES: la siguiente seccion (por direccion) y SizeOfImage limitan el rango virtual ampliado.
         std::uint64_t limit = sizeOfImage;
         for (std::size_t other = 0; other < sectionCount; ++other)
         {
             const std::uint32_t otherAddress = peRead32(input, sections + other * 40 + 12);
-            if (other != index && otherAddress > virtualAddress) limit = std::min<std::uint64_t>(limit, otherAddress);
+            if (other != index && otherAddress > virtualAddress)
+            {
+                limit = std::min<std::uint64_t>(limit, otherAddress);
+            }
         }
-        if (static_cast<std::uint64_t>(virtualAddress) + offset + 20 > limit) continue;
+        if (static_cast<std::uint64_t>(virtualAddress) + offset + 20 > limit)
+        {
+            continue;
+        }
         const auto padding = input.subspan(rawPointer + static_cast<std::size_t>(offset), 20);
-        if (!std::all_of(padding.begin(), padding.end(), [](std::uint8_t value) { return value == 0; })) continue;
+        if (!std::all_of(padding.begin(), padding.end(),
+                         [](std::uint8_t value)
+                         {
+                             return value == 0;
+                         }))
+        {
+            continue;
+        }
         output.assign(input.begin(), input.end());
         peWrite32(output, header + 8, static_cast<std::uint32_t>(offset + 20));
         adaptation.importDirectoryRva = virtualAddress + static_cast<std::uint32_t>(offset);
@@ -142,10 +197,12 @@ inline bool deriveRuntimeWithEmptyImportDirectory(std::span<const std::uint8_t> 
         for (std::size_t position = 0; position < input.size(); ++position)
         {
             const bool allowed = (position >= header + 8 && position < header + 12) ||
-                (position >= importDirectory && position < importDirectory + 8) ||
-                (position >= checkSumOffset && position < checkSumOffset + 4);
+                                 (position >= importDirectory && position < importDirectory + 8) ||
+                                 (position >= checkSumOffset && position < checkSumOffset + 4);
             if (!allowed && output[position] != input[position])
+            {
                 return fail("internal error: the adapted copy changed an unexpected byte");
+            }
         }
         error.clear();
         return true;
@@ -153,4 +210,4 @@ inline bool deriveRuntimeWithEmptyImportDirectory(std::span<const std::uint8_t> 
     return fail("has no read-only initialized data section with 20 zero bytes after its contents inside the "
                 "section and before the next one: NSC does not add sections or move data");
 }
-}
+} // namespace nativesharp::compilation::detail

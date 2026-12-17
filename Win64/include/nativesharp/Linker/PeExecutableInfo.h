@@ -36,4 +36,4 @@ struct PeExecutableInfo final
     std::vector<std::string> importedLibraries;
     std::vector<PeImportedSymbol> importedSymbols;
 };
-}
+} // namespace nativesharp::linker

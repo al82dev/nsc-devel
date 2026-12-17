@@ -24,4 +24,4 @@ private:
     bool hasExplicitInitializer_ = false;
     sema::ConstantValue initializer_;
 };
-}
+} // namespace nativesharp::mir

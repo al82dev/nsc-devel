@@ -49,12 +49,10 @@
 
 namespace nativesharp::frontend
 {
-std::optional<std::size_t> snapshotLocalIndex(
-    const OwnershipFlowSnapshot& snapshot,
-    std::size_t globalLocalOrdinal) noexcept
+std::optional<std::size_t> snapshotLocalIndex(const OwnershipFlowSnapshot& snapshot,
+                                              std::size_t globalLocalOrdinal) noexcept
 {
-    if (globalLocalOrdinal < snapshot.localBaseOrdinal ||
-        globalLocalOrdinal >= snapshot.localCount)
+    if (globalLocalOrdinal < snapshot.localBaseOrdinal || globalLocalOrdinal >= snapshot.localCount)
     {
         return std::nullopt;
     }
@@ -62,51 +60,37 @@ std::optional<std::size_t> snapshotLocalIndex(
     return index < snapshot.localFlags.size() ? std::optional<std::size_t>(index) : std::nullopt;
 }
 
-std::optional<std::size_t> snapshotStorageIndex(
-    const OwnershipFlowSnapshot& snapshot,
-    std::size_t storageKey) noexcept
+std::optional<std::size_t> snapshotStorageIndex(const OwnershipFlowSnapshot& snapshot, std::size_t storageKey) noexcept
 {
     if ((storageKey & 1U) != 0U)
     {
         const std::size_t parameterOrdinal = storageKey / 2U;
-        return parameterOrdinal < snapshot.parameterFlags.size()
-            ? std::optional<std::size_t>(parameterOrdinal)
-            : std::nullopt;
+        return parameterOrdinal < snapshot.parameterFlags.size() ? std::optional<std::size_t>(parameterOrdinal)
+                                                                 : std::nullopt;
     }
 
-    const std::optional<std::size_t> localIndex = snapshotLocalIndex(
-        snapshot,
-        storageKey / 2U);
-    return localIndex.has_value()
-        ? std::optional<std::size_t>(snapshot.parameterFlags.size() + *localIndex)
-        : std::nullopt;
+    const std::optional<std::size_t> localIndex = snapshotLocalIndex(snapshot, storageKey / 2U);
+    return localIndex.has_value() ? std::optional<std::size_t>(snapshot.parameterFlags.size() + *localIndex)
+                                  : std::nullopt;
 }
 
-OwnershipFlowStorageFacts* mutableSnapshotStorageFacts(
-    OwnershipFlowSnapshot& snapshot,
-    std::size_t storageKey) noexcept
+OwnershipFlowStorageFacts* mutableSnapshotStorageFacts(OwnershipFlowSnapshot& snapshot, std::size_t storageKey) noexcept
 {
     const std::optional<std::size_t> index = snapshotStorageIndex(snapshot, storageKey);
-    return index.has_value() && *index < snapshot.storageFacts.size()
-        ? &snapshot.storageFacts[*index]
-        : nullptr;
+    return index.has_value() && *index < snapshot.storageFacts.size() ? &snapshot.storageFacts[*index] : nullptr;
 }
 
-bool snapshotLocalHasAnyFlag(
-    const OwnershipFlowSnapshot& snapshot,
-    std::size_t localOrdinal,
-    std::uint8_t flags) noexcept
+bool snapshotLocalHasAnyFlag(const OwnershipFlowSnapshot& snapshot, std::size_t localOrdinal,
+                             std::uint8_t flags) noexcept
 {
     const std::optional<std::size_t> index = snapshotLocalIndex(snapshot, localOrdinal);
     return index.has_value() && (snapshot.localFlags[*index] & flags) != 0U;
 }
 
-bool snapshotParameterHasAnyFlag(
-    const OwnershipFlowSnapshot& snapshot,
-    std::size_t parameterOrdinal,
-    std::uint8_t flags) noexcept
+bool snapshotParameterHasAnyFlag(const OwnershipFlowSnapshot& snapshot, std::size_t parameterOrdinal,
+                                 std::uint8_t flags) noexcept
 {
     return parameterOrdinal < snapshot.parameterFlags.size() &&
-        (snapshot.parameterFlags[parameterOrdinal] & flags) != 0U;
+           (snapshot.parameterFlags[parameterOrdinal] & flags) != 0U;
 }
-}
+} // namespace nativesharp::frontend

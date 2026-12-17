@@ -25,9 +25,7 @@ struct ProjectOopHirModelTestAccess;
 class ProjectInheritanceModel final
 {
 public:
-    bool build(
-        const ProjectNameLookup& nameLookup,
-        diagnostics::DiagnosticEngine& diagnostics);
+    bool build(const ProjectNameLookup& nameLookup, diagnostics::DiagnosticEngine& diagnostics);
 
     std::span<const ClassInheritanceInfo> classes() const noexcept;
     const ClassInheritanceInfo* classInfo(std::size_t typeOrdinal) const noexcept;
@@ -35,25 +33,23 @@ public:
     // L10: NativeSharp struct inheritance recorded during NSC-STRUCT-BASE expansion.
     void setStructBaseNodes(const std::unordered_map<const ast::AstNode*, const ast::AstNode*>& structBases);
     std::optional<std::size_t> structBaseTypeOrdinal(std::size_t typeOrdinal) const noexcept;
-    bool isStructDerivedFrom(
-        std::size_t derivedTypeOrdinal,
-        std::size_t targetBaseTypeOrdinal,
-        bool includeIdentity = false) const noexcept;
+    bool isStructDerivedFrom(std::size_t derivedTypeOrdinal, std::size_t targetBaseTypeOrdinal,
+                             bool includeIdentity = false) const noexcept;
     bool isClass(std::size_t typeOrdinal) const noexcept;
-    bool isDerivedFrom(
-        std::size_t derivedTypeOrdinal,
-        std::size_t targetBaseTypeOrdinal,
-        bool includeIdentity = false) const noexcept;
-    bool protectedNestedTypeIsAccessibleFrom(
-        std::size_t typeOrdinal,
-        std::span<const std::size_t> enclosingTypeOrdinals) const noexcept;
-    std::optional<std::size_t> inheritanceDistance(
-        std::size_t derivedTypeOrdinal,
-        std::size_t targetBaseTypeOrdinal) const noexcept;
+    bool isDerivedFrom(std::size_t derivedTypeOrdinal, std::size_t targetBaseTypeOrdinal,
+                       bool includeIdentity = false) const noexcept;
+    bool protectedNestedTypeIsAccessibleFrom(std::size_t typeOrdinal,
+                                             std::span<const std::size_t> enclosingTypeOrdinals) const noexcept;
+    std::optional<std::size_t> inheritanceDistance(std::size_t derivedTypeOrdinal,
+                                                   std::size_t targetBaseTypeOrdinal) const noexcept;
     std::optional<std::size_t> typeOrdinalForTypeKey(std::string_view typeKey) const noexcept;
     std::string typeKeyForOrdinal(std::size_t typeOrdinal) const;
     bool isBuilt() const noexcept;
-    const ProjectNameLookup* nameLookup() const noexcept { return nameLookup_; }
+
+    const ProjectNameLookup* nameLookup() const noexcept
+    {
+        return nameLookup_;
+    }
 
     // EN: Plan item 3.6. Accepted snapshots, set before build(). A class whose parts are all in a
     //     snapshot unit takes its base class from the `inheritance` section instead of resolving
@@ -81,9 +77,8 @@ private:
     // El eslabon protegido de la cadena de `typeOrdinal` que NO alcanza ninguno de los tipos
     // lexicos dados, o nullopt si el nombre entero es alcanzable. Devuelve el eslabon --y no un
     // bool-- porque el diagnostico tiene que nombrar el contenedor concreto que cierra el paso.
-    std::optional<std::size_t> firstUnreachableProtectedLink(
-        std::size_t typeOrdinal,
-        std::span<const std::size_t> enclosingTypes) const;
+    std::optional<std::size_t> firstUnreachableProtectedLink(std::size_t typeOrdinal,
+                                                             std::span<const std::size_t> enclosingTypes) const;
     enum class VisitState
     {
         Unvisited,
@@ -94,28 +89,18 @@ private:
 
     bool resolveBaseSpecifications(diagnostics::DiagnosticEngine& diagnostics);
     std::optional<std::size_t> objectRootTypeOrdinal() const;
-    bool validateBaseClassDerivation(
-        const NamedTypeDeclaration& type,
-        const ClassInheritanceInfo& info,
-        const NamedTypeDeclaration& candidateType,
-        std::size_t candidateOrdinal,
-        const ast::TypeSyntax* baseSyntax,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    bool resolveBaseSpecification(
-        const NamedTypeDeclaration& type,
-        const ClassInheritanceInfo& info,
-        const ast::TypeSyntax* baseSyntax,
-        std::optional<std::size_t>& selectedBase,
-        const ast::TypeSyntax*& selectedSyntax,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    bool resolveClassBaseSpecifications(
-        ClassInheritanceInfo& info,
-        std::optional<std::size_t> objectRootOrdinal,
-        diagnostics::DiagnosticEngine& diagnostics) const;
-    bool visitClass(
-        std::size_t typeOrdinal,
-        std::vector<VisitState>& states,
-        diagnostics::DiagnosticEngine& diagnostics);
+    bool validateBaseClassDerivation(const NamedTypeDeclaration& type, const ClassInheritanceInfo& info,
+                                     const NamedTypeDeclaration& candidateType, std::size_t candidateOrdinal,
+                                     const ast::TypeSyntax* baseSyntax,
+                                     diagnostics::DiagnosticEngine& diagnostics) const;
+    bool resolveBaseSpecification(const NamedTypeDeclaration& type, const ClassInheritanceInfo& info,
+                                  const ast::TypeSyntax* baseSyntax, std::optional<std::size_t>& selectedBase,
+                                  const ast::TypeSyntax*& selectedSyntax,
+                                  diagnostics::DiagnosticEngine& diagnostics) const;
+    bool resolveClassBaseSpecifications(ClassInheritanceInfo& info, std::optional<std::size_t> objectRootOrdinal,
+                                        diagnostics::DiagnosticEngine& diagnostics) const;
+    bool visitClass(std::size_t typeOrdinal, std::vector<VisitState>& states,
+                    diagnostics::DiagnosticEngine& diagnostics);
     bool installSnapshotBase(ClassInheritanceInfo& info);
     void captureSnapshotBase(const ClassInheritanceInfo& info);
 
@@ -131,4 +116,4 @@ private:
     std::vector<std::pair<std::string, std::string>> capturedBases_;
     bool built_ = false;
 };
-}
+} // namespace nativesharp::frontend

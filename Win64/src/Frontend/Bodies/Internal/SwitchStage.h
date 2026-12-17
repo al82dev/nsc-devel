@@ -8,4 +8,4 @@ enum class ProjectMethodBodyModel::SwitchStage
     NextSection,
     AfterSection
 };
-}
+} // namespace nativesharp::frontend

@@ -10,20 +10,13 @@
 
 namespace nativesharp::sema
 {
-void SemanticDumper::dump(
-    const ast::AstNode* root,
-    const SemanticModel& model,
-    std::ostream& output) const
+void SemanticDumper::dump(const ast::AstNode* root, const SemanticModel& model, std::ostream& output) const
 {
     dumpNode(root, model, output, 0, "");
 }
 
-void SemanticDumper::dumpNode(
-    const ast::AstNode* node,
-    const SemanticModel& model,
-    std::ostream& output,
-    int depth,
-    const char* edge) const
+void SemanticDumper::dumpNode(const ast::AstNode* node, const SemanticModel& model, std::ostream& output, int depth,
+                              const char* edge) const
 {
     if (node == nullptr)
     {
@@ -92,8 +85,7 @@ void SemanticDumper::dumpNode(
             {
                 output << "  ";
             }
-            output << "conversion " << ToString(conversion.kind)
-                   << ' ' << conversion.sourceType->displayName()
+            output << "conversion " << ToString(conversion.kind) << ' ' << conversion.sourceType->displayName()
                    << " -> " << conversion.destinationType->displayName();
             if (conversion.role == ConversionRole::Operand)
             {
@@ -124,27 +116,27 @@ void SemanticDumper::dumpConstant(const ConstantValue& value, std::ostream& outp
 {
     switch (value.kind())
     {
-        case ConstantKind::SignedInteger:
-            output << value.signedInteger();
-            break;
-        case ConstantKind::UnsignedInteger:
-            output << value.unsignedInteger();
-            break;
-        case ConstantKind::Floating:
-            output << value.floating();
-            break;
-        case ConstantKind::Boolean:
-            output << (value.boolean() ? "true" : "false");
-            break;
-        case ConstantKind::Null:
-            output << "null";
-            break;
-        case ConstantKind::String:
-            output << '"' << value.string() << '"';
-            break;
-        case ConstantKind::None:
-            output << "<none>";
-            break;
+    case ConstantKind::SignedInteger:
+        output << value.signedInteger();
+        break;
+    case ConstantKind::UnsignedInteger:
+        output << value.unsignedInteger();
+        break;
+    case ConstantKind::Floating:
+        output << value.floating();
+        break;
+    case ConstantKind::Boolean:
+        output << (value.boolean() ? "true" : "false");
+        break;
+    case ConstantKind::Null:
+        output << "null";
+        break;
+    case ConstantKind::String:
+        output << '"' << value.string() << '"';
+        break;
+    case ConstantKind::None:
+        output << "<none>";
+        break;
     }
 }
-}
+} // namespace nativesharp::sema

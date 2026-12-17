@@ -11,4 +11,4 @@ class ProjectOopHirModelDumper final
 public:
     static std::string dump(const ProjectOopHirModel& model);
 };
-}
+} // namespace nativesharp::frontend

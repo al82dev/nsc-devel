@@ -8,10 +8,7 @@
 
 namespace nativesharp::passes
 {
-std::size_t MirRewriter::replaceAllUses(
-    mir::MirModule* module,
-    const mir::MirValue* from,
-    mir::MirValue* to)
+std::size_t MirRewriter::replaceAllUses(mir::MirModule* module, const mir::MirValue* from, mir::MirValue* to)
 {
     if (module == nullptr || from == nullptr || to == nullptr || from == to)
     {
@@ -98,4 +95,4 @@ std::size_t MirRewriter::blockCount(const mir::MirModule* module) noexcept
     }
     return count;
 }
-}
+} // namespace nativesharp::passes

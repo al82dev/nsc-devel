@@ -12,4 +12,4 @@ enum class CfgEdgeKind
 };
 
 std::string_view cfgEdgeKindName(CfgEdgeKind kind) noexcept;
-}
+} // namespace nativesharp::cfg

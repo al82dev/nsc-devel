@@ -28,19 +28,15 @@ using nativesharp::mir::MirValue;
 using nativesharp::ssa::SsaFunction;
 using nativesharp::ssa::SsaModule;
 
-const char* kSource =
-    "int Main() {"
-    "  int value = 0; int other = 3; int addressed = 7; int* pointer = &addressed;"
-    "  if (value == 0) { value = 1; } else { value = 2; }"
-    "  return value + *pointer;"
-    "}";
+const char* kSource = "int Main() {"
+                      "  int value = 0; int other = 3; int addressed = 7; int* pointer = &addressed;"
+                      "  if (value == 0) { value = 1; } else { value = 2; }"
+                      "  return value + *pointer;"
+                      "}";
 
 bool compile(FrontendCompilation& compilation)
 {
-    return compilation.compileBuffer(
-        std::filesystem::path("ssa_verifier_test.ns"),
-        std::string(kSource),
-        false);
+    return compilation.compileBuffer(std::filesystem::path("ssa_verifier_test.ns"), std::string(kSource), false);
 }
 
 SsaFunction* findFunction(FrontendCompilation& compilation, std::string_view name)
@@ -94,8 +90,7 @@ MirInstruction* findInstruction(SsaFunction* function, MirOpcode opcode, std::st
             {
                 continue;
             }
-            if (symbolName.empty() ||
-                (instruction->symbol() != nullptr && instruction->symbol()->name() == symbolName))
+            if (symbolName.empty() || (instruction->symbol() != nullptr && instruction->symbol()->name() == symbolName))
             {
                 return instruction;
             }
@@ -127,7 +122,7 @@ bool verify(FrontendCompilation& compilation, std::string& error)
     error = verifier.error();
     return result;
 }
-}
+} // namespace
 
 int main()
 {
@@ -148,7 +143,7 @@ int main()
         SsaFunction* function = findFunction(compilation, "Main");
         MirInstruction* address = findInstruction(function, MirOpcode::AddressOfSymbol, "addressed");
         tests.expect(address != nullptr && address->symbol() != nullptr,
-            "address-taken symbol exists for promotion-set corruption test");
+                     "address-taken symbol exists for promotion-set corruption test");
         if (function != nullptr && address != nullptr)
         {
             function->addPromotedSymbol(address->symbol());
@@ -156,7 +151,7 @@ int main()
         std::string error;
         tests.expect(!verify(compilation, error), "verifier rejects corrupted promoted-symbol set");
         tests.expect(error.find("promoted-symbol set") != std::string::npos,
-            "promotion-set corruption fails for the intended invariant");
+                     "promotion-set corruption fails for the intended invariant");
     }
 
     {
@@ -172,8 +167,7 @@ int main()
                 for (MirInstruction* instruction : block->instructions())
                 {
                     if (instruction != nullptr && instruction->opcode() == MirOpcode::Undef &&
-                        instruction->result() != nullptr &&
-                        instruction->result()->type()->displayName() == "int")
+                        instruction->result() != nullptr && instruction->result()->type()->displayName() == "int")
                     {
                         if (firstUndef == nullptr)
                         {
@@ -193,7 +187,7 @@ int main()
             }
         }
         tests.expect(firstUndef != nullptr && secondUndef != nullptr,
-            "two dead same-typed undef seeds exist for duplicate-definition corruption");
+                     "two dead same-typed undef seeds exist for duplicate-definition corruption");
         if (firstUndef != nullptr && secondUndef != nullptr)
         {
             secondUndef->setResult(firstUndef->result());
@@ -201,7 +195,7 @@ int main()
         std::string error;
         tests.expect(!verify(compilation, error), "verifier rejects SSA value with two definitions");
         tests.expect(error.find("exactly one definition") != std::string::npos,
-            "duplicate definition is rejected by SSA single-definition invariant");
+                     "duplicate definition is rejected by SSA single-definition invariant");
     }
 
     {
@@ -210,17 +204,16 @@ int main()
         SsaFunction* function = findFunction(compilation, "Main");
         MirInstruction* phi = findPhi(function);
         tests.expect(phi != nullptr && phi->phiIncoming().size() == 2,
-            "diamond PHI has two incoming pairs before corruption");
+                     "diamond PHI has two incoming pairs before corruption");
         if (phi != nullptr)
         {
-            std::vector<MirPhiIncoming>& incoming =
-                const_cast<std::vector<MirPhiIncoming>&>(phi->phiIncoming());
+            std::vector<MirPhiIncoming>& incoming = const_cast<std::vector<MirPhiIncoming>&>(phi->phiIncoming());
             incoming.pop_back();
         }
         std::string error;
         tests.expect(!verify(compilation, error), "verifier rejects PHI missing predecessor input");
         tests.expect(error.find("one incoming value per unique reachable predecessor") != std::string::npos,
-            "missing PHI input fails predecessor-completeness invariant");
+                     "missing PHI input fails predecessor-completeness invariant");
     }
 
     {
@@ -229,17 +222,16 @@ int main()
         SsaFunction* function = findFunction(compilation, "Main");
         MirInstruction* phi = findPhi(function);
         tests.expect(phi != nullptr && phi->phiIncoming().size() == 2,
-            "diamond PHI has two predecessor entries before duplicate corruption");
+                     "diamond PHI has two predecessor entries before duplicate corruption");
         if (phi != nullptr)
         {
-            std::vector<MirPhiIncoming>& incoming =
-                const_cast<std::vector<MirPhiIncoming>&>(phi->phiIncoming());
+            std::vector<MirPhiIncoming>& incoming = const_cast<std::vector<MirPhiIncoming>&>(phi->phiIncoming());
             incoming[1].block = incoming[0].block;
         }
         std::string error;
         tests.expect(!verify(compilation, error), "verifier rejects duplicate PHI predecessor");
         tests.expect(error.find("invalid or duplicated") != std::string::npos,
-            "duplicate PHI predecessor fails exact predecessor-set invariant");
+                     "duplicate PHI predecessor fails exact predecessor-set invariant");
     }
 
     {
@@ -249,7 +241,7 @@ int main()
         MirInstruction* addressedLoad = findInstruction(function, MirOpcode::StoreSymbol, "addressed");
         nativesharp::sema::Symbol* promoted = findPromoted(function, "value");
         tests.expect(addressedLoad != nullptr && promoted != nullptr,
-            "fixture contains unpromoted load and promoted same-typed local");
+                     "fixture contains unpromoted load and promoted same-typed local");
         if (addressedLoad != nullptr && promoted != nullptr)
         {
             addressedLoad->setSymbol(promoted);
@@ -257,25 +249,21 @@ int main()
         std::string error;
         tests.expect(!verify(compilation, error), "verifier rejects storage operation on promoted symbol");
         tests.expect(error.find("must not retain load/store/address.symbol") != std::string::npos,
-            "promoted storage operation fails intended elimination invariant");
+                     "promoted storage operation fails intended elimination invariant");
     }
 
     {
         FrontendCompilation compilation;
-        const char* parameterSource =
-            "int Identity(int x) { int y; return x + y; }"
-            "int Main() { return Identity(3); }";
-        tests.expect(
-            compilation.compileBuffer(
-                std::filesystem::path("ssa_parameter_undef.ns"),
-                std::string(parameterSource),
-                false),
-            "parameter-undef corruption fixture compiles");
+        const char* parameterSource = "int Identity(int x) { int y; return x + y; }"
+                                      "int Main() { return Identity(3); }";
+        tests.expect(compilation.compileBuffer(std::filesystem::path("ssa_parameter_undef.ns"),
+                                               std::string(parameterSource), false),
+                     "parameter-undef corruption fixture compiles");
         SsaFunction* function = findFunction(compilation, "Identity");
         MirInstruction* localUndef = findInstruction(function, MirOpcode::Undef, "y");
         nativesharp::sema::Symbol* parameter = findPromoted(function, "x");
         tests.expect(localUndef != nullptr && parameter != nullptr,
-            "fixture exposes local undef seed and promoted parameter");
+                     "fixture exposes local undef seed and promoted parameter");
         if (localUndef != nullptr && parameter != nullptr)
         {
             localUndef->setSymbol(parameter);
@@ -283,7 +271,7 @@ int main()
         std::string error;
         tests.expect(!verify(compilation, error), "verifier rejects artificial undef seed for parameter");
         tests.expect(error.find("promoted parameters must not receive artificial undef seeds") != std::string::npos,
-            "parameter undef corruption fails the intended initialization invariant");
+                     "parameter undef corruption fails the intended initialization invariant");
     }
 
     {
@@ -293,18 +281,17 @@ int main()
         MirInstruction* phi = findPhi(function);
         MirInstruction* returnInstruction = findInstruction(function, MirOpcode::Return, "");
         tests.expect(phi != nullptr && returnInstruction != nullptr && !phi->phiIncoming().empty(),
-            "fixture exposes branch-local PHI input and return use");
+                     "fixture exposes branch-local PHI input and return use");
         if (phi != nullptr && returnInstruction != nullptr && !phi->phiIncoming().empty() &&
             !returnInstruction->operands().empty())
         {
-            std::vector<MirValue*>& operands =
-                const_cast<std::vector<MirValue*>&>(returnInstruction->operands());
+            std::vector<MirValue*>& operands = const_cast<std::vector<MirValue*>&>(returnInstruction->operands());
             operands[0] = phi->phiIncoming()[0].value;
         }
         std::string error;
         tests.expect(!verify(compilation, error), "verifier rejects use not dominated by its definition");
         tests.expect(error.find("definition must dominate every ordinary use") != std::string::npos,
-            "non-dominating use fails dominance invariant rather than unrelated shape check");
+                     "non-dominating use fails dominance invariant rather than unrelated shape check");
     }
 
     return tests.result();

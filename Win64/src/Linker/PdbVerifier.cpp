@@ -11,7 +11,8 @@ namespace nativesharp::linker
 {
 namespace
 {
-constexpr char kMsfMagic[] = "Microsoft C/C++ MSF 7.00\r\n\x1a" "DS\0\0\0";
+constexpr char kMsfMagic[] = "Microsoft C/C++ MSF 7.00\r\n\x1a"
+                             "DS\0\0\0";
 constexpr std::size_t kSuperBlockSize = 56;
 constexpr std::uint32_t kAbsentStream = 0xffffffffU;
 constexpr std::uint32_t kFileChecksumSubsection = 0xf4U;
@@ -20,15 +21,14 @@ constexpr std::uint64_t kMaximumPdbBytes = 1024ULL * 1024ULL * 1024ULL;
 std::uint16_t readU16(const std::vector<std::uint8_t>& bytes, std::size_t offset)
 {
     return static_cast<std::uint16_t>(bytes[offset]) |
-        static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
+           static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
 }
 
 std::uint32_t readU32(const std::vector<std::uint8_t>& bytes, std::size_t offset)
 {
-    return static_cast<std::uint32_t>(bytes[offset]) |
-        (static_cast<std::uint32_t>(bytes[offset + 1]) << 8U) |
-        (static_cast<std::uint32_t>(bytes[offset + 2]) << 16U) |
-        (static_cast<std::uint32_t>(bytes[offset + 3]) << 24U);
+    return static_cast<std::uint32_t>(bytes[offset]) | (static_cast<std::uint32_t>(bytes[offset + 1]) << 8U) |
+           (static_cast<std::uint32_t>(bytes[offset + 2]) << 16U) |
+           (static_cast<std::uint32_t>(bytes[offset + 3]) << 24U);
 }
 
 bool rangeFits(std::size_t offset, std::size_t size, std::size_t total)
@@ -45,17 +45,20 @@ bool containsChecksumSubsection(const std::vector<std::uint8_t>& stream)
 {
     for (std::size_t offset = 0; rangeFits(offset, 8, stream.size()); offset += 4)
     {
-        if (readU32(stream, offset) != kFileChecksumSubsection) continue;
+        if (readU32(stream, offset) != kFileChecksumSubsection)
+        {
+            continue;
+        }
         const std::uint32_t payloadSize = readU32(stream, offset + 4);
-        if (payloadSize != 0 && rangeFits(offset + 8, payloadSize, stream.size())) return true;
+        if (payloadSize != 0 && rangeFits(offset + 8, payloadSize, stream.size()))
+        {
+            return true;
+        }
     }
     return false;
 }
 
-bool readPdbBytes(
-    const std::filesystem::path& path,
-    std::vector<std::uint8_t>& bytes,
-    std::string& error)
+bool readPdbBytes(const std::filesystem::path& path, std::vector<std::uint8_t>& bytes, std::string& error)
 {
     std::ifstream input(path, std::ios::binary | std::ios::ate);
     if (!input)
@@ -87,20 +90,16 @@ bool readPdbBytes(
     return true;
 }
 
-bool readPdbDirectory(
-    const std::vector<std::uint8_t>& bytes,
-    std::uint32_t& blockSize,
-    std::uint32_t& blockCount,
-    std::vector<std::uint8_t>& directory,
-    std::string& error)
+bool readPdbDirectory(const std::vector<std::uint8_t>& bytes, std::uint32_t& blockSize, std::uint32_t& blockCount,
+                      std::vector<std::uint8_t>& directory, std::string& error)
 {
     blockSize = readU32(bytes, 32);
     blockCount = readU32(bytes, 40);
     const std::uint32_t directoryByteCount = readU32(bytes, 44);
     const std::uint32_t blockMapIndex = readU32(bytes, 52);
     if (!validBlockSize(blockSize) || blockCount == 0 ||
-        static_cast<std::uint64_t>(blockCount) * blockSize > bytes.size() ||
-        directoryByteCount < 4 || directoryByteCount > bytes.size() || blockMapIndex >= blockCount)
+        static_cast<std::uint64_t>(blockCount) * blockSize > bytes.size() || directoryByteCount < 4 ||
+        directoryByteCount > bytes.size() || blockMapIndex >= blockCount)
     {
         error = "PDB MSF superblock is inconsistent";
         return false;
@@ -134,13 +133,9 @@ bool readPdbDirectory(
     return true;
 }
 
-bool parsePdbStreams(
-    const std::vector<std::uint8_t>& directory,
-    const std::uint32_t blockSize,
-    const std::uint32_t blockCount,
-    std::vector<std::uint32_t>& streamSizes,
-    std::vector<std::vector<std::uint32_t>>& streamBlocks,
-    std::string& error)
+bool parsePdbStreams(const std::vector<std::uint8_t>& directory, const std::uint32_t blockSize,
+                     const std::uint32_t blockCount, std::vector<std::uint32_t>& streamSizes,
+                     std::vector<std::vector<std::uint32_t>>& streamBlocks, std::string& error)
 {
     const std::uint32_t streamCount = readU32(directory, 0);
     if (streamCount < 4 || streamCount > 65536 ||
@@ -159,7 +154,10 @@ bool parsePdbStreams(
     streamBlocks.resize(streamCount);
     for (std::uint32_t stream = 0; stream < streamCount; ++stream)
     {
-        if (streamSizes[stream] == kAbsentStream) continue;
+        if (streamSizes[stream] == kAbsentStream)
+        {
+            continue;
+        }
         const std::uint32_t count = (streamSizes[stream] + blockSize - 1U) / blockSize;
         if (!rangeFits(cursor, static_cast<std::size_t>(count) * 4, directory.size()))
         {
@@ -182,14 +180,15 @@ bool parsePdbStreams(
     return true;
 }
 
-std::optional<std::vector<std::uint8_t>> materializePdbStream(
-    const std::uint32_t stream,
-    const std::uint32_t blockSize,
-    const std::vector<std::uint8_t>& bytes,
-    const std::vector<std::uint32_t>& streamSizes,
-    const std::vector<std::vector<std::uint32_t>>& streamBlocks)
+std::optional<std::vector<std::uint8_t>>
+materializePdbStream(const std::uint32_t stream, const std::uint32_t blockSize, const std::vector<std::uint8_t>& bytes,
+                     const std::vector<std::uint32_t>& streamSizes,
+                     const std::vector<std::vector<std::uint32_t>>& streamBlocks)
 {
-    if (stream >= streamSizes.size() || streamSizes[stream] == kAbsentStream) return std::nullopt;
+    if (stream >= streamSizes.size() || streamSizes[stream] == kAbsentStream)
+    {
+        return std::nullopt;
+    }
     std::vector<std::uint8_t> result;
     result.reserve(streamSizes[stream]);
     for (const std::uint32_t block : streamBlocks[stream])
@@ -197,16 +196,16 @@ std::optional<std::vector<std::uint8_t>> materializePdbStream(
         const std::size_t sourceOffset = static_cast<std::size_t>(block) * blockSize;
         const std::size_t remaining = streamSizes[stream] - result.size();
         const std::size_t copySize = std::min<std::size_t>(blockSize, remaining);
-        if (!rangeFits(sourceOffset, copySize, bytes.size())) return std::nullopt;
+        if (!rangeFits(sourceOffset, copySize, bytes.size()))
+        {
+            return std::nullopt;
+        }
         result.insert(result.end(), bytes.begin() + sourceOffset, bytes.begin() + sourceOffset + copySize);
     }
     return result;
 }
 
-bool verifyPdbInformationStream(
-    const std::vector<std::uint8_t>& stream,
-    PdbInfo& info,
-    std::string& error)
+bool verifyPdbInformationStream(const std::vector<std::uint8_t>& stream, PdbInfo& info, std::string& error)
 {
     if (stream.size() < 28)
     {
@@ -225,11 +224,8 @@ bool verifyPdbInformationStream(
     return true;
 }
 
-bool verifyPdbDbiStream(
-    const std::vector<std::uint8_t>& stream,
-    const std::vector<std::uint32_t>& streamSizes,
-    PdbInfo& info,
-    std::string& error)
+bool verifyPdbDbiStream(const std::vector<std::uint8_t>& stream, const std::vector<std::uint32_t>& streamSizes,
+                        PdbInfo& info, std::string& error)
 {
     if (stream.size() < 64)
     {
@@ -246,11 +242,11 @@ bool verifyPdbDbiStream(
     const std::uint32_t fileInfoSize = readU32(stream, 36);
     info.hasModuleRecords = moduleInfoSize != 0 && rangeFits(64, moduleInfoSize, stream.size());
     info.hasSourceFiles = fileInfoSize != 0;
-    info.hasPublicSymbols = publicStreamIndex < streamSizes.size() &&
-        streamSizes[publicStreamIndex] != kAbsentStream && streamSizes[publicStreamIndex] != 0;
+    info.hasPublicSymbols = publicStreamIndex < streamSizes.size() && streamSizes[publicStreamIndex] != kAbsentStream &&
+                            streamSizes[publicStreamIndex] != 0;
     return true;
 }
-}
+} // namespace
 
 bool PdbVerifier::verify(const std::filesystem::path& path)
 {
@@ -258,14 +254,23 @@ bool PdbVerifier::verify(const std::filesystem::path& path)
     error_.clear();
 
     std::vector<std::uint8_t> bytes;
-    if (!readPdbBytes(path, bytes, error_)) return false;
+    if (!readPdbBytes(path, bytes, error_))
+    {
+        return false;
+    }
     std::uint32_t blockSize = 0;
     std::uint32_t blockCount = 0;
     std::vector<std::uint8_t> directory;
-    if (!readPdbDirectory(bytes, blockSize, blockCount, directory, error_)) return false;
+    if (!readPdbDirectory(bytes, blockSize, blockCount, directory, error_))
+    {
+        return false;
+    }
     std::vector<std::uint32_t> streamSizes;
     std::vector<std::vector<std::uint32_t>> streamBlocks;
-    if (!parsePdbStreams(directory, blockSize, blockCount, streamSizes, streamBlocks, error_)) return false;
+    if (!parsePdbStreams(directory, blockSize, blockCount, streamSizes, streamBlocks, error_))
+    {
+        return false;
+    }
     info_.streamCount = static_cast<std::uint32_t>(streamSizes.size());
     const auto pdbStream = materializePdbStream(1, blockSize, bytes, streamSizes, streamBlocks);
     if (!pdbStream.has_value())
@@ -273,19 +278,31 @@ bool PdbVerifier::verify(const std::filesystem::path& path)
         error_ = "PDB information stream is missing or truncated";
         return false;
     }
-    if (!verifyPdbInformationStream(*pdbStream, info_, error_)) return false;
+    if (!verifyPdbInformationStream(*pdbStream, info_, error_))
+    {
+        return false;
+    }
     const auto dbiStream = materializePdbStream(3, blockSize, bytes, streamSizes, streamBlocks);
     if (!dbiStream.has_value())
     {
         error_ = "PDB DBI stream is missing or truncated";
         return false;
     }
-    if (!verifyPdbDbiStream(*dbiStream, streamSizes, info_, error_)) return false;
+    if (!verifyPdbDbiStream(*dbiStream, streamSizes, info_, error_))
+    {
+        return false;
+    }
     for (std::uint32_t stream = 0; stream < streamSizes.size() && !info_.hasSourceChecksums; ++stream)
     {
-        if (streamSizes[stream] == kAbsentStream || streamSizes[stream] < 8) continue;
+        if (streamSizes[stream] == kAbsentStream || streamSizes[stream] < 8)
+        {
+            continue;
+        }
         const auto data = materializePdbStream(stream, blockSize, bytes, streamSizes, streamBlocks);
-        if (data.has_value()) info_.hasSourceChecksums = containsChecksumSubsection(*data);
+        if (data.has_value())
+        {
+            info_.hasSourceChecksums = containsChecksumSubsection(*data);
+        }
     }
     return true;
 }
@@ -299,4 +316,4 @@ const std::string& PdbVerifier::error() const noexcept
 {
     return error_;
 }
-}
+} // namespace nativesharp::linker

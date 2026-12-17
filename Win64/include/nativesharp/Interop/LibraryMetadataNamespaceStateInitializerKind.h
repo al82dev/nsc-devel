@@ -13,4 +13,4 @@ enum class LibraryMetadataNamespaceStateInitializerKind : std::uint8_t
     String = 4,
     Null = 5
 };
-}
+} // namespace nativesharp::interop

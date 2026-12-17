@@ -50,4 +50,4 @@ private:
     const PrecompiledSyntaxNodeIndex& index_;
     bool failed_ = false;
 };
-}
+} // namespace nativesharp::frontend

@@ -7,7 +7,7 @@ namespace nativesharp::cfg
 class CfgFunction;
 class CfgModule;
 class CfgNode;
-}
+} // namespace nativesharp::cfg
 
 namespace nativesharp::dominance
 {
@@ -38,4 +38,4 @@ private:
     std::vector<DominatorTreeNode*> treeNodes_;
     std::vector<DominanceFrontier*> frontiers_;
 };
-}
+} // namespace nativesharp::dominance

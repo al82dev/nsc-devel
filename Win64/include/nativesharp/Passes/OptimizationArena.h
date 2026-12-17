@@ -32,9 +32,7 @@ public:
     cfg::CfgArena& cfgArena() noexcept;
     dominance::DominanceArena& dominanceArena() noexcept;
 
-    OptimizationModule* makeModule(
-        const ssa::SsaModule* sourceSsa,
-        mir::MirModule* module);
+    OptimizationModule* makeModule(const ssa::SsaModule* sourceSsa, mir::MirModule* module);
 
 private:
     mir::MirArena mirArena_;
@@ -42,4 +40,4 @@ private:
     dominance::DominanceArena dominanceArena_;
     std::vector<OptimizationModule*> modules_;
 };
-}
+} // namespace nativesharp::passes

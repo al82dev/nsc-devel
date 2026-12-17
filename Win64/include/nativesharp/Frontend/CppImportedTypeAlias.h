@@ -27,4 +27,4 @@ struct CppImportedTypeAlias
     //     Una plantilla transportada de ese productor resuelve sus typedef C en este catalogo.
     bool fromPrecompiledCatalog = false;
 };
-}
+} // namespace nativesharp::frontend

@@ -51,10 +51,13 @@ inline constexpr std::uint8_t pointerLevelsAfterDereference(std::uint8_t mask) n
 //     would need a fourth intermediate level.
 // ES: La mascara de `&x` con x puntero: los calificadores del almacenamiento de x pasan a nivel 0. Nulo si el
 //     resultado necesitaria un cuarto nivel intermedio.
-inline constexpr bool pointerLevelsAfterAddressOf(
-    std::uint8_t mask, bool storageConst, bool storageVolatile, std::uint8_t& result) noexcept
+inline constexpr bool pointerLevelsAfterAddressOf(std::uint8_t mask, bool storageConst, bool storageVolatile,
+                                                  std::uint8_t& result) noexcept
 {
-    if ((mask & 0xC0U) != 0U) return false;
+    if ((mask & 0xC0U) != 0U)
+    {
+        return false;
+    }
     result = static_cast<std::uint8_t>((mask << 2U) | (storageConst ? 1U : 0U) | (storageVolatile ? 2U : 0U));
     return true;
 }
@@ -63,7 +66,10 @@ inline constexpr bool pointerLevelsAfterAddressOf(
 inline constexpr std::size_t pointerDepthOfTypeKey(std::string_view typeKey) noexcept
 {
     std::size_t depth = 0;
-    while (depth < typeKey.size() && typeKey[typeKey.size() - 1 - depth] == '*') ++depth;
+    while (depth < typeKey.size() && typeKey[typeKey.size() - 1 - depth] == '*')
+    {
+        ++depth;
+    }
     return depth;
 }
 
@@ -81,10 +87,15 @@ struct PointerChainQualifiers
     bool baseVolatile = false;
 };
 
-inline constexpr bool pointerChainLevelQualifiers(
-    const PointerChainQualifiers& chain, std::size_t depth, std::size_t level, bool& isConst, bool& isVolatile) noexcept
+inline constexpr bool pointerChainLevelQualifiers(const PointerChainQualifiers& chain, std::size_t depth,
+                                                  std::size_t level, bool& isConst, bool& isVolatile) noexcept
 {
-    if (level + 1U == depth) { isConst = chain.baseConst; isVolatile = chain.baseVolatile; return true; }
+    if (level + 1U == depth)
+    {
+        isConst = chain.baseConst;
+        isVolatile = chain.baseVolatile;
+        return true;
+    }
     isConst = pointerLevelConst(chain.levels, level);
     isVolatile = pointerLevelVolatile(chain.levels, level);
     return true;
@@ -98,8 +109,9 @@ enum class PointerQualificationConversion
     UnsafeAddition
 };
 
-inline constexpr PointerQualificationConversion classifyPointerQualificationConversion(
-    const PointerChainQualifiers& source, const PointerChainQualifiers& target, std::size_t depth) noexcept
+inline constexpr PointerQualificationConversion
+classifyPointerQualificationConversion(const PointerChainQualifiers& source, const PointerChainQualifiers& target,
+                                       std::size_t depth) noexcept
 {
     bool changed = false;
     for (std::size_t level = 0; level < depth; ++level)
@@ -108,9 +120,14 @@ inline constexpr PointerQualificationConversion classifyPointerQualificationConv
         pointerChainLevelQualifiers(source, depth, level, sourceConst, sourceVolatile);
         pointerChainLevelQualifiers(target, depth, level, targetConst, targetVolatile);
         if ((sourceConst && !targetConst) || (sourceVolatile && !targetVolatile))
+        {
             return PointerQualificationConversion::DropsQualifier;
+        }
         const bool adds = (targetConst && !sourceConst) || (targetVolatile && !sourceVolatile);
-        if (adds && level != 0) return PointerQualificationConversion::UnsafeAddition;
+        if (adds && level != 0)
+        {
+            return PointerQualificationConversion::UnsafeAddition;
+        }
         changed = changed || adds;
     }
     return changed ? PointerQualificationConversion::Allowed : PointerQualificationConversion::Identity;
@@ -120,7 +137,13 @@ inline constexpr PointerQualificationConversion classifyPointerQualificationConv
 // ES: La escritura de una cadena de punteros con sus calificadores, para diagnosticos y fuentes.
 inline void appendPointerLevelSpelling(std::string& text, std::size_t level, std::uint8_t mask)
 {
-    if (pointerLevelConst(mask, level)) text += " const";
-    if (pointerLevelVolatile(mask, level)) text += " volatile";
+    if (pointerLevelConst(mask, level))
+    {
+        text += " const";
+    }
+    if (pointerLevelVolatile(mask, level))
+    {
+        text += " volatile";
+    }
 }
-}
+} // namespace nativesharp::language

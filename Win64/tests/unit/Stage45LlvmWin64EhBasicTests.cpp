@@ -34,17 +34,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
 std::uint16_t readU16(const std::array<unsigned char, 20>& bytes, std::size_t offset)
 {
     return static_cast<std::uint16_t>(bytes[offset]) |
-        static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
+           static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
 }
 
 std::vector<std::string> coffSectionNames(const std::filesystem::path& path)
@@ -52,7 +51,10 @@ std::vector<std::string> coffSectionNames(const std::filesystem::path& path)
     std::ifstream stream(path, std::ios::binary);
     std::array<unsigned char, 20> header{};
     stream.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
-    if (!stream) return {};
+    if (!stream)
+    {
+        return {};
+    }
     const std::uint16_t sectionCount = readU16(header, 2);
     const std::uint16_t optionalHeaderSize = readU16(header, 16);
     stream.seekg(static_cast<std::streamoff>(20U + optionalHeaderSize), std::ios::beg);
@@ -61,9 +63,15 @@ std::vector<std::string> coffSectionNames(const std::filesystem::path& path)
     {
         std::array<char, 40> section{};
         stream.read(section.data(), static_cast<std::streamsize>(section.size()));
-        if (!stream) return {};
+        if (!stream)
+        {
+            return {};
+        }
         std::size_t length = 0;
-        while (length < 8 && section[length] != '\0') ++length;
+        while (length < 8 && section[length] != '\0')
+        {
+            ++length;
+        }
         names.emplace_back(section.data(), length);
     }
     return names;
@@ -73,7 +81,10 @@ bool containsName(const std::vector<std::string>& names, std::string_view expect
 {
     for (const std::string& name : names)
     {
-        if (name == expected) return true;
+        if (name == expected)
+        {
+            return true;
+        }
     }
     return false;
 }
@@ -124,14 +135,20 @@ class Runner
     tests.expect(ok, "Stage 45.9 catch-all sample lowers through OOP MIR");
     tests.expect(error.empty(), "Stage 45.9 MIR construction keeps the diagnostic empty");
     tests.expect(compilation.oopMirModel() != nullptr && compilation.nameLookup() != nullptr,
-        "Stage 45.9 retains MIR and project name lookup for LLVM lowering");
-    if (!ok || compilation.oopMirModel() == nullptr || compilation.nameLookup() == nullptr) return;
+                 "Stage 45.9 retains MIR and project name lookup for LLVM lowering");
+    if (!ok || compilation.oopMirModel() == nullptr || compilation.nameLookup() == nullptr)
+    {
+        return;
+    }
 
     ProjectOopLlvmLowerer lowerer;
     std::unique_ptr<LlvmModule> module = lowerer.lower(*compilation.nameLookup(), *compilation.oopMirModel());
     tests.expect(module != nullptr, "Stage 45.9 lowers basic catch-all MIR to LLVM Windows EH");
     tests.expect(lowerer.error().empty(), "Stage 45.9 LLVM lowering reports no internal error");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
 
     std::string verificationError;
     tests.expect(module->verify(verificationError), "Stage 45.9 LLVM module passes LLVMVerifyModule");
@@ -139,43 +156,48 @@ class Runner
 
     const std::string text = module->text();
     tests.expect(text.find("@__C_specific_handler") != std::string::npos &&
-            text.find("personality ptr @__C_specific_handler") != std::string::npos,
-        "EH function uses the Windows x64 __C_specific_handler personality");
+                     text.find("personality ptr @__C_specific_handler") != std::string::npos,
+                 "EH function uses the Windows x64 __C_specific_handler personality");
     tests.expect(text.find("invoke void @__nativesharp_throw(ptr") != std::string::npos,
-        "explicit NativeSharp throw becomes an LLVM invoke");
+                 "explicit NativeSharp throw becomes an LLVM invoke");
     tests.expect(text.find("unwind label %eh.catch.dispatch") != std::string::npos,
-        "throw invoke has an explicit exceptional edge to catch dispatch");
+                 "throw invoke has an explicit exceptional edge to catch dispatch");
     tests.expect(text.find("catchswitch within none") != std::string::npos,
-        "basic protected region lowers to catchswitch within none");
+                 "basic protected region lowers to catchswitch within none");
     tests.expect(text.find("catchpad within") != std::string::npos &&
-            text.find("@__nativesharp_eh_filter") != std::string::npos,
-        "catch handler begins with catchpad using the NativeSharp domain filter");
+                     text.find("@__nativesharp_eh_filter") != std::string::npos,
+                 "catch handler begins with catchpad using the NativeSharp domain filter");
     tests.expect(text.find("catchret from") != std::string::npos,
-        "normal catch completion exits its funclet through catchret");
+                 "normal catch completion exits its funclet through catchret");
     tests.expect(text.find("call void @__nativesharp_exception_clear()") != std::string::npos,
-        "handled catch clears the thread-local current exception after catchret");
+                 "handled catch clears the thread-local current exception after catchret");
     // EN: Since 8b128ac6b the implicit constructor of Runner restores the base descriptor in a cleanup
     //     funclet, so the module has cleanup pads; the catch-all function under test still has none.
     // ES: Desde 8b128ac6b el constructor implícito de Runner restaura el descriptor base en un funclet
     //     de cleanup, así que el módulo tiene pads de cleanup; la función con el catch-all no tiene.
     const std::size_t runBegin = text.find("Runner__Run");
     const std::size_t runEnd = runBegin == std::string::npos ? std::string::npos : text.find("\n}\n", runBegin);
-    const std::string runText = runBegin == std::string::npos ? std::string{}
-        : text.substr(runBegin, runEnd == std::string::npos ? std::string::npos : runEnd - runBegin);
+    const std::string runText =
+        runBegin == std::string::npos
+            ? std::string{}
+            : text.substr(runBegin, runEnd == std::string::npos ? std::string::npos : runEnd - runBegin);
     tests.expect(!runText.empty() && runText.find("cleanuppad") == std::string::npos &&
-            runText.find("cleanupret") == std::string::npos,
-        "Stage 45.9 does not prematurely implement Stage 45.10 cleanup funclets");
+                     runText.find("cleanupret") == std::string::npos,
+                 "Stage 45.9 does not prematurely implement Stage 45.10 cleanup funclets");
 
     std::string targetError;
     std::unique_ptr<LlvmTargetMachine> target = LlvmTargetMachine::createWindowsX64(targetError);
     tests.expect(target != nullptr, "Stage 45.9 obtains the Windows x64 target machine");
     tests.expect(targetError.empty(), "Stage 45.9 Windows x64 target creation has no diagnostic");
-    if (target == nullptr) return;
+    if (target == nullptr)
+    {
+        return;
+    }
 
     const std::filesystem::path objectPath = root / "stage45_9_basic_eh.obj";
     std::string emissionError;
     tests.expect(target->emit(*module, objectPath, LlvmCodeGenFileType::Object, emissionError),
-        "Stage 45.9 emits a real Windows x64 COFF object containing EH metadata");
+                 "Stage 45.9 emits a real Windows x64 COFF object containing EH metadata");
     tests.expect(emissionError.empty(), "Stage 45.9 COFF emission keeps the diagnostic empty");
     CoffObjectVerifier verifier;
     tests.expect(verifier.verify(objectPath), "COFF verifier accepts the Stage 45.9 object");
@@ -184,9 +206,9 @@ class Runner
     tests.expect(containsName(sections, ".xdata"), "Win64 EH object contains .xdata language-specific metadata");
     const std::string objectBytes = readBinary(objectPath);
     tests.expect(objectBytes.find("__C_specific_handler") != std::string::npos,
-        "COFF symbol table retains the __C_specific_handler dependency");
+                 "COFF symbol table retains the __C_specific_handler dependency");
     tests.expect(objectBytes.find("__nativesharp_eh_filter") != std::string::npos,
-        "COFF symbol table retains the NativeSharp filter dependency");
+                 "COFF symbol table retains the NativeSharp filter dependency");
 }
 
 void testDeferredBoundaries(TestContext& tests, const std::filesystem::path& root)
@@ -208,20 +230,21 @@ class Runner
     ProjectCompilation typedCompilation;
     std::string error;
     tests.expect(typedCompilation.compileProjectOopMir(typedDirectory / "TypedCatchDeferred.nsproj", error),
-        "typed catch remains semantically valid before LLVM RTTI matching");
+                 "typed catch remains semantically valid before LLVM RTTI matching");
     ProjectOopLlvmLowerer typedLowerer;
     auto typedModule = typedLowerer.lower(*typedCompilation.nameLookup(), *typedCompilation.oopMirModel());
     tests.expect(typedModule != nullptr, "Stage 45.11 now lowers the inherited typed-catch boundary");
-    tests.expect(typedLowerer.error().empty(), "Stage 45.11 typed-catch integration leaves no inherited boundary diagnostic");
+    tests.expect(typedLowerer.error().empty(),
+                 "Stage 45.11 typed-catch integration leaves no inherited boundary diagnostic");
     if (typedModule != nullptr)
     {
         std::string typedVerificationError;
         tests.expect(typedModule->verify(typedVerificationError),
-            "inherited Stage 45.9 typed-catch sample verifies after Stage 45.11 RTTI lowering");
+                     "inherited Stage 45.9 typed-catch sample verifies after Stage 45.11 RTTI lowering");
         const std::string typedText = typedModule->text();
         tests.expect(typedText.find("__nativesharp_eh_filter_type_") != std::string::npos &&
-                typedText.find("@__nativesharp_rtti_is_class") != std::string::npos,
-            "inherited typed catch now exposes a native RTTI SEH filter");
+                         typedText.find("@__nativesharp_rtti_is_class") != std::string::npos,
+                     "inherited typed catch now exposes a native RTTI SEH filter");
     }
 
     const auto cleanupDirectory = root / "CleanupDeferred";
@@ -242,16 +265,17 @@ class Runner
     ProjectCompilation cleanupCompilation;
     error.clear();
     tests.expect(cleanupCompilation.compileProjectOopMir(cleanupDirectory / "CleanupDeferred.nsproj", error),
-        "try/catch/finally remains semantically valid before LLVM cleanup funclets");
+                 "try/catch/finally remains semantically valid before LLVM cleanup funclets");
     ProjectOopLlvmLowerer cleanupLowerer;
     auto cleanupModule = cleanupLowerer.lower(*cleanupCompilation.nameLookup(), *cleanupCompilation.oopMirModel());
     tests.expect(cleanupModule != nullptr, "Stage 45.10 now lowers the inherited try/catch/finally boundary");
-    tests.expect(cleanupLowerer.error().empty(), "Stage 45.10 finally lowering leaves no inherited boundary diagnostic");
+    tests.expect(cleanupLowerer.error().empty(),
+                 "Stage 45.10 finally lowering leaves no inherited boundary diagnostic");
     if (cleanupModule != nullptr)
     {
         std::string cleanupVerificationError;
         tests.expect(cleanupModule->verify(cleanupVerificationError),
-            "inherited Stage 45.9 finally sample verifies after Stage 45.10 cleanup lowering");
+                     "inherited Stage 45.9 finally sample verifies after Stage 45.10 cleanup lowering");
         const std::string cleanupText = cleanupModule->text();
         // UPDATED (multi-catch / B-006 / B-007 fix -- see ProjectOopLlvmLowerer.cpp's catchswitch
         // comment). This used to require a `cleanuppad`/`cleanupret` pair for a try/CATCH/finally.
@@ -266,14 +290,14 @@ class Runner
         // catch matches or not -- is verified by REAL EXECUTION, not by IR text, in
         // tests/unit/Stage45_10EhRaiiReuseAfterCatchTests.cpp (scenario 13).
         tests.expect(cleanupText.find("catchret from") != std::string::npos,
-            "inherited finally sample still exits its Windows funclet through catchret");
+                     "inherited finally sample still exits its Windows funclet through catchret");
         tests.expect(cleanupText.find("eh.catch.select") != std::string::npos &&
-                cleanupText.find("eh.catch.unmatched") != std::string::npos,
-            "inherited finally sample routes clause selection and the unmatched path through "
-            "ordinary parent code");
+                         cleanupText.find("eh.catch.unmatched") != std::string::npos,
+                     "inherited finally sample routes clause selection and the unmatched path through "
+                     "ordinary parent code");
     }
 }
-}
+} // namespace
 
 int main()
 {

@@ -46,12 +46,12 @@ void testTargetInfo()
     expect(target.cpuBaselineName() == "x86-64-v1", "target CPU baseline");
     expect(target.supportsCpuFeature("sse2"), "baseline supports SSE2");
     expect(!target.supportsCpuFeature("avx"), "baseline does not silently assume AVX");
-    expect(target.isAssemblyRegister("rax") && target.isAssemblyRegister("r15d") &&
-        target.isAssemblyRegister("xmm15"), "x64 register catalog accepts baseline registers");
+    expect(target.isAssemblyRegister("rax") && target.isAssemblyRegister("r15d") && target.isAssemblyRegister("xmm15"),
+           "x64 register catalog accepts baseline registers");
     expect(!target.isAssemblyRegister("r16") && !target.isAssemblyRegister("ymm0"),
-        "x64 register catalog rejects unavailable registers");
-    expect(target.requiredAssemblyFeature("vaddps") == "avx" &&
-        target.requiredAssemblyFeature("add").empty(), "instruction feature requirements");
+           "x64 register catalog rejects unavailable registers");
+    expect(target.requiredAssemblyFeature("vaddps") == "avx" && target.requiredAssemblyFeature("add").empty(),
+           "instruction feature requirements");
 }
 
 void testScalarLayouts()
@@ -153,7 +153,7 @@ void testStructs()
         expect(empty->alignment == 1, "empty struct alignment");
     }
 }
-}
+} // namespace
 
 int main()
 {

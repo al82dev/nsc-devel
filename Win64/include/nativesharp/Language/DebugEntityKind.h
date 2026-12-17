@@ -13,4 +13,4 @@ enum class DebugEntityKind
     CoroutineState,
     Temporary
 };
-}
+} // namespace nativesharp::language

@@ -9,7 +9,14 @@
 
 namespace nativesharp::interop
 {
-enum class CppSessionDiagnosticSeverity { Note, Remark, Warning, Error, Fatal };
+enum class CppSessionDiagnosticSeverity
+{
+    Note,
+    Remark,
+    Warning,
+    Error,
+    Fatal
+};
 
 struct CppSourcePoint
 {
@@ -33,7 +40,7 @@ inline std::string describeCppSourcePoint(const CppSourcePoint& point)
 {
     const auto encoded = point.file.generic_u8string();
     return std::string(reinterpret_cast<const char*>(encoded.data()), encoded.size()) + ":" +
-        std::to_string(point.line) + ":" + std::to_string(point.column);
+           std::to_string(point.line) + ":" + std::to_string(point.column);
 }
 
 // EN: T17-004. A Clang diagnostic as one line, preceded by its location when Clang gave one.
@@ -43,4 +50,4 @@ inline std::string describeCppDiagnostic(const CppSessionDiagnostic& diagnostic)
     return diagnostic.location ? describeCppSourcePoint(*diagnostic.location) + ": " + diagnostic.message
                                : diagnostic.message;
 }
-}
+} // namespace nativesharp::interop

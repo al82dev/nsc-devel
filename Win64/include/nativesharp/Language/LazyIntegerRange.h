@@ -11,4 +11,4 @@ struct LazyIntegerRange final
     std::int64_t step = 1;
     bool inclusive = false;
 };
-}
+} // namespace nativesharp::language

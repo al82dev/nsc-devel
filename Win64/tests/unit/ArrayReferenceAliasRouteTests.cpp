@@ -35,7 +35,10 @@ std::string diagnosticsText(const ProjectCompilation& compilation)
     std::string result;
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (!result.empty()) result += " | ";
+        if (!result.empty())
+        {
+            result += " | ";
+        }
         result += diagnostic.message();
     }
     return result;
@@ -44,27 +47,20 @@ std::string diagnosticsText(const ProjectCompilation& compilation)
 constexpr std::string_view kDestroyed = "reference to a destroyed object cannot be used";
 constexpr std::string_view kUnproven = "cannot prove that the referenced object is still alive";
 
-constexpr std::string_view kPrelude =
-    "class R { public int Read() { return 1; } } "
-    "class D { public static void Drop(owned R v) { delete v; } } "
-    "class H { public static void Store(R x, R[] refs) { refs[0] = x; } "
-    "public static R First(R[] refs) { return refs[0]; } } ";
+constexpr std::string_view kPrelude = "class R { public int Read() { return 1; } } "
+                                      "class D { public static void Drop(owned R v) { delete v; } } "
+                                      "class H { public static void Store(R x, R[] refs) { refs[0] = x; } "
+                                      "public static R First(R[] refs) { return refs[0]; } } ";
 
 // `expected` empty: accepted with no lifetime error. Otherwise: rejected with that diagnostic.
 // `alsoAccept` allows the other lifetime error for routes where either one is correct.
-void expectRoute(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view program,
-    std::string_view expected,
-    std::string_view alsoAccept = {})
+void expectRoute(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view program,
+                 std::string_view expected, std::string_view alsoAccept = {})
 {
     const std::filesystem::path directory = root / std::string(name);
     const std::filesystem::path project = directory / "P.nsproj";
-    writeFile(project,
-        "<Project><PropertyGroup><Name>P</Name><OutputType>Exe</OutputType></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"Main.ns\" /></ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>P</Name><OutputType>Exe</OutputType></PropertyGroup>"
+                       "<ItemGroup><Compile Include=\"Main.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", std::string(kPrelude) + std::string(program));
     ProjectCompilation compilation;
     std::string error;
@@ -72,14 +68,18 @@ void expectRoute(
     const std::string text = diagnosticsText(compilation);
     bool matched = false;
     if (expected.empty())
+    {
         matched = built && text.find(kDestroyed) == std::string::npos && text.find(kUnproven) == std::string::npos;
+    }
     else
+    {
         matched = !built && (text.find(expected) != std::string::npos ||
                              (!alsoAccept.empty() && text.find(alsoAccept) != std::string::npos));
-    tests.expect(matched, std::string(name) + ": " + (expected.empty() ? "accepted" : std::string(expected)) +
-        " (" + error + text + ")");
+    }
+    tests.expect(matched, std::string(name) + ": " + (expected.empty() ? "accepted" : std::string(expected)) + " (" +
+                              error + text + ")");
 }
-}
+} // namespace
 
 int main()
 {
@@ -90,67 +90,71 @@ int main()
     std::filesystem::create_directories(root);
 
     // A borrowed alias stored directly into a tracked local array, then the owner is destroyed.
-    expectRoute(tests, root, "AliasIntoLocalArray",
+    expectRoute(
+        tests, root, "AliasIntoLocalArray",
         "class Program { public static int Main() { R[] refs = new R[1]; R o = new R(); "
         "{ borrowed R b = o; refs[0] = b; } D.Drop(move(o)); int v = refs[0].Read(); delete[] refs; return v; } }",
         kDestroyed);
-    expectRoute(tests, root, "AliasIntoLocalArrayLive",
+    expectRoute(
+        tests, root, "AliasIntoLocalArrayLive",
         "class Program { public static int Main() { R[] refs = new R[1]; R o = new R(); "
         "{ borrowed R b = o; refs[0] = b; } int v = refs[0].Read(); D.Drop(move(o)); delete[] refs; return v; } }",
         {});
     // The same into a parameter array (read through the unknown receiver).
     expectRoute(tests, root, "AliasIntoParameterArray",
-        "class Program { static int Run(R[] refs) { R o = new R(); { borrowed R b = o; refs[0] = b; } "
-        "D.Drop(move(o)); return refs[0].Read(); } "
-        "public static int Main() { R[] a = new R[1]; int v = Run(a); delete[] a; return v; } }",
-        kUnproven);
+                "class Program { static int Run(R[] refs) { R o = new R(); { borrowed R b = o; refs[0] = b; } "
+                "D.Drop(move(o)); return refs[0].Read(); } "
+                "public static int Main() { R[] a = new R[1]; int v = Run(a); delete[] a; return v; } }",
+                kUnproven);
     expectRoute(tests, root, "AliasIntoParameterArrayLive",
-        "class Program { static int Run(R[] refs) { R o = new R(); { borrowed R b = o; refs[0] = b; } "
-        "int v = refs[0].Read(); D.Drop(move(o)); return v; } "
-        "public static int Main() { R[] a = new R[1]; int v = Run(a); delete[] a; return v; } }",
-        {});
+                "class Program { static int Run(R[] refs) { R o = new R(); { borrowed R b = o; refs[0] = b; } "
+                "int v = refs[0].Read(); D.Drop(move(o)); return v; } "
+                "public static int Main() { R[] a = new R[1]; int v = Run(a); delete[] a; return v; } }",
+                {});
     // The same into a nested array element.
-    expectRoute(tests, root, "AliasIntoNestedArray",
+    expectRoute(
+        tests, root, "AliasIntoNestedArray",
         "class Program { public static int Main() { R[][] grid = new R[1][]; grid[0] = new R[1]; R o = new R(); "
         "{ borrowed R b = o; grid[0][0] = b; } D.Drop(move(o)); return grid[0][0].Read(); } }",
         kUnproven);
-    expectRoute(tests, root, "AliasIntoNestedArrayLive",
+    expectRoute(
+        tests, root, "AliasIntoNestedArrayLive",
         "class Program { public static int Main() { R[][] grid = new R[1][]; grid[0] = new R[1]; R o = new R(); "
         "{ borrowed R b = o; grid[0][0] = b; } int v = grid[0][0].Read(); D.Drop(move(o)); return v; } }",
         {});
     // An alias of an alias.
     expectRoute(tests, root, "AliasOfAliasIntoLocalArray",
-        "class Program { public static int Main() { R[] refs = new R[1]; R o = new R(); "
-        "{ borrowed R b = o; borrowed R c = b; refs[0] = c; } D.Drop(move(o)); int v = refs[0].Read(); "
-        "delete[] refs; return v; } }",
-        kDestroyed, kUnproven);
+                "class Program { public static int Main() { R[] refs = new R[1]; R o = new R(); "
+                "{ borrowed R b = o; borrowed R c = b; refs[0] = c; } D.Drop(move(o)); int v = refs[0].Read(); "
+                "delete[] refs; return v; } }",
+                kDestroyed, kUnproven);
     // An element copied from one tracked array into another.
     expectRoute(tests, root, "ElementCopy",
-        "class Program { public static int Main() { R[] refs = new R[1]; R[] other = new R[1]; R o = new R(); "
-        "H.Store(o, refs); other[0] = refs[0]; D.Drop(move(o)); int v = other[0].Read(); "
-        "delete[] refs; delete[] other; return v; } }",
-        kUnproven, kDestroyed);
+                "class Program { public static int Main() { R[] refs = new R[1]; R[] other = new R[1]; R o = new R(); "
+                "H.Store(o, refs); other[0] = refs[0]; D.Drop(move(o)); int v = other[0].Read(); "
+                "delete[] refs; delete[] other; return v; } }",
+                kUnproven, kDestroyed);
     expectRoute(tests, root, "ElementCopyLive",
-        "class Program { public static int Main() { R[] refs = new R[1]; R[] other = new R[1]; R o = new R(); "
-        "H.Store(o, refs); other[0] = refs[0]; int v = other[0].Read(); D.Drop(move(o)); "
-        "delete[] refs; delete[] other; return v; } }",
-        {});
+                "class Program { public static int Main() { R[] refs = new R[1]; R[] other = new R[1]; R o = new R(); "
+                "H.Store(o, refs); other[0] = refs[0]; int v = other[0].Read(); D.Drop(move(o)); "
+                "delete[] refs; delete[] other; return v; } }",
+                {});
     // A call result (not modelled) stored into an element: it may name any tracked object.
     expectRoute(tests, root, "CallResultIntoElement",
-        "class Program { public static int Main() { R[] refs = new R[1]; R[] other = new R[1]; R o = new R(); "
-        "H.Store(o, refs); other[0] = H.First(refs); D.Drop(move(o)); int v = other[0].Read(); "
-        "delete[] refs; delete[] other; return v; } }",
-        kUnproven);
+                "class Program { public static int Main() { R[] refs = new R[1]; R[] other = new R[1]; R o = new R(); "
+                "H.Store(o, refs); other[0] = H.First(refs); D.Drop(move(o)); int v = other[0].Read(); "
+                "delete[] refs; delete[] other; return v; } }",
+                kUnproven);
     expectRoute(tests, root, "CallResultIntoElementLive",
-        "class Program { public static int Main() { R[] refs = new R[1]; R[] other = new R[1]; R o = new R(); "
-        "H.Store(o, refs); other[0] = H.First(refs); int v = other[0].Read(); D.Drop(move(o)); "
-        "delete[] refs; delete[] other; return v; } }",
-        {});
+                "class Program { public static int Main() { R[] refs = new R[1]; R[] other = new R[1]; R o = new R(); "
+                "H.Store(o, refs); other[0] = H.First(refs); int v = other[0].Read(); D.Drop(move(o)); "
+                "delete[] refs; delete[] other; return v; } }",
+                {});
     // Storing without using is not an error: the alias is stored, the owner destroyed, the element never read.
     expectRoute(tests, root, "AliasStoredNeverUsed",
-        "class Program { public static int Main() { R[] refs = new R[1]; R o = new R(); "
-        "{ borrowed R b = o; refs[0] = b; } D.Drop(move(o)); delete[] refs; return 0; } }",
-        {});
+                "class Program { public static int Main() { R[] refs = new R[1]; R o = new R(); "
+                "{ borrowed R b = o; refs[0] = b; } D.Drop(move(o)); delete[] refs; return 0; } }",
+                {});
 
     std::filesystem::remove_all(root, ignored);
     return tests.result();

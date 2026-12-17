@@ -12,4 +12,4 @@ struct PointerContract final
     std::size_t knownAlignment = 1;
     unsigned addressSpace = 0;
 };
-}
+} // namespace nativesharp::language

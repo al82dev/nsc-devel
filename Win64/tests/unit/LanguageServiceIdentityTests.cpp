@@ -18,7 +18,7 @@ void expect(bool condition, std::string_view message)
         ++failures;
     }
 }
-}
+} // namespace
 
 int main()
 {
@@ -28,16 +28,15 @@ int main()
     expect(identity.compilerRelease == "1.0.0", "compiler release is published");
     expect(identity.compilerStage == "70", "compiler stage is published");
     expect(identity.target == "x86_64-pc-windows-msvc", "Windows x64 target is published");
-    expect(
-        identity.analysisAbi == nativesharp::language_service::kAnalysisAbiVersion,
-        "analysis ABI is published");
+    expect(identity.analysisAbi == nativesharp::language_service::kAnalysisAbiVersion, "analysis ABI is published");
     expect(identity.buildId.size() == 16, "build identity contains 16 hexadecimal digits");
-    expect(
-        std::ranges::all_of(identity.buildId, [](char value) {
-            return std::isdigit(static_cast<unsigned char>(value)) != 0 ||
-                (value >= 'a' && value <= 'f');
-        }),
-        "build identity is lowercase hexadecimal");
+    expect(std::ranges::all_of(identity.buildId,
+                               [](char value)
+                               {
+                                   return std::isdigit(static_cast<unsigned char>(value)) != 0 ||
+                                          (value >= 'a' && value <= 'f');
+                               }),
+           "build identity is lowercase hexadecimal");
 
     if (failures == 0)
     {

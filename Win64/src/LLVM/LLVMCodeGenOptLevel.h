@@ -9,4 +9,4 @@ enum LLVMCodeGenOptLevel
     LLVMCodeGenLevelDefault = 2,
     LLVMCodeGenLevelAggressive = 3
 };
-}
+} // namespace nativesharp::llvm_api

@@ -19,18 +19,14 @@ namespace nativesharp::passes
 {
 namespace
 {
-bool ensurePassRequirements(
-    MirPass* pass,
-    AnalysisManager& analyses,
-    std::string& error)
+bool ensurePassRequirements(MirPass* pass, AnalysisManager& analyses, std::string& error)
 {
     const PassRequirements requirements = pass->requirements();
     if (requirements.needsDominance())
     {
         if (analyses.ensureDominance() == nullptr)
         {
-            error = "pass '" + std::string(pass->name()) +
-                "' cannot obtain dominance: " + analyses.error();
+            error = "pass '" + std::string(pass->name()) + "' cannot obtain dominance: " + analyses.error();
             return false;
         }
     }
@@ -38,18 +34,14 @@ bool ensurePassRequirements(
     {
         if (analyses.ensureCfg() == nullptr)
         {
-            error = "pass '" + std::string(pass->name()) +
-                "' cannot obtain CFG: " + analyses.error();
+            error = "pass '" + std::string(pass->name()) + "' cannot obtain CFG: " + analyses.error();
             return false;
         }
     }
     return true;
 }
 
-PassRecord beginPassRecord(
-    MirPass* pass,
-    OptimizationModule* module,
-    std::size_t iteration)
+PassRecord beginPassRecord(MirPass* pass, OptimizationModule* module, std::size_t iteration)
 {
     PassRecord record;
     record.iteration = iteration;
@@ -59,11 +51,8 @@ PassRecord beginPassRecord(
     return record;
 }
 
-PreservedAnalyses completePassRecord(
-    PassRecord& record,
-    const PassRunResult& result,
-    MirPass* pass,
-    OptimizationModule* module)
+PreservedAnalyses completePassRecord(PassRecord& record, const PassRunResult& result, MirPass* pass,
+                                     OptimizationModule* module)
 {
     record.changed = result.changed;
     record.transformations = result.transformations;
@@ -75,16 +64,13 @@ PreservedAnalyses completePassRecord(
     return preserved;
 }
 
-bool runPass(
-    MirPass* pass,
-    OptimizationModule* module,
-    AnalysisManager& analyses,
-    OptimizationVerifier& verifier,
-    std::size_t iteration,
-    bool& iterationChanged,
-    std::string& error)
+bool runPass(MirPass* pass, OptimizationModule* module, AnalysisManager& analyses, OptimizationVerifier& verifier,
+             std::size_t iteration, bool& iterationChanged, std::string& error)
 {
-    if (!ensurePassRequirements(pass, analyses, error)) return false;
+    if (!ensurePassRequirements(pass, analyses, error))
+    {
+        return false;
+    }
     PassRecord record = beginPassRecord(pass, module, iteration);
     PassContext context(module->module(), *module->arena(), analyses);
     std::string passError;
@@ -101,8 +87,7 @@ bool runPass(
         analyses.invalidate(preserved);
         if (!verifier.verify(module, analyses))
         {
-            error = "pass '" + std::string(pass->name()) +
-                "' produced invalid optimized SSA: " + verifier.error();
+            error = "pass '" + std::string(pass->name()) + "' produced invalid optimized SSA: " + verifier.error();
             return false;
         }
     }
@@ -112,14 +97,8 @@ bool runPass(
     return true;
 }
 
-bool runPassIteration(
-    const std::vector<MirPass*>& passes,
-    OptimizationModule* module,
-    AnalysisManager& analyses,
-    OptimizationVerifier& verifier,
-    std::size_t iteration,
-    bool& iterationChanged,
-    std::string& error)
+bool runPassIteration(const std::vector<MirPass*>& passes, OptimizationModule* module, AnalysisManager& analyses,
+                      OptimizationVerifier& verifier, std::size_t iteration, bool& iterationChanged, std::string& error)
 {
     for (MirPass* pass : passes)
     {
@@ -128,17 +107,18 @@ bool runPassIteration(
             error = "pass manager pipeline contains null pass";
             return false;
         }
-        if (!runPass(
-                pass, module, analyses, verifier, iteration, iterationChanged, error))
+        if (!runPass(pass, module, analyses, verifier, iteration, iterationChanged, error))
         {
             return false;
         }
     }
     return true;
 }
-}
+} // namespace
 
-PassManager::PassManager(OptimizationArena& arena) : arena_(arena) {}
+PassManager::PassManager(OptimizationArena& arena) : arena_(arena)
+{
+}
 
 PassManager::~PassManager()
 {
@@ -173,8 +153,7 @@ void PassManager::setMaximumIterations(std::size_t value) noexcept
 bool PassManager::run(OptimizationModule* module)
 {
     error_.clear();
-    if (module == nullptr || module->module() == nullptr ||
-        module->arena() == nullptr)
+    if (module == nullptr || module->module() == nullptr || module->arena() == nullptr)
     {
         return fail("pass manager requires a mutable optimization module");
     }
@@ -187,20 +166,16 @@ bool PassManager::run(OptimizationModule* module)
     OptimizationVerifier verifier;
     if (!verifier.verify(module, analyses))
     {
-        return fail("initial optimized SSA verification failed: " +
-            verifier.error());
+        return fail("initial optimized SSA verification failed: " + verifier.error());
     }
 
     bool converged = false;
     std::size_t completedIterations = 0;
-    for (std::size_t iteration = 1;
-         iteration <= maximumIterations_;
-         ++iteration)
+    for (std::size_t iteration = 1; iteration <= maximumIterations_; ++iteration)
     {
         bool iterationChanged = false;
         std::string iterationError;
-        if (!runPassIteration(
-                passes_, module, analyses, verifier, iteration, iterationChanged, iterationError))
+        if (!runPassIteration(passes_, module, analyses, verifier, iteration, iterationChanged, iterationError))
         {
             return fail(std::move(iterationError));
         }
@@ -215,32 +190,31 @@ bool PassManager::run(OptimizationModule* module)
 
     module->setIterations(completedIterations);
     module->setCfgBuildCount(analyses.cfgBuildCount());
-    module->setDominanceBuildCount(
-        analyses.dominanceBuildCount());
+    module->setDominanceBuildCount(analyses.dominanceBuildCount());
 
     if (!converged)
     {
-        return fail(
-            "pass pipeline did not reach fixed point within maximum iterations");
+        return fail("pass pipeline did not reach fixed point within maximum iterations");
     }
 
     if (!verifier.verify(module, analyses))
     {
-        return fail("final optimized SSA verification failed: " +
-            verifier.error());
+        return fail("final optimized SSA verification failed: " + verifier.error());
     }
 
     module->setCfgBuildCount(analyses.cfgBuildCount());
-    module->setDominanceBuildCount(
-        analyses.dominanceBuildCount());
+    module->setDominanceBuildCount(analyses.dominanceBuildCount());
     return true;
 }
 
-const std::string& PassManager::error() const noexcept { return error_; }
+const std::string& PassManager::error() const noexcept
+{
+    return error_;
+}
 
 bool PassManager::fail(std::string message)
 {
     error_ = std::move(message);
     return false;
 }
-}
+} // namespace nativesharp::passes

@@ -24,40 +24,32 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-            "</ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                  "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-bool hasDiagnostic(
-    const ProjectCompilation& compilation,
-    nativesharp::diagnostics::DiagnosticId id,
-    std::string_view text)
+bool hasDiagnostic(const ProjectCompilation& compilation, nativesharp::diagnostics::DiagnosticId id,
+                   std::string_view text)
 {
-    return std::ranges::any_of(
-        compilation.diagnostics().diagnostics(),
-        [&](const auto& diagnostic)
-        {
-            return diagnostic.id() == id && diagnostic.message().find(text) != std::string::npos;
-        });
+    return std::ranges::any_of(compilation.diagnostics().diagnostics(),
+                               [&](const auto& diagnostic)
+                               {
+                                   return diagnostic.id() == id && diagnostic.message().find(text) != std::string::npos;
+                               });
 }
-}
+} // namespace
 
 int main()
 {
     using nativesharp::diagnostics::DiagnosticId;
 
     TestContext tests;
-    const auto root =
-        std::filesystem::temp_directory_path() / "nativesharp_generic_alias_tests";
+    const auto root = std::filesystem::temp_directory_path() / "nativesharp_generic_alias_tests";
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
 
@@ -103,38 +95,49 @@ public class Program
 )NS");
         ProjectCompilation compilation;
         std::string error;
-        const bool ok = compilation.compileProjectOopMir(
-            directory / "GenericAliasPositive.nsproj", error);
+        const bool ok = compilation.compileProjectOopMir(directory / "GenericAliasPositive.nsproj", error);
         if (!ok)
         {
             for (const auto& diagnostic : compilation.diagnostics().diagnostics())
+            {
                 std::cerr << diagnostic.message() << '\n';
+            }
         }
         tests.expect(ok && error.empty(),
-            "generic aliases reach concrete OOP MIR with chains, nested targets, pointers, and arrays");
+                     "generic aliases reach concrete OOP MIR with chains, nested targets, pointers, and arrays");
         tests.expect(compilation.genericModel() != nullptr,
-            "generic alias compilation exposes the ordinary generic model");
+                     "generic alias compilation exposes the ordinary generic model");
         if (compilation.genericModel() != nullptr)
         {
             const auto specializations = compilation.genericModel()->specializations();
-            tests.expect(std::ranges::any_of(specializations, [](const auto& item)
-            {
-                return item.specializationKey.find("Box`1<int>") != std::string::npos;
-            }), "BoxOf<int> and Chain<int> materialize the underlying Box<int>");
-            tests.expect(std::ranges::any_of(specializations, [](const auto& item)
-            {
-                return item.specializationKey.find("Pair`2<long,long>") != std::string::npos;
-            }), "Twice<long> duplicates its argument in the underlying specialization");
-            tests.expect(std::ranges::any_of(specializations, [](const auto& item)
-            {
-                return item.specializationKey.find("Pair`2<long,int>") != std::string::npos;
-            }), "Flip<int,long> reorders its arguments in the underlying specialization");
-            tests.expect(std::ranges::none_of(specializations, [](const auto& item)
-            {
-                return item.specializationKey.find("BoxOf") != std::string::npos ||
-                    item.specializationKey.find("Chain") != std::string::npos ||
-                    item.specializationKey.find("Twice") != std::string::npos;
-            }), "aliases create no template or ABI identity of their own");
+            tests.expect(std::ranges::any_of(specializations,
+                                             [](const auto& item)
+                                             {
+                                                 return item.specializationKey.find("Box`1<int>") != std::string::npos;
+                                             }),
+                         "BoxOf<int> and Chain<int> materialize the underlying Box<int>");
+            tests.expect(std::ranges::any_of(specializations,
+                                             [](const auto& item)
+                                             {
+                                                 return item.specializationKey.find("Pair`2<long,long>") !=
+                                                        std::string::npos;
+                                             }),
+                         "Twice<long> duplicates its argument in the underlying specialization");
+            tests.expect(std::ranges::any_of(specializations,
+                                             [](const auto& item)
+                                             {
+                                                 return item.specializationKey.find("Pair`2<long,int>") !=
+                                                        std::string::npos;
+                                             }),
+                         "Flip<int,long> reorders its arguments in the underlying specialization");
+            tests.expect(std::ranges::none_of(specializations,
+                                              [](const auto& item)
+                                              {
+                                                  return item.specializationKey.find("BoxOf") != std::string::npos ||
+                                                         item.specializationKey.find("Chain") != std::string::npos ||
+                                                         item.specializationKey.find("Twice") != std::string::npos;
+                                              }),
+                         "aliases create no template or ABI identity of their own");
         }
     }
 
@@ -147,10 +150,8 @@ public class Holder { public Identity<long> Value; }
 )NS");
         ProjectCompilation compilation;
         std::string error;
-        tests.expect(
-            compilation.compileProjectNames(
-                directory / "GenericAliasParameterShadow.nsproj", error),
-            "an alias type parameter shadows a same-named outer alias");
+        tests.expect(compilation.compileProjectNames(directory / "GenericAliasParameterShadow.nsproj", error),
+                     "an alias type parameter shadows a same-named outer alias");
     }
 
     {
@@ -170,46 +171,34 @@ public class Program {
         std::string error;
         const bool ok = compilation.compileProjectGenerics(directory / "NestedNamespaceAlias.nsproj", error);
         tests.expect(ok && error.empty(),
-            "a namespace alias in a nested generic argument resolves at the requesting site");
+                     "a namespace alias in a nested generic argument resolves at the requesting site");
     }
 
-    const auto expectReject = [&](std::string_view name, std::string_view source,
-                                  DiagnosticId id, std::string_view message)
+    const auto expectReject =
+        [&](std::string_view name, std::string_view source, DiagnosticId id, std::string_view message)
     {
         const auto directory = root / std::string(name);
         writeProject(directory, name, source);
         ProjectCompilation compilation;
         std::string error;
-        tests.expect(
-            !compilation.compileProjectGenerics(
-                directory / (std::string(name) + ".nsproj"), error),
-            std::string(name) + " is rejected during generic alias expansion");
+        tests.expect(!compilation.compileProjectGenerics(directory / (std::string(name) + ".nsproj"), error),
+                     std::string(name) + " is rejected during generic alias expansion");
         tests.expect(hasDiagnostic(compilation, id, message),
-            std::string(name) + " reports the precise generic alias contract");
+                     std::string(name) + " reports the precise generic alias contract");
     };
 
-    expectReject(
-        "TooFewAliasArguments",
-        "using PairOf<T, U> = Pair<T, U>; struct Pair<T, U> { T A; U B; } "
-        "class Holder { PairOf<int> Value; }",
-        DiagnosticId::InvalidArgumentCount,
-        "expects 2 type argument(s) but received 1");
-    expectReject(
-        "TooManyAliasArguments",
-        "using Pointer<T> = T*; class Holder { Pointer<int, long> Value; }",
-        DiagnosticId::InvalidArgumentCount,
-        "expects 1 type argument(s) but received 2");
-    expectReject(
-        "CyclicGenericAlias",
-        "using A<T> = B<T>; using B<T> = A<T>; class Holder { A<int> Value; }",
-        DiagnosticId::InvalidUsingTarget,
-        "expands cyclically");
-    expectReject(
-        "ConflictingAliasOwnership",
-        "using Owner<T> = owned T; class Item { } "
-        "class Holder { Owner<borrowed Item> Value; }",
-        DiagnosticId::InvalidType,
-        "conflicting ownership qualifier");
+    expectReject("TooFewAliasArguments",
+                 "using PairOf<T, U> = Pair<T, U>; struct Pair<T, U> { T A; U B; } "
+                 "class Holder { PairOf<int> Value; }",
+                 DiagnosticId::InvalidArgumentCount, "expects 2 type argument(s) but received 1");
+    expectReject("TooManyAliasArguments", "using Pointer<T> = T*; class Holder { Pointer<int, long> Value; }",
+                 DiagnosticId::InvalidArgumentCount, "expects 1 type argument(s) but received 2");
+    expectReject("CyclicGenericAlias", "using A<T> = B<T>; using B<T> = A<T>; class Holder { A<int> Value; }",
+                 DiagnosticId::InvalidUsingTarget, "expands cyclically");
+    expectReject("ConflictingAliasOwnership",
+                 "using Owner<T> = owned T; class Item { } "
+                 "class Holder { Owner<borrowed Item> Value; }",
+                 DiagnosticId::InvalidType, "conflicting ownership qualifier");
 
     std::filesystem::remove_all(root, ignored);
     return tests.result();

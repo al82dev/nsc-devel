@@ -13,4 +13,4 @@ struct AttributeUse final
     bool repeatable = false;
     AttributeRetention retention = AttributeRetention::CompileTime;
 };
-}
+} // namespace nativesharp::language

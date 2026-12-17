@@ -6,7 +6,10 @@
 
 #include <cstdint>
 
-namespace nativesharp::frontend { struct ProjectOopMirFunction; }
+namespace nativesharp::frontend
+{
+struct ProjectOopMirFunction;
+}
 
 namespace nativesharp::llvm_backend
 {
@@ -21,4 +24,4 @@ struct FunctionInfo final
     language::FrameStorage asyncFrameStorage = language::FrameStorage::CallerStack;
     const frontend::ProjectOopMirFunction* mirFunction = nullptr;
 };
-}
+} // namespace nativesharp::llvm_backend

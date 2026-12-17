@@ -11,4 +11,4 @@ enum class LibraryMetadataParameterPassKind : std::uint8_t
     Out = 2,
     In = 3
 };
-}
+} // namespace nativesharp::interop

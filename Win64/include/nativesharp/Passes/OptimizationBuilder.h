@@ -12,7 +12,7 @@ class MirFunction;
 class MirInstruction;
 class MirModule;
 class MirValue;
-}
+} // namespace nativesharp::mir
 
 namespace nativesharp::ssa
 {
@@ -35,9 +35,7 @@ private:
     bool cloneModule(const mir::MirModule* source, mir::MirModule* output);
     bool cloneFunction(const mir::MirFunction* source, mir::MirModule* output);
     bool cloneDefinedFunction(const mir::MirFunction* source, mir::MirFunction* output);
-    bool cloneInstruction(
-        const mir::MirInstruction* source,
-        mir::MirInstruction* output);
+    bool cloneInstruction(const mir::MirInstruction* source, mir::MirInstruction* output);
     bool fail(std::string message);
 
     OptimizationArena& arena_;
@@ -45,4 +43,4 @@ private:
     std::unordered_map<const mir::MirValue*, mir::MirValue*> values_;
     std::string error_;
 };
-}
+} // namespace nativesharp::passes

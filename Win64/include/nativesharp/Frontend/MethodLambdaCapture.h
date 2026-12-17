@@ -58,4 +58,4 @@ struct MethodLambdaCapture final
     bool ownsCapturedValue = false;
     bool clearMovedSource = false;
 };
-}
+} // namespace nativesharp::frontend

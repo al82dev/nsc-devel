@@ -45,4 +45,4 @@ struct ObjectAllocationPlan final
     std::optional<std::size_t> constructorEntryMemberOrdinal;
     std::vector<ObjectInitializationStep> initializationSteps;
 };
-}
+} // namespace nativesharp::frontend

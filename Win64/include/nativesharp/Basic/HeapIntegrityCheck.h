@@ -33,7 +33,7 @@ namespace nativesharp::basic
 // question the run was asking.
 class HeapIntegrityCheck final
 {
-  public:
+public:
     // The levels, ordered: a level is active when the configured level is at least as high.
     enum class Level : std::uint32_t
     {

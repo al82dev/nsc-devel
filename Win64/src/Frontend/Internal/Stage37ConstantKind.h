@@ -9,4 +9,4 @@ enum class Stage37ConstantKind
     Boolean,
     String
 };
-}
+} // namespace nativesharp::frontend::method_body_detail

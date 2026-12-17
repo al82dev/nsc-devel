@@ -2,5 +2,10 @@
 
 namespace nativesharp::language
 {
-enum class FutureCompletion { None, Value, Error };
-}
+enum class FutureCompletion
+{
+    None,
+    Value,
+    Error
+};
+} // namespace nativesharp::language

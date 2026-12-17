@@ -10,7 +10,10 @@
 int main(int argc, char** argv)
 {
     using namespace nativesharp::interop;
-    if (argc != 3) return 1;
+    if (argc != 3)
+    {
+        return 1;
+    }
     CppClangSessionFactory factory;
     CppSessionOptions options;
     options.language = CppLanguageMode::C;
@@ -29,30 +32,51 @@ int main(int argc, char** argv)
     )c"};
     auto opened = factory.open(std::move(options), {});
     auto* holder = std::get_if<std::unique_ptr<CppInteropSession>>(&opened);
-    if (!holder || !*holder) return 2;
+    if (!holder || !*holder)
+    {
+        return 2;
+    }
     auto& session = **holder;
     const auto aliases = session.typeAliasesSnapshot();
     const auto functions = session.freeFunctionsSnapshot();
-    if (!aliases || !functions) return 3;
+    if (!aliases || !functions)
+    {
+        return 3;
+    }
     std::string pointerType, fixedType, cdeclType, directType;
     const CppType* mixed = nullptr;
     const CppType* integer = nullptr;
     for (const auto& alias : *aliases)
     {
-        if (alias.name == "MixedCallback") pointerType = alias.underlyingType.canonicalSpelling;
-        if (alias.name == "FixedCallback") fixedType = alias.underlyingType.canonicalSpelling;
-        if (alias.name == "CdeclCallback") cdeclType = alias.underlyingType.canonicalSpelling;
+        if (alias.name == "MixedCallback")
+        {
+            pointerType = alias.underlyingType.canonicalSpelling;
+        }
+        if (alias.name == "FixedCallback")
+        {
+            fixedType = alias.underlyingType.canonicalSpelling;
+        }
+        if (alias.name == "CdeclCallback")
+        {
+            cdeclType = alias.underlyingType.canonicalSpelling;
+        }
     }
     for (const auto& function : *functions)
     {
-        if (function.name == "direct") directType = function.canonicalFunctionType;
+        if (function.name == "direct")
+        {
+            directType = function.canonicalFunctionType;
+        }
         if (function.name == "observe" && function.parameters.size() == 2)
         {
             mixed = &function.parameters[0].type;
             integer = &function.parameters[1].type;
         }
     }
-    if (pointerType.empty() || fixedType.empty() || cdeclType.empty() || directType.empty() || !mixed || !integer) return 4;
+    if (pointerType.empty() || fixedType.empty() || cdeclType.empty() || directType.empty() || !mixed || !integer)
+    {
+        return 4;
+    }
     const auto pointerPlan = session.cVariadicFunctionPointerCallAbiPlan("MixedCallback", pointerType, {*mixed});
     auto directPlan = session.cVariadicCallAbiPlan("direct", directType, {*mixed});
     if (!pointerPlan || !directPlan ||
@@ -61,28 +85,49 @@ int main(int argc, char** argv)
         pointerPlan->physicalParameters.size() != 3 ||
         pointerPlan->physicalParameters[1].type.kind != abi_plan::TypeKind::Double ||
         pointerPlan->physicalParameters[2].type.kind != abi_plan::TypeKind::Integer ||
-        pointerPlan->physicalParameters[2].type.widthOrCount != 32) return 5;
+        pointerPlan->physicalParameters[2].type.widthOrCount != 32)
+    {
+        return 5;
+    }
     directPlan->symbol = pointerPlan->symbol;
-    if (abi_plan::encodeVariadicCallPlanForCache(*pointerPlan) !=
-        abi_plan::encodeVariadicCallPlanForCache(*directPlan)) return 6;
+    if (abi_plan::encodeVariadicCallPlanForCache(*pointerPlan) != abi_plan::encodeVariadicCallPlanForCache(*directPlan))
+    {
+        return 6;
+    }
     const std::vector<CppType> pressure{*integer, *integer, *integer, *integer, *integer, *mixed};
     const auto pointerPressure = session.cVariadicFunctionPointerCallAbiPlan("MixedCallback", pointerType, pressure);
     auto directPressure = session.cVariadicCallAbiPlan("direct", directType, pressure);
     if (!pointerPressure || !directPressure || pointerPressure->arguments.size() != 7 ||
         !pointerPressure->arguments[6].byValue ||
-        !validateCppVariadicSysVCallPlan(*pointerPressure, "__nsc_variadic_pointer_abi_probe", 1)) return 9;
+        !validateCppVariadicSysVCallPlan(*pointerPressure, "__nsc_variadic_pointer_abi_probe", 1))
+    {
+        return 9;
+    }
     directPressure->symbol = pointerPressure->symbol;
     if (abi_plan::encodeVariadicCallPlanForCache(*pointerPressure) !=
-        abi_plan::encodeVariadicCallPlanForCache(*directPressure)) return 10;
+        abi_plan::encodeVariadicCallPlanForCache(*directPressure))
+    {
+        return 10;
+    }
     const auto afterQueries = session.freeFunctionsSnapshot();
-    if (!afterQueries || afterQueries->size() != functions->size()) return 11;
+    if (!afterQueries || afterQueries->size() != functions->size())
+    {
+        return 11;
+    }
     auto wrongRecord = *mixed;
     wrongRecord.sizeBits = 8;
     if (session.cVariadicFunctionPointerCallAbiPlan("MixedCallback", pointerType, {wrongRecord}) ||
         session.cVariadicFunctionPointerCallAbiPlan("MixedCallback", "wrong", {*mixed}) ||
         session.cVariadicFunctionPointerCallAbiPlan("Missing", pointerType, {*mixed}) ||
         session.cVariadicFunctionPointerCallAbiPlan("FixedCallback", fixedType, {*mixed}) ||
-        session.cVariadicFunctionPointerCallAbiPlan("CdeclCallback", cdeclType, {*mixed})) return 7;
-    if (!session.close().succeeded || session.cVariadicFunctionPointerCallAbiPlan("MixedCallback", pointerType, {*mixed})) return 8;
+        session.cVariadicFunctionPointerCallAbiPlan("CdeclCallback", cdeclType, {*mixed}))
+    {
+        return 7;
+    }
+    if (!session.close().succeeded ||
+        session.cVariadicFunctionPointerCallAbiPlan("MixedCallback", pointerType, {*mixed}))
+    {
+        return 8;
+    }
     return 0;
 }

@@ -21,4 +21,4 @@ struct ConversionInfo
     Type* destinationType = nullptr;
     int operandIndex = -1;
 };
-}
+} // namespace nativesharp::sema

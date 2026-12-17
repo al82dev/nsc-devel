@@ -66,24 +66,31 @@ using internal::EnumValue;
 // en un `enum : long` o `: ulong` constantes que C escribe todos los dias.
 bool enumValueFits(EnumValue value, const builtins::IntegerTypeInfo* underlying)
 {
-    if (underlying == nullptr || underlying->width == 0 || underlying->width > 64) return false;
+    if (underlying == nullptr || underlying->width == 0 || underlying->width > 64)
+    {
+        return false;
+    }
     const unsigned width = underlying->width;
     if (value.negative)
     {
         // `-0` es 0, y es el unico negativo que un tipo sin signo admite.
-        if (!underlying->isSigned) return value.magnitude == 0;
+        if (!underlying->isSigned)
+        {
+            return value.magnitude == 0;
+        }
         // El minimo de un tipo con signo de N bits es -2^(N-1): la magnitud llega justo a 2^(N-1).
-        const std::uint64_t limit =
-            width >= 64U ? (std::uint64_t{1} << 63) : (std::uint64_t{1} << (width - 1U));
+        const std::uint64_t limit = width >= 64U ? (std::uint64_t{1} << 63) : (std::uint64_t{1} << (width - 1U));
         return value.magnitude <= limit;
     }
     if (underlying->isSigned)
     {
-        const std::uint64_t limit =
-            (width >= 64U ? (std::uint64_t{1} << 63) : (std::uint64_t{1} << (width - 1U))) - 1U;
+        const std::uint64_t limit = (width >= 64U ? (std::uint64_t{1} << 63) : (std::uint64_t{1} << (width - 1U))) - 1U;
         return value.magnitude <= limit;
     }
-    if (width >= 64U) return true;   // 2^64-1 no se puede escribir como (1<<64)-1
+    if (width >= 64U)
+    {
+        return true; // 2^64-1 no se puede escribir como (1<<64)-1
+    }
     return value.magnitude <= (std::uint64_t{1} << width) - 1U;
 }
 
@@ -119,7 +126,10 @@ EnumSuccessor enumValueNext(EnumValue value)
         const std::uint64_t reduced = value.magnitude - 1U;
         return EnumSuccessor{EnumValue{reduced, reduced != 0}, true};
     }
-    if (value.magnitude == ~std::uint64_t{0}) return EnumSuccessor{value, false};
+    if (value.magnitude == ~std::uint64_t{0})
+    {
+        return EnumSuccessor{value, false};
+    }
     return EnumSuccessor{EnumValue{value.magnitude + 1U, false}, true};
 }
 
@@ -140,34 +150,22 @@ EnumValue enumValueFromIntegerConstant(const ProjectIntegerValue& value)
     }
     return EnumValue{value.bits, false};
 }
-}
+} // namespace
 
-bool prepareEnumMemberValue(
-    const ast::AstNode* memberNode,
-    std::size_t typeOrdinal,
-    const NamedTypeDeclaration& type,
-    std::string_view underlyingKey,
-    const builtins::IntegerTypeInfo* underlying,
-    const ProjectIntegerEvaluator& integerEvaluator,
-    std::unordered_map<std::string, const ast::AstNode*>& seen,
-    EnumSuccessor& nextValue,
-    EnumValue& value,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool prepareEnumMemberValue(const ast::AstNode* memberNode, std::size_t typeOrdinal, const NamedTypeDeclaration& type,
+                            std::string_view underlyingKey, const builtins::IntegerTypeInfo* underlying,
+                            const ProjectIntegerEvaluator& integerEvaluator,
+                            std::unordered_map<std::string, const ast::AstNode*>& seen, EnumSuccessor& nextValue,
+                            EnumValue& value, diagnostics::DiagnosticEngine& diagnostics)
 {
     const auto previous = seen.find(memberNode->text());
     if (previous != seen.end())
     {
         diagnostics.report(
-            diagnostics::DiagnosticId::DuplicateSymbol,
-            diagnostics::DiagnosticSeverity::Error,
-            memberNode->range(),
-            "duplicate enum member '" + memberNode->text() + "' in type '" +
-                type.identity.fullyQualifiedName() + "'");
-        diagnostics.report(
-            diagnostics::DiagnosticId::PreviousDeclaration,
-            diagnostics::DiagnosticSeverity::Note,
-            previous->second->range(),
-            "previous declaration is here");
+            diagnostics::DiagnosticId::DuplicateSymbol, diagnostics::DiagnosticSeverity::Error, memberNode->range(),
+            "duplicate enum member '" + memberNode->text() + "' in type '" + type.identity.fullyQualifiedName() + "'");
+        diagnostics.report(diagnostics::DiagnosticId::PreviousDeclaration, diagnostics::DiagnosticSeverity::Note,
+                           previous->second->range(), "previous declaration is here");
         return false;
     }
     seen.emplace(memberNode->text(), memberNode);
@@ -176,29 +174,25 @@ bool prepareEnumMemberValue(
     // no tiene ningun valor que tomar, y darle uno --el que sea-- seria inventarlo.
     if (!nextValue.hasValue && memberNode->first() == nullptr)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidEnumInitializer,
-            diagnostics::DiagnosticSeverity::Error,
-            memberNode->range(),
-            "enum member '" + memberNode->text() + "' has no value: the previous member is the "
-            "largest value of the underlying type '" + std::string(underlyingKey) +
-            "', so there is no next one to count to");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidEnumInitializer, diagnostics::DiagnosticSeverity::Error,
+                           memberNode->range(),
+                           "enum member '" + memberNode->text() +
+                               "' has no value: the previous member is the "
+                               "largest value of the underlying type '" +
+                               std::string(underlyingKey) + "', so there is no next one to count to");
         return false;
     }
 
     value = nextValue.value;
     if (memberNode->first() != nullptr)
     {
-        const std::optional<ProjectIntegerValue> folded =
-            integerEvaluator.evaluate(memberNode->first(), typeOrdinal);
+        const std::optional<ProjectIntegerValue> folded = integerEvaluator.evaluate(memberNode->first(), typeOrdinal);
         if (!folded.has_value())
         {
-            diagnostics.report(
-                diagnostics::DiagnosticId::InvalidEnumInitializer,
-                diagnostics::DiagnosticSeverity::Error,
-                memberNode->range(),
-                "enum initializer for '" + memberNode->text() +
-                    "' must be an integral constant expression");
+            diagnostics.report(diagnostics::DiagnosticId::InvalidEnumInitializer,
+                               diagnostics::DiagnosticSeverity::Error, memberNode->range(),
+                               "enum initializer for '" + memberNode->text() +
+                                   "' must be an integral constant expression");
             return false;
         }
         value = enumValueFromIntegerConstant(*folded);
@@ -210,23 +204,20 @@ bool prepareEnumMemberValue(
     // ve.
     if (!enumValueFits(value, underlying))
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidEnumInitializer,
-            diagnostics::DiagnosticSeverity::Error,
-            memberNode->range(),
-            "enum value for '" + memberNode->text() + "' does not fit in the underlying "
-            "type '" + std::string(underlyingKey) + "' of this enum");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidEnumInitializer, diagnostics::DiagnosticSeverity::Error,
+                           memberNode->range(),
+                           "enum value for '" + memberNode->text() +
+                               "' does not fit in the underlying "
+                               "type '" +
+                               std::string(underlyingKey) + "' of this enum");
         return false;
     }
     nextValue = enumValueNext(value);
     return true;
 }
 
-ClassMemberSymbol makeEnumMemberSymbol(
-    std::size_t typeOrdinal,
-    const NamedTypeDeclaration& type,
-    const ast::AstNode* memberNode,
-    const EnumValue& value)
+ClassMemberSymbol makeEnumMemberSymbol(std::size_t typeOrdinal, const NamedTypeDeclaration& type,
+                                       const ast::AstNode* memberNode, const EnumValue& value)
 {
     ClassMemberSymbol symbol;
     symbol.kind = ClassMemberKind::Field;
@@ -253,10 +244,8 @@ ClassMemberSymbol makeEnumMemberSymbol(
     return symbol;
 }
 
-bool ProjectMemberModel::collectEnumMembers(
-    std::size_t typeOrdinal,
-    const NamedTypeDeclaration& type,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectMemberModel::collectEnumMembers(std::size_t typeOrdinal, const NamedTypeDeclaration& type,
+                                            diagnostics::DiagnosticEngine& diagnostics)
 {
     const auto* imported = nameLookup_ ? nameLookup_->cppImportedType(typeOrdinal) : nullptr;
     if (imported && imported->origin == CppImportedTypeOrigin::CppEnum && !imported->scopedEnumMembers.empty() &&
@@ -284,7 +273,10 @@ bool ProjectMemberModel::collectEnumMembers(
         }
         return !diagnostics.hasErrors();
     }
-    if (type.syntax == nullptr) return !diagnostics.hasErrors();
+    if (type.syntax == nullptr)
+    {
+        return !diagnostics.hasErrors();
+    }
 
     // EL RANGO ADMITIDO SALE DEL TIPO SUBYACENTE, no siempre de `int`.
     //
@@ -300,19 +292,19 @@ bool ProjectMemberModel::collectEnumMembers(
     // `enum E : bool` o `enum E : MiClase` se rechaza aqui, una vez, y no en cada miembro.
     if (type.syntax->typeSyntax() != nullptr && declaredEnumUnderlyingTypeKey(type.syntax).empty())
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidEnumInitializer,
-            diagnostics::DiagnosticSeverity::Error,
-            type.range,
-            "the underlying type of an enum must be a built-in integer type "
-            "(byte, sbyte, short, ushort, int, uint, long, ulong, nint, nuint)");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidEnumInitializer, diagnostics::DiagnosticSeverity::Error,
+                           type.range,
+                           "the underlying type of an enum must be a built-in integer type "
+                           "(byte, sbyte, short, ushort, int, uint, long, ulong, nint, nuint)");
         return false;
     }
 
     std::unordered_map<std::string, const ast::AstNode*> seen;
-    const EnumInitializerResolver initializerResolver(
-        *this, *nameLookup_,
-        [this, &diagnostics](std::size_t ordinal) { ensureEnumMembersCollected(ordinal, diagnostics); });
+    const EnumInitializerResolver initializerResolver(*this, *nameLookup_,
+                                                      [this, &diagnostics](std::size_t ordinal)
+                                                      {
+                                                          ensureEnumMembersCollected(ordinal, diagnostics);
+                                                      });
     const ProjectIntegerEvaluator integerEvaluator(&initializerResolver);
     EnumSuccessor nextValue;
     for (const ast::AstNode* memberNode : type.syntax->children())
@@ -323,12 +315,12 @@ bool ProjectMemberModel::collectEnumMembers(
         }
 
         EnumValue value;
-        if (!prepareEnumMemberValue(
-                memberNode, typeOrdinal, type, underlyingKey, underlying,
-                integerEvaluator, seen, nextValue, value, diagnostics))
+        if (!prepareEnumMemberValue(memberNode, typeOrdinal, type, underlyingKey, underlying, integerEvaluator, seen,
+                                    nextValue, value, diagnostics))
+        {
             continue;
-        ClassMemberSymbol symbol = makeEnumMemberSymbol(
-            typeOrdinal, type, memberNode, value);
+        }
+        ClassMemberSymbol symbol = makeEnumMemberSymbol(typeOrdinal, type, memberNode, value);
 
         const std::size_t memberOrdinal = members_.size();
         members_.push_back(std::move(symbol));
@@ -339,4 +331,4 @@ bool ProjectMemberModel::collectEnumMembers(
 
     return !diagnostics.hasErrors();
 }
-}
+} // namespace nativesharp::frontend

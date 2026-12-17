@@ -14,7 +14,7 @@ struct TypeWork final
 {
     const ast::TypeSyntax* source;
     ast::TypeSyntax* parent;
-    std::uint8_t slot;  // 0=return, 1=error, 2=argument
+    std::uint8_t slot; // 0=return, 1=error, 2=argument
     std::string tupleName;
 };
-}
+} // namespace nativesharp::frontend

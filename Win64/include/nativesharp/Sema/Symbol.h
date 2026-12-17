@@ -63,4 +63,4 @@ private:
     ConstantValue constantValue_;
     std::vector<Symbol*> members_;
 };
-}
+} // namespace nativesharp::sema

@@ -20,7 +20,7 @@ void appendNumber(std::string& out, std::uint64_t value)
     out += std::to_string(value);
     out += ';';
 }
-}
+} // namespace
 
 void CppProviderMemoDemandKey::appendTo(std::string& out) const
 {
@@ -31,10 +31,16 @@ void CppProviderMemoDemandKey::appendTo(std::string& out) const
     appendField(out, writtenName);
     appendField(out, lookupName);
     appendNumber(out, lookupNamespaces.size());
-    for (const auto& ns : lookupNamespaces) appendField(out, ns);
+    for (const auto& ns : lookupNamespaces)
+    {
+        appendField(out, ns);
+    }
     appendField(out, lexicalNamespace);
     appendNumber(out, importedNamespaces.size());
-    for (const auto& ns : importedNamespaces) appendField(out, ns);
+    for (const auto& ns : importedNamespaces)
+    {
+        appendField(out, ns);
+    }
     appendNumber(out, aliases.size());
     for (const auto& [alias, target] : aliases)
     {
@@ -42,7 +48,10 @@ void CppProviderMemoDemandKey::appendTo(std::string& out) const
         appendField(out, target);
     }
     appendNumber(out, visibleProjects.size());
-    for (const auto project : visibleProjects) appendNumber(out, project);
+    for (const auto project : visibleProjects)
+    {
+        appendNumber(out, project);
+    }
     appendNumber(out, directCall ? 1U : 0U);
     appendNumber(out, deduced ? 1U : 0U);
     appendNumber(out, sessionGenerations.size());
@@ -58,20 +67,29 @@ std::string CppProviderMemo::callKey(std::span<const CppProviderMemoDemandKey> d
 {
     std::string key;
     appendNumber(key, demands.size());
-    for (const auto& demand : demands) demand.appendTo(key);
+    for (const auto& demand : demands)
+    {
+        demand.appendTo(key);
+    }
     return key;
 }
 
 const CppProviderMemo::FunctionResult* CppProviderMemo::findFunctions(const std::string& key) const
 {
-    if (!functions_ || functions_->first != key) return nullptr;
+    if (!functions_ || functions_->first != key)
+    {
+        return nullptr;
+    }
     basic::PhaseCounters::add("cpp.provider-memo.functions-hit");
     return &functions_->second;
 }
 
 const std::vector<NamespaceStateSymbol>* CppProviderMemo::findGlobals(const std::string& key) const
 {
-    if (!globals_ || globals_->first != key) return nullptr;
+    if (!globals_ || globals_->first != key)
+    {
+        return nullptr;
+    }
     basic::PhaseCounters::add("cpp.provider-memo.globals-hit");
     return &globals_->second;
 }
@@ -97,4 +115,4 @@ void CppProviderMemo::clear()
     incrementalBase_.reset();
     globals_.reset();
 }
-}
+} // namespace nativesharp::frontend

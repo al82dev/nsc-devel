@@ -29,59 +29,69 @@
 
 namespace nativesharp::frontend
 {
-void ProjectNameLookup::collectReexports(
-    const ProjectSyntaxUnit& unit,
-    const ast::AstNode* node,
-    const std::string& namespaceName,
-    std::vector<PendingReexport>& pending) const
+void ProjectNameLookup::collectReexports(const ProjectSyntaxUnit& unit, const ast::AstNode* node,
+                                         const std::string& namespaceName, std::vector<PendingReexport>& pending) const
 {
-    if (node == nullptr) return;
+    if (node == nullptr)
+    {
+        return;
+    }
     std::string childNamespace = namespaceName;
     if (node->kind() == ast::AstNodeKind::NamespaceDeclaration)
     {
-        if (!childNamespace.empty()) childNamespace.push_back('.');
+        if (!childNamespace.empty())
+        {
+            childNamespace.push_back('.');
+        }
         childNamespace += node->text();
     }
     if (node->flag() && node->kind() == ast::AstNodeKind::UsingAliasDirective)
     {
         std::string publicName = namespaceName;
-        if (!publicName.empty()) publicName.push_back('.');
+        if (!publicName.empty())
+        {
+            publicName.push_back('.');
+        }
         publicName += node->text();
-        pending.push_back(PendingReexport{
-            unit.projectOrdinal(), std::move(publicName), node->auxiliaryText(), node->range()});
+        pending.push_back(
+            PendingReexport{unit.projectOrdinal(), std::move(publicName), node->auxiliaryText(), node->range()});
     }
     else if (node->flag() && node->kind() == ast::AstNodeKind::UsingNamespaceDirective)
     {
         const std::string prefix = node->text() + ".";
         if (unit.projectOrdinal() < modules_.size())
         {
-            for (const std::size_t visible :
-                 modules_[unit.projectOrdinal()]->visibleProjectOrdinals())
+            for (const std::size_t visible : modules_[unit.projectOrdinal()]->visibleProjectOrdinals())
             {
-                if (visible >= typesByModule_.size()) continue;
+                if (visible >= typesByModule_.size())
+                {
+                    continue;
+                }
                 for (const auto& [name, ordinal] : typesByModule_[visible])
                 {
                     static_cast<void>(ordinal);
                     if (name.starts_with(prefix))
-                        pending.push_back(PendingReexport{
-                            unit.projectOrdinal(), name, name, node->range()});
+                    {
+                        pending.push_back(PendingReexport{unit.projectOrdinal(), name, name, node->range()});
+                    }
                 }
             }
         }
     }
     for (const ast::AstNode* child : node->children())
+    {
         collectReexports(unit, child, childNamespace, pending);
+    }
 }
 
-void ProjectNameLookup::appendReexportCandidate(
-    std::vector<std::size_t>& candidates,
-    std::size_t moduleOrdinal,
-    const std::string& targetName) const
+void ProjectNameLookup::appendReexportCandidate(std::vector<std::size_t>& candidates, std::size_t moduleOrdinal,
+                                                const std::string& targetName) const
 {
     const std::optional<std::size_t> found = findTypeInModule(moduleOrdinal, targetName);
-    if (found.has_value() &&
-        std::find(candidates.begin(), candidates.end(), *found) == candidates.end())
+    if (found.has_value() && std::find(candidates.begin(), candidates.end(), *found) == candidates.end())
+    {
         candidates.push_back(*found);
+    }
 }
 
 bool ProjectNameLookup::isReexportPubliclyExportable(std::size_t target) const
@@ -98,75 +108,72 @@ bool ProjectNameLookup::isReexportPubliclyExportable(std::size_t target) const
     return true;
 }
 
-void ProjectNameLookup::finalizeReexport(
-    const PendingReexport& item,
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectNameLookup::finalizeReexport(const PendingReexport& item, diagnostics::DiagnosticEngine& diagnostics)
 {
-    if (item.ownerProjectOrdinal >= modules_.size()) return;
+    if (item.ownerProjectOrdinal >= modules_.size())
+    {
+        return;
+    }
     std::vector<std::size_t> candidates;
     appendReexportCandidate(candidates, item.ownerProjectOrdinal, item.targetName);
     for (const std::size_t visible : modules_[item.ownerProjectOrdinal]->visibleProjectOrdinals())
+    {
         appendReexportCandidate(candidates, visible, item.targetName);
+    }
     if (candidates.size() != 1U)
     {
         diagnostics.report(
-            diagnostics::DiagnosticId::UnknownTypeName,
-            diagnostics::DiagnosticSeverity::Error,
-            item.range,
-            candidates.empty()
-                ? "re-export target '" + item.targetName + "' does not name a visible type"
-                : "re-export target '" + item.targetName + "' is ambiguous");
+            diagnostics::DiagnosticId::UnknownTypeName, diagnostics::DiagnosticSeverity::Error, item.range,
+            candidates.empty() ? "re-export target '" + item.targetName + "' does not name a visible type"
+                               : "re-export target '" + item.targetName + "' is ambiguous");
         return;
     }
     const std::size_t target = candidates.front();
     if (!isReexportPubliclyExportable(target))
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::UnknownTypeName,
-            diagnostics::DiagnosticSeverity::Error,
-            item.range,
-            "re-export target '" + item.targetName + "' is not public");
+        diagnostics.report(diagnostics::DiagnosticId::UnknownTypeName, diagnostics::DiagnosticSeverity::Error,
+                           item.range, "re-export target '" + item.targetName + "' is not public");
         return;
     }
     if (typesByModule_[item.ownerProjectOrdinal].contains(item.publicName) ||
         nestedSourceNamesByModule_[item.ownerProjectOrdinal].contains(item.publicName))
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::DuplicateSymbol,
-            diagnostics::DiagnosticSeverity::Error,
-            item.range,
-            "re-export name '" + item.publicName + "' conflicts with a declaration");
+        diagnostics.report(diagnostics::DiagnosticId::DuplicateSymbol, diagnostics::DiagnosticSeverity::Error,
+                           item.range, "re-export name '" + item.publicName + "' conflicts with a declaration");
         return;
     }
     auto& table = reexportedTypesByModule_[item.ownerProjectOrdinal];
     const auto [entry, inserted] = table.emplace(item.publicName, target);
     if (!inserted && entry->second != target)
-        diagnostics.report(
-            diagnostics::DiagnosticId::DuplicateSymbol,
-            diagnostics::DiagnosticSeverity::Error,
-            item.range,
-            "re-export name '" + item.publicName + "' resolves to multiple identities");
+    {
+        diagnostics.report(diagnostics::DiagnosticId::DuplicateSymbol, diagnostics::DiagnosticSeverity::Error,
+                           item.range, "re-export name '" + item.publicName + "' resolves to multiple identities");
+    }
 }
 
-bool ProjectNameLookup::pendingReexportLess(
-    const PendingReexport& left,
-    const PendingReexport& right)
+bool ProjectNameLookup::pendingReexportLess(const PendingReexport& left, const PendingReexport& right)
 {
     return std::tie(left.ownerProjectOrdinal, left.publicName, left.targetName) <
-        std::tie(right.ownerProjectOrdinal, right.publicName, right.targetName);
+           std::tie(right.ownerProjectOrdinal, right.publicName, right.targetName);
 }
 
-void ProjectNameLookup::finalizeReexports(
-    std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectNameLookup::finalizeReexports(std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
+                                          diagnostics::DiagnosticEngine& diagnostics)
 {
     std::vector<PendingReexport> pending;
     for (const std::unique_ptr<ProjectSyntaxUnit>& unit : units)
+    {
         if (unit != nullptr)
+        {
             collectReexports(*unit, unit->syntaxTree(), std::string{}, pending);
+        }
+    }
 
     std::ranges::sort(pending, pendingReexportLess);
-    for (const PendingReexport& item : pending) finalizeReexport(item, diagnostics);
+    for (const PendingReexport& item : pending)
+    {
+        finalizeReexport(item, diagnostics);
+    }
 }
 
-}
+} // namespace nativesharp::frontend

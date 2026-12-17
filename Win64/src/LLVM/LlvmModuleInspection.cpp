@@ -55,7 +55,10 @@ std::string blockLabel(const FunctionGraph& graph, std::size_t index)
 {
     std::string label = "bb" + std::to_string(index);
     const char* name = llvm_api::LLVMGetBasicBlockName(graph.blocks[index]);
-    if (name != nullptr && *name != '\0') label += " \"" + std::string(name) + "\"";
+    if (name != nullptr && *name != '\0')
+    {
+        label += " \"" + std::string(name) + "\"";
+    }
     return label;
 }
 
@@ -64,7 +67,10 @@ std::string blockList(const std::vector<std::size_t>& indices)
     std::string text = "[";
     for (std::size_t position = 0; position < indices.size(); ++position)
     {
-        if (position != 0) text += ", ";
+        if (position != 0)
+        {
+            text += ", ";
+        }
         text += "bb" + std::to_string(indices[position]);
     }
     return text + "]";
@@ -77,7 +83,10 @@ void computeReversePostorder(FunctionGraph& graph)
     const std::size_t count = graph.blocks.size();
     graph.rpoNumber.assign(count, kNoBlock);
     graph.reversePostorder.clear();
-    if (count == 0) return;
+    if (count == 0)
+    {
+        return;
+    }
     std::vector<bool> visited(count, false);
     std::vector<std::pair<std::size_t, std::size_t>> stack = {{0, 0}};
     visited[0] = true;
@@ -100,7 +109,9 @@ void computeReversePostorder(FunctionGraph& graph)
     }
     graph.reversePostorder.assign(postorder.rbegin(), postorder.rend());
     for (std::size_t position = 0; position < graph.reversePostorder.size(); ++position)
+    {
         graph.rpoNumber[graph.reversePostorder[position]] = position;
+    }
 }
 
 bool buildGraph(LLVMValueRef function, FunctionGraph& graph)
@@ -121,7 +132,10 @@ bool buildGraph(LLVMValueRef function, FunctionGraph& graph)
     for (std::size_t index = 0; index < count; ++index)
     {
         const LLVMValueRef terminator = llvm_api::LLVMGetBasicBlockTerminator(graph.blocks[index]);
-        if (terminator == nullptr) continue;
+        if (terminator == nullptr)
+        {
+            continue;
+        }
         graph.terminated[index] = true;
         const unsigned successorCount = llvm_api::LLVMGetNumSuccessors(terminator);
         for (unsigned position = 0; position < successorCount; ++position)
@@ -133,13 +147,18 @@ bool buildGraph(LLVMValueRef function, FunctionGraph& graph)
                 continue;
             }
             std::vector<std::size_t>& successors = graph.successors[index];
-            if (std::find(successors.begin(), successors.end(), target->second) != successors.end()) continue;
+            if (std::find(successors.begin(), successors.end(), target->second) != successors.end())
+            {
+                continue;
+            }
             successors.push_back(target->second);
             graph.predecessors[target->second].push_back(index);
         }
     }
     for (std::vector<std::size_t>& predecessors : graph.predecessors)
+    {
         std::sort(predecessors.begin(), predecessors.end());
+    }
     computeReversePostorder(graph);
     return count != 0;
 }
@@ -151,7 +170,10 @@ void computeDominators(FunctionGraph& graph)
     const std::size_t count = graph.blocks.size();
     graph.idom.assign(count, kNoBlock);
     graph.depth.assign(count, 0);
-    if (count == 0) return;
+    if (count == 0)
+    {
+        return;
+    }
     graph.idom[0] = 0;
     bool changed = true;
     while (changed)
@@ -159,11 +181,17 @@ void computeDominators(FunctionGraph& graph)
         changed = false;
         for (const std::size_t block : graph.reversePostorder)
         {
-            if (block == 0) continue;
+            if (block == 0)
+            {
+                continue;
+            }
             std::size_t candidate = kNoBlock;
             for (const std::size_t predecessor : graph.predecessors[block])
             {
-                if (graph.idom[predecessor] == kNoBlock) continue;
+                if (graph.idom[predecessor] == kNoBlock)
+                {
+                    continue;
+                }
                 if (candidate == kNoBlock)
                 {
                     candidate = predecessor;
@@ -173,8 +201,14 @@ void computeDominators(FunctionGraph& graph)
                 std::size_t right = candidate;
                 while (left != right)
                 {
-                    while (graph.rpoNumber[left] > graph.rpoNumber[right]) left = graph.idom[left];
-                    while (graph.rpoNumber[right] > graph.rpoNumber[left]) right = graph.idom[right];
+                    while (graph.rpoNumber[left] > graph.rpoNumber[right])
+                    {
+                        left = graph.idom[left];
+                    }
+                    while (graph.rpoNumber[right] > graph.rpoNumber[left])
+                    {
+                        right = graph.idom[right];
+                    }
                 }
                 candidate = left;
             }
@@ -186,7 +220,9 @@ void computeDominators(FunctionGraph& graph)
         }
     }
     for (const std::size_t block : graph.reversePostorder)
+    {
         graph.depth[block] = block == 0 ? 0 : graph.depth[graph.idom[block]] + 1;
+    }
 }
 
 bool reachable(const FunctionGraph& graph, std::size_t block)
@@ -198,14 +234,23 @@ bool reachable(const FunctionGraph& graph, std::size_t block)
 // ES: Verdadero si `dominator` domina a `block` (ambos alcanzables); sube por el arbol.
 bool dominates(const FunctionGraph& graph, std::size_t dominator, std::size_t block)
 {
-    while (graph.depth[block] > graph.depth[dominator]) block = graph.idom[block];
+    while (graph.depth[block] > graph.depth[dominator])
+    {
+        block = graph.idom[block];
+    }
     return block == dominator;
 }
 
 std::size_t nearestCommonDominator(const FunctionGraph& graph, std::size_t left, std::size_t right)
 {
-    while (graph.depth[left] > graph.depth[right]) left = graph.idom[left];
-    while (graph.depth[right] > graph.depth[left]) right = graph.idom[right];
+    while (graph.depth[left] > graph.depth[right])
+    {
+        left = graph.idom[left];
+    }
+    while (graph.depth[right] > graph.depth[left])
+    {
+        right = graph.idom[right];
+    }
     while (left != right)
     {
         left = graph.idom[left];
@@ -221,27 +266,47 @@ std::vector<std::vector<std::size_t>> dominanceFrontiers(const FunctionGraph& gr
     {
         std::vector<std::size_t> predecessors;
         for (const std::size_t predecessor : graph.predecessors[block])
-            if (reachable(graph, predecessor)) predecessors.push_back(predecessor);
-        if (predecessors.size() < 2) continue;
+        {
+            if (reachable(graph, predecessor))
+            {
+                predecessors.push_back(predecessor);
+            }
+        }
+        if (predecessors.size() < 2)
+        {
+            continue;
+        }
         for (std::size_t runner : predecessors)
         {
             while (runner != graph.idom[block])
             {
                 frontiers[runner].insert(block);
-                if (runner == 0) break;
+                if (runner == 0)
+                {
+                    break;
+                }
                 runner = graph.idom[runner];
             }
         }
     }
     std::vector<std::vector<std::size_t>> result;
-    for (const std::set<std::size_t>& frontier : frontiers) result.emplace_back(frontier.begin(), frontier.end());
+    for (const std::set<std::size_t>& frontier : frontiers)
+    {
+        result.emplace_back(frontier.begin(), frontier.end());
+    }
     return result;
 }
 
 LLVMModuleRef moduleHandle(void* module, std::string& error)
 {
-    if (!verifyLoadedLlvmVersion(error)) return nullptr;
-    if (module == nullptr) error = "LLVM module is null";
+    if (!verifyLoadedLlvmVersion(error))
+    {
+        return nullptr;
+    }
+    if (module == nullptr)
+    {
+        error = "LLVM module is null";
+    }
     return static_cast<LLVMModuleRef>(module);
 }
 
@@ -253,10 +318,19 @@ std::vector<FunctionGraph> functionGraphs(LLVMModuleRef module, bool withDominat
     for (LLVMValueRef function = llvm_api::LLVMGetFirstFunction(module); function != nullptr;
          function = llvm_api::LLVMGetNextFunction(function))
     {
-        if (llvm_api::LLVMIsDeclaration(function)) continue;
+        if (llvm_api::LLVMIsDeclaration(function))
+        {
+            continue;
+        }
         FunctionGraph graph;
-        if (!buildGraph(function, graph)) continue;
-        if (withDominators) computeDominators(graph);
+        if (!buildGraph(function, graph))
+        {
+            continue;
+        }
+        if (withDominators)
+        {
+            computeDominators(graph);
+        }
         graphs.push_back(std::move(graph));
     }
     return graphs;
@@ -264,7 +338,10 @@ std::vector<FunctionGraph> functionGraphs(LLVMModuleRef module, bool withDominat
 
 std::string llvmMessage(char* message)
 {
-    if (message == nullptr) return {};
+    if (message == nullptr)
+    {
+        return {};
+    }
     std::string text(message);
     llvm_api::LLVMDisposeMessage(message);
     return text;
@@ -285,10 +362,16 @@ LLVMModuleRef ssaCopy(LLVMModuleRef module, std::string& error)
     llvm_api::LLVMPassBuilderOptionsRef options = llvm_api::LLVMCreatePassBuilderOptions();
     llvm_api::LLVMErrorRef failure = llvm_api::LLVMRunPasses(copy, "mem2reg", nullptr, options);
     llvm_api::LLVMDisposePassBuilderOptions(options);
-    if (failure == nullptr) return copy;
+    if (failure == nullptr)
+    {
+        return copy;
+    }
     char* message = llvm_api::LLVMGetErrorMessage(failure);
     error = "mem2reg failed: " + std::string(message == nullptr ? "" : message);
-    if (message != nullptr) llvm_api::LLVMDisposeErrorMessage(message);
+    if (message != nullptr)
+    {
+        llvm_api::LLVMDisposeErrorMessage(message);
+    }
     llvm_api::LLVMDisposeModule(copy);
     return nullptr;
 }
@@ -307,8 +390,14 @@ SsaCounts countSsa(const FunctionGraph& graph)
         for (LLVMValueRef instruction = llvm_api::LLVMGetFirstInstruction(block); instruction != nullptr;
              instruction = llvm_api::LLVMGetNextInstruction(instruction))
         {
-            if (llvm_api::LLVMIsAPHINode(instruction) != nullptr) ++counts.phis;
-            if (llvm_api::LLVMIsAAllocaInst(instruction) != nullptr) ++counts.allocas;
+            if (llvm_api::LLVMIsAPHINode(instruction) != nullptr)
+            {
+                ++counts.phis;
+            }
+            if (llvm_api::LLVMIsAAllocaInst(instruction) != nullptr)
+            {
+                ++counts.allocas;
+            }
         }
     }
     return counts;
@@ -316,16 +405,17 @@ SsaCounts countSsa(const FunctionGraph& graph)
 
 // EN: Position of every instruction of `graph`: its block and its index inside the block.
 // ES: Posicion de cada instruccion de `graph`: su bloque y su indice dentro del bloque.
-std::unordered_map<LLVMValueRef, std::pair<std::size_t, std::size_t>> instructionPositions(
-    const FunctionGraph& graph)
+std::unordered_map<LLVMValueRef, std::pair<std::size_t, std::size_t>> instructionPositions(const FunctionGraph& graph)
 {
     std::unordered_map<LLVMValueRef, std::pair<std::size_t, std::size_t>> positions;
     for (std::size_t block = 0; block < graph.blocks.size(); ++block)
     {
         std::size_t index = 0;
-        for (LLVMValueRef instruction = llvm_api::LLVMGetFirstInstruction(graph.blocks[block]);
-             instruction != nullptr; instruction = llvm_api::LLVMGetNextInstruction(instruction))
+        for (LLVMValueRef instruction = llvm_api::LLVMGetFirstInstruction(graph.blocks[block]); instruction != nullptr;
+             instruction = llvm_api::LLVMGetNextInstruction(instruction))
+        {
             positions.emplace(instruction, std::make_pair(block, index++));
+        }
     }
     return positions;
 }
@@ -334,17 +424,15 @@ std::unordered_map<LLVMValueRef, std::pair<std::size_t, std::size_t>> instructio
 //     distinct predecessor; their incoming values must dominate the end of the incoming block.
 // ES: Comprueba los phis de un bloque alcanzable: agrupados al inicio y con un bloque entrante por
 //     cada predecesor distinto; sus valores entrantes deben dominar el final del bloque entrante.
-bool verifyBlockSsa(
-    const FunctionGraph& graph,
-    std::size_t block,
-    const std::unordered_map<LLVMValueRef, std::pair<std::size_t, std::size_t>>& positions,
-    std::string& error)
+bool verifyBlockSsa(const FunctionGraph& graph, std::size_t block,
+                    const std::unordered_map<LLVMValueRef, std::pair<std::size_t, std::size_t>>& positions,
+                    std::string& error)
 {
     const std::string where = "@" + graph.name + " " + blockLabel(graph, block);
     bool phiRegion = true;
     std::size_t index = 0;
-    for (LLVMValueRef instruction = llvm_api::LLVMGetFirstInstruction(graph.blocks[block]);
-         instruction != nullptr; instruction = llvm_api::LLVMGetNextInstruction(instruction), ++index)
+    for (LLVMValueRef instruction = llvm_api::LLVMGetFirstInstruction(graph.blocks[block]); instruction != nullptr;
+         instruction = llvm_api::LLVMGetNextInstruction(instruction), ++index)
     {
         const bool phi = llvm_api::LLVMIsAPHINode(instruction) != nullptr;
         if (phi && !phiRegion)
@@ -360,15 +448,22 @@ bool verifyBlockSsa(
             {
                 const auto definition =
                     positions.find(llvm_api::LLVMGetOperand(instruction, static_cast<unsigned>(operand)));
-                if (definition == positions.end()) continue;
+                if (definition == positions.end())
+                {
+                    continue;
+                }
                 const auto [definitionBlock, definitionIndex] = definition->second;
                 const bool valid = definitionBlock == block
-                    ? definitionIndex < index
-                    : reachable(graph, definitionBlock) && definitionBlock != block &&
-                        dominates(graph, definitionBlock, block);
-                if (valid) continue;
-                error = where + ": instruction " + std::to_string(index) + " uses a value whose definition "
-                    "does not dominate it";
+                                       ? definitionIndex < index
+                                       : reachable(graph, definitionBlock) && definitionBlock != block &&
+                                             dominates(graph, definitionBlock, block);
+                if (valid)
+                {
+                    continue;
+                }
+                error = where + ": instruction " + std::to_string(index) +
+                        " uses a value whose definition "
+                        "does not dominate it";
                 return false;
             }
             continue;
@@ -384,26 +479,34 @@ bool verifyBlockSsa(
                 return false;
             }
             incoming.insert(source->second);
-            if (!reachable(graph, source->second)) continue;
+            if (!reachable(graph, source->second))
+            {
+                continue;
+            }
             const auto definition = positions.find(llvm_api::LLVMGetIncomingValue(instruction, position));
-            if (definition == positions.end()) continue;
+            if (definition == positions.end())
+            {
+                continue;
+            }
             const std::size_t definitionBlock = definition->second.first;
-            if (reachable(graph, definitionBlock) && dominates(graph, definitionBlock, source->second)) continue;
-            error = where + ": a phi value does not dominate the end of incoming " +
-                blockLabel(graph, source->second);
+            if (reachable(graph, definitionBlock) && dominates(graph, definitionBlock, source->second))
+            {
+                continue;
+            }
+            error = where + ": a phi value does not dominate the end of incoming " + blockLabel(graph, source->second);
             return false;
         }
         const std::set<std::size_t> predecessors(graph.predecessors[block].begin(), graph.predecessors[block].end());
         if (incoming != predecessors)
         {
             error = where + ": phi incoming blocks " + blockList({incoming.begin(), incoming.end()}) +
-                " differ from predecessors " + blockList(graph.predecessors[block]);
+                    " differ from predecessors " + blockList(graph.predecessors[block]);
             return false;
         }
     }
     return true;
 }
-}
+} // namespace
 
 void* LlvmModuleInspector::moduleOf(const LlvmModule& module) noexcept
 {
@@ -413,20 +516,32 @@ void* LlvmModuleInspector::moduleOf(const LlvmModule& module) noexcept
 bool LlvmModuleInspector::dumpControlFlow(const LlvmModule& module, std::ostream& output, std::string& error)
 {
     const LLVMModuleRef handle = moduleHandle(moduleOf(module), error);
-    if (handle == nullptr) return false;
+    if (handle == nullptr)
+    {
+        return false;
+    }
     output << "cfg.module " << kLlvmCfgFormat << '\n';
     for (const FunctionGraph& graph : functionGraphs(handle, false))
     {
         std::size_t edges = 0;
-        for (const std::vector<std::size_t>& successors : graph.successors) edges += successors.size();
+        for (const std::vector<std::size_t>& successors : graph.successors)
+        {
+            edges += successors.size();
+        }
         output << "function @" << graph.name << " blocks=" << graph.blocks.size() << " edges=" << edges << '\n'
                << "  rpo: " << blockList(graph.reversePostorder) << '\n';
         for (std::size_t block = 0; block < graph.blocks.size(); ++block)
         {
             output << "  " << blockLabel(graph, block) << " preds=" << blockList(graph.predecessors[block])
                    << " succs=" << blockList(graph.successors[block]);
-            if (block == 0) output << " [entry]";
-            if (!reachable(graph, block)) output << " [unreachable]";
+            if (block == 0)
+            {
+                output << " [entry]";
+            }
+            if (!reachable(graph, block))
+            {
+                output << " [unreachable]";
+            }
             output << '\n';
         }
     }
@@ -436,7 +551,10 @@ bool LlvmModuleInspector::dumpControlFlow(const LlvmModule& module, std::ostream
 bool LlvmModuleInspector::verifyControlFlow(const LlvmModule& module, std::ostream& output, std::string& error)
 {
     const LLVMModuleRef handle = moduleHandle(moduleOf(module), error);
-    if (handle == nullptr) return false;
+    if (handle == nullptr)
+    {
+        return false;
+    }
     const std::vector<FunctionGraph> graphs = functionGraphs(handle, false);
     std::size_t blocks = 0;
     std::size_t edges = 0;
@@ -462,7 +580,10 @@ bool LlvmModuleInspector::verifyControlFlow(const LlvmModule& module, std::ostre
                 return false;
             }
             edges += graph.successors[block].size();
-            if (!reachable(graph, block)) ++unreachableBlocks;
+            if (!reachable(graph, block))
+            {
+                ++unreachableBlocks;
+            }
         }
         blocks += graph.blocks.size();
     }
@@ -478,7 +599,10 @@ bool LlvmModuleInspector::verifyControlFlow(const LlvmModule& module, std::ostre
 bool LlvmModuleInspector::dumpDominance(const LlvmModule& module, std::ostream& output, std::string& error)
 {
     const LLVMModuleRef handle = moduleHandle(moduleOf(module), error);
-    if (handle == nullptr) return false;
+    if (handle == nullptr)
+    {
+        return false;
+    }
     output << "dominance.module " << kLlvmDominanceFormat << '\n';
     for (const FunctionGraph& graph : functionGraphs(handle, true))
     {
@@ -503,7 +627,10 @@ bool LlvmModuleInspector::dumpDominance(const LlvmModule& module, std::ostream& 
 bool LlvmModuleInspector::verifyDominance(const LlvmModule& module, std::ostream& output, std::string& error)
 {
     const LLVMModuleRef handle = moduleHandle(moduleOf(module), error);
-    if (handle == nullptr) return false;
+    if (handle == nullptr)
+    {
+        return false;
+    }
     const std::vector<FunctionGraph> graphs = functionGraphs(handle, true);
     std::size_t reachableBlocks = 0;
     std::size_t unreachableBlocks = 0;
@@ -512,7 +639,10 @@ bool LlvmModuleInspector::verifyDominance(const LlvmModule& module, std::ostream
         for (const std::size_t block : graph.reversePostorder)
         {
             ++reachableBlocks;
-            if (block == 0) continue;
+            if (block == 0)
+            {
+                continue;
+            }
             const std::string where = "@" + graph.name + " " + blockLabel(graph, block);
             const std::size_t dominator = graph.idom[block];
             if (dominator == kNoBlock || dominator == block || !reachable(graph, dominator) ||
@@ -525,13 +655,16 @@ bool LlvmModuleInspector::verifyDominance(const LlvmModule& module, std::ostream
             std::size_t common = kNoBlock;
             for (const std::size_t predecessor : graph.predecessors[block])
             {
-                if (!reachable(graph, predecessor)) continue;
+                if (!reachable(graph, predecessor))
+                {
+                    continue;
+                }
                 common = common == kNoBlock ? predecessor : nearestCommonDominator(graph, common, predecessor);
             }
             if (common != dominator)
             {
                 error = where + ": the immediate dominator is not the nearest common dominator of the "
-                    "predecessors";
+                                "predecessors";
                 return false;
             }
         }
@@ -548,16 +681,21 @@ bool LlvmModuleInspector::verifyDominance(const LlvmModule& module, std::ostream
 bool LlvmModuleInspector::dumpSsa(const LlvmModule& module, std::ostream& output, std::string& error)
 {
     const LLVMModuleRef handle = moduleHandle(moduleOf(module), error);
-    if (handle == nullptr) return false;
+    if (handle == nullptr)
+    {
+        return false;
+    }
     const LLVMModuleRef copy = ssaCopy(handle, error);
-    if (copy == nullptr) return false;
+    if (copy == nullptr)
+    {
+        return false;
+    }
     output << "; ssa.module " << kLlvmSsaFormat << '\n'
            << "; unoptimized LLVM of the implicit project after mem2reg on a copy\n";
     for (const FunctionGraph& graph : functionGraphs(copy, false))
     {
         const SsaCounts counts = countSsa(graph);
-        output << "; function @" << graph.name << " phis=" << counts.phis << " allocas=" << counts.allocas
-               << '\n';
+        output << "; function @" << graph.name << " phis=" << counts.phis << " allocas=" << counts.allocas << '\n';
     }
     output << llvmMessage(llvm_api::LLVMPrintModuleToString(copy));
     llvm_api::LLVMDisposeModule(copy);
@@ -567,9 +705,15 @@ bool LlvmModuleInspector::dumpSsa(const LlvmModule& module, std::ostream& output
 bool LlvmModuleInspector::verifySsa(const LlvmModule& module, std::ostream& output, std::string& error)
 {
     const LLVMModuleRef handle = moduleHandle(moduleOf(module), error);
-    if (handle == nullptr) return false;
+    if (handle == nullptr)
+    {
+        return false;
+    }
     const LLVMModuleRef copy = ssaCopy(handle, error);
-    if (copy == nullptr) return false;
+    if (copy == nullptr)
+    {
+        return false;
+    }
     char* message = nullptr;
     const bool broken = llvm_api::LLVMVerifyModule(copy, llvm_api::LLVMReturnStatusAction, &message) != 0;
     const std::string verifierText = llvmMessage(message);
@@ -588,15 +732,24 @@ bool LlvmModuleInspector::verifySsa(const LlvmModule& module, std::ostream& outp
         for (const std::size_t block : graph.reversePostorder)
         {
             valid = verifyBlockSsa(graph, block, positions, error);
-            if (!valid) break;
+            if (!valid)
+            {
+                break;
+            }
         }
-        if (!valid) break;
+        if (!valid)
+        {
+            break;
+        }
         const SsaCounts counts = countSsa(graph);
         totals.phis += counts.phis;
         totals.allocas += counts.allocas;
     }
     llvm_api::LLVMDisposeModule(copy);
-    if (!valid) return false;
+    if (!valid)
+    {
+        return false;
+    }
     output << "SSA verification: ok\n"
            << "format: " << kLlvmSsaFormat << '\n'
            << "functions: " << graphs.size() << '\n'
@@ -604,4 +757,4 @@ bool LlvmModuleInspector::verifySsa(const LlvmModule& module, std::ostream& outp
            << "allocas: " << totals.allocas << '\n';
     return true;
 }
-}
+} // namespace nativesharp::llvm_backend

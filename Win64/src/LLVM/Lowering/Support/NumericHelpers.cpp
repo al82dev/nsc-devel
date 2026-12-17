@@ -71,12 +71,13 @@ bool decimalCoefficientAndScale(double value, std::uint64_t& coefficient, int& s
     {
         const char* start = text.data() + e + 1;
         const auto parsed = std::from_chars(start, text.data() + text.size(), exponent);
-        if (parsed.ec != std::errc{}) return false;
+        if (parsed.ec != std::errc{})
+        {
+            return false;
+        }
     }
     const auto dot = mantissa.find('.');
-    std::string digits = dot == std::string::npos
-        ? mantissa
-        : mantissa.substr(0, dot) + mantissa.substr(dot + 1);
+    std::string digits = dot == std::string::npos ? mantissa : mantissa.substr(0, dot) + mantissa.substr(dot + 1);
     int baseScale = dot == std::string::npos ? 0 : static_cast<int>(mantissa.size() - dot - 1);
     const auto first = digits.find_first_not_of('0');
     if (first == std::string::npos)
@@ -87,13 +88,19 @@ bool decimalCoefficientAndScale(double value, std::uint64_t& coefficient, int& s
     }
     digits = digits.substr(first);
     const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), coefficient);
-    if (parsed.ec != std::errc{}) return false;
+    if (parsed.ec != std::errc{})
+    {
+        return false;
+    }
     int effectiveScale = baseScale - exponent;
     if (effectiveScale < 0)
     {
         for (int i = 0; i < -effectiveScale; ++i)
         {
-            if (coefficient > (std::numeric_limits<std::uint64_t>::max() / 10U)) return false;
+            if (coefficient > (std::numeric_limits<std::uint64_t>::max() / 10U))
+            {
+                return false;
+            }
             coefficient *= 10U;
         }
         effectiveScale = 0;
@@ -104,43 +111,50 @@ bool decimalCoefficientAndScale(double value, std::uint64_t& coefficient, int& s
 
 LLVMValueRef applyFloatingPointMode(LLVMValueRef instruction, bool contractable) noexcept
 {
-    if (instruction == nullptr) return instruction;
-    unsigned flags = activeFloatingPointMode() == FloatingPointMode::Fast
-        ? static_cast<unsigned>(LLVMFastMathFast)
-        : static_cast<unsigned>(LLVMFastMathNone);
+    if (instruction == nullptr)
+    {
+        return instruction;
+    }
+    unsigned flags = activeFloatingPointMode() == FloatingPointMode::Fast ? static_cast<unsigned>(LLVMFastMathFast)
+                                                                          : static_cast<unsigned>(LLVMFastMathNone);
     if (activeFmaContractPolicy() == FmaContractPolicy::Off)
+    {
         flags &= ~static_cast<unsigned>(LLVMFastMathAllowContract);
+    }
     else if (contractable)
+    {
         flags |= static_cast<unsigned>(LLVMFastMathAllowContract);
+    }
     if (flags != 0U && LLVMCanValueUseFastMathFlags(instruction) != 0)
+    {
         LLVMSetFastMathFlags(instruction, static_cast<LLVMFastMathFlags>(flags));
+    }
     return instruction;
 }
 
-FloatingPointState sourceFloatingPointState(
-    ast::FloatingPointModeSyntaxKind mode,
-    FloatingPointState inherited) noexcept
+FloatingPointState sourceFloatingPointState(ast::FloatingPointModeSyntaxKind mode,
+                                            FloatingPointState inherited) noexcept
 {
     inherited.denormalMode = FloatingPointDenormalMode::Preserve;
     switch (mode)
     {
-        case ast::FloatingPointModeSyntaxKind::Inherit:
-            return inherited;
-        case ast::FloatingPointModeSyntaxKind::Strict:
-            inherited.mode = FloatingPointMode::Strict;
-            inherited.fmaContractPolicy = FmaContractPolicy::Off;
-            inherited.roundingMode = FloatingPointRoundingMode::NearestEven;
-            return inherited;
-        case ast::FloatingPointModeSyntaxKind::Precise:
-            inherited.mode = FloatingPointMode::Precise;
-            inherited.fmaContractPolicy = FmaContractPolicy::On;
-            inherited.roundingMode = FloatingPointRoundingMode::Dynamic;
-            return inherited;
-        case ast::FloatingPointModeSyntaxKind::Fast:
-            inherited.mode = FloatingPointMode::Fast;
-            inherited.fmaContractPolicy = FmaContractPolicy::Fast;
-            inherited.roundingMode = FloatingPointRoundingMode::Dynamic;
-            return inherited;
+    case ast::FloatingPointModeSyntaxKind::Inherit:
+        return inherited;
+    case ast::FloatingPointModeSyntaxKind::Strict:
+        inherited.mode = FloatingPointMode::Strict;
+        inherited.fmaContractPolicy = FmaContractPolicy::Off;
+        inherited.roundingMode = FloatingPointRoundingMode::NearestEven;
+        return inherited;
+    case ast::FloatingPointModeSyntaxKind::Precise:
+        inherited.mode = FloatingPointMode::Precise;
+        inherited.fmaContractPolicy = FmaContractPolicy::On;
+        inherited.roundingMode = FloatingPointRoundingMode::Dynamic;
+        return inherited;
+    case ast::FloatingPointModeSyntaxKind::Fast:
+        inherited.mode = FloatingPointMode::Fast;
+        inherited.fmaContractPolicy = FmaContractPolicy::Fast;
+        inherited.roundingMode = FloatingPointRoundingMode::Dynamic;
+        return inherited;
     }
     return inherited;
 }
@@ -163,7 +177,10 @@ unsigned integerWidth(std::string_view type) noexcept
 {
     // `bool` no es un entero incorporado a efectos de promocion ni de plegado -- la tabla lo deja
     // fuera a proposito y lo fija con un static_assert-- pero SI tiene un ancho LLVM: i1.
-    if (type == "builtin:bool") return 1;
+    if (type == "builtin:bool")
+    {
+        return 1;
+    }
     const frontend::builtins::IntegerTypeInfo* info = frontend::builtins::findIntegerType(type);
     return info != nullptr ? info->width : 0;
 }
@@ -171,21 +188,28 @@ unsigned integerWidth(std::string_view type) noexcept
 bool isComparison(lexer::TokenKind kind) noexcept
 {
     return kind == lexer::TokenKind::EqualEqual || kind == lexer::TokenKind::BangEqual ||
-        kind == lexer::TokenKind::Less || kind == lexer::TokenKind::LessEqual ||
-        kind == lexer::TokenKind::Greater || kind == lexer::TokenKind::GreaterEqual;
+           kind == lexer::TokenKind::Less || kind == lexer::TokenKind::LessEqual || kind == lexer::TokenKind::Greater ||
+           kind == lexer::TokenKind::GreaterEqual;
 }
 
 LLVMIntPredicate integerPredicate(lexer::TokenKind kind, bool signedOperands)
 {
     switch (kind)
     {
-        case lexer::TokenKind::EqualEqual: return LLVMIntEQ;
-        case lexer::TokenKind::BangEqual: return LLVMIntNE;
-        case lexer::TokenKind::Less: return signedOperands ? LLVMIntSLT : LLVMIntULT;
-        case lexer::TokenKind::LessEqual: return signedOperands ? LLVMIntSLE : LLVMIntULE;
-        case lexer::TokenKind::Greater: return signedOperands ? LLVMIntSGT : LLVMIntUGT;
-        case lexer::TokenKind::GreaterEqual: return signedOperands ? LLVMIntSGE : LLVMIntUGE;
-        default: return LLVMIntEQ;
+    case lexer::TokenKind::EqualEqual:
+        return LLVMIntEQ;
+    case lexer::TokenKind::BangEqual:
+        return LLVMIntNE;
+    case lexer::TokenKind::Less:
+        return signedOperands ? LLVMIntSLT : LLVMIntULT;
+    case lexer::TokenKind::LessEqual:
+        return signedOperands ? LLVMIntSLE : LLVMIntULE;
+    case lexer::TokenKind::Greater:
+        return signedOperands ? LLVMIntSGT : LLVMIntUGT;
+    case lexer::TokenKind::GreaterEqual:
+        return signedOperands ? LLVMIntSGE : LLVMIntUGE;
+    default:
+        return LLVMIntEQ;
     }
 }
 
@@ -193,14 +217,21 @@ LLVMRealPredicate floatingPredicate(lexer::TokenKind kind)
 {
     switch (kind)
     {
-        case lexer::TokenKind::EqualEqual: return LLVMRealOEQ;
-        case lexer::TokenKind::BangEqual: return LLVMRealUNE;
-        case lexer::TokenKind::Less: return LLVMRealOLT;
-        case lexer::TokenKind::LessEqual: return LLVMRealOLE;
-        case lexer::TokenKind::Greater: return LLVMRealOGT;
-        case lexer::TokenKind::GreaterEqual: return LLVMRealOGE;
-        default: return LLVMRealOEQ;
+    case lexer::TokenKind::EqualEqual:
+        return LLVMRealOEQ;
+    case lexer::TokenKind::BangEqual:
+        return LLVMRealUNE;
+    case lexer::TokenKind::Less:
+        return LLVMRealOLT;
+    case lexer::TokenKind::LessEqual:
+        return LLVMRealOLE;
+    case lexer::TokenKind::Greater:
+        return LLVMRealOGT;
+    case lexer::TokenKind::GreaterEqual:
+        return LLVMRealOGE;
+    default:
+        return LLVMRealOEQ;
     }
 }
 
-}
+} // namespace nativesharp::llvm_backend

@@ -19,4 +19,4 @@ struct OopLlvmArrayElementLiveness final
     LLVMValueRef byte = nullptr;
     LLVMValueRef mask = nullptr;
 };
-}
+} // namespace nativesharp::llvm_backend

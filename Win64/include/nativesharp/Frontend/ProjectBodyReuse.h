@@ -17,4 +17,4 @@ struct ProjectBodyReuse final
     std::shared_ptr<ProjectBodyCache> current;
     std::size_t invalidatedProjects = 0;
 };
-}
+} // namespace nativesharp::frontend

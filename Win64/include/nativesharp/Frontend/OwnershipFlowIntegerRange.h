@@ -11,4 +11,4 @@ struct OwnershipFlowIntegerRange final
     std::optional<std::int64_t> maximum;
     bool excludesZero = false;
 };
-}
+} // namespace nativesharp::frontend

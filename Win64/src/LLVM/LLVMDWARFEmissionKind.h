@@ -8,4 +8,4 @@ enum LLVMDWARFEmissionKind
     LLVMDWARFEmissionFull = 1,
     LLVMDWARFEmissionLineTablesOnly = 2,
 };
-}
+} // namespace nativesharp::llvm_api

@@ -20,4 +20,4 @@ struct ProjectMethodBodyModel::ForFrame final
     std::optional<OwnershipFlowSnapshot> restoreAfterExit;
     std::optional<ArrayReferenceFlowState> experimentalBeforeLoop;
 };
-}
+} // namespace nativesharp::frontend

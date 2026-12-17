@@ -18,7 +18,5 @@ std::string foldedWindowsPath(std::string path);
 
 bool pathHasPrefix(std::string_view path, std::string_view prefix);
 
-std::string remapDebugSourcePath(
-    const std::filesystem::path& sourcePath,
-    std::span<const DebugPrefixMap> mappings);
+std::string remapDebugSourcePath(const std::filesystem::path& sourcePath, std::span<const DebugPrefixMap> mappings);
 } // namespace nativesharp::llvm_backend

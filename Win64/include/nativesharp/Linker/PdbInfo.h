@@ -17,4 +17,4 @@ struct PdbInfo final
     bool hasSourceFiles = false;
     bool hasSourceChecksums = false;
 };
-}
+} // namespace nativesharp::linker

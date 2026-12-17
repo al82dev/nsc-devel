@@ -13,4 +13,4 @@ struct UntypedIntegerLiteral final
     IntegerLiteralBase base = IntegerLiteralBase::Decimal;
     IntegerLiteralSuffix suffix = IntegerLiteralSuffix::None;
 };
-}
+} // namespace nativesharp::language

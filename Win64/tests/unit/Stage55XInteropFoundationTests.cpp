@@ -62,18 +62,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory, std::string_view name, std::string_view outputType = {})
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view outputType = {})
 {
     std::string properties = "<Name>" + std::string(name) + "</Name>";
     if (!outputType.empty())
     {
         properties += "<OutputType>" + std::string(outputType) + "</OutputType>";
     }
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup>" + properties +
-            "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup>" + properties +
+                  "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool commandAvailable(std::string_view command)
@@ -83,16 +81,24 @@ bool commandAvailable(std::string_view command)
 
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
 int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
 {
-    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >/dev/null 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1";
     const int raw = std::system(command.c_str());
 #ifdef WIFEXITED
     return WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
@@ -107,22 +113,22 @@ bool runCommand(const std::string& command, const std::filesystem::path& logPath
     return std::system(full.c_str()) == 0;
 }
 
-std::string quote(const std::filesystem::path& path) { return "\"" + path.string() + "\""; }
+std::string quote(const std::filesystem::path& path)
+{
+    return "\"" + path.string() + "\"";
+}
 
-void compileAndRun(
-    TestContext& tests,
-    const std::filesystem::path& directory,
-    std::string_view optimizationFlag,
-    std::string_view label,
-    int expected,
-    const std::vector<std::string>& extraArguments = {})
+void compileAndRun(TestContext& tests, const std::filesystem::path& directory, std::string_view optimizationFlag,
+                   std::string_view label, int expected, const std::vector<std::string>& extraArguments = {})
 {
     const std::string projectText = (directory / (directory.filename().string() + ".nsproj")).string();
     const auto exePath = directory / (std::string(optimizationFlag.substr(1)) + ".exe");
     const std::string exeText = exePath.string();
-    std::vector<std::string_view> args = {
-        "--emit-project-oop-exe", projectText, optimizationFlag};
-    for (const std::string& extra : extraArguments) args.push_back(extra);
+    std::vector<std::string_view> args = {"--emit-project-oop-exe", projectText, optimizationFlag};
+    for (const std::string& extra : extraArguments)
+    {
+        args.push_back(extra);
+    }
     args.push_back("-o");
     args.push_back(exeText);
 
@@ -131,7 +137,10 @@ void compileAndRun(
     std::ostringstream err;
     const ExitCode result = driver.run(args, out, err);
     tests.expect(result == ExitCode::Success, std::string(label) + ": compiles (" + err.str() + ")");
-    if (result != ExitCode::Success) return;
+    if (result != ExitCode::Success)
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
@@ -140,19 +149,12 @@ void compileAndRun(
         return;
     }
     const int observed = runUnderWine(wine, exePath);
-    tests.expect(
-        observed == expected,
-        std::string(label) + ": observed " + std::to_string(observed) + ", expected " +
-            std::to_string(expected));
+    tests.expect(observed == expected, std::string(label) + ": observed " + std::to_string(observed) + ", expected " +
+                                           std::to_string(expected));
 }
 
-void run(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    int expected,
-    const std::vector<std::string>& extraArguments = {})
+void run(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view source,
+         int expected, const std::vector<std::string>& extraArguments = {})
 {
     const auto directory = root / std::string(name);
     writeProject(directory, name);
@@ -161,12 +163,8 @@ void run(
     compileAndRun(tests, directory, "-O2", std::string(name) + " [-O2]", expected, extraArguments);
 }
 
-void reject(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view expectedFragment)
+void reject(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view source,
+            std::string_view expectedFragment)
 {
     const auto directory = root / std::string(name);
     writeProject(directory, name);
@@ -180,10 +178,9 @@ void reject(
     const ExitCode result = driver.run(args, out, err);
     tests.expect(result != ExitCode::Success, std::string(name) + ": is rejected at compile time");
     const std::string diagnostics = err.str() + out.str();
-    tests.expect(
-        diagnostics.find(std::string(expectedFragment)) != std::string::npos,
-        std::string(name) + ": diagnostic mentions '" + std::string(expectedFragment) + "' (got: " +
-            diagnostics.substr(0, 200) + ")");
+    tests.expect(diagnostics.find(std::string(expectedFragment)) != std::string::npos,
+                 std::string(name) + ": diagnostic mentions '" + std::string(expectedFragment) +
+                     "' (got: " + diagnostics.substr(0, 200) + ")");
 }
 
 // --- 2: generic dynamic FFI against real Windows DLLs ------------------------------------------
@@ -237,14 +234,12 @@ float clib_sum_v3(V3 v) { return v.x + v.y + v.z; }
 V3 clib_make_v3(float s) { V3 v; v.x = s; v.y = s + 1; v.z = s + 2; return v; }
 M4 clib_scale_first(M4 m, float s) { M4 r = m; r.m[0] = m.m[0] * s; return r; }
 )C");
-    if (!runCommand(
-            "clang --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -std=c11 "
-            "-Wall -Werror -c " + quote(directory / "mathlib.c") + " -o " +
-                quote(directory / "mathlib.obj"),
-            directory / "clang.log") ||
-        !runCommand(
-            "llvm-ar rc " + quote(directory / "mathlib.lib") + " " + quote(directory / "mathlib.obj"),
-            directory / "ar.log"))
+    if (!runCommand("clang --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -std=c11 "
+                    "-Wall -Werror -c " +
+                        quote(directory / "mathlib.c") + " -o " + quote(directory / "mathlib.obj"),
+                    directory / "clang.log") ||
+        !runCommand("llvm-ar rc " + quote(directory / "mathlib.lib") + " " + quote(directory / "mathlib.obj"),
+                    directory / "ar.log"))
     {
         tests.expect(false, "clang static archive for the interop scenario builds");
         return;
@@ -351,9 +346,7 @@ namespace proj {
     }
 }
 )NS";
-    reject(
-        tests, root, "ExternCDelegateInstanceRejected", source,
-        "extern C delegate requires a static method");
+    reject(tests, root, "ExternCDelegateInstanceRejected", source, "extern C delegate requires a static method");
 }
 
 void testExternCDelegateLambda(TestContext& tests, const std::filesystem::path& root)
@@ -376,9 +369,7 @@ namespace proj {
     }
 }
 )NS";
-    reject(
-        tests, root, "ExternCDelegateCapturingLambdaRejected", capturing,
-        "extern C lambda must not capture state");
+    reject(tests, root, "ExternCDelegateCapturingLambdaRejected", capturing, "extern C lambda must not capture state");
 }
 
 void testImportSignatureRejectsManagedString(TestContext& tests, const std::filesystem::path& root)
@@ -392,9 +383,8 @@ namespace proj {
     class Program { public static int Main() { return 0; } }
 }
 )NS";
-    reject(
-        tests, root, "ImportRejectsManagedString", source,
-        "Stage 47 C ABI cannot export parameter type 'builtin:string'");
+    reject(tests, root, "ImportRejectsManagedString", source,
+           "Stage 47 C ABI cannot export parameter type 'builtin:string'");
 }
 
 // --- 1: the cross-host certification -----------------------------------------------------------
@@ -466,13 +456,11 @@ namespace AbiX
     std::ostringstream err;
     const std::string projectText = (directory / "CrossHost.nsproj").string();
     const std::string libText = (directory / "CrossHost.lib").string();
-    const std::array<std::string_view, 5> buildArgs = {
-        "--emit-project-oop-lib", projectText, "-O0", "-o", libText};
+    const std::array<std::string_view, 5> buildArgs = {"--emit-project-oop-lib", projectText, "-O0", "-o", libText};
     tests.expect(driver.run(buildArgs, out, err) == ExitCode::Success,
-        "cross-host NativeSharp static library builds (" + err.str() + ")");
-    tests.expect(
-        std::filesystem::is_regular_file(directory / "CrossHost.h"),
-        "cross-host build produced the generated C header");
+                 "cross-host NativeSharp static library builds (" + err.str() + ")");
+    tests.expect(std::filesystem::is_regular_file(directory / "CrossHost.h"),
+                 "cross-host build produced the generated C header");
 
     writeFile(directory / "host.c", R"C(
 #include "CrossHost.h"
@@ -520,11 +508,10 @@ int main(void)
     return 0;
 }
 )C");
-    if (!runCommand(
-            "clang --target=x86_64-pc-windows-msvc -fms-extensions -ffreestanding "
-            "-fno-stack-protector -std=c11 -Wall -Wextra -Werror -c -I" + quote(directory) + " " +
-                quote(directory / "host.c") + " -o " + quote(directory / "host.obj"),
-            directory / "clang_host.log"))
+    if (!runCommand("clang --target=x86_64-pc-windows-msvc -fms-extensions -ffreestanding "
+                    "-fno-stack-protector -std=c11 -Wall -Wextra -Werror -c -I" +
+                        quote(directory) + " " + quote(directory / "host.c") + " -o " + quote(directory / "host.obj"),
+                    directory / "clang_host.log"))
     {
         tests.expect(false, "clang compiles the strict MSVC-ABI cross-host against the generated header");
         return;
@@ -532,33 +519,32 @@ int main(void)
     tests.expect(true, "clang compiles the strict MSVC-ABI cross-host against the generated header");
 
     std::string linkerError;
-    std::unique_ptr<nativesharp::linker::LldLinker> linker =
-        nativesharp::linker::LldLinker::discover(linkerError);
+    std::unique_ptr<nativesharp::linker::LldLinker> linker = nativesharp::linker::LldLinker::discover(linkerError);
     tests.expect(linker != nullptr, "lld-link discovered for the cross-host link");
-    if (linker == nullptr) return;
+    if (linker == nullptr)
+    {
+        return;
+    }
 
     // The runtime import surface for the host's final link comes from the same single table the
     // compiler's own links use. The marker text forces every conditional ucrt symbol on, since
     // the freestanding host itself needs memcpy for the by-value struct copies clang lowers.
     std::vector<std::filesystem::path> runtimeImports;
-    tests.expect(
-        nativesharp::linker::createWindowsImportLibraries(
-            *linker, directory,
-            "@__C_specific_handler @llvm.memset @llvm.memcpy @llvm.memmove",
-            {}, runtimeImports, linkerError),
-        "runtime import libraries materialize from the shared table (" + linkerError + ")");
+    tests.expect(nativesharp::linker::createWindowsImportLibraries(
+                     *linker, directory, "@__C_specific_handler @llvm.memset @llvm.memcpy @llvm.memmove", {},
+                     runtimeImports, linkerError),
+                 "runtime import libraries materialize from the shared table (" + linkerError + ")");
 
-    std::string linkCommand = quote(linker->executablePath()) +
-        " /entry:main /subsystem:console /nodefaultlib /machine:x64 /out:" +
-        quote(directory / "host.exe") + " " + quote(directory / "host.obj") + " " +
-        quote(directory / "CrossHost.lib");
+    std::string linkCommand =
+        quote(linker->executablePath()) +
+        " /entry:main /subsystem:console /nodefaultlib /machine:x64 /out:" + quote(directory / "host.exe") + " " +
+        quote(directory / "host.obj") + " " + quote(directory / "CrossHost.lib");
     for (const std::filesystem::path& library : runtimeImports)
     {
         linkCommand += " " + quote(library);
     }
-    tests.expect(
-        runCommand(linkCommand, directory / "link.log"),
-        "cross-host executable links against the NativeSharp static library");
+    tests.expect(runCommand(linkCommand, directory / "link.log"),
+                 "cross-host executable links against the NativeSharp static library");
 
     if (wine.empty())
     {
@@ -566,17 +552,17 @@ int main(void)
         return;
     }
     const int observed = runUnderWine(wine, directory / "host.exe");
-    tests.expect(observed == 0,
-        "cross-host certification: structs both directions + C->NativeSharp callbacks execute "
-        "(exit " + std::to_string(observed) + ", each nonzero value names the failing check in host.c)");
+    tests.expect(observed == 0, "cross-host certification: structs both directions + C->NativeSharp callbacks execute "
+                                "(exit " +
+                                    std::to_string(observed) +
+                                    ", each nonzero value names the failing check in host.c)");
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const auto root =
-        std::filesystem::temp_directory_path() / "nativesharp_stage55x_interop_foundation_tests";
+    const auto root = std::filesystem::temp_directory_path() / "nativesharp_stage55x_interop_foundation_tests";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);

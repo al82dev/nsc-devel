@@ -2,5 +2,10 @@
 
 namespace nativesharp::language
 {
-enum class IterationMode { Value, Reference, MutableReference };
-}
+enum class IterationMode
+{
+    Value,
+    Reference,
+    MutableReference
+};
+} // namespace nativesharp::language

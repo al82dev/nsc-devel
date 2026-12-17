@@ -17,4 +17,4 @@ struct ComptimeAuthoredDiagnostic final
     std::size_t length = 0;
     std::vector<std::string> notes;
 };
-}
+} // namespace nativesharp::frontend

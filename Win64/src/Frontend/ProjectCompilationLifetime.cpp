@@ -30,7 +30,10 @@ void ProjectCompilationLifetime::reset() noexcept
 void ProjectCompilationLifetime::setWorkerCount(std::size_t workerCount) noexcept
 {
     const std::size_t normalized = std::max<std::size_t>(1, workerCount);
-    if (workerCount_ == normalized) return;
+    if (workerCount_ == normalized)
+    {
+        return;
+    }
     workerCount_ = normalized;
     workerPool_.reset();
 }
@@ -44,8 +47,7 @@ driver::CompilationWorkerPool& ProjectCompilationLifetime::workerPool()
     return *workerPool_;
 }
 
-driver::CompilationGraphScheduler&
-ProjectCompilationLifetime::scheduler() noexcept
+driver::CompilationGraphScheduler& ProjectCompilationLifetime::scheduler() noexcept
 {
     return scheduler_;
 }
@@ -55,20 +57,17 @@ ProjectCompilationIndexes& ProjectCompilationLifetime::indexes() noexcept
     return indexes_;
 }
 
-const ProjectCompilationIndexes&
-ProjectCompilationLifetime::indexes() const noexcept
+const ProjectCompilationIndexes& ProjectCompilationLifetime::indexes() const noexcept
 {
     return indexes_;
 }
 
-compilation::LibraryMetadataRepository&
-ProjectCompilationLifetime::metadataRepository() noexcept
+compilation::LibraryMetadataRepository& ProjectCompilationLifetime::metadataRepository() noexcept
 {
     return metadataRepository_;
 }
 
-const compilation::LibraryMetadataRepository&
-ProjectCompilationLifetime::metadataRepository() const noexcept
+const compilation::LibraryMetadataRepository& ProjectCompilationLifetime::metadataRepository() const noexcept
 {
     return metadataRepository_;
 }
@@ -82,4 +81,4 @@ TemplateParseCache& ProjectCompilationLifetime::precompiledSyntaxCache() noexcep
 {
     return precompiledSyntaxCache_;
 }
-}
+} // namespace nativesharp::frontend

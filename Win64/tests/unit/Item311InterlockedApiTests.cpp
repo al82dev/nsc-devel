@@ -21,10 +21,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -111,13 +108,12 @@ namespace NativeSharp.Core.Threading
 
 void writeProject(const std::filesystem::path& root, std::string_view program)
 {
-    writeFile(root / "Interlocked.nsproj",
-        "<Project><PropertyGroup><Name>InterlockedItem311</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(root / "Interlocked.nsproj", "<Project><PropertyGroup><Name>InterlockedItem311</Name></PropertyGroup>"
+                                           "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Interlocked.ns", interlockedDeclaration);
     writeFile(root / "Main.ns", program);
 }
-}
+} // namespace
 
 int main()
 {
@@ -189,36 +185,35 @@ public class Program
     const std::string project = (validRoot / "Interlocked.nsproj").string();
     std::string output;
     std::string error;
-    const std::array<std::string_view, 3> dumpArguments = {
-        "--dump-project-oop-llvm", project, "-O0"};
+    const std::array<std::string_view, 3> dumpArguments = {"--dump-project-oop-llvm", project, "-O0"};
     const bool dumped = runDriver(dumpArguments, output, error) == ExitCode::Success;
     tests.expect(dumped, "Interlocked fixture emits O0 LLVM (" + error + ")");
     if (dumped)
     {
         writeFile(validRoot / "Interlocked.ll", output);
         tests.expect(output.find("__nativesharp_atomic_load_int32") != std::string::npos &&
-                output.find("store atomic i32 ") != std::string::npos,
-            "Interlocked ref int emits atomic i32 loads and stores");
+                         output.find("store atomic i32 ") != std::string::npos,
+                     "Interlocked ref int emits atomic i32 loads and stores");
         tests.expect(output.find("load atomic i64,") != std::string::npos &&
-                output.find("__nativesharp_atomic_store_int64") != std::string::npos,
-            "Interlocked ref long emits atomic i64 loads and stores");
+                         output.find("__nativesharp_atomic_store_int64") != std::string::npos,
+                     "Interlocked ref long emits atomic i64 loads and stores");
         tests.expect(output.find("load atomic ptr") != std::string::npos &&
-                output.find("store atomic ptr") != std::string::npos,
-            "Interlocked ref void* remains pointer-typed");
+                         output.find("store atomic ptr") != std::string::npos,
+                     "Interlocked ref void* remains pointer-typed");
         tests.expect(count(output, "atomicrmw add ptr") >= 4U,
-            "ordered integer increment, decrement, and add share native atomic RMW lowering");
+                     "ordered integer increment, decrement, and add share native atomic RMW lowering");
         tests.expect(count(output, "atomicrmw xchg ptr") >= 2U,
-            "integer and pointer exchange use native atomic RMW lowering");
+                     "integer and pointer exchange use native atomic RMW lowering");
         tests.expect(count(output, "cmpxchg ptr") >= 4U,
-            "integer and pointer compare-exchange use native cmpxchg lowering");
+                     "integer and pointer compare-exchange use native cmpxchg lowering");
         tests.expect(output.find("__atomic_") == std::string::npos &&
-                output.find("InterlockedExchangePointer") == std::string::npos,
-            "Interlocked introduces no external atomic helper");
+                         output.find("InterlockedExchangePointer") == std::string::npos,
+                     "Interlocked introduces no external atomic helper");
     }
 
     const std::string executable = (validRoot / "Interlocked.exe").string();
-    const std::array<std::string_view, 5> executableArguments = {
-        "-O0", "--emit-project-oop-exe", project, "-o", executable};
+    const std::array<std::string_view, 5> executableArguments = {"-O0", "--emit-project-oop-exe", project, "-o",
+                                                                 executable};
     output.clear();
     error.clear();
     const bool emitted = runDriver(executableArguments, output, error) == ExitCode::Success;
@@ -227,7 +222,7 @@ public class Program
     {
         const std::string command = "\"" + executable + "\"";
         tests.expect(std::system(command.c_str()) == 0,
-            "Interlocked preserves int, long, pointer, return-value, null, and CAS contracts");
+                     "Interlocked preserves int, long, pointer, return-value, null, and CAS contracts");
     }
 
     const auto invalidRoot = root / "invalid";
@@ -251,27 +246,24 @@ public class Program
 }
 )NS");
     const std::string invalidProject = (invalidRoot / "Interlocked.nsproj").string();
-    const std::array<std::string_view, 3> invalidArguments = {
-        "--dump-project-oop-hir", invalidProject, "-O0"};
+    const std::array<std::string_view, 3> invalidArguments = {"--dump-project-oop-hir", invalidProject, "-O0"};
     output.clear();
     error.clear();
     tests.expect(runDriver(invalidArguments, output, error) != ExitCode::Success,
-        "Interlocked rejects invalid ref usage and memory orders");
+                 "Interlocked rejects invalid ref usage and memory orders");
     tests.expect(error.find("atomic Load order must be Relaxed, Acquire, or SequentiallyConsistent") !=
-            std::string::npos,
-        "Interlocked.Load rejects Release");
+                     std::string::npos,
+                 "Interlocked.Load rejects Release");
     tests.expect(error.find("atomic Store order must be Relaxed, Release, or SequentiallyConsistent") !=
-            std::string::npos,
-        "Interlocked.Store rejects Acquire");
-    tests.expect(error.find("atomic memory order must be a compile-time MemoryOrder constant") !=
-            std::string::npos,
-        "Interlocked.Exchange rejects a runtime order");
-    tests.expect(error.find(
-            "atomic compare-exchange failure order cannot be stronger than success order") !=
-            std::string::npos,
-        "Interlocked.CompareExchange validates independent orders");
+                     std::string::npos,
+                 "Interlocked.Store rejects Acquire");
+    tests.expect(error.find("atomic memory order must be a compile-time MemoryOrder constant") != std::string::npos,
+                 "Interlocked.Exchange rejects a runtime order");
+    tests.expect(error.find("atomic compare-exchange failure order cannot be stronger than success order") !=
+                     std::string::npos,
+                 "Interlocked.CompareExchange validates independent orders");
     tests.expect(error.find("no viable overload of 'Increment' accepts the argument types") != std::string::npos,
-        "Interlocked rejects a location not explicitly passed by ref");
+                 "Interlocked rejects a location not explicitly passed by ref");
 
     return tests.resultKeeping(root);
 }

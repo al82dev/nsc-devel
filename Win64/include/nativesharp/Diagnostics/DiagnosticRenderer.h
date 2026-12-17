@@ -20,4 +20,4 @@ public:
 private:
     const source::SourceManager& sourceManager_;
 };
-}
+} // namespace nativesharp::diagnostics

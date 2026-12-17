@@ -38,4 +38,4 @@ struct ObjectFieldLayout final
     std::optional<std::uint64_t> volatileUnitBitOffset{};
     std::optional<std::uint64_t> volatileUnitBytes{};
 };
-}
+} // namespace nativesharp::frontend

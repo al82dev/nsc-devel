@@ -12,4 +12,4 @@ enum class ConstantKind
     Null,
     String
 };
-}
+} // namespace nativesharp::sema

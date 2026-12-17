@@ -11,10 +11,16 @@ std::string joinPrefix(std::span<const std::string> segments, std::size_t count,
     std::string result;
     for (std::size_t index = 0; index < count && index < segments.size(); ++index)
     {
-        if (!result.empty()) result.push_back('.');
+        if (!result.empty())
+        {
+            result.push_back('.');
+        }
         result += segments[index];
     }
-    if (!result.empty()) result.push_back('.');
+    if (!result.empty())
+    {
+        result.push_back('.');
+    }
     result.append(tail);
     return result;
 }
@@ -28,16 +34,14 @@ std::string_view firstSegment(std::string_view name)
 // LOS ESCALONES DE UN NOMBRE CON PUNTOS. Un nombre calificado no vuelve a pasar por alias ni tiene
 // forma «simple»: lo unico que se le antepone son prefijos de namespace, de dentro afuera, hasta
 // el vacio -- que es el propio nombre tal cual, o sea el global.
-void appendQualifiedRungs(
-    const QualifiedNameSite& site, std::string_view name, std::vector<QualifiedNameRung>& rungs)
+void appendQualifiedRungs(const QualifiedNameSite& site, std::string_view name, std::vector<QualifiedNameRung>& rungs)
 {
     // De DENTRO afuera, y el ultimo paso es prefijo vacio: `N1.C` escrito en `A.B` se prueba como
     // `A.B.N1.C`, `A.N1.C` y `N1.C`.
     for (std::size_t prefixCount = site.namespaceSegments.size() + 1; prefixCount > 0; --prefixCount)
     {
-        rungs.push_back(QualifiedNameRung{
-            QualifiedNameTier::LexicalNamespace,
-            {joinPrefix(site.namespaceSegments, prefixCount - 1, name)}});
+        rungs.push_back(QualifiedNameRung{QualifiedNameTier::LexicalNamespace,
+                                          {joinPrefix(site.namespaceSegments, prefixCount - 1, name)}});
     }
 
     if (!site.importedNamespaces.empty())
@@ -46,7 +50,10 @@ void appendQualifiedRungs(
         for (const std::string& importedNamespace : site.importedNamespaces)
         {
             std::string candidate = importedNamespace;
-            if (!candidate.empty()) candidate.push_back('.');
+            if (!candidate.empty())
+            {
+                candidate.push_back('.');
+            }
             candidate.append(name);
             imported.spellings.push_back(std::move(candidate));
         }
@@ -55,18 +62,19 @@ void appendQualifiedRungs(
 
     for (std::size_t prefixCount = site.namespaceSegments.size() + 1; prefixCount > 0; --prefixCount)
     {
-        rungs.push_back(QualifiedNameRung{
-            QualifiedNameTier::ReferencedModule,
-            {joinPrefix(site.namespaceSegments, prefixCount - 1, name)}});
+        rungs.push_back(QualifiedNameRung{QualifiedNameTier::ReferencedModule,
+                                          {joinPrefix(site.namespaceSegments, prefixCount - 1, name)}});
     }
 }
-}
+} // namespace
 
-std::vector<QualifiedNameRung> qualifiedNameLadder(
-    const QualifiedNameSite& site, std::string_view writtenName)
+std::vector<QualifiedNameRung> qualifiedNameLadder(const QualifiedNameSite& site, std::string_view writtenName)
 {
     std::vector<QualifiedNameRung> rungs;
-    if (writtenName.empty()) return rungs;
+    if (writtenName.empty())
+    {
+        return rungs;
+    }
 
     // EL PRIMER ESCALON SON LOS CONTENEDORES, y va antes de los alias a proposito: dentro de
     // `Outer`, `Item` significa `Outer.Item`. Es el mismo sombreado que un namespace interior hace
@@ -110,9 +118,8 @@ std::vector<QualifiedNameRung> qualifiedNameLadder(
     // nombre simple que sombree al global, y no puede traer uno que sombree al namespace propio.
     for (std::size_t depth = site.namespaceSegments.size(); depth > 0; --depth)
     {
-        rungs.push_back(QualifiedNameRung{
-            QualifiedNameTier::LexicalNamespace,
-            {joinPrefix(site.namespaceSegments, depth, writtenName)}});
+        rungs.push_back(QualifiedNameRung{QualifiedNameTier::LexicalNamespace,
+                                          {joinPrefix(site.namespaceSegments, depth, writtenName)}});
     }
 
     if (!site.importedNamespaces.empty())
@@ -121,7 +128,10 @@ std::vector<QualifiedNameRung> qualifiedNameLadder(
         for (const std::string& importedNamespace : site.importedNamespaces)
         {
             std::string candidate = importedNamespace;
-            if (!candidate.empty()) candidate.push_back('.');
+            if (!candidate.empty())
+            {
+                candidate.push_back('.');
+            }
             candidate.append(writtenName);
             imported.spellings.push_back(std::move(candidate));
         }
@@ -132,13 +142,11 @@ std::vector<QualifiedNameRung> qualifiedNameLadder(
 
     for (std::size_t depth = site.namespaceSegments.size(); depth > 0; --depth)
     {
-        rungs.push_back(QualifiedNameRung{
-            QualifiedNameTier::ReferencedModule,
-            {joinPrefix(site.namespaceSegments, depth, writtenName)}});
+        rungs.push_back(QualifiedNameRung{QualifiedNameTier::ReferencedModule,
+                                          {joinPrefix(site.namespaceSegments, depth, writtenName)}});
     }
-    rungs.push_back(
-        QualifiedNameRung{QualifiedNameTier::ReferencedModule, {std::string(writtenName)}});
+    rungs.push_back(QualifiedNameRung{QualifiedNameTier::ReferencedModule, {std::string(writtenName)}});
 
     return rungs;
 }
-}
+} // namespace nativesharp::frontend

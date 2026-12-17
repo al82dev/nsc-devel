@@ -12,4 +12,4 @@ struct NumericConversionDecision final
     bool lossless = false;
     bool requiresOverflowPolicy = false;
 };
-}
+} // namespace nativesharp::language

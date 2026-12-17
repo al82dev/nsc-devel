@@ -15,4 +15,4 @@ struct SwitchStatementFrameState final
     std::size_t nextBindingSection = 0U;
     std::size_t nextSectionChild = 0U;
 };
-}
+} // namespace nativesharp::frontend::internal

@@ -2,5 +2,9 @@
 
 namespace nativesharp::language
 {
-enum class AsyncGeneratorSuspensionKind { Await, Yield };
-}
+enum class AsyncGeneratorSuspensionKind
+{
+    Await,
+    Yield
+};
+} // namespace nativesharp::language

@@ -12,4 +12,4 @@ struct MirCacheRecord final
     std::string interfaceFingerprint;
     std::string implementationFingerprint;
 };
-}
+} // namespace nativesharp::frontend::internal

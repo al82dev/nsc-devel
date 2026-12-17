@@ -24,20 +24,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& project,
-    const std::filesystem::path& executable,
-    std::string_view optimization,
-    int expected,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& project, const std::filesystem::path& executable,
+                   std::string_view optimization, int expected, std::string& diagnostic)
 {
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, optimization, "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, optimization, "-o",
+                                                       executableText};
     if (driver.run(arguments, out, err) != ExitCode::Success)
     {
         diagnostic = err.str() + out.str();
@@ -46,8 +42,7 @@ bool compileAndRun(
     const int result = std::system(("\"" + executableText + "\"").c_str());
     if (result != expected)
     {
-        diagnostic = "process result " + std::to_string(result) + ", expected " +
-            std::to_string(expected);
+        diagnostic = "process result " + std::to_string(result) + ", expected " + std::to_string(expected);
         return false;
     }
     return true;
@@ -67,7 +62,7 @@ std::string dumpIr(const std::filesystem::path& project, std::string& diagnostic
     }
     return out.str();
 }
-}
+} // namespace
 
 // EN: Rules checked here (NativeSharp 3.0). A method that declares `throws` does not convert to an `extern C delegate`,
 //     whose signature declares no error (checked throw C-13 plus the delegate error type match). A callback without
@@ -84,14 +79,12 @@ std::string dumpIr(const std::filesystem::path& project, std::string& diagnostic
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "item341_exception_safe_com_thunk";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "item341_exception_safe_com_thunk";
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
-    const std::string project =
-        "<Project><PropertyGroup><Name>ComThunk</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>";
+    const std::string project = "<Project><PropertyGroup><Name>ComThunk</Name></PropertyGroup>"
+                                "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>";
 
     writeFile(root / "rejected" / "ComThunk.nsproj", project);
     writeFile(root / "rejected" / "Main.ns", R"NS(
@@ -118,9 +111,9 @@ public class Program
     std::string diagnostic;
     const std::string rejectedIr = dumpIr(root / "rejected" / "ComThunk.nsproj", diagnostic);
     tests.expect(rejectedIr.empty() &&
-            diagnostic.find("no method in the method group exactly matches delegate signature") !=
-                std::string::npos,
-        "a method that declares throws does not convert to an extern C delegate (" + diagnostic + ")");
+                     diagnostic.find("no method in the method group exactly matches delegate signature") !=
+                         std::string::npos,
+                 "a method that declares throws does not convert to an extern C delegate (" + diagnostic + ")");
 
     writeFile(root / "panic" / "ComThunk.nsproj", project);
     writeFile(root / "panic" / "Main.ns", R"NS(
@@ -150,18 +143,18 @@ public class Program
     const std::string ir = dumpIr(root / "panic" / "ComThunk.nsproj", diagnostic);
     tests.expect(!ir.empty(), "COM thunk fixture lowers to LLVM (" + diagnostic + ")");
     tests.expect(ir.find("boundary.catchswitch") != std::string::npos &&
-            ir.find("boundary.exception.catchpad") != std::string::npos &&
-            ir.find("boundary.panic.catchpad") != std::string::npos,
-        "COM thunk contains the foreign-boundary catchswitch and both NativeSharp catchpads");
+                     ir.find("boundary.exception.catchpad") != std::string::npos &&
+                     ir.find("boundary.panic.catchpad") != std::string::npos,
+                 "COM thunk contains the foreign-boundary catchswitch and both NativeSharp catchpads");
     tests.expect(ir.find("call void @__nativesharp_trap(i32 13)") != std::string::npos,
-        "COM thunk keeps the CallbackExceptionEscape trap as the boundary guard");
+                 "COM thunk keeps the CallbackExceptionEscape trap as the boundary guard");
     diagnostic.clear();
-    const bool o0Passed = compileAndRun(
-        root / "panic" / "ComThunk.nsproj", root / "ComThunkO0.exe", "-O0", 142, diagnostic);
+    const bool o0Passed =
+        compileAndRun(root / "panic" / "ComThunk.nsproj", root / "ComThunkO0.exe", "-O0", 142, diagnostic);
     tests.expect(o0Passed, "a panic inside the COM callback exits with the abort profile at O0 (" + diagnostic + ")");
     diagnostic.clear();
-    const bool o2Passed = compileAndRun(
-        root / "panic" / "ComThunk.nsproj", root / "ComThunkO2.exe", "-O2", 142, diagnostic);
+    const bool o2Passed =
+        compileAndRun(root / "panic" / "ComThunk.nsproj", root / "ComThunkO2.exe", "-O2", 142, diagnostic);
     tests.expect(o2Passed, "a panic inside the COM callback exits with the abort profile at O2 (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, filesystemError);

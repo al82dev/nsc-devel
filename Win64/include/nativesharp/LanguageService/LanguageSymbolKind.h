@@ -18,4 +18,4 @@ enum class LanguageSymbolKind
     Variable,
     Parameter
 };
-}
+} // namespace nativesharp::language_service

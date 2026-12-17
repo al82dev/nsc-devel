@@ -5,10 +5,7 @@
 namespace nativesharp::lexer
 {
 Token::Token(TokenKind kind, SourceRange range, std::string_view lexeme, TokenValue value)
-    : kind_(kind),
-      range_(range),
-      lexeme_(lexeme),
-      value_(std::move(value))
+    : kind_(kind), range_(range), lexeme_(lexeme), value_(std::move(value))
 {
 }
 
@@ -31,4 +28,4 @@ const TokenValue& Token::value() const noexcept
 {
     return value_;
 }
-}
+} // namespace nativesharp::lexer

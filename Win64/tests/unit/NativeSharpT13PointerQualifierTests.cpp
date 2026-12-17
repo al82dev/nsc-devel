@@ -25,17 +25,14 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+std::filesystem::path writeProject(const std::filesystem::path& directory, std::string_view name,
+                                   std::string_view source)
 {
     const std::filesystem::path project = directory / (std::string(name) + ".nsproj");
-    writeFile(project,
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><OutputType>Exe</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-        "</ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>" + std::string(name) +
+                           "</Name><OutputType>Exe</OutputType>"
+                           "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                           "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return project;
 }
@@ -44,21 +41,19 @@ std::string diagnosticsFor(const nativesharp::frontend::ProjectCompilation& comp
 {
     std::string text;
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
+    {
         text += diagnostic.message() + " | ";
+    }
     return text;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& project,
-    int expected,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& project, int expected, std::string& diagnostic)
 {
-    const std::filesystem::path executable = project.parent_path() /
-        (project.stem().string() + ".exe");
+    const std::filesystem::path executable = project.parent_path() / (project.stem().string() + ".exe");
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, "-O0", "-o",
+                                                       executableText};
     Driver driver;
     std::ostringstream output;
     std::ostringstream error;
@@ -70,16 +65,15 @@ bool compileAndRun(
         return false;
     }
     const int observed = std::system(("\"" + executableText + "\"").c_str());
-    if (observed == expected) return true;
-    diagnostic += "process exit code " + std::to_string(observed) +
-        ", expected " + std::to_string(expected);
+    if (observed == expected)
+    {
+        return true;
+    }
+    diagnostic += "process exit code " + std::to_string(observed) + ", expected " + std::to_string(expected);
     return false;
 }
 
-bool rejectsWith(
-    const std::filesystem::path& project,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejectsWith(const std::filesystem::path& project, std::string_view expected, std::string& diagnostic)
 {
     nativesharp::frontend::ProjectCompilation compilation;
     std::string error;
@@ -87,14 +81,13 @@ bool rejectsWith(
     diagnostic = error + diagnosticsFor(compilation);
     return !built && diagnostic.find(expected) != std::string::npos;
 }
-}
+} // namespace
 
 int main()
 {
     nativesharp::tests::TestContext tests;
     const std::string runtime =
-        (std::filesystem::path(NSC_BINARY_DIR) /
-            "generated/NativeSharp.Runtime.Win32.lib").string();
+        (std::filesystem::path(NSC_BINARY_DIR) / "generated/NativeSharp.Runtime.Win32.lib").string();
     _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", runtime.c_str());
 
     using nativesharp::language::PointerContract;
@@ -102,16 +95,14 @@ int main()
     const PointerContract nonNull{false, true, true, 1, 0};
     const PointerContract aligned{false, true, true, 16, 0};
     const PointerContract untracked{false, true, false, 16, 0};
-    tests.expect(
-        nativesharp::language::pointerContractImplicitlyAssignable(nonNull, nullable) &&
-        !nativesharp::language::pointerContractImplicitlyAssignable(nullable, nonNull) &&
-        nativesharp::language::pointerCastRequiresUnsafe(nullable, nonNull) &&
-        nativesharp::language::pointerCastRequiresUnsafe(nonNull, aligned) &&
-        nativesharp::language::pointerCastRequiresUnsafe(untracked, aligned),
-        "pointer contract lattice preserves and audits stronger guarantees");
+    tests.expect(nativesharp::language::pointerContractImplicitlyAssignable(nonNull, nullable) &&
+                     !nativesharp::language::pointerContractImplicitlyAssignable(nullable, nonNull) &&
+                     nativesharp::language::pointerCastRequiresUnsafe(nullable, nonNull) &&
+                     nativesharp::language::pointerCastRequiresUnsafe(nonNull, aligned) &&
+                     nativesharp::language::pointerCastRequiresUnsafe(untracked, aligned),
+                 "pointer contract lattice preserves and audits stronger guarantees");
 
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3-t13-f03-directed";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3-t13-f03-directed";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
 
@@ -132,10 +123,10 @@ namespace PointerPositive
 )NS");
     std::string positiveDiagnostic;
     tests.expect(compileAndRun(positive, 42, positiveDiagnostic),
-        "nonnull pointers execute at O0 through NSLink (" + positiveDiagnostic + ")");
+                 "nonnull pointers execute at O0 through NSLink (" + positiveDiagnostic + ")");
 
-    const std::filesystem::path nullStrengthening = writeProject(
-        root / "null-strengthening", "NullStrengthening", R"NS(
+    const std::filesystem::path nullStrengthening =
+        writeProject(root / "null-strengthening", "NullStrengthening", R"NS(
 namespace NullStrengthening
 {
     public class Program
@@ -146,10 +137,10 @@ namespace NullStrengthening
 )NS");
     std::string nullDiagnostic;
     tests.expect(rejectsWith(nullStrengthening, "pointer initializer does not satisfy", nullDiagnostic),
-        "null cannot implicitly initialize a nonnull pointer (" + nullDiagnostic + ")");
+                 "null cannot implicitly initialize a nonnull pointer (" + nullDiagnostic + ")");
 
-    const std::filesystem::path alignmentStrengthening = writeProject(
-        root / "alignment-strengthening", "AlignmentStrengthening", R"NS(
+    const std::filesystem::path alignmentStrengthening =
+        writeProject(root / "alignment-strengthening", "AlignmentStrengthening", R"NS(
 namespace AlignmentStrengthening
 {
     public class Program
@@ -165,12 +156,10 @@ namespace AlignmentStrengthening
 }
 )NS");
     std::string alignmentDiagnostic;
-    tests.expect(rejectsWith(
-            alignmentStrengthening, "pointer initializer does not satisfy", alignmentDiagnostic),
-        "alignment knowledge cannot be invented implicitly (" + alignmentDiagnostic + ")");
+    tests.expect(rejectsWith(alignmentStrengthening, "pointer initializer does not satisfy", alignmentDiagnostic),
+                 "alignment knowledge cannot be invented implicitly (" + alignmentDiagnostic + ")");
 
-    const std::filesystem::path explicitCast = writeProject(
-        root / "explicit-cast", "ExplicitCast", R"NS(
+    const std::filesystem::path explicitCast = writeProject(root / "explicit-cast", "ExplicitCast", R"NS(
 namespace ExplicitCast
 {
     public class Program
@@ -186,11 +175,11 @@ namespace ExplicitCast
 )NS");
     std::string castDiagnostic;
     tests.expect(compileAndRun(explicitCast, 0, castDiagnostic),
-        "an explicit cast states the programmer's pointer-contract intent without a second "
-        "permission wrapper (" + castDiagnostic + ")");
+                 "an explicit cast states the programmer's pointer-contract intent without a second "
+                 "permission wrapper (" +
+                     castDiagnostic + ")");
 
-    const std::filesystem::path auditedCast = writeProject(
-        root / "audited-cast", "AuditedPointerCast", R"NS(
+    const std::filesystem::path auditedCast = writeProject(root / "audited-cast", "AuditedPointerCast", R"NS(
 namespace AuditedPointerCast
 {
     public class Program
@@ -208,11 +197,9 @@ namespace AuditedPointerCast
 )NS");
     std::string auditedDiagnostic;
     tests.expect(compileAndRun(auditedCast, 42, auditedDiagnostic),
-        "explicit qualifier strengthening executes at O0 through NSLink (" +
-            auditedDiagnostic + ")");
+                 "explicit qualifier strengthening executes at O0 through NSLink (" + auditedDiagnostic + ")");
 
-    const std::filesystem::path provenance = writeProject(
-        root / "provenance", "PointerProvenance", R"NS(
+    const std::filesystem::path provenance = writeProject(root / "provenance", "PointerProvenance", R"NS(
 namespace PointerProvenance
 {
     public class Program
@@ -229,14 +216,11 @@ namespace PointerProvenance
 }
 )NS");
     std::string provenanceDiagnostic;
-    const bool provenanceRejected = rejectsWith(
-        provenance, "no viable overload", provenanceDiagnostic);
-    tests.expect(provenanceRejected,
-        "provenance erased at an FFI-shaped boundary cannot satisfy tracked parameters (" +
-            provenanceDiagnostic + ")");
+    const bool provenanceRejected = rejectsWith(provenance, "no viable overload", provenanceDiagnostic);
+    tests.expect(provenanceRejected, "provenance erased at an FFI-shaped boundary cannot satisfy tracked parameters (" +
+                                         provenanceDiagnostic + ")");
 
-    const std::filesystem::path addressSpace = writeProject(
-        root / "address-space", "PointerAddressSpace", R"NS(
+    const std::filesystem::path addressSpace = writeProject(root / "address-space", "PointerAddressSpace", R"NS(
 namespace PointerAddressSpace
 {
     public class Program
@@ -253,10 +237,10 @@ namespace PointerAddressSpace
 )NS");
     std::string addressDiagnostic;
     tests.expect(rejectsWith(addressSpace, "pointer initializer does not satisfy", addressDiagnostic),
-        "reserved address spaces never convert implicitly (" + addressDiagnostic + ")");
+                 "reserved address spaces never convert implicitly (" + addressDiagnostic + ")");
 
-    const std::filesystem::path invalidAlignment = writeProject(
-        root / "invalid-alignment", "InvalidPointerAlignment", R"NS(
+    const std::filesystem::path invalidAlignment =
+        writeProject(root / "invalid-alignment", "InvalidPointerAlignment", R"NS(
 namespace InvalidPointerAlignment
 {
     public class Program
@@ -266,13 +250,11 @@ namespace InvalidPointerAlignment
 }
 )NS");
     std::string invalidAlignmentDiagnostic;
-    tests.expect(rejectsWith(
-            invalidAlignment, "alignment knowledge must be a power of two", invalidAlignmentDiagnostic),
-        "invalid pointer alignment is diagnosed at the source contract (" +
-            invalidAlignmentDiagnostic + ")");
+    tests.expect(
+        rejectsWith(invalidAlignment, "alignment knowledge must be a power of two", invalidAlignmentDiagnostic),
+        "invalid pointer alignment is diagnosed at the source contract (" + invalidAlignmentDiagnostic + ")");
 
-    const std::filesystem::path arithmetic = writeProject(
-        root / "arithmetic", "PointerArithmeticContract", R"NS(
+    const std::filesystem::path arithmetic = writeProject(root / "arithmetic", "PointerArithmeticContract", R"NS(
 namespace PointerArithmeticContract
 {
     public class Program
@@ -290,8 +272,7 @@ namespace PointerArithmeticContract
 )NS");
     std::string arithmeticDiagnostic;
     tests.expect(rejectsWith(arithmetic, "pointer initializer does not satisfy", arithmeticDiagnostic),
-        "pointer arithmetic conservatively weakens alignment knowledge (" +
-            arithmeticDiagnostic + ")");
+                 "pointer arithmetic conservatively weakens alignment knowledge (" + arithmeticDiagnostic + ")");
 
     return tests.result();
 }

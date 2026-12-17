@@ -11,4 +11,4 @@ enum class GenericTemplateKind
     // Preserve the serialized numeric values of the four preceding kinds.
     Interface
 };
-}
+} // namespace nativesharp::frontend

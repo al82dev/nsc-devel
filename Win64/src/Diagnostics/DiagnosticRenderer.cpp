@@ -28,29 +28,39 @@ void DiagnosticRenderer::render(const Diagnostic& diagnostic, std::ostream& outp
             std::ifstream file(external->file, std::ios::binary);
             std::string text;
             for (std::uint32_t current = 1; std::getline(file, text); ++current)
+            {
                 if (current == external->line)
                 {
-                    if (!text.empty() && text.back() == '\r') text.pop_back();
+                    if (!text.empty() && text.back() == '\r')
+                    {
+                        text.pop_back();
+                    }
                     output << "    " << text << "\n    ";
                     for (std::size_t index = 0; index + 1 < external->column && index < text.size(); ++index)
+                    {
                         output << (text[index] == '\t' ? '\t' : ' ');
+                    }
                     output << "^\n";
                     break;
                 }
+            }
         }
-        for (const std::string& note : diagnostic.notes()) output << "note: " << note << '\n';
+        for (const std::string& note : diagnostic.notes())
+        {
+            output << "note: " << note << '\n';
+        }
         return;
     }
     const source::SourcePosition position = sourceManager_.getPosition(diagnostic.location());
     const std::string_view path = sourceManager_.getPath(diagnostic.location());
 
-    output
-        << (path.empty() ? "<source>" : path)
-        << ':' << position.line
-        << ':' << position.column
-        << ": " << diagnosticSeverityName(diagnostic.severity());
+    output << (path.empty() ? "<source>" : path) << ':' << position.line << ':' << position.column << ": "
+           << diagnosticSeverityName(diagnostic.severity());
     const std::string_view code = diagnosticIdName(diagnostic.id());
-    if (isNativeSharpDiagnostic(diagnostic.id())) output << '[' << code << ']';
+    if (isNativeSharpDiagnostic(diagnostic.id()))
+    {
+        output << '[' << code << ']';
+    }
     output << ": " << diagnostic.message() << '\n';
 
     const std::string_view line = sourceManager_.getLineText(diagnostic.location());
@@ -89,11 +99,13 @@ void DiagnosticRenderer::render(const Diagnostic& diagnostic, std::ostream& outp
     {
         const source::SourcePosition labelPosition = sourceManager_.getPosition(label.range.begin());
         const std::string_view labelPath = sourceManager_.getPath(label.range.begin());
-        output << (labelPath.empty() ? "<source>" : labelPath)
-               << ':' << labelPosition.line << ':' << labelPosition.column
-               << ": note: " << label.message << '\n';
+        output << (labelPath.empty() ? "<source>" : labelPath) << ':' << labelPosition.line << ':'
+               << labelPosition.column << ": note: " << label.message << '\n';
     }
-    for (const std::string& note : diagnostic.notes()) output << "note: " << note << '\n';
+    for (const std::string& note : diagnostic.notes())
+    {
+        output << "note: " << note << '\n';
+    }
 }
 
 void DiagnosticRenderer::renderAll(const DiagnosticEngine& engine, std::ostream& output) const
@@ -105,9 +117,8 @@ void DiagnosticRenderer::renderAll(const DiagnosticEngine& engine, std::ostream&
 
     if (engine.suppressedDiagnosticCount() != 0)
     {
-        output << "nsc: error: diagnostic limit reached after " << engine.errorCount()
-               << " errors; " << engine.suppressedDiagnosticCount()
-               << " additional diagnostics suppressed\n";
+        output << "nsc: error: diagnostic limit reached after " << engine.errorCount() << " errors; "
+               << engine.suppressedDiagnosticCount() << " additional diagnostics suppressed\n";
     }
 }
-}
+} // namespace nativesharp::diagnostics

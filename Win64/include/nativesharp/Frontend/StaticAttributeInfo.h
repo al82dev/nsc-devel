@@ -29,4 +29,4 @@ struct StaticAttributeInfo final
     std::optional<std::size_t> typeOrdinal;
     std::optional<std::size_t> memberOrdinal;
 };
-}
+} // namespace nativesharp::frontend

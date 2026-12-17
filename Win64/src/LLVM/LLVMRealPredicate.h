@@ -21,4 +21,4 @@ enum LLVMRealPredicate
     LLVMRealUNE = 14,
     LLVMRealPredicateTrue = 15
 };
-}
+} // namespace nativesharp::llvm_api

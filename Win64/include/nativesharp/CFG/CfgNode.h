@@ -35,4 +35,4 @@ private:
     std::vector<CfgEdge*> outgoingEdges_;
     bool reachable_ = false;
 };
-}
+} // namespace nativesharp::cfg

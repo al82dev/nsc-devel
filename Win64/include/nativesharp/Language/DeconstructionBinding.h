@@ -11,4 +11,4 @@ struct DeconstructionBinding final
     std::string name;
     DeconstructionBindingMode mode = DeconstructionBindingMode::Value;
 };
-}
+} // namespace nativesharp::language

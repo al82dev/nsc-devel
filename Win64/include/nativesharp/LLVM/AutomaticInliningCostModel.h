@@ -9,4 +9,4 @@ enum class AutomaticInliningCostModel
     Balanced,
     Aggressive
 };
-}
+} // namespace nativesharp::llvm_backend

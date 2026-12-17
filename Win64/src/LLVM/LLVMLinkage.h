@@ -15,4 +15,4 @@ enum LLVMLinkage
     LLVMInternalLinkage = 8,
     LLVMPrivateLinkage = 9
 };
-}
+} // namespace nativesharp::llvm_api

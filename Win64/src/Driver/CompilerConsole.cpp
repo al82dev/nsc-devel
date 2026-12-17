@@ -30,8 +30,7 @@ bool parseLanguage(std::string_view value, CompilerLanguage& language) noexcept
 constexpr std::pair<std::string_view, std::string_view> kExactTranslations[] = {
     {"project name must be a valid NativeSharp identifier",
      "el nombre del proyecto debe ser un identificador NativeSharp válido"},
-    {"template must be console, classlib, or dll",
-     "la plantilla debe ser console, classlib o dll"},
+    {"template must be console, classlib, or dll", "la plantilla debe ser console, classlib o dll"},
     {"cannot resolve output directory", "no se puede resolver el directorio de salida"},
     {"project already exists; pass --force to replace its configuration",
      "el proyecto ya existe; use --force para reemplazar su configuración"},
@@ -42,8 +41,7 @@ constexpr std::pair<std::string_view, std::string_view> kExactTranslations[] = {
      "la raíz de referencias de bibliotecas requiere un directorio absoluto"},
     {"compiler failed", "el compilador falló"},
     {"nsc run requires an executable project", "nsc run requiere un proyecto ejecutable"},
-    {"nsc run is currently supported on Windows only",
-     "nsc run actualmente sólo es compatible con Windows"},
+    {"nsc run is currently supported on Windows only", "nsc run actualmente sólo es compatible con Windows"},
     {"clean safety validation failed", "falló la validación de seguridad de clean"},
     {"package id is required", "se requiere el identificador del paquete"},
     {"only one project may be specified", "sólo se puede especificar un proyecto"},
@@ -53,8 +51,7 @@ constexpr std::pair<std::string_view, std::string_view> kExactTranslations[] = {
     {"--force cannot be combined with --locked-mode or --verify",
      "--force no puede combinarse con --locked-mode ni --verify"},
     {"duplicate compilation job count", "el número de trabajos de compilación está repetido"},
-    {"-j requires a job count from 1 through 1024",
-     "-j requiere un número de trabajos entre 1 y 1024"},
+    {"-j requires a job count from 1 through 1024", "-j requiere un número de trabajos entre 1 y 1024"},
     {"compilation job count must be between 1 and 1024",
      "el número de trabajos de compilación debe estar entre 1 y 1024"},
     {"duplicate library-reference root", "la raíz de referencias de bibliotecas está repetida"},
@@ -92,7 +89,12 @@ constexpr std::pair<std::string_view, std::string_view> kPrefixTranslations[] = 
 std::optional<std::string> exactTranslation(std::string_view english)
 {
     for (const auto& [source, translated] : kExactTranslations)
-        if (english == source) return std::string(translated);
+    {
+        if (english == source)
+        {
+            return std::string(translated);
+        }
+    }
     return std::nullopt;
 }
 
@@ -101,14 +103,16 @@ std::optional<std::string> prefixTranslation(std::string_view english)
     for (const auto& [source, translated] : kPrefixTranslations)
     {
         if (english.starts_with(source))
+        {
             return std::string(translated) + std::string(english.substr(source.size()));
+        }
     }
     return std::nullopt;
 }
-}
+} // namespace
 
-CompilerConsoleArguments parseCompilerConsoleArguments(
-    std::span<const std::string_view> arguments, CompilerLanguage fallback)
+CompilerConsoleArguments parseCompilerConsoleArguments(std::span<const std::string_view> arguments,
+                                                       CompilerLanguage fallback)
 {
     CompilerConsoleArguments result;
     result.language = fallback;
@@ -125,9 +129,8 @@ CompilerConsoleArguments parseCompilerConsoleArguments(
             languageArgument = true;
             if (index + 1U >= arguments.size())
             {
-                result.error = result.language == CompilerLanguage::Spanish
-                    ? "la opción --language requiere en o es"
-                    : "--language requires en or es";
+                result.error = result.language == CompilerLanguage::Spanish ? "la opción --language requiere en o es"
+                                                                            : "--language requires en or es";
                 return result;
             }
             value = arguments[++index];
@@ -146,8 +149,8 @@ CompilerConsoleArguments parseCompilerConsoleArguments(
         if (languageSeen)
         {
             result.error = result.language == CompilerLanguage::Spanish
-                ? "la opción --language no puede repetirse"
-                : "--language may not be specified more than once";
+                               ? "la opción --language no puede repetirse"
+                               : "--language may not be specified more than once";
             return result;
         }
         languageSeen = true;
@@ -155,8 +158,8 @@ CompilerConsoleArguments parseCompilerConsoleArguments(
         if (!parseLanguage(value, parsed))
         {
             result.error = result.language == CompilerLanguage::Spanish
-                ? "idioma no compatible '" + std::string(value) + "'; se esperaba en o es"
-                : "unsupported language '" + std::string(value) + "'; expected en or es";
+                               ? "idioma no compatible '" + std::string(value) + "'; se esperaba en o es"
+                               : "unsupported language '" + std::string(value) + "'; expected en or es";
             return result;
         }
         result.language = parsed;
@@ -169,8 +172,7 @@ CompilerLanguage activeCompilerLanguage() noexcept
     return currentLanguage;
 }
 
-CompilerLanguageScope::CompilerLanguageScope(CompilerLanguage language) noexcept
-    : previous_(currentLanguage)
+CompilerLanguageScope::CompilerLanguageScope(CompilerLanguage language) noexcept : previous_(currentLanguage)
 {
     currentLanguage = language;
 }
@@ -187,9 +189,18 @@ std::string_view compilerText(std::string_view english, std::string_view spanish
 
 std::string localizeCompilerMessage(std::string_view english)
 {
-    if (currentLanguage != CompilerLanguage::Spanish) return std::string(english);
-    if (const auto translation = exactTranslation(english)) return *translation;
-    if (const auto translation = prefixTranslation(english)) return *translation;
+    if (currentLanguage != CompilerLanguage::Spanish)
+    {
+        return std::string(english);
+    }
+    if (const auto translation = exactTranslation(english))
+    {
+        return *translation;
+    }
+    if (const auto translation = prefixTranslation(english))
+    {
+        return *translation;
+    }
     return std::string(english);
 }
 
@@ -206,4 +217,4 @@ void printCompilerBanner(std::ostream& output)
            << "Copyright (c) 2026 Alberto Huerta Luna. All rights reserved.\n"
            << "Build hash: " << kCompilerBuildId << '\n';
 }
-}
+} // namespace nativesharp::driver

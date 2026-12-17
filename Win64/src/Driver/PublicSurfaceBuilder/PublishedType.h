@@ -8,7 +8,7 @@ namespace nativesharp::driver
 {
 struct PublishedType final
 {
-    const interop::LibraryMetadataType *type = nullptr;
-    std::vector<const interop::LibraryMetadataMember *> methods;
+    const interop::LibraryMetadataType* type = nullptr;
+    std::vector<const interop::LibraryMetadataMember*> methods;
 };
 } // namespace nativesharp::driver

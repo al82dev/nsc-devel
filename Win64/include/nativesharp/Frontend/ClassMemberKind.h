@@ -10,4 +10,4 @@ enum class ClassMemberKind
     Constructor,
     Destructor
 };
-}
+} // namespace nativesharp::frontend

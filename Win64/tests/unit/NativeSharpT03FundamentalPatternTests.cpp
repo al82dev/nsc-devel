@@ -13,8 +13,8 @@
 
 namespace
 {
-using nativesharp::driver::Driver;
 using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -24,23 +24,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -51,29 +44,24 @@ ExitCode runDriver(
     return result;
 }
 
-bool rejected(
-    const std::filesystem::path& directory,
-    std::string_view source,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejected(const std::filesystem::path& directory, std::string_view source, std::string_view expected,
+              std::string& diagnostic)
 {
     writeProject(directory, "RejectedPattern", source);
     const std::string project = (directory / "RejectedPattern.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--check-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--check-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
     return result != ExitCode::Success && diagnostic.find(expected) != std::string::npos;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t03_fundamental_patterns";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t03_fundamental_patterns";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
@@ -179,43 +167,39 @@ namespace FundamentalPatterns
 )NS");
     const std::string project = (direct / "FundamentalPatterns.nsproj").string();
     const std::string executable = (direct / "FundamentalPatterns.exe").string();
-    const std::array<std::string_view, 5> emitArguments = {
-        "--emit-project-oop-exe", project, "-O0", "-o", executable};
+    const std::array<std::string_view, 5> emitArguments = {"--emit-project-oop-exe", project, "-O0", "-o", executable};
     std::string output;
     std::string error;
     const ExitCode emitResult = runDriver(emitArguments, output, error);
-    tests.expect(
-        emitResult == ExitCode::Success,
-        "nested tuple/struct/variant, range, OR, value, ref and move patterns compile at O0 (" +
-            error + output + ")");
+    tests.expect(emitResult == ExitCode::Success,
+                 "nested tuple/struct/variant, range, OR, value, ref and move patterns compile at O0 (" + error +
+                     output + ")");
     if (emitResult == ExitCode::Success)
     {
         const int executionResult = std::system(("\"" + executable + "\"").c_str());
-        tests.expect(
-            executionResult == 42,
-            "fundamental patterns preserve decision order, bindings and ref aliasing (exit " +
-                std::to_string(executionResult) + ")");
+        tests.expect(executionResult == 42,
+                     "fundamental patterns preserve decision order, bindings and ref aliasing (exit " +
+                         std::to_string(executionResult) + ")");
     }
 
     std::string diagnostic;
-    tests.expect(
-        rejected(root / "float", R"NS(
+    tests.expect(rejected(root / "float", R"NS(
 class Program { public static int Main() {
     match (1.0) { 1.0 => { return 1; }, _ => { return 0; } }
 } }
-)NS", "floating-point literals are not permitted in patterns", diagnostic),
-        "floating literals receive the causal closed-domain diagnostic (" + diagnostic + ")");
+)NS",
+                          "floating-point literals are not permitted in patterns", diagnostic),
+                 "floating literals receive the causal closed-domain diagnostic (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "overlap", R"NS(
+    tests.expect(rejected(root / "overlap", R"NS(
 class Program { public static int Main() {
     match (7) { 0..10 => { return 1; }, 5..12 => { return 2; }, _ => { return 0; } }
 } }
-)NS", "overlaps an earlier alternative", diagnostic),
-        "overlapping integer ranges are rejected deterministically (" + diagnostic + ")");
+)NS",
+                          "overlaps an earlier alternative", diagnostic),
+                 "overlapping integer ranges are rejected deterministically (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "or-bindings", R"NS(
+    tests.expect(rejected(root / "or-bindings", R"NS(
 variant Value { Some(int), None }
 class Program { public static int Main() {
     match (Value.Some(1)) {
@@ -223,19 +207,19 @@ class Program { public static int Main() {
         _ => { return 0; }
     }
 } }
-)NS", "OR-pattern alternatives must bind identical names", diagnostic),
-        "incompatible OR bindings are rejected before lowering (" + diagnostic + ")");
+)NS",
+                          "OR-pattern alternatives must bind identical names", diagnostic),
+                 "incompatible OR bindings are rejected before lowering (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(
-        rejected(root / "partial-ref", R"NS(
+    tests.expect(rejected(root / "partial-ref", R"NS(
 variant Pair { Value((int, int)), None }
 class Program { public static int Main() {
     Pair pair = Pair.Value((20, 22));
     match (pair) { Value((ref left, _)) => { return left; }, _ => { return 0; } }
 } }
-)NS", "cannot cross a tuple deconstruction or variant payload copy", diagnostic),
-        "ref and move modes never pretend that a copied payload preserves aliasing (" +
-            diagnostic + ")");
+)NS",
+                          "cannot cross a tuple deconstruction or variant payload copy", diagnostic),
+                 "ref and move modes never pretend that a copied payload preserves aliasing (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

@@ -14,4 +14,4 @@ struct InterfaceTypeInfo final
     std::vector<std::size_t> effectiveMethodMemberOrdinals;
     std::vector<std::size_t> requiredStaticMemberOrdinals;
 };
-}
+} // namespace nativesharp::frontend

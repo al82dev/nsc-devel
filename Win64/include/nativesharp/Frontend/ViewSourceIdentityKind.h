@@ -2,5 +2,10 @@
 
 namespace nativesharp::frontend
 {
-enum class ViewSourceIdentityKind { Unknown, Local, Parameter };
-}
+enum class ViewSourceIdentityKind
+{
+    Unknown,
+    Local,
+    Parameter
+};
+} // namespace nativesharp::frontend

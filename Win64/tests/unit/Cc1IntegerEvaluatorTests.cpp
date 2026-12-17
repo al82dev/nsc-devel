@@ -48,20 +48,14 @@ using nativesharp::tests::TestContext;
 class NullResolver final : public ProjectConstantMemberResolver
 {
 public:
-    std::optional<std::size_t> resolveConstantMember(
-        const AstNode*, std::optional<std::size_t>) const override
+    std::optional<std::size_t> resolveConstantMember(const AstNode*, std::optional<std::size_t>) const override
     {
         return std::nullopt;
     }
 
-    bool describeConstantMember(
-        std::size_t,
-        bool&,
-        std::int64_t&,
-        std::string&,          // enumUnderlyingTypeKey
-        const AstNode*&,
-        std::string&,
-        std::optional<std::size_t>&) const override
+    bool describeConstantMember(std::size_t, bool&, std::int64_t&,
+                                std::string&, // enumUnderlyingTypeKey
+                                const AstNode*&, std::string&, std::optional<std::size_t>&) const override
     {
         return false;
     }
@@ -78,26 +72,27 @@ public:
     std::vector<std::pair<const AstNode*, std::size_t>> bindings;
     std::vector<const AstNode*> initializers;
 
-    std::optional<std::size_t> resolveConstantMember(
-        const AstNode* syntax, std::optional<std::size_t>) const override
+    std::optional<std::size_t> resolveConstantMember(const AstNode* syntax, std::optional<std::size_t>) const override
     {
         for (const auto& binding : bindings)
         {
-            if (binding.first == syntax) return binding.second;
+            if (binding.first == syntax)
+            {
+                return binding.second;
+            }
         }
         return std::nullopt;
     }
 
-    bool describeConstantMember(
-        std::size_t ordinal,
-        bool& isEnum,
-        std::int64_t& enumValue,
-        std::string& enumUnderlyingTypeKey,
-        const AstNode*& initializer,
-        std::string& declaredTypeKey,
-        std::optional<std::size_t>& declaringTypeOrdinal) const override
+    bool describeConstantMember(std::size_t ordinal, bool& isEnum, std::int64_t& enumValue,
+                                std::string& enumUnderlyingTypeKey, const AstNode*& initializer,
+                                std::string& declaredTypeKey,
+                                std::optional<std::size_t>& declaringTypeOrdinal) const override
     {
-        if (ordinal >= initializers.size()) return false;
+        if (ordinal >= initializers.size())
+        {
+            return false;
+        }
         isEnum = false;
         enumValue = 0;
         enumUnderlyingTypeKey.clear();
@@ -144,7 +139,7 @@ AstNode* identifier(AstArena& arena, std::string name)
     node->setText(std::move(name));
     return node;
 }
-}
+} // namespace
 
 int main()
 {
@@ -166,18 +161,15 @@ int main()
     tests.expect(ProjectIntegerEvaluator::integerWidth("builtin:long") == 64, "long is 64 bits");
     tests.expect(ProjectIntegerEvaluator::integerWidth("builtin:ulong") == 64, "ulong is 64 bits");
     tests.expect(ProjectIntegerEvaluator::integerWidth("builtin:double") == 0, "double is not integral");
-    tests.expect(
-        ProjectIntegerEvaluator::isSignedInteger("builtin:int") &&
-            !ProjectIntegerEvaluator::isSignedInteger("builtin:uint") &&
-            !ProjectIntegerEvaluator::isSignedInteger("builtin:char"),
-        "signedness table matches the language");
+    tests.expect(ProjectIntegerEvaluator::isSignedInteger("builtin:int") &&
+                     !ProjectIntegerEvaluator::isSignedInteger("builtin:uint") &&
+                     !ProjectIntegerEvaluator::isSignedInteger("builtin:char"),
+                 "signedness table matches the language");
     {
-        const auto maximumUnsigned =
-            evaluator.evaluate(literal(arena, std::numeric_limits<std::uint64_t>::max()));
-        tests.expect(
-            maximumUnsigned.has_value() && maximumUnsigned->typeKey == "builtin:ulong" &&
-                maximumUnsigned->bits == std::numeric_limits<std::uint64_t>::max(),
-            "an unsuffixed positive literal above long.MaxValue is typed as ulong");
+        const auto maximumUnsigned = evaluator.evaluate(literal(arena, std::numeric_limits<std::uint64_t>::max()));
+        tests.expect(maximumUnsigned.has_value() && maximumUnsigned->typeKey == "builtin:ulong" &&
+                         maximumUnsigned->bits == std::numeric_limits<std::uint64_t>::max(),
+                     "an unsuffixed positive literal above long.MaxValue is typed as ulong");
     }
 
     // Dependency length is not expression depth. The old depth=32 guard rejected this valid
@@ -196,9 +188,8 @@ int main()
         AstNode* root = identifier(arena, "C0");
         chain.bindings.emplace_back(root, 0);
         const auto folded = ProjectIntegerEvaluator(&chain).evaluate(root);
-        tests.expect(
-            folded.has_value() && folded->typeKey == "builtin:int" && folded->bits == 42,
-            "an acyclic chain longer than 32 constants folds without an arbitrary dependency cutoff");
+        tests.expect(folded.has_value() && folded->typeKey == "builtin:int" && folded->bits == 42,
+                     "an acyclic chain longer than 32 constants folds without an arbitrary dependency cutoff");
     }
     {
         ChainResolver cycle;
@@ -211,37 +202,26 @@ int main()
         cycle.initializers[1] = toFirst;
         AstNode* root = identifier(arena, "A");
         cycle.bindings.emplace_back(root, 0);
-        tests.expect(
-            !ProjectIntegerEvaluator(&cycle).evaluate(root).has_value(),
-            "a transitive constant cycle is rejected by member identity");
+        tests.expect(!ProjectIntegerEvaluator(&cycle).evaluate(root).has_value(),
+                     "a transitive constant cycle is rejected by member identity");
     }
 
     // -------------------------------------------------------------------------------------
     // normalize -- la operacion central. C-001.
     // -------------------------------------------------------------------------------------
-    tests.expect(
-        ProjectIntegerEvaluator::normalize(321, "builtin:char") == 65,
-        "321 normalized to char is 65 -- the exact collision that reached LLVM");
-    tests.expect(
-        ProjectIntegerEvaluator::normalize(300, "builtin:byte") == 44,
-        "300 normalized to byte is 44");
-    tests.expect(
-        ProjectIntegerEvaluator::normalize(255, "builtin:byte") == 255,
-        "255 fits in byte unchanged");
-    tests.expect(
-        static_cast<std::int64_t>(ProjectIntegerEvaluator::normalize(255, "builtin:short")) == 255,
-        "255 in short stays positive");
-    tests.expect(
-        static_cast<std::int64_t>(ProjectIntegerEvaluator::normalize(0xFFFF, "builtin:short")) == -1,
-        "0xFFFF normalized to short sign-extends to -1");
-    tests.expect(
-        ProjectIntegerEvaluator::normalize(0xFFFF, "builtin:ushort") == 65535,
-        "0xFFFF normalized to ushort stays 65535");
-    tests.expect(
-        static_cast<std::int64_t>(
-            ProjectIntegerEvaluator::normalize(0x80000000ULL, "builtin:int")) ==
-            std::numeric_limits<std::int32_t>::min(),
-        "0x80000000 normalized to int is int.MinValue");
+    tests.expect(ProjectIntegerEvaluator::normalize(321, "builtin:char") == 65,
+                 "321 normalized to char is 65 -- the exact collision that reached LLVM");
+    tests.expect(ProjectIntegerEvaluator::normalize(300, "builtin:byte") == 44, "300 normalized to byte is 44");
+    tests.expect(ProjectIntegerEvaluator::normalize(255, "builtin:byte") == 255, "255 fits in byte unchanged");
+    tests.expect(static_cast<std::int64_t>(ProjectIntegerEvaluator::normalize(255, "builtin:short")) == 255,
+                 "255 in short stays positive");
+    tests.expect(static_cast<std::int64_t>(ProjectIntegerEvaluator::normalize(0xFFFF, "builtin:short")) == -1,
+                 "0xFFFF normalized to short sign-extends to -1");
+    tests.expect(ProjectIntegerEvaluator::normalize(0xFFFF, "builtin:ushort") == 65535,
+                 "0xFFFF normalized to ushort stays 65535");
+    tests.expect(static_cast<std::int64_t>(ProjectIntegerEvaluator::normalize(0x80000000ULL, "builtin:int")) ==
+                     std::numeric_limits<std::int32_t>::min(),
+                 "0x80000000 normalized to int is int.MinValue");
 
     // -------------------------------------------------------------------------------------
     // Overflow envolvente por ancho. Sin comportamiento indefinido en ningun ancho.
@@ -250,16 +230,14 @@ int main()
         // (byte)200 + (byte)100 -> el tipo comun de dos literales `int` es `int`, asi que esto NO
         // envuelve: el punto es que el ancho del RESULTADO manda, no el de los operandos.
         const auto sum = evaluator.evaluate(binary(arena, TokenKind::Plus, literal(arena, 200), literal(arena, 100)));
-        tests.expect(
-            sum.has_value() && sum->typeKey == "builtin:int" && sum->asSigned() == 300,
-            "200 + 100 is 300 as int -- operand width does not narrow the result");
+        tests.expect(sum.has_value() && sum->typeKey == "builtin:int" && sum->asSigned() == 300,
+                     "200 + 100 is 300 as int -- operand width does not narrow the result");
     }
     {
-        const auto product = evaluator.evaluate(
-            binary(arena, TokenKind::Star, literal(arena, 65536), literal(arena, 65536)));
-        tests.expect(
-            product.has_value() && product->typeKey == "builtin:int" && product->asSigned() == 0,
-            "65536 * 65536 wraps to 0 in int instead of being undefined");
+        const auto product =
+            evaluator.evaluate(binary(arena, TokenKind::Star, literal(arena, 65536), literal(arena, 65536)));
+        tests.expect(product.has_value() && product->typeKey == "builtin:int" && product->asSigned() == 0,
+                     "65536 * 65536 wraps to 0 in int instead of being undefined");
     }
 
     // -------------------------------------------------------------------------------------
@@ -267,32 +245,21 @@ int main()
     // -------------------------------------------------------------------------------------
     {
         // 0x8000000000000000ul / 2ul. Con signo daria un valor negativo; sin signo es 2^62.
-        const auto quotient = evaluator.evaluate(binary(
-            arena,
-            TokenKind::Slash,
-            literal(arena, 0x8000000000000000ULL, "ul"),
-            literal(arena, 2, "ul")));
-        tests.expect(
-            quotient.has_value() && quotient->typeKey == "builtin:ulong" &&
-                quotient->bits == 0x4000000000000000ULL,
-            "unsigned division with bit 63 set is unsigned");
+        const auto quotient = evaluator.evaluate(
+            binary(arena, TokenKind::Slash, literal(arena, 0x8000000000000000ULL, "ul"), literal(arena, 2, "ul")));
+        tests.expect(quotient.has_value() && quotient->typeKey == "builtin:ulong" &&
+                         quotient->bits == 0x4000000000000000ULL,
+                     "unsigned division with bit 63 set is unsigned");
     }
     {
-        const auto remainder = evaluator.evaluate(binary(
-            arena,
-            TokenKind::Percent,
-            literal(arena, 0x8000000000000001ULL, "ul"),
-            literal(arena, 2, "ul")));
-        tests.expect(
-            remainder.has_value() && remainder->bits == 1,
-            "unsigned modulo with bit 63 set is unsigned");
+        const auto remainder = evaluator.evaluate(
+            binary(arena, TokenKind::Percent, literal(arena, 0x8000000000000001ULL, "ul"), literal(arena, 2, "ul")));
+        tests.expect(remainder.has_value() && remainder->bits == 1, "unsigned modulo with bit 63 set is unsigned");
     }
     {
         const auto quotient = evaluator.evaluate(
             binary(arena, TokenKind::Slash, unary(arena, TokenKind::Minus, literal(arena, 7)), literal(arena, 2)));
-        tests.expect(
-            quotient.has_value() && quotient->asSigned() == -3,
-            "signed division truncates toward zero");
+        tests.expect(quotient.has_value() && quotient->asSigned() == -3, "signed division truncates toward zero");
     }
 
     // -------------------------------------------------------------------------------------
@@ -300,13 +267,10 @@ int main()
     // entrada NO puede llevar al compilador a una operacion indefinida de C++. El minimo entre -1
     // YA NO sale por nullopt: envuelve. Ver el bloque de abajo y el doc 110 2.5.
     // -------------------------------------------------------------------------------------
+    tests.expect(!evaluator.evaluate(binary(arena, TokenKind::Slash, literal(arena, 1), literal(arena, 0))).has_value(),
+                 "division by zero is not a constant");
     tests.expect(
-        !evaluator.evaluate(binary(arena, TokenKind::Slash, literal(arena, 1), literal(arena, 0)))
-             .has_value(),
-        "division by zero is not a constant");
-    tests.expect(
-        !evaluator.evaluate(binary(arena, TokenKind::Percent, literal(arena, 1), literal(arena, 0)))
-             .has_value(),
+        !evaluator.evaluate(binary(arena, TokenKind::Percent, literal(arena, 1), literal(arena, 0))).has_value(),
         "modulo by zero is not a constant");
     {
         // int.MinValue / -1. Se escribe como (-2147483647 - 1) / -1 porque la magnitud
@@ -325,43 +289,32 @@ int main()
         //
         // Lo que NO cambia: el UB de C++ dentro del compilador se sigue evitando -- el evaluador
         // calcula este caso a mano en vez de dejar que `signedA / signedB` lo ejecute.
-        AstNode* minimum = binary(
-            arena,
-            TokenKind::Minus,
-            unary(arena, TokenKind::Minus, literal(arena, 2147483647)),
-            literal(arena, 1));
+        AstNode* minimum = binary(arena, TokenKind::Minus, unary(arena, TokenKind::Minus, literal(arena, 2147483647)),
+                                  literal(arena, 1));
         AstNode* negativeOne = unary(arena, TokenKind::Minus, literal(arena, 1));
         const auto quotient = evaluator.evaluate(binary(arena, TokenKind::Slash, minimum, negativeOne));
         // Se compara con asSigned() y no con `bits`: `bits` guarda el valor YA normalizado y
         // extendido a 64 bits, asi que int.MinValue son 0xFFFFFFFF80000000 y no 0x80000000.
-        tests.expect(
-            quotient.has_value() && quotient->typeKey == "builtin:int" &&
-                quotient->asSigned() == -2147483647LL - 1,
-            "int.MinValue / -1 wraps to int.MinValue -- doc 110 2.5");
+        tests.expect(quotient.has_value() && quotient->typeKey == "builtin:int" &&
+                         quotient->asSigned() == -2147483647LL - 1,
+                     "int.MinValue / -1 wraps to int.MinValue -- doc 110 2.5");
         const auto remainder = evaluator.evaluate(binary(arena, TokenKind::Percent, minimum, negativeOne));
-        tests.expect(
-            remainder.has_value() && remainder->typeKey == "builtin:int" && remainder->bits == 0ULL,
-            "int.MinValue % -1 is 0");
+        tests.expect(remainder.has_value() && remainder->typeKey == "builtin:int" && remainder->bits == 0ULL,
+                     "int.MinValue % -1 is 0");
     }
     {
         // El mismo caso en 64 bits. Va aparte porque el ancho lo decide `integerWidth` y un fallo
         // ahi solo se ve en el tipo que NO se probo.
-        AstNode* minimumLong = binary(
-            arena,
-            TokenKind::Minus,
-            unary(arena, TokenKind::Minus, literal(arena, 9223372036854775807ULL, "L")),
-            literal(arena, 1));
+        AstNode* minimumLong =
+            binary(arena, TokenKind::Minus, unary(arena, TokenKind::Minus, literal(arena, 9223372036854775807ULL, "L")),
+                   literal(arena, 1));
         AstNode* negativeOne = unary(arena, TokenKind::Minus, literal(arena, 1));
-        const auto quotient =
-            evaluator.evaluate(binary(arena, TokenKind::Slash, minimumLong, negativeOne));
-        tests.expect(
-            quotient.has_value() && quotient->typeKey == "builtin:long" &&
-                quotient->bits == (std::uint64_t{1} << 63),
-            "long.MinValue / -1 wraps to long.MinValue");
-        const auto remainder =
-            evaluator.evaluate(binary(arena, TokenKind::Percent, minimumLong, negativeOne));
-        tests.expect(
-            remainder.has_value() && remainder->bits == 0ULL, "long.MinValue % -1 is 0");
+        const auto quotient = evaluator.evaluate(binary(arena, TokenKind::Slash, minimumLong, negativeOne));
+        tests.expect(quotient.has_value() && quotient->typeKey == "builtin:long" &&
+                         quotient->bits == (std::uint64_t{1} << 63),
+                     "long.MinValue / -1 wraps to long.MinValue");
+        const auto remainder = evaluator.evaluate(binary(arena, TokenKind::Percent, minimumLong, negativeOne));
+        tests.expect(remainder.has_value() && remainder->bits == 0ULL, "long.MinValue % -1 is 0");
     }
 
     // -------------------------------------------------------------------------------------
@@ -371,42 +324,31 @@ int main()
         // (-8) >> 1 con signo es -4. Un shift logico daria un numero enorme.
         const auto shifted = evaluator.evaluate(binary(
             arena, TokenKind::GreaterGreater, unary(arena, TokenKind::Minus, literal(arena, 8)), literal(arena, 1)));
-        tests.expect(
-            shifted.has_value() && shifted->asSigned() == -4,
-            "signed right shift is arithmetic");
+        tests.expect(shifted.has_value() && shifted->asSigned() == -4, "signed right shift is arithmetic");
     }
     {
         // 0x8000000000000000ul >> 1 sin signo es 2^62. Con signo aritmetico daria -2^62.
-        const auto shifted = evaluator.evaluate(binary(
-            arena,
-            TokenKind::GreaterGreater,
-            literal(arena, 0x8000000000000000ULL, "ul"),
-            literal(arena, 1)));
-        tests.expect(
-            shifted.has_value() && shifted->bits == 0x4000000000000000ULL,
-            "unsigned right shift is logical");
+        const auto shifted = evaluator.evaluate(
+            binary(arena, TokenKind::GreaterGreater, literal(arena, 0x8000000000000000ULL, "ul"), literal(arena, 1)));
+        tests.expect(shifted.has_value() && shifted->bits == 0x4000000000000000ULL, "unsigned right shift is logical");
     }
     {
-        const auto shifted = evaluator.evaluate(
-            binary(arena, TokenKind::LessLess, literal(arena, 1, "u"), literal(arena, 28)));
-        tests.expect(
-            shifted.has_value() && shifted->typeKey == "builtin:uint" && shifted->bits == (1ULL << 28),
-            "1u << 28 stays uint -- the shift result takes the LEFT operand's type");
+        const auto shifted =
+            evaluator.evaluate(binary(arena, TokenKind::LessLess, literal(arena, 1, "u"), literal(arena, 28)));
+        tests.expect(shifted.has_value() && shifted->typeKey == "builtin:uint" && shifted->bits == (1ULL << 28),
+                     "1u << 28 stays uint -- the shift result takes the LEFT operand's type");
     }
     tests.expect(
-        !evaluator.evaluate(binary(arena, TokenKind::LessLess, literal(arena, 1), literal(arena, 32)))
-             .has_value(),
+        !evaluator.evaluate(binary(arena, TokenKind::LessLess, literal(arena, 1), literal(arena, 32))).has_value(),
         "int << 32 is refused -- the count is validated against the operand width, not 64");
     tests.expect(
-        evaluator.evaluate(binary(arena, TokenKind::LessLess, literal(arena, 1), literal(arena, 31)))
-            .has_value(),
+        evaluator.evaluate(binary(arena, TokenKind::LessLess, literal(arena, 1), literal(arena, 31))).has_value(),
         "int << 31 is still accepted");
-    tests.expect(
-        !evaluator
-             .evaluate(binary(
-                 arena, TokenKind::LessLess, literal(arena, 1), unary(arena, TokenKind::Minus, literal(arena, 1))))
-             .has_value(),
-        "a negative shift count is refused");
+    tests.expect(!evaluator
+                      .evaluate(binary(arena, TokenKind::LessLess, literal(arena, 1),
+                                       unary(arena, TokenKind::Minus, literal(arena, 1))))
+                      .has_value(),
+                 "a negative shift count is refused");
 
     // -------------------------------------------------------------------------------------
     // Literales: tipo por sufijo, igual que el modelo semantico.
@@ -415,22 +357,18 @@ int main()
         const auto plain = evaluator.evaluate(literal(arena, 7));
         const auto unsignedLiteral = evaluator.evaluate(literal(arena, 7, "u"));
         const auto longLiteral = evaluator.evaluate(literal(arena, 7, "L"));
-        tests.expect(
-            plain.has_value() && plain->typeKey == "builtin:int", "an unsuffixed literal is int");
-        tests.expect(
-            unsignedLiteral.has_value() && unsignedLiteral->typeKey == "builtin:uint",
-            "a u-suffixed literal is uint");
-        tests.expect(
-            longLiteral.has_value() && longLiteral->typeKey == "builtin:long",
-            "an L-suffixed literal is long");
+        tests.expect(plain.has_value() && plain->typeKey == "builtin:int", "an unsuffixed literal is int");
+        tests.expect(unsignedLiteral.has_value() && unsignedLiteral->typeKey == "builtin:uint",
+                     "a u-suffixed literal is uint");
+        tests.expect(longLiteral.has_value() && longLiteral->typeKey == "builtin:long",
+                     "an L-suffixed literal is long");
     }
 
     // -------------------------------------------------------------------------------------
     // Formas no constantes: nullopt, nunca un valor inventado.
     // -------------------------------------------------------------------------------------
-    tests.expect(
-        !evaluator.evaluate(arena.make<AstNode>(AstNodeKind::CallExpression, SourceRange())).has_value(),
-        "a call is not a constant");
+    tests.expect(!evaluator.evaluate(arena.make<AstNode>(AstNodeKind::CallExpression, SourceRange())).has_value(),
+                 "a call is not a constant");
     tests.expect(!evaluator.evaluate(nullptr).has_value(), "a null expression is not a constant");
 
     return tests.result();

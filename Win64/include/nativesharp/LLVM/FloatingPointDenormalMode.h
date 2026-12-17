@@ -9,4 +9,4 @@ enum class FloatingPointDenormalMode
     DenormalsAreZero,
     FlushToZeroAndDenormalsAreZero
 };
-}
+} // namespace nativesharp::llvm_backend

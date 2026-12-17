@@ -2,5 +2,10 @@
 
 namespace nativesharp::frontend
 {
-enum class ComptimeAttributeTarget { Type, Field, Method };
-}
+enum class ComptimeAttributeTarget
+{
+    Type,
+    Field,
+    Method
+};
+} // namespace nativesharp::frontend

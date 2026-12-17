@@ -12,7 +12,5 @@ class DiagnosticEngine;
 
 namespace nativesharp::parser
 {
-const ast::AstNode* conditionDeclarationBinding(
-    ast::AstNode* declaration,
-    diagnostics::DiagnosticEngine& diagnostics);
+const ast::AstNode* conditionDeclarationBinding(ast::AstNode* declaration, diagnostics::DiagnosticEngine& diagnostics);
 }

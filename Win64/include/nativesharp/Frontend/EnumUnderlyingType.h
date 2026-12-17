@@ -47,7 +47,7 @@ std::string_view declaredEnumUnderlyingTypeKey(const ast::AstNode* enumSyntax) n
 std::string_view enumUnderlyingTypeKey(const ast::AstNode* enumSyntax) noexcept;
 
 static_assert(builtins::findIntegerType("builtin:int") != nullptr,
-    "el tipo por omision de un enum tiene que existir en la tabla de enteros");
+              "el tipo por omision de un enum tiene que existir en la tabla de enteros");
 static_assert(builtins::findIntegerType("builtin:int")->width == 32,
-    "un enum sin `: tipo` mide 32 bits, que es lo que hacia antes de que esto existiera");
-}
+              "un enum sin `: tipo` mide 32 bits, que es lo que hacia antes de que esto existiera");
+} // namespace nativesharp::frontend

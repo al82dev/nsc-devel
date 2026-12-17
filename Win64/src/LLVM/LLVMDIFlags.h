@@ -12,4 +12,4 @@ enum LLVMDIFlags
     LLVMDIFlagObjectPointer = 1 << 10,
     LLVMDIFlagThunk = 1 << 25,
 };
-}
+} // namespace nativesharp::llvm_api

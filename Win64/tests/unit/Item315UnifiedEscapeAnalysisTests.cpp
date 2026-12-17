@@ -21,10 +21,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -38,31 +35,26 @@ nativesharp::ExitCode runDriver(
 void writeProject(const std::filesystem::path& root, std::string_view source)
 {
     writeFile(root / "EscapeAnalysis.nsproj",
-        "<Project><PropertyGroup><Name>UnifiedEscapeItem315</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>UnifiedEscapeItem315</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", source);
 }
 
-void expectReject(
-    nativesharp::tests::TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view body,
-    std::string_view diagnostic)
+void expectReject(nativesharp::tests::TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                  std::string_view body, std::string_view diagnostic)
 {
     const auto caseRoot = root / std::string(name);
     writeProject(caseRoot, body);
     const std::string project = (caseRoot / "EscapeAnalysis.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     tests.expect(runDriver(arguments, output, error) != nativesharp::ExitCode::Success,
-        std::string(name) + " escape is rejected");
+                 std::string(name) + " escape is rejected");
     tests.expect(error.find(diagnostic) != std::string::npos,
-        std::string(name) + " identifies its frame-owned origin (" + error + ")");
+                 std::string(name) + " identifies its frame-owned origin (" + error + ")");
 }
-}
+} // namespace
 
 int main()
 {
@@ -121,20 +113,19 @@ public class Program
     const std::string project = (validRoot / "EscapeAnalysis.nsproj").string();
     std::string output;
     std::string error;
-    const std::array<std::string_view, 3> bodyArguments = {
-        "--dump-project-method-bodies", project, "-O0"};
+    const std::array<std::string_view, 3> bodyArguments = {"--dump-project-method-bodies", project, "-O0"};
     const bool bodies = runDriver(bodyArguments, output, error) == ExitCode::Success;
     tests.expect(bodies, "caller and external reference origins pass analysis (" + error + ")");
     if (bodies)
     {
         tests.expect(output.find("name=first type=builtin:int ref=true") != std::string::npos &&
-                output.find("escape-origin=external") != std::string::npos,
-            "the method-body model exposes the stable reference origin");
+                         output.find("escape-origin=external") != std::string::npos,
+                     "the method-body model exposes the stable reference origin");
     }
 
     const std::string executable = (validRoot / "EscapeAnalysis.exe").string();
-    const std::array<std::string_view, 5> executableArguments = {
-        "-O0", "--emit-project-oop-exe", project, "-o", executable};
+    const std::array<std::string_view, 5> executableArguments = {"-O0", "--emit-project-oop-exe", project, "-o",
+                                                                 executable};
     output.clear();
     error.clear();
     const bool emitted = runDriver(executableArguments, output, error) == ExitCode::Success;
@@ -143,7 +134,7 @@ public class Program
     {
         const std::string command = "\"" + executable + "\"";
         tests.expect(std::system(command.c_str()) == 0,
-            "safe aliases preserve caller, static, and pointer storage at runtime");
+                     "safe aliases preserve caller, static, and pointer storage at runtime");
     }
 
     expectReject(tests, root, "local_alias", R"NS(
@@ -157,7 +148,8 @@ public class Program
     }
     public static int Main() { return 0; }
 }
-)NS", "cannot expose storage owned by the current stack frame");
+)NS",
+                 "cannot expose storage owned by the current stack frame");
 
     expectReject(tests, root, "chained_alias", R"NS(
 public class Program
@@ -171,7 +163,8 @@ public class Program
     }
     public static int Main() { return 0; }
 }
-)NS", "cannot expose storage owned by the current stack frame");
+)NS",
+                 "cannot expose storage owned by the current stack frame");
 
     expectReject(tests, root, "forwarded_call", R"NS(
 public class Program
@@ -184,7 +177,8 @@ public class Program
     }
     public static int Main() { return 0; }
 }
-)NS", "cannot expose storage owned by the current stack frame");
+)NS",
+                 "cannot expose storage owned by the current stack frame");
 
     expectReject(tests, root, "value_parameter_alias", R"NS(
 public class Program
@@ -196,7 +190,8 @@ public class Program
     }
     public static int Main() { return 0; }
 }
-)NS", "cannot expose a by-value or readonly parameter");
+)NS",
+                 "cannot expose a by-value or readonly parameter");
 
     expectReject(tests, root, "struct_field", R"NS(
 public struct Pair { public int Value; }
@@ -210,7 +205,8 @@ public class Program
     }
     public static int Main() { return 0; }
 }
-)NS", "cannot expose storage owned by the current stack frame");
+)NS",
+                 "cannot expose storage owned by the current stack frame");
 
     expectReject(tests, root, "fixed_array_element", R"NS(
 public class Program
@@ -223,7 +219,8 @@ public class Program
     }
     public static int Main() { return 0; }
 }
-)NS", "cannot expose storage owned by the current stack frame");
+)NS",
+                 "cannot expose storage owned by the current stack frame");
 
     return tests.resultKeeping(root);
 }

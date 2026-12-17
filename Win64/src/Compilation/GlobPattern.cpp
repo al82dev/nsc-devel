@@ -7,8 +7,7 @@
 
 namespace nativesharp::compilation
 {
-GlobPattern::GlobPattern(std::string pattern)
-    : pattern_(std::move(pattern))
+GlobPattern::GlobPattern(std::string pattern) : pattern_(std::move(pattern))
 {
     std::replace(pattern_.begin(), pattern_.end(), '\\', '/');
     segments_ = split(pattern_);
@@ -42,38 +41,34 @@ bool GlobPattern::matches(const std::filesystem::path& projectRelativePath) cons
         return false;
     }
     const auto encoded = projectRelativePath.generic_u8string();
-    const std::vector<std::string> pathSegments = split(
-        std::string_view(reinterpret_cast<const char*>(encoded.data()), encoded.size()));
-    std::vector<std::vector<int>> memo(
-        segments_.size() + 1,
-        std::vector<int>(pathSegments.size() + 1, -1));
+    const std::vector<std::string> pathSegments =
+        split(std::string_view(reinterpret_cast<const char*>(encoded.data()), encoded.size()));
+    std::vector<std::vector<int>> memo(segments_.size() + 1, std::vector<int>(pathSegments.size() + 1, -1));
 
-    std::function<bool(std::size_t, std::size_t)> match =
-        [&](std::size_t patternIndex, std::size_t pathIndex)
+    std::function<bool(std::size_t, std::size_t)> match = [&](std::size_t patternIndex, std::size_t pathIndex)
+    {
+        int& cached = memo[patternIndex][pathIndex];
+        if (cached != -1)
         {
-            int& cached = memo[patternIndex][pathIndex];
-            if (cached != -1)
-            {
-                return cached != 0;
-            }
-            bool result = false;
-            if (patternIndex == segments_.size())
-            {
-                result = pathIndex == pathSegments.size();
-            }
-            else if (segments_[patternIndex] == "**")
-            {
-                result = match(patternIndex + 1, pathIndex) ||
-                    (pathIndex < pathSegments.size() && match(patternIndex, pathIndex + 1));
-            }
-            else if (pathIndex < pathSegments.size() &&
-                matchSegment(segments_[patternIndex], pathSegments[pathIndex]))
-            {
-                result = match(patternIndex + 1, pathIndex + 1);
-            }
-            cached = result ? 1 : 0;
-            return result;
-        };
+            return cached != 0;
+        }
+        bool result = false;
+        if (patternIndex == segments_.size())
+        {
+            result = pathIndex == pathSegments.size();
+        }
+        else if (segments_[patternIndex] == "**")
+        {
+            result = match(patternIndex + 1, pathIndex) ||
+                     (pathIndex < pathSegments.size() && match(patternIndex, pathIndex + 1));
+        }
+        else if (pathIndex < pathSegments.size() && matchSegment(segments_[patternIndex], pathSegments[pathIndex]))
+        {
+            result = match(patternIndex + 1, pathIndex + 1);
+        }
+        cached = result ? 1 : 0;
+        return result;
+    };
 
     return match(0, 0);
 }
@@ -101,35 +96,32 @@ std::vector<std::string> GlobPattern::split(std::string_view value)
 
 bool GlobPattern::matchSegment(std::string_view pattern, std::string_view value)
 {
-    std::vector<std::vector<int>> memo(
-        pattern.size() + 1,
-        std::vector<int>(value.size() + 1, -1));
-    std::function<bool(std::size_t, std::size_t)> match =
-        [&](std::size_t patternIndex, std::size_t valueIndex)
+    std::vector<std::vector<int>> memo(pattern.size() + 1, std::vector<int>(value.size() + 1, -1));
+    std::function<bool(std::size_t, std::size_t)> match = [&](std::size_t patternIndex, std::size_t valueIndex)
+    {
+        int& cached = memo[patternIndex][valueIndex];
+        if (cached != -1)
         {
-            int& cached = memo[patternIndex][valueIndex];
-            if (cached != -1)
-            {
-                return cached != 0;
-            }
-            bool result = false;
-            if (patternIndex == pattern.size())
-            {
-                result = valueIndex == value.size();
-            }
-            else if (pattern[patternIndex] == '*')
-            {
-                result = match(patternIndex + 1, valueIndex) ||
-                    (valueIndex < value.size() && match(patternIndex, valueIndex + 1));
-            }
-            else if (valueIndex < value.size() &&
-                (pattern[patternIndex] == '?' || fold(pattern[patternIndex]) == fold(value[valueIndex])))
-            {
-                result = match(patternIndex + 1, valueIndex + 1);
-            }
-            cached = result ? 1 : 0;
-            return result;
-        };
+            return cached != 0;
+        }
+        bool result = false;
+        if (patternIndex == pattern.size())
+        {
+            result = valueIndex == value.size();
+        }
+        else if (pattern[patternIndex] == '*')
+        {
+            result = match(patternIndex + 1, valueIndex) ||
+                     (valueIndex < value.size() && match(patternIndex, valueIndex + 1));
+        }
+        else if (valueIndex < value.size() &&
+                 (pattern[patternIndex] == '?' || fold(pattern[patternIndex]) == fold(value[valueIndex])))
+        {
+            result = match(patternIndex + 1, valueIndex + 1);
+        }
+        cached = result ? 1 : 0;
+        return result;
+    };
     return match(0, 0);
 }
 
@@ -171,4 +163,4 @@ void GlobPattern::validate()
         hasWildcard = hasWildcard || segment.find_first_of("*?") != std::string::npos;
     }
 }
-}
+} // namespace nativesharp::compilation

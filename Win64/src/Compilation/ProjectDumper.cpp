@@ -41,4 +41,4 @@ void ProjectDumper::dump(const Project& project, std::ostream& output) const
         }
     }
 }
-}
+} // namespace nativesharp::compilation

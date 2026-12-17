@@ -14,4 +14,4 @@ struct EventInvokeFrameState final
     EventInvokeFrameStage stage = EventInvokeFrameStage::Ready;
     std::size_t nextArgument = 0U;
 };
-}
+} // namespace nativesharp::frontend::internal

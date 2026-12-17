@@ -15,16 +15,12 @@ class ProjectNamespaceFunctionModel;
 class ProjectCallableAnalysisContext final
 {
 public:
-    ProjectCallableAnalysisContext(
-        std::size_t callableOrdinal,
-        std::size_t waveOrdinal,
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectNamespaceFunctionModel& namespaceFunctionModel,
-        const ProjectInheritanceModel& inheritanceModel,
-        const ProjectInterfaceModel& interfaceModel,
-        const ProjectGenericModel* genericModel,
-        const ProjectGenericConstraintModel* genericConstraintModel) noexcept;
+    ProjectCallableAnalysisContext(std::size_t callableOrdinal, std::size_t waveOrdinal,
+                                   const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                                   const ProjectNamespaceFunctionModel& namespaceFunctionModel,
+                                   const ProjectInheritanceModel& inheritanceModel,
+                                   const ProjectInterfaceModel& interfaceModel, const ProjectGenericModel* genericModel,
+                                   const ProjectGenericConstraintModel* genericConstraintModel) noexcept;
 
     [[nodiscard]] std::size_t callableOrdinal() const noexcept;
     [[nodiscard]] std::size_t waveOrdinal() const noexcept;
@@ -47,4 +43,4 @@ private:
     const ProjectGenericModel* genericModel_ = nullptr;
     const ProjectGenericConstraintModel* genericConstraintModel_ = nullptr;
 };
-}
+} // namespace nativesharp::frontend

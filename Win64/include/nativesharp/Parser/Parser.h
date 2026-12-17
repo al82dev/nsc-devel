@@ -36,17 +36,10 @@ ast::AstNode* cloneSyntaxSubtree(ast::AstArena& arena, const ast::AstNode* node)
 class Parser final
 {
 public:
-    Parser(
-        std::span<const lexer::Token> tokens,
-        ast::AstArena& arena,
-        diagnostics::DiagnosticEngine& diagnostics,
-        std::span<const std::string> knownTypeNames = {});
-    Parser(
-        std::span<const lexer::Token> tokens,
-        ast::AstArena& arena,
-        diagnostics::DiagnosticEngine& diagnostics,
-        const KnownTypeNameSet& sharedKnownTypeNames,
-        const ScopedKnownTypeNames* scopedKnownTypeNames = nullptr);
+    Parser(std::span<const lexer::Token> tokens, ast::AstArena& arena, diagnostics::DiagnosticEngine& diagnostics,
+           std::span<const std::string> knownTypeNames = {});
+    Parser(std::span<const lexer::Token> tokens, ast::AstArena& arena, diagnostics::DiagnosticEngine& diagnostics,
+           const KnownTypeNameSet& sharedKnownTypeNames, const ScopedKnownTypeNames* scopedKnownTypeNames = nullptr);
 
     ast::AstNode* parseCompilationUnit();
     // EN: T08-D03. Accepts the metadata-source spelling `T volatile*` (and `T const volatile*`), which only
@@ -63,11 +56,8 @@ public:
     void enableCppRangeCandidates() noexcept;
 
 private:
-    Parser(
-        std::span<const lexer::Token> tokens,
-        ast::AstArena& arena,
-        diagnostics::DiagnosticEngine& diagnostics,
-        const Parser& knownTypeNameParent);
+    Parser(std::span<const lexer::Token> tokens, ast::AstArena& arena, diagnostics::DiagnosticEngine& diagnostics,
+           const Parser& knownTypeNameParent);
 
     const lexer::Token& current() const noexcept;
     const lexer::Token& peek(std::size_t distance = 1) const noexcept;
@@ -89,9 +79,7 @@ private:
     bool isMemberOperatorToken(lexer::TokenKind kind) const noexcept;
     std::string_view memberOperatorSpelling(lexer::TokenKind kind) const noexcept;
     std::string memberOperatorMethodName(lexer::TokenKind kind, std::size_t arity) const;
-    void applyMemberFloatingPointMode(
-        ast::AstNode* node,
-        ast::FloatingPointModeSyntaxKind mode);
+    void applyMemberFloatingPointMode(ast::AstNode* node, ast::FloatingPointModeSyntaxKind mode);
     bool canStartTypeAt(std::size_t tokenIndex) const noexcept;
     enum class TypeScanTaskKind : std::uint8_t
     {
@@ -103,39 +91,26 @@ private:
         TupleElements,
         TupleAfterElement
     };
+
     struct TypeScanTask final
     {
         TypeScanTaskKind kind = TypeScanTaskKind::Begin;
         std::size_t count = 0;
         bool flag = false;
     };
+
     bool scanTypeAt(std::size_t tokenIndex, std::size_t& afterType) const noexcept;
-    bool beginTypeScan(
-        std::size_t& cursor,
-        std::vector<TypeScanTask>& tasks) const noexcept;
-    bool advanceFunctionTypeScan(
-        std::size_t& cursor,
-        TypeScanTask task,
-        std::vector<TypeScanTask>& tasks) const noexcept;
-    bool scheduleFunctionResultScan(
-        std::size_t& cursor,
-        std::vector<TypeScanTask>& tasks) const noexcept;
-    bool advanceTupleTypeScan(
-        std::size_t& cursor,
-        TypeScanTask task,
-        std::vector<TypeScanTask>& tasks) const noexcept;
-    bool finishTupleTypeScan(
-        std::size_t& cursor,
-        std::size_t elementCount,
-        bool sawComma) const noexcept;
+    bool beginTypeScan(std::size_t& cursor, std::vector<TypeScanTask>& tasks) const noexcept;
+    bool advanceFunctionTypeScan(std::size_t& cursor, TypeScanTask task,
+                                 std::vector<TypeScanTask>& tasks) const noexcept;
+    bool scheduleFunctionResultScan(std::size_t& cursor, std::vector<TypeScanTask>& tasks) const noexcept;
+    bool advanceTupleTypeScan(std::size_t& cursor, TypeScanTask task, std::vector<TypeScanTask>& tasks) const noexcept;
+    bool finishTupleTypeScan(std::size_t& cursor, std::size_t elementCount, bool sawComma) const noexcept;
     bool scanOwnershipTypePrefix(std::size_t& tokenIndex) const noexcept;
     bool scanFunctionCarrierAt(std::size_t& cursor) const noexcept;
     void scanFunctionEffectsAt(std::size_t& cursor) const noexcept;
     bool scanNamedTypeAt(std::size_t tokenIndex, std::size_t& afterType) const noexcept;
-    bool scanNamedTypeIdentityAt(
-        std::size_t tokenIndex,
-        std::size_t& cursor,
-        bool& builtin) const noexcept;
+    bool scanNamedTypeIdentityAt(std::size_t tokenIndex, std::size_t& cursor, bool& builtin) const noexcept;
     bool scanGenericTypeArgumentsAt(std::size_t& cursor) const noexcept;
     bool scanTypeSuffixesAt(std::size_t& cursor) const noexcept;
     std::size_t scanPointerQualifiersAt(std::size_t cursor) const noexcept;
@@ -151,10 +126,8 @@ private:
 
     struct TypeParseState final
     {
-        ast::OwnershipQualifierSyntaxKind ownershipQualifier =
-            ast::OwnershipQualifierSyntaxKind::None;
-        ast::ReferenceQualifierSyntaxKind referenceQualifier =
-            ast::ReferenceQualifierSyntaxKind::None;
+        ast::OwnershipQualifierSyntaxKind ownershipQualifier = ast::OwnershipQualifierSyntaxKind::None;
+        ast::ReferenceQualifierSyntaxKind referenceQualifier = ast::ReferenceQualifierSyntaxKind::None;
         std::string lifetimeName;
         SourceRange qualifierRange{};
         bool dynamicTrait = false;
@@ -167,10 +140,8 @@ private:
 
     struct FunctionTypeParseState final
     {
-        ast::FunctionTypeCarrierSyntaxKind carrier =
-            ast::FunctionTypeCarrierSyntaxKind::Pointer;
-        ast::FunctionCallingConventionSyntaxKind convention =
-            ast::FunctionCallingConventionSyntaxKind::NativeSharp;
+        ast::FunctionTypeCarrierSyntaxKind carrier = ast::FunctionTypeCarrierSyntaxKind::Pointer;
+        ast::FunctionCallingConventionSyntaxKind convention = ast::FunctionCallingConventionSyntaxKind::NativeSharp;
         bool nullable = false;
         std::string lifetimeName;
     };
@@ -210,28 +181,20 @@ private:
 
     ast::TypeSyntax* parseTypeImpl();
     TypeParseStep advanceTypeParseFrame(TypeParseFrame& frame);
-    TypeParseStep acceptTypeParseChild(
-        TypeParseFrame& frame,
-        ast::TypeSyntax* child);
+    TypeParseStep acceptTypeParseChild(TypeParseFrame& frame, ast::TypeSyntax* child);
     TypeParseStep beginTypeParseFrame(TypeParseFrame& frame);
     TypeParseStep beginFunctionTypeFrame(TypeParseFrame& frame);
     TypeParseStep advanceFunctionTypeFrame(TypeParseFrame& frame);
-    TypeParseStep acceptFunctionTypeChild(
-        TypeParseFrame& frame,
-        ast::TypeSyntax* child);
+    TypeParseStep acceptFunctionTypeChild(TypeParseFrame& frame, ast::TypeSyntax* child);
     TypeParseStep closeFunctionParameters(TypeParseFrame& frame);
     void finishFunctionTypeFrame(TypeParseFrame& frame);
     TypeParseStep beginTupleTypeFrame(TypeParseFrame& frame);
     TypeParseStep advanceTupleTypeFrame(TypeParseFrame& frame);
-    TypeParseStep acceptTupleTypeChild(
-        TypeParseFrame& frame,
-        ast::TypeSyntax* child);
+    TypeParseStep acceptTupleTypeChild(TypeParseFrame& frame, ast::TypeSyntax* child);
     TypeParseStep finishTupleTypeFrame(TypeParseFrame& frame);
     TypeParseStep beginNamedTypeFrame(TypeParseFrame& frame);
     TypeParseStep advanceNamedTypeFrame(TypeParseFrame& frame);
-    TypeParseStep acceptNamedTypeChild(
-        TypeParseFrame& frame,
-        ast::TypeSyntax* child);
+    TypeParseStep acceptNamedTypeChild(TypeParseFrame& frame, ast::TypeSyntax* child);
     TypeParseStep finishNamedTypeArgument(TypeParseFrame& frame);
     void finishNamedTypeFrame(TypeParseFrame& frame);
     bool parseTypeQualifiers(TypeParseState& state);
@@ -241,49 +204,26 @@ private:
     void parseDeferredTypePrefix(TypeParseState& state);
     bool parseFunctionCarrier(SourceRange start, FunctionTypeParseState& state);
     void parseFunctionCallingConvention(FunctionTypeParseState& state);
-    void validateFunctionCarrier(
-        SourceRange start,
-        const FunctionTypeParseState& state);
-    ast::TypeSyntax* makeFunctionType(
-        SourceRange start,
-        TypeParseState& typeState,
-        FunctionTypeParseState& functionState);
+    void validateFunctionCarrier(SourceRange start, const FunctionTypeParseState& state);
+    ast::TypeSyntax* makeFunctionType(SourceRange start, TypeParseState& typeState,
+                                      FunctionTypeParseState& functionState);
     void parseFunctionTypeEffects(ast::TypeSyntax* function);
-    void validateFunctionVariadic(
-        ast::TypeSyntax* function,
-        SourceRange start,
-        const FunctionTypeParseState& state);
-    ast::TypeSyntax* parseNamedTypeBase(
-        TypeParseState& state,
-        SourceRange& completeRange);
+    void validateFunctionVariadic(ast::TypeSyntax* function, SourceRange start, const FunctionTypeParseState& state);
+    ast::TypeSyntax* parseNamedTypeBase(TypeParseState& state, SourceRange& completeRange);
     static void normalizeBuiltinTypeName(std::string& baseName);
     void parseTypePostfixModifiers(ast::TypeSyntax* type, SourceRange& completeRange);
-    void parsePointeeConst(
-        ast::TypeSyntax* type,
-        SourceRange& completeRange,
-        bool& pointeeConst,
-        SourceRange& pointeeConstRange);
+    void parsePointeeConst(ast::TypeSyntax* type, SourceRange& completeRange, bool& pointeeConst,
+                           SourceRange& pointeeConstRange);
     void parsePointerTypeModifier(ast::TypeSyntax* type, SourceRange& completeRange);
     void parsePointerTypeQualifiers(ast::TypeModifierSyntax& pointer);
     void parsePointerTypeQualifier(ast::TypeModifierSyntax& pointer);
     void parsePointerProvenanceQualifier(ast::TypeModifierSyntax& pointer);
-    void parsePointerNumericQualifier(
-        ast::TypeModifierSyntax& pointer,
-        std::string_view qualifier,
-        SourceRange qualifierStart);
+    void parsePointerNumericQualifier(ast::TypeModifierSyntax& pointer, std::string_view qualifier,
+                                      SourceRange qualifierStart);
     void parseArrayTypeModifier(ast::TypeSyntax* type, SourceRange& completeRange);
-    bool parseSpecialArrayTypeModifier(
-        ast::TypeSyntax* type,
-        SourceRange left,
-        SourceRange& completeRange);
-    void parseRankArrayTypeModifier(
-        ast::TypeSyntax* type,
-        SourceRange left,
-        SourceRange& completeRange);
-    void parseFixedArrayTypeModifier(
-        ast::TypeSyntax* type,
-        SourceRange left,
-        SourceRange& completeRange);
+    bool parseSpecialArrayTypeModifier(ast::TypeSyntax* type, SourceRange left, SourceRange& completeRange);
+    void parseRankArrayTypeModifier(ast::TypeSyntax* type, SourceRange left, SourceRange& completeRange);
+    void parseFixedArrayTypeModifier(ast::TypeSyntax* type, SourceRange left, SourceRange& completeRange);
     std::string parseOptionalLifetimeAnnotation(std::string_view context);
     // `allocationKeyword` names the construct in the void diagnostic: "new" or "stackalloc".
     ast::TypeSyntax* parseAllocationElementType(std::string_view allocationKeyword = "new");
@@ -321,69 +261,34 @@ private:
     };
 
     bool parseGenericParameterList(ast::AstNode* declaration);
-    bool parseGenericParameter(
-        ast::AstNode* declaration,
-        std::unordered_set<std::string>& names);
-    bool parseGenericParameterKind(
-        ast::GenericParameterSyntax& syntax,
-        bool& lifetimeParameter);
-    bool parseConstGenericParameterType(
-        ast::GenericParameterSyntax& syntax,
-        bool pack);
+    bool parseGenericParameter(ast::AstNode* declaration, std::unordered_set<std::string>& names);
+    bool parseGenericParameterKind(ast::GenericParameterSyntax& syntax, bool& lifetimeParameter);
+    bool parseConstGenericParameterType(ast::GenericParameterSyntax& syntax, bool pack);
     static bool supportsConstGenericParameterType(const ast::TypeSyntax* type) noexcept;
-    void finishGenericParameter(
-        ast::AstNode* declaration,
-        ast::GenericParameterSyntax syntax,
-        bool lifetimeParameter,
-        std::size_t parameterBegin,
-        std::unordered_set<std::string>& names);
+    void finishGenericParameter(ast::AstNode* declaration, ast::GenericParameterSyntax syntax, bool lifetimeParameter,
+                                std::size_t parameterBegin, std::unordered_set<std::string>& names);
     void validateGenericPackPlacement(const ast::AstNode* declaration);
     // NSC-LIMIT-007. Cero o mas clausulas `where T : class, Base, IFoo`, en la posicion donde el
     // lenguaje las admite: despues de la lista de parametros de un metodo o funcion, despues de
     // las bases de una clase, despues de la lista de parametros de un delegado, y despues del
     // nombre en un struct. Devuelve false si alguna clausula estaba mal formada.
     bool parseGenericConstraintClauses(ast::AstNode* declaration);
-    bool beginGenericConstraintClause(
-        ast::AstNode* declaration,
-        std::unordered_set<std::string>& constrained,
-        GenericConstraintParseState& state,
-        bool& ok);
-    bool parseLifetimeConstraintClause(
-        ast::AstNode* declaration,
-        const GenericConstraintParseState& state,
-        bool& ok);
-    bool parseLifetimeConstraintItem(
-        ast::AstNode* declaration,
-        const GenericConstraintParseState& state,
-        std::unordered_set<std::string>& written,
-        bool& ok);
-    GenericConstraintBranchResult parseGenericEqualityConstraint(
-        ast::AstNode* declaration,
-        GenericConstraintParseState& state,
-        bool& ok);
-    ast::TypeSyntax* parseGenericEqualityTarget(
-        const GenericConstraintParseState& state,
-        bool parameterIsConstant);
-    void validateGenericEqualityTarget(
-        ast::AstNode* declaration,
-        const GenericConstraintParseState& state,
-        bool parameterIsConstant,
-        bool& ok);
-    bool parseGenericCapabilityConstraints(
-        ast::AstNode* declaration,
-        GenericConstraintParseState& state,
-        bool& ok);
+    bool beginGenericConstraintClause(ast::AstNode* declaration, std::unordered_set<std::string>& constrained,
+                                      GenericConstraintParseState& state, bool& ok);
+    bool parseLifetimeConstraintClause(ast::AstNode* declaration, const GenericConstraintParseState& state, bool& ok);
+    bool parseLifetimeConstraintItem(ast::AstNode* declaration, const GenericConstraintParseState& state,
+                                     std::unordered_set<std::string>& written, bool& ok);
+    GenericConstraintBranchResult parseGenericEqualityConstraint(ast::AstNode* declaration,
+                                                                 GenericConstraintParseState& state, bool& ok);
+    ast::TypeSyntax* parseGenericEqualityTarget(const GenericConstraintParseState& state, bool parameterIsConstant);
+    void validateGenericEqualityTarget(ast::AstNode* declaration, const GenericConstraintParseState& state,
+                                       bool parameterIsConstant, bool& ok);
+    bool parseGenericCapabilityConstraints(ast::AstNode* declaration, GenericConstraintParseState& state, bool& ok);
     std::optional<GenericCapabilityKind> currentGenericCapability() const noexcept;
-    bool parseGenericCapability(
-        ast::GenericConstraintClause& clause,
-        GenericCapabilityKind kind,
-        bool firstConstraint,
-        bool& ok);
-    bool parseGenericNominalConstraint(
-        const ast::AstNode* declaration,
-        ast::GenericConstraintClause& clause,
-        std::unordered_set<std::string>& written,
-        bool& ok);
+    bool parseGenericCapability(ast::GenericConstraintClause& clause, GenericCapabilityKind kind, bool firstConstraint,
+                                bool& ok);
+    bool parseGenericNominalConstraint(const ast::AstNode* declaration, ast::GenericConstraintClause& clause,
+                                       std::unordered_set<std::string>& written, bool& ok);
     bool parseTypeArgumentList(std::vector<ast::TypeSyntax*>& arguments);
     bool parseTypeArgument(std::vector<ast::TypeSyntax*>& arguments);
     bool looksLikeTupleTypeArgument() const noexcept;
@@ -391,9 +296,7 @@ private:
     ast::TypeSyntax* parseConstLiteralTypeArgument();
     bool consumeGenericGreater();
     static bool canAppearInTypeArgumentList(lexer::TokenKind kind) noexcept;
-    bool genericLookaheadTokenIsAllowed(
-        std::size_t cursor,
-        int parenthesisDepth) const noexcept;
+    bool genericLookaheadTokenIsAllowed(std::size_t cursor, int parenthesisDepth) const noexcept;
     bool canStartTypeArgumentAt(std::size_t tokenIndex) const noexcept;
     bool looksLikeGenericCallTypeArguments() const noexcept;
     // X4-04: `name<args>` as a value (a C++ variable template). / `name<args>` como valor.
@@ -405,30 +308,17 @@ private:
     ast::AstNode* parseNamespaceDeclaration();
     ast::AstNode* parseExtensionDeclaration(lexer::TokenKind accessibility = lexer::TokenKind::Invalid);
     std::vector<std::string> scanExtensionGenericArguments() const;
-    ast::AstNode* makeExtensionReceiver(
-        ast::TypeSyntax* receiverType,
-        lexer::TokenKind receiverPass);
-    void addExtensionMember(
-        ast::AstNode* extension,
-        ast::AstNode* member,
-        ast::TypeSyntax* receiverType,
-        lexer::TokenKind receiverPass,
-        lexer::TokenKind accessibility,
-        const std::vector<std::string>& genericArguments);
-    void addExtensionPropertyAccessors(
-        ast::AstNode* extension,
-        ast::AstNode* property,
-        ast::TypeSyntax* receiverType,
-        lexer::TokenKind receiverPass);
+    ast::AstNode* makeExtensionReceiver(ast::TypeSyntax* receiverType, lexer::TokenKind receiverPass);
+    void addExtensionMember(ast::AstNode* extension, ast::AstNode* member, ast::TypeSyntax* receiverType,
+                            lexer::TokenKind receiverPass, lexer::TokenKind accessibility,
+                            const std::vector<std::string>& genericArguments);
+    void addExtensionPropertyAccessors(ast::AstNode* extension, ast::AstNode* property, ast::TypeSyntax* receiverType,
+                                       lexer::TokenKind receiverPass);
     ast::AstNode* cloneDeclarationNode(const ast::AstNode* node);
     ast::TypeSyntax* cloneDeclarationType(const ast::TypeSyntax* type);
     ast::AstNode* parseUsingDirective();
-    ast::AstNode* parseUsingAliasDirective(
-        std::size_t beginIndex,
-        const lexer::Token& first);
-    ast::AstNode* parseUsingNamespaceDirective(
-        std::size_t beginIndex,
-        const lexer::Token& first);
+    ast::AstNode* parseUsingAliasDirective(std::size_t beginIndex, const lexer::Token& first);
+    ast::AstNode* parseUsingNamespaceDirective(std::size_t beginIndex, const lexer::Token& first);
     // NativeSharp T12-F02. Explicit imports lower to the existing using nodes so name
     // lookup, generic materialization and extension lookup all observe one deterministic table.
     enum class ExplicitImportKind : std::uint64_t
@@ -441,20 +331,13 @@ private:
     };
     ast::AstNode* parseImportDirective(bool reexport = false);
     ExplicitImportKind parseExplicitImportKind();
-    bool parseExplicitImportTarget(
-        ExplicitImportKind& kind,
-        lexer::Token& first,
-        lexer::Token& last,
-        std::string& target);
+    bool parseExplicitImportTarget(ExplicitImportKind& kind, lexer::Token& first, lexer::Token& last,
+                                   std::string& target);
     bool parseExplicitImportAlias(std::string& alias, lexer::Token& last);
-    ast::AstNode* makeExplicitImport(
-        std::size_t beginIndex,
-        bool reexport,
-        ExplicitImportKind kind,
-        const lexer::Token& first,
-        const lexer::Token& last,
-        std::string target,
-        std::string alias);
+    ast::AstNode* makeExplicitImport(std::size_t beginIndex, bool reexport, ExplicitImportKind kind,
+                                     const lexer::Token& first, const lexer::Token& last, std::string target,
+                                     std::string alias);
+
     struct GlobalDeclarationAttributeState final
     {
         std::size_t declarationBeginIndex = 0;
@@ -480,6 +363,7 @@ private:
         std::optional<std::uint64_t> layoutSize;
         std::optional<std::string> representation;
     };
+
     ast::AstNode* parseGlobalDeclaration();
     void parseGlobalDeclarationPrefixes(GlobalDeclarationAttributeState& state);
     bool tryParseGlobalRepresentationPrefix(GlobalDeclarationAttributeState& state);
@@ -491,36 +375,17 @@ private:
     bool tryParseGlobalBorrowedPrefix(GlobalDeclarationAttributeState& state);
     bool tryParseGlobalInheritancePrefix(GlobalDeclarationAttributeState& state);
     ast::AstNode* dispatchGlobalDeclaration(GlobalDeclarationAttributeState& state);
-    bool tryDispatchReferenceGlobal(
-        GlobalDeclarationAttributeState& state,
-        ast::AstNode*& declaration);
-    bool tryDispatchValueGlobal(
-        GlobalDeclarationAttributeState& state,
-        ast::AstNode*& declaration);
-    bool tryDispatchStructOrEnumGlobal(
-        GlobalDeclarationAttributeState& state,
-        ast::AstNode*& declaration);
-    bool tryDispatchExternGlobal(
-        GlobalDeclarationAttributeState& state,
-        ast::AstNode*& declaration);
+    bool tryDispatchReferenceGlobal(GlobalDeclarationAttributeState& state, ast::AstNode*& declaration);
+    bool tryDispatchValueGlobal(GlobalDeclarationAttributeState& state, ast::AstNode*& declaration);
+    bool tryDispatchStructOrEnumGlobal(GlobalDeclarationAttributeState& state, ast::AstNode*& declaration);
+    bool tryDispatchExternGlobal(GlobalDeclarationAttributeState& state, ast::AstNode*& declaration);
     ast::AstNode* dispatchGlobalFallback(GlobalDeclarationAttributeState& state);
-    void applyGlobalFunctionAttributes(
-        ast::AstNode* declaration,
-        const GlobalDeclarationAttributeState& state);
-    void applyGlobalIdentityAttributes(
-        ast::AstNode* declaration,
-        const GlobalDeclarationAttributeState& state);
-    void applyGlobalLayoutAttributes(
-        ast::AstNode* declaration,
-        const GlobalDeclarationAttributeState& state);
-    void finishGlobalDeclarationAttributes(
-        ast::AstNode* declaration,
-        const GlobalDeclarationAttributeState& state);
+    void applyGlobalFunctionAttributes(ast::AstNode* declaration, const GlobalDeclarationAttributeState& state);
+    void applyGlobalIdentityAttributes(ast::AstNode* declaration, const GlobalDeclarationAttributeState& state);
+    void applyGlobalLayoutAttributes(ast::AstNode* declaration, const GlobalDeclarationAttributeState& state);
+    void finishGlobalDeclarationAttributes(ast::AstNode* declaration, const GlobalDeclarationAttributeState& state);
     bool parseFrameStorageAttribute(std::string& frameStorage);
-    void applyNamespaceCallableAttributes(
-        ast::AstNode* declaration,
-        bool isAsync,
-        const std::string& frameStorage);
+    void applyNamespaceCallableAttributes(ast::AstNode* declaration, bool isAsync, const std::string& frameStorage);
     // C2.2 "union and explicit layout": a union is parsed by the same routine as a struct --
     // they differ only in where their fields land, which is a layout question, not a syntax one.
     enum class StructLayoutForm
@@ -528,155 +393,73 @@ private:
         Struct,
         Union
     };
-    ast::AstNode* parseStructDeclaration(
-        StructLayoutForm form = StructLayoutForm::Struct,
-        bool isBorrowedView = false,
-        bool isRecordStruct = false,
-        bool isCopyType = false);
+    ast::AstNode* parseStructDeclaration(StructLayoutForm form = StructLayoutForm::Struct, bool isBorrowedView = false,
+                                         bool isRecordStruct = false, bool isCopyType = false);
     void appendStructMarker(ast::AstNode* declaration, std::string_view marker);
-    void applyStructMarkers(
-        ast::AstNode* declaration,
-        StructLayoutForm form,
-        bool isBorrowedView,
-        bool isRecordStruct,
-        bool isCopyType);
-    void parseStructPrimaryConstructor(
-        ast::AstNode* declaration,
-        const lexer::Token& name,
-        std::string_view structName,
-        bool isRecordStruct);
-    ast::AstNode* parsePromotedStructParameter(
-        ast::AstNode* declaration,
-        std::unordered_set<std::string>& names,
-        bool isRecordStruct);
+    void applyStructMarkers(ast::AstNode* declaration, StructLayoutForm form, bool isBorrowedView, bool isRecordStruct,
+                            bool isCopyType);
+    void parseStructPrimaryConstructor(ast::AstNode* declaration, const lexer::Token& name, std::string_view structName,
+                                       bool isRecordStruct);
+    ast::AstNode* parsePromotedStructParameter(ast::AstNode* declaration, std::unordered_set<std::string>& names,
+                                               bool isRecordStruct);
     void parseStructBaseTypes(ast::AstNode* declaration);
-    void parseRecordDerives(
-        ast::AstNode* declaration,
-        bool isRecordStruct,
-        bool& sawRecordDeriveClause);
+    void parseRecordDerives(ast::AstNode* declaration, bool isRecordStruct, bool& sawRecordDeriveClause);
     // NativeSharp T03. A closed tagged sum is materialized as an ordinary struct whose
     // payload carrier is an in-place union. Keeping the generated representation in the parser
     // means name lookup, generics, layout, HIR, MIR and LLVM all consume the same productive AST
     // shapes they already understand instead of a second, partially integrated backend path.
     ast::AstNode* parseVariantDeclaration();
-    void parseVariantCases(
-        std::vector<ParsedVariantCase>& cases,
-        std::unordered_set<std::string>& caseNames);
+    void parseVariantCases(std::vector<ParsedVariantCase>& cases, std::unordered_set<std::string>& caseNames);
     void parseVariantPayload(ParsedVariantCase& item, const lexer::Token& caseName);
     void validateVariantGeneratedNames(const std::vector<ParsedVariantCase>& cases);
-    ast::TypeSyntax* makeVariantTagType(
-        SourceRange range,
-        lexer::TokenKind tagKind,
-        std::string_view tagTypeName);
-    ast::TypeSyntax* makeVariantSelfType(
-        SourceRange range,
-        std::string_view variantName,
-        const ast::AstNode* declaration);
+    ast::TypeSyntax* makeVariantTagType(SourceRange range, lexer::TokenKind tagKind, std::string_view tagTypeName);
+    ast::TypeSyntax* makeVariantSelfType(SourceRange range, std::string_view variantName,
+                                         const ast::AstNode* declaration);
     ast::AstNode* makeVariantBlock(SourceRange range);
     ast::AstNode* makeVariantReturn(ast::AstNode* expression, SourceRange range);
     ast::AstNode* makeVariantMove(ast::AstNode* expression, SourceRange range);
     void markVariantPublic(ast::AstNode* member);
     void markVariantPrivate(ast::AstNode* member);
-    void addVariantStorage(
-        ast::AstNode* declaration,
-        const std::vector<ParsedVariantCase>& cases,
-        SourceRange range,
-        lexer::TokenKind tagKind,
-        std::string_view tagTypeName,
-        std::string_view variantName,
-        std::string& payloadFieldName);
-    void addVariantCaseMembers(
-        ast::AstNode* declaration,
-        const ParsedVariantCase& item,
-        std::size_t caseIndex,
-        SourceRange variantRange,
-        std::string_view variantName,
-        std::string_view payloadFieldName);
-    void addVariantFactory(
-        ast::AstNode* declaration,
-        const ParsedVariantCase& item,
-        std::size_t caseIndex,
-        SourceRange variantRange,
-        std::string_view variantName,
-        std::string_view payloadFieldName);
-    void addVariantTest(
-        ast::AstNode* declaration,
-        const ParsedVariantCase& item,
-        std::size_t caseIndex);
-    void addVariantExtract(
-        ast::AstNode* declaration,
-        const ParsedVariantCase& item,
-        std::size_t caseIndex,
-        std::string_view payloadFieldName);
-    void addVariantTagMethod(
-        ast::AstNode* declaration,
-        SourceRange range,
-        lexer::TokenKind tagKind,
-        std::string_view tagTypeName);
-    void setVariantMetadata(
-        ast::AstNode* declaration,
-        const std::vector<ParsedVariantCase>& cases,
-        std::string_view tagTypeName);
+    void addVariantStorage(ast::AstNode* declaration, const std::vector<ParsedVariantCase>& cases, SourceRange range,
+                           lexer::TokenKind tagKind, std::string_view tagTypeName, std::string_view variantName,
+                           std::string& payloadFieldName);
+    void addVariantCaseMembers(ast::AstNode* declaration, const ParsedVariantCase& item, std::size_t caseIndex,
+                               SourceRange variantRange, std::string_view variantName,
+                               std::string_view payloadFieldName);
+    void addVariantFactory(ast::AstNode* declaration, const ParsedVariantCase& item, std::size_t caseIndex,
+                           SourceRange variantRange, std::string_view variantName, std::string_view payloadFieldName);
+    void addVariantTest(ast::AstNode* declaration, const ParsedVariantCase& item, std::size_t caseIndex);
+    void addVariantExtract(ast::AstNode* declaration, const ParsedVariantCase& item, std::size_t caseIndex,
+                           std::string_view payloadFieldName);
+    void addVariantTagMethod(ast::AstNode* declaration, SourceRange range, lexer::TokenKind tagKind,
+                             std::string_view tagTypeName);
+    void setVariantMetadata(ast::AstNode* declaration, const std::vector<ParsedVariantCase>& cases,
+                            std::string_view tagTypeName);
     // NativeSharp T04-F05. An opaque alias is represented by the ordinary nominal
     // single-field struct machinery. The parser synthesizes the private representation and the
     // module-internal explicit boundary operations, so every later phase sees one productive
     // value type rather than a parallel alias-only backend path.
     ast::AstNode* parseOpaqueTypeDeclaration(bool explicitCopy);
-    ast::TypeSyntax* makeOpaqueSelfType(
-        SourceRange range,
-        std::string_view typeName,
-        const ast::AstNode* declaration);
+    ast::TypeSyntax* makeOpaqueSelfType(SourceRange range, std::string_view typeName, const ast::AstNode* declaration);
     ast::AstNode* makeOpaqueReturn(ast::AstNode* expression);
     ast::AstNode* makeOpaqueMove(ast::AstNode* expression);
-    void addOpaqueRepresentationField(
-        ast::AstNode* declaration,
-        SourceRange range,
-        ast::TypeSyntax* representation,
-        std::string_view representationField);
+    void addOpaqueRepresentationField(ast::AstNode* declaration, SourceRange range, ast::TypeSyntax* representation,
+                                      std::string_view representationField);
     void markOpaqueInternal(ast::AstNode* member);
-    void addOpaqueFromRepresentation(
-        ast::AstNode* declaration,
-        SourceRange range,
-        std::string_view typeName,
-        ast::TypeSyntax* representation,
-        std::string_view representationField,
-        bool explicitCopy);
-    void addOpaqueToRepresentation(
-        ast::AstNode* declaration,
-        SourceRange range,
-        ast::TypeSyntax* representation,
-        std::string_view representationField);
-    ast::AstNode* parseStructBody(
-        ast::AstNode* declaration,
-        std::string_view structName,
-        std::size_t beginIndex);
-    ast::AstNode* parseClassDeclaration(
-        bool isPartial,
-        bool isAbstract,
-        bool isSealed,
-        bool isStatic = false);
-    void applyClassModifiers(
-        ast::AstNode* declaration,
-        bool isAbstract,
-        bool isSealed,
-        bool isStatic);
-    void parseClassPrimaryConstructor(
-        ast::AstNode* declaration,
-        const lexer::Token& name,
-        std::string_view className);
-    ast::AstNode* parsePromotedClassParameter(
-        ast::AstNode* declaration,
-        std::unordered_set<std::string>& names);
-    void addClassPrimaryConstructor(
-        ast::AstNode* declaration,
-        const lexer::Token& name,
-        std::string_view className,
-        const std::vector<ast::AstNode*>& parameters);
+    void addOpaqueFromRepresentation(ast::AstNode* declaration, SourceRange range, std::string_view typeName,
+                                     ast::TypeSyntax* representation, std::string_view representationField,
+                                     bool explicitCopy);
+    void addOpaqueToRepresentation(ast::AstNode* declaration, SourceRange range, ast::TypeSyntax* representation,
+                                   std::string_view representationField);
+    ast::AstNode* parseStructBody(ast::AstNode* declaration, std::string_view structName, std::size_t beginIndex);
+    ast::AstNode* parseClassDeclaration(bool isPartial, bool isAbstract, bool isSealed, bool isStatic = false);
+    void applyClassModifiers(ast::AstNode* declaration, bool isAbstract, bool isSealed, bool isStatic);
+    void parseClassPrimaryConstructor(ast::AstNode* declaration, const lexer::Token& name, std::string_view className);
+    ast::AstNode* parsePromotedClassParameter(ast::AstNode* declaration, std::unordered_set<std::string>& names);
+    void addClassPrimaryConstructor(ast::AstNode* declaration, const lexer::Token& name, std::string_view className,
+                                    const std::vector<ast::AstNode*>& parameters);
     void parseClassBaseTypes(ast::AstNode* declaration, bool isStatic);
-    void parseClassBody(
-        ast::AstNode* declaration,
-        std::string_view className,
-        bool isStatic);
+    void parseClassBody(ast::AstNode* declaration, std::string_view className, bool isStatic);
     // NativeSharp T05-F02. A trait impl is represented as a class extension whose second()
     // names the target and whose sole base specification names the trait. Later phases merge the
     // extension with the locally-owned class and retain this source node for reusable NSMETA.
@@ -690,6 +473,7 @@ private:
     void parseDelegateParameters(ast::AstNode* declaration);
     ast::AstNode* parseInterfaceMember(bool isTrait);
     ast::AstNode* parseInterfaceMemberImpl(bool isTrait);
+
     struct InterfaceMemberState final
     {
         lexer::TokenKind accessibility = lexer::TokenKind::KwPublic;
@@ -698,40 +482,22 @@ private:
         bool sawNoHeap = false;
         bool sawStatic = false;
     };
-    void parseInterfaceMemberModifiers(
-        bool isTrait,
-        bool& sawPublic,
-        bool& sawAbstract,
-        bool& sawNoHeap,
-        bool& sawStatic);
-    ast::AstNode* parseInterfaceTypedMember(
-        bool isTrait,
-        std::size_t beginIndex,
-        InterfaceMemberState& state,
-        ast::TypeSyntax* returnType,
-        bool isReferenceReturn,
-        std::string returnLifetime);
-    ast::AstNode* parseInterfaceOperatorMember(
-        bool isTrait,
-        std::size_t beginIndex,
-        const InterfaceMemberState& state,
-        ast::TypeSyntax* returnType);
-    ast::AstNode* parseInterfaceNamedMember(
-        bool isTrait,
-        std::size_t beginIndex,
-        const InterfaceMemberState& state,
-        ast::TypeSyntax* returnType,
-        bool isReferenceReturn,
-        std::string returnLifetime);
+
+    void parseInterfaceMemberModifiers(bool isTrait, bool& sawPublic, bool& sawAbstract, bool& sawNoHeap,
+                                       bool& sawStatic);
+    ast::AstNode* parseInterfaceTypedMember(bool isTrait, std::size_t beginIndex, InterfaceMemberState& state,
+                                            ast::TypeSyntax* returnType, bool isReferenceReturn,
+                                            std::string returnLifetime);
+    ast::AstNode* parseInterfaceOperatorMember(bool isTrait, std::size_t beginIndex, const InterfaceMemberState& state,
+                                               ast::TypeSyntax* returnType);
+    ast::AstNode* parseInterfaceNamedMember(bool isTrait, std::size_t beginIndex, const InterfaceMemberState& state,
+                                            ast::TypeSyntax* returnType, bool isReferenceReturn,
+                                            std::string returnLifetime);
     ast::AstNode* parseAssociatedItem(bool implementation);
-    ast::AstNode* parseClassMember(
-        std::string_view className,
-        bool allowUnresolvedNamedTypes = false,
-        bool structContext = false);
-    ast::AstNode* parseClassMemberImpl(
-        std::string_view className,
-        bool allowUnresolvedNamedTypes,
-        bool structContext);
+    ast::AstNode* parseClassMember(std::string_view className, bool allowUnresolvedNamedTypes = false,
+                                   bool structContext = false);
+    ast::AstNode* parseClassMemberImpl(std::string_view className, bool allowUnresolvedNamedTypes, bool structContext);
+
     struct MemberParseState final
     {
         std::size_t beginIndex = 0;
@@ -769,6 +535,7 @@ private:
         std::optional<std::uint64_t> explicitFieldOffset;
         ast::AstNode* completedDeclaration = nullptr;
     };
+
     void parseMemberFrameStorage(MemberParseState& state);
     void parseMemberModifiers(MemberParseState& state);
     void parseExplicitFieldOffsets(MemberParseState& state);
@@ -782,133 +549,59 @@ private:
     bool tryParseMemberDispatchModifier(MemberParseState& state, const lexer::Token& modifier);
     bool tryParseMemberCodegenModifier(MemberParseState& state, const lexer::Token& modifier);
     bool tryParseMemberInteropModifier(MemberParseState& state, const lexer::Token& modifier);
-    void setMemberFlag(
-        bool& flag,
-        const lexer::Token& modifier,
-        std::string_view duplicateMessage);
-    ast::AstNode* parseExternCMemberImportBlock(
-        MemberParseState& state,
-        const lexer::Token& modifier);
+    void setMemberFlag(bool& flag, const lexer::Token& modifier, std::string_view duplicateMessage);
+    ast::AstNode* parseExternCMemberImportBlock(MemberParseState& state, const lexer::Token& modifier);
     ast::AstNode* parseExternCImportedFunction(std::string_view dllName);
     void parseExternCImportedParameters(ast::AstNode* imported);
     void validateMemberModifiers(const MemberParseState& state);
     void validateMemberInheritanceModifiers(const MemberParseState& state);
     void validateMemberBodyModifiers(const MemberParseState& state);
     void validateMemberFieldModifiers(const MemberParseState& state);
-    void rejectControlledSpecialization(
-        const MemberParseState& state,
-        std::string_view declarationKind);
-    ast::AstNode* dispatchClassMember(
-        std::string_view className,
-        bool structContext,
-        MemberParseState& state);
-    ast::AstNode* parseDestructorMember(
-        std::string_view className,
-        MemberParseState& state);
-    ast::AstNode* parseConstructorMember(
-        std::string_view className,
-        MemberParseState& state);
+    void rejectControlledSpecialization(const MemberParseState& state, std::string_view declarationKind);
+    ast::AstNode* dispatchClassMember(std::string_view className, bool structContext, MemberParseState& state);
+    ast::AstNode* parseDestructorMember(std::string_view className, MemberParseState& state);
+    ast::AstNode* parseConstructorMember(std::string_view className, MemberParseState& state);
     ast::AstNode* parseConversionMember(MemberParseState& state);
     ast::AstNode* parseEventMember(MemberParseState& state);
-    ast::AstNode* parseAnonymousAggregateMember(
-        bool structContext,
-        MemberParseState& state);
-    void validateAnonymousAggregateMember(
-        bool structContext,
-        const lexer::Token& keyword,
-        const MemberParseState& state);
-    ast::AstNode* createAnonymousAggregateDeclaration(
-        bool anonymousUnion,
-        const lexer::Token& keyword,
-        std::string_view synthesizedName,
-        MemberParseState& state);
-    ast::AstNode* createAnonymousAggregateField(
-        ast::AstNode* declaration,
-        const lexer::Token& keyword,
-        std::string_view synthesizedName,
-        MemberParseState& state);
-    void applyAnonymousFieldModifiers(
-        ast::AstNode* field,
-        const MemberParseState& state);
+    ast::AstNode* parseAnonymousAggregateMember(bool structContext, MemberParseState& state);
+    void validateAnonymousAggregateMember(bool structContext, const lexer::Token& keyword,
+                                          const MemberParseState& state);
+    ast::AstNode* createAnonymousAggregateDeclaration(bool anonymousUnion, const lexer::Token& keyword,
+                                                      std::string_view synthesizedName, MemberParseState& state);
+    ast::AstNode* createAnonymousAggregateField(ast::AstNode* declaration, const lexer::Token& keyword,
+                                                std::string_view synthesizedName, MemberParseState& state);
+    void applyAnonymousFieldModifiers(ast::AstNode* field, const MemberParseState& state);
     ast::AstNode* parseNestedClassMember(MemberParseState& state);
-    ast::AstNode* parseTypedClassMember(
-        std::string_view className,
-        bool structContext,
-        MemberParseState& state);
+    ast::AstNode* parseTypedClassMember(std::string_view className, bool structContext, MemberParseState& state);
     // EN: Freeze P3: `ref readonly` before a member return type, and the marker it leaves on a
     //     method, property or indexer (and on its getter).
     // ES: Congelamiento P3: `ref readonly` antes del tipo de retorno de un miembro, y el
     //     marcador que deja en un metodo, propiedad o indexador (y en su accesor get).
     bool atReadonlyReferenceReturn() const noexcept;
     void applyReadonlyReferenceReturn(ast::AstNode* member, SourceRange range);
-    ast::AstNode* parseUnnamedBitFieldMember(
-        ast::TypeSyntax* type,
-        bool isReferenceReturn,
-        MemberParseState& state);
-    ast::AstNode* parseOperatorClassMember(
-        ast::TypeSyntax* type,
-        bool isReferenceReturn,
-        MemberParseState& state);
-    ast::AstNode* parseIndexerClassMember(
-        ast::TypeSyntax* type,
-        bool structContext,
-        bool isReferenceReturn,
-        MemberParseState& state);
-    ast::AstNode* parseNamedClassMember(
-        std::string_view className,
-        bool structContext,
-        ast::TypeSyntax* type,
-        bool isReferenceReturn,
-        std::string returnLifetime,
-        MemberParseState& state);
-    ast::AstNode* parseMethodClassMember(
-        const lexer::Token& name,
-        bool structContext,
-        ast::TypeSyntax* type,
-        bool isReferenceReturn,
-        std::string returnLifetime,
-        MemberParseState& state);
-    void finalizeMethodClassMember(
-        ast::AstNode* method,
-        bool structContext,
-        bool isReferenceReturn,
-        std::string returnLifetime,
-        MemberParseState& state);
-    ast::AstNode* parsePropertyClassMember(
-        const lexer::Token& name,
-        bool structContext,
-        ast::TypeSyntax* type,
-        bool isReferenceReturn,
-        MemberParseState& state);
-    ast::AstNode* parseFieldClassMember(
-        const lexer::Token& name,
-        ast::TypeSyntax* type,
-        bool isReferenceReturn,
-        MemberParseState& state);
-    void validateFieldMember(
-        const lexer::Token& name,
-        ast::TypeSyntax* type,
-        const MemberParseState& state);
-    ast::AstNode* createFieldDeclaration(
-        const lexer::Token& name,
-        ast::TypeSyntax* type,
-        bool isReferenceReturn);
-    ast::AstNode* parseFieldBitWidth(
-        ast::AstNode* field,
-        const lexer::Token& name,
-        bool isReferenceReturn,
-        const MemberParseState& state);
-    void applyFieldMetadata(
-        ast::AstNode* field,
-        const MemberParseState& state);
-    void applyFieldModifiers(
-        ast::AstNode* field,
-        const MemberParseState& state);
-    void parseFieldInitializer(
-        ast::AstNode* field,
-        const lexer::Token& name,
-        ast::AstNode* bitWidth,
-        const MemberParseState& state);
+    ast::AstNode* parseUnnamedBitFieldMember(ast::TypeSyntax* type, bool isReferenceReturn, MemberParseState& state);
+    ast::AstNode* parseOperatorClassMember(ast::TypeSyntax* type, bool isReferenceReturn, MemberParseState& state);
+    ast::AstNode* parseIndexerClassMember(ast::TypeSyntax* type, bool structContext, bool isReferenceReturn,
+                                          MemberParseState& state);
+    ast::AstNode* parseNamedClassMember(std::string_view className, bool structContext, ast::TypeSyntax* type,
+                                        bool isReferenceReturn, std::string returnLifetime, MemberParseState& state);
+    ast::AstNode* parseMethodClassMember(const lexer::Token& name, bool structContext, ast::TypeSyntax* type,
+                                         bool isReferenceReturn, std::string returnLifetime, MemberParseState& state);
+    void finalizeMethodClassMember(ast::AstNode* method, bool structContext, bool isReferenceReturn,
+                                   std::string returnLifetime, MemberParseState& state);
+    ast::AstNode* parsePropertyClassMember(const lexer::Token& name, bool structContext, ast::TypeSyntax* type,
+                                           bool isReferenceReturn, MemberParseState& state);
+    ast::AstNode* parseFieldClassMember(const lexer::Token& name, ast::TypeSyntax* type, bool isReferenceReturn,
+                                        MemberParseState& state);
+    void validateFieldMember(const lexer::Token& name, ast::TypeSyntax* type, const MemberParseState& state);
+    ast::AstNode* createFieldDeclaration(const lexer::Token& name, ast::TypeSyntax* type, bool isReferenceReturn);
+    ast::AstNode* parseFieldBitWidth(ast::AstNode* field, const lexer::Token& name, bool isReferenceReturn,
+                                     const MemberParseState& state);
+    void applyFieldMetadata(ast::AstNode* field, const MemberParseState& state);
+    void applyFieldModifiers(ast::AstNode* field, const MemberParseState& state);
+    void parseFieldInitializer(ast::AstNode* field, const lexer::Token& name, ast::AstNode* bitWidth,
+                               const MemberParseState& state);
+
     // NSC-LIMIT-009. Los modificadores que `parseClassMember` ya leyo cuando descubre que lo que
     // sigue no es un campo ni un metodo sino una DECLARACION DE TIPO. Viajan juntos porque el
     // diagnostico tiene que poder decir cual de ellos sobra, y decirlo por su nombre.
@@ -933,6 +626,7 @@ private:
         std::optional<std::uint64_t> layoutAlign;
         std::optional<std::uint64_t> layoutSize;
     };
+
     // EN: NSC-LOCAL-TYPE. A `struct`/`class`/`enum` declaration written as a statement inside a
     //     member body (a C/C++ local type). It is parsed with the nested-type parser, renamed to a
     //     unique internal name and hoisted as a private nested type of the class or struct whose
@@ -955,67 +649,28 @@ private:
     // NSC-LIMIT-009. Delega en los CINCO parsers de tipo que ya existen --no reimplementa ninguna
     // gramatica-- y despues aplica al nodo devuelto lo que el contexto de miembro aporta: la
     // accesibilidad escrita y el rechazo de todo modificador que no signifique nada en un tipo.
-    ast::AstNode* parseNestedTypeDeclaration(
-        const NestedTypeModifiers& modifiers,
-        std::size_t beginIndex);
-    ast::AstNode* parseNestedTypeDeclarationImpl(
-        const NestedTypeModifiers& modifiers,
-        std::size_t beginIndex);
-    void refuseNestedTypeModifier(
-        std::size_t beginIndex,
-        const char* modifierName,
-        const char* reason);
-    bool validateNestedTypeModifiers(
-        const NestedTypeModifiers& modifiers,
-        std::size_t beginIndex);
+    ast::AstNode* parseNestedTypeDeclaration(const NestedTypeModifiers& modifiers, std::size_t beginIndex);
+    ast::AstNode* parseNestedTypeDeclarationImpl(const NestedTypeModifiers& modifiers, std::size_t beginIndex);
+    void refuseNestedTypeModifier(std::size_t beginIndex, const char* modifierName, const char* reason);
+    bool validateNestedTypeModifiers(const NestedTypeModifiers& modifiers, std::size_t beginIndex);
     ast::AstNode* createNestedTypeDeclaration(const NestedTypeModifiers& modifiers);
-    void applyNestedTypeIdentity(
-        ast::AstNode* declaration,
-        const NestedTypeModifiers& modifiers,
-        bool nestedReadonlyStruct,
-        std::size_t beginIndex);
-    void applyNestedTypeLayout(
-        ast::AstNode* declaration,
-        const NestedTypeModifiers& modifiers);
-    ast::AstNode* parseEventTail(
-        lexer::TokenKind accessibility,
-        bool isNew,
-        bool isStatic,
-        std::size_t beginIndex,
-        bool isPartial = false);
-    void addEventBackingField(
-        ast::AstNode* event,
-        const lexer::Token& name,
-        ast::TypeSyntax* eventType,
-        bool isStatic);
-    void parseEventAccessors(
-        ast::AstNode* event,
-        const lexer::Token& name,
-        ast::TypeSyntax* eventType,
-        std::size_t beginIndex,
-        bool isPartial);
-    ast::AstNode* parseEventAccessor(
-        const lexer::Token& name,
-        ast::TypeSyntax* eventType,
-        std::size_t beginIndex,
-        bool isPartial,
-        bool isAdd);
+    void applyNestedTypeIdentity(ast::AstNode* declaration, const NestedTypeModifiers& modifiers,
+                                 bool nestedReadonlyStruct, std::size_t beginIndex);
+    void applyNestedTypeLayout(ast::AstNode* declaration, const NestedTypeModifiers& modifiers);
+    ast::AstNode* parseEventTail(lexer::TokenKind accessibility, bool isNew, bool isStatic, std::size_t beginIndex,
+                                 bool isPartial = false);
+    void addEventBackingField(ast::AstNode* event, const lexer::Token& name, ast::TypeSyntax* eventType, bool isStatic);
+    void parseEventAccessors(ast::AstNode* event, const lexer::Token& name, ast::TypeSyntax* eventType,
+                             std::size_t beginIndex, bool isPartial);
+    ast::AstNode* parseEventAccessor(const lexer::Token& name, ast::TypeSyntax* eventType, std::size_t beginIndex,
+                                     bool isPartial, bool isAdd);
     ast::AstNode* parseDestructorTail(std::string_view className, std::size_t beginIndex);
-    ast::AstNode* parsePropertyTail(
-        ast::TypeSyntax* propertyType,
-        const lexer::Token& name,
-        lexer::TokenKind accessibility,
-        bool isNew,
-        bool isStatic,
-        bool isVirtual,
-        bool isOverride,
-        bool isAbstract,
-        bool isSealed,
-        std::size_t beginIndex,
-        bool interfaceContext,
-        bool allowReadonlyGetter,
-        bool isReferenceReturn,
-        bool isPartial = false);
+    ast::AstNode* parsePropertyTail(ast::TypeSyntax* propertyType, const lexer::Token& name,
+                                    lexer::TokenKind accessibility, bool isNew, bool isStatic, bool isVirtual,
+                                    bool isOverride, bool isAbstract, bool isSealed, std::size_t beginIndex,
+                                    bool interfaceContext, bool allowReadonlyGetter, bool isReferenceReturn,
+                                    bool isPartial = false);
+
     struct PropertyParseState final
     {
         ast::AstNode* property = nullptr;
@@ -1042,35 +697,21 @@ private:
         std::string backingName;
         ast::AstNode* initializer = nullptr;
     };
+
     ast::AstNode* createPropertyDeclaration(PropertyParseState& state);
     void parsePropertyAccessors(PropertyParseState& state);
     ast::AstNode* parsePropertyAccessor(PropertyParseState& state);
-    ast::AstNode* createPropertyAccessorNode(
-        PropertyParseState& state,
-        bool getter,
-        bool initOnly,
-        bool accessorReadonly,
-        lexer::TokenKind accessibility,
-        SourceRange range);
-    void parsePropertyAccessorBody(
-        PropertyParseState& state,
-        ast::AstNode* accessor,
-        bool getter,
-        SourceRange accessorRange);
+    ast::AstNode* createPropertyAccessorNode(PropertyParseState& state, bool getter, bool initOnly,
+                                             bool accessorReadonly, lexer::TokenKind accessibility, SourceRange range);
+    void parsePropertyAccessorBody(PropertyParseState& state, ast::AstNode* accessor, bool getter,
+                                   SourceRange accessorRange);
     void parsePropertyInitializer(PropertyParseState& state);
     void finalizePropertyDeclaration(PropertyParseState& state);
-    ast::AstNode* parseIndexerTail(
-        ast::TypeSyntax* elementType,
-        lexer::TokenKind accessibility,
-        bool isNew,
-        bool isVirtual,
-        bool isOverride,
-        bool isAbstract,
-        bool isSealed,
-        bool isReferenceReturn,
-        std::size_t beginIndex,
-        bool interfaceContext,
-        bool allowReadonlyGetter);
+    ast::AstNode* parseIndexerTail(ast::TypeSyntax* elementType, lexer::TokenKind accessibility, bool isNew,
+                                   bool isVirtual, bool isOverride, bool isAbstract, bool isSealed,
+                                   bool isReferenceReturn, std::size_t beginIndex, bool interfaceContext,
+                                   bool allowReadonlyGetter);
+
     struct IndexerParseState final
     {
         ast::AstNode* indexer = nullptr;
@@ -1090,136 +731,55 @@ private:
         bool sawBody = false;
         std::vector<ast::AstNode*> parameters;
     };
+
     ast::AstNode* createIndexerDeclaration(IndexerParseState& state);
     void parseIndexerParameters(IndexerParseState& state);
     void parseIndexerAccessors(IndexerParseState& state);
     ast::AstNode* parseIndexerAccessor(IndexerParseState& state);
-    ast::AstNode* createIndexerAccessorNode(
-        IndexerParseState& state,
-        bool getter,
-        bool initOnly,
-        bool accessorReadonly,
-        lexer::TokenKind accessibility,
-        SourceRange range);
-    void parseIndexerAccessorBody(
-        IndexerParseState& state,
-        ast::AstNode* accessor,
-        SourceRange accessorRange);
-    ast::AstNode* parseOperatorTail(
-        ast::TypeSyntax* returnType,
-        lexer::TokenKind accessibility,
-        bool isStatic,
-        std::size_t beginIndex,
-        bool allowBodyless = false);
+    ast::AstNode* createIndexerAccessorNode(IndexerParseState& state, bool getter, bool initOnly, bool accessorReadonly,
+                                            lexer::TokenKind accessibility, SourceRange range);
+    void parseIndexerAccessorBody(IndexerParseState& state, ast::AstNode* accessor, SourceRange accessorRange);
+    ast::AstNode* parseOperatorTail(ast::TypeSyntax* returnType, lexer::TokenKind accessibility, bool isStatic,
+                                    std::size_t beginIndex, bool allowBodyless = false);
     void parseCallableParameterList(ast::AstNode* callable);
-    void validateOperatorArity(
-        ast::AstNode* method,
-        const lexer::Token& operation);
+    void validateOperatorArity(ast::AstNode* method, const lexer::Token& operation);
     void parseOperatorBody(ast::AstNode* method, bool allowBodyless);
     void finishOperatorMethod(ast::AstNode* method, std::size_t beginIndex);
-    ast::AstNode* parseConversionOperatorTail(
-        bool implicitConversion,
-        lexer::TokenKind accessibility,
-        bool isStatic,
-        std::size_t beginIndex);
-    ast::AstNode* makeAccessorMethod(
-        std::string name,
-        ast::TypeSyntax* returnType,
-        lexer::TokenKind accessibility,
-        bool isStatic,
-        bool isVirtual,
-        bool isOverride,
-        bool isAbstract,
-        bool isSealed,
-        std::string metadata,
-        SourceRange range);
-    ast::AstNode* makeAutoGetterBody(
-        std::string_view backingFieldName,
-        SourceRange range);
-    ast::AstNode* makeAutoSetterBody(
-        std::string_view backingFieldName,
-        SourceRange range,
-        bool transferOwnership);
-    ast::AstNode* parseConstructorTail(
-        std::string_view className,
-        lexer::TokenKind accessibility,
-        bool isStatic,
-        bool isNoHeap,
-        std::size_t beginIndex,
-        bool isPartial = false);
-    void parseConstructorInitializer(
-        ast::AstNode* constructor,
-        bool isStatic);
+    ast::AstNode* parseConversionOperatorTail(bool implicitConversion, lexer::TokenKind accessibility, bool isStatic,
+                                              std::size_t beginIndex);
+    ast::AstNode* makeAccessorMethod(std::string name, ast::TypeSyntax* returnType, lexer::TokenKind accessibility,
+                                     bool isStatic, bool isVirtual, bool isOverride, bool isAbstract, bool isSealed,
+                                     std::string metadata, SourceRange range);
+    ast::AstNode* makeAutoGetterBody(std::string_view backingFieldName, SourceRange range);
+    ast::AstNode* makeAutoSetterBody(std::string_view backingFieldName, SourceRange range, bool transferOwnership);
+    ast::AstNode* parseConstructorTail(std::string_view className, lexer::TokenKind accessibility, bool isStatic,
+                                       bool isNoHeap, std::size_t beginIndex, bool isPartial = false);
+    void parseConstructorInitializer(ast::AstNode* constructor, bool isStatic);
     void parseConstructorBody(ast::AstNode* constructor, bool isPartial);
-    ast::AstNode* parseMethodTail(
-        ast::TypeSyntax* returnType,
-        const lexer::Token& name,
-        lexer::TokenKind accessibility,
-        bool isNew,
-        bool isStatic,
-        bool isVirtual,
-        bool isOverride,
-        bool isAbstract,
-        bool isSealed,
-        bool isExported,
-        bool isExternC,
-        bool isInline,
-        bool isForceInline,
-        bool isNoInline,
-        bool isNoHeap,
-          bool isUnsafe,
-        std::size_t beginIndex,
-        bool allowBodyless = false,
-        bool isPartialMethod = false);
-    void applyMethodModifiers(
-        ast::AstNode* method,
-        lexer::TokenKind accessibility,
-        bool isNew,
-        bool isStatic,
-        bool isVirtual,
-        bool isOverride,
-        bool isAbstract,
-        bool isSealed,
-        bool isExported,
-        bool isExternC,
-        bool isInline,
-        bool isForceInline,
-        bool isNoInline,
-        bool isNoHeap,
-        bool isUnsafe);
-    void parseMethodBody(
-        ast::AstNode* method,
-        bool isAbstract,
-        bool allowBodyless,
-        bool isPartialMethod);
+    ast::AstNode* parseMethodTail(ast::TypeSyntax* returnType, const lexer::Token& name, lexer::TokenKind accessibility,
+                                  bool isNew, bool isStatic, bool isVirtual, bool isOverride, bool isAbstract,
+                                  bool isSealed, bool isExported, bool isExternC, bool isInline, bool isForceInline,
+                                  bool isNoInline, bool isNoHeap, bool isUnsafe, std::size_t beginIndex,
+                                  bool allowBodyless = false, bool isPartialMethod = false);
+    void applyMethodModifiers(ast::AstNode* method, lexer::TokenKind accessibility, bool isNew, bool isStatic,
+                              bool isVirtual, bool isOverride, bool isAbstract, bool isSealed, bool isExported,
+                              bool isExternC, bool isInline, bool isForceInline, bool isNoInline, bool isNoHeap,
+                              bool isUnsafe);
+    void parseMethodBody(ast::AstNode* method, bool isAbstract, bool allowBodyless, bool isPartialMethod);
     ast::AstNode* parseEnumDeclaration();
     ast::AstNode* parseExternCDeclaration();
     void parseExternCBlock(ast::AstNode* declaration);
     bool parseExternCSingle(ast::AstNode* declaration);
     ast::AstNode* parseFunctionOrGlobalVariable(bool deferBlockBody = false);
-    ast::AstNode* parseExtensionOperatorFunction(
-        ast::TypeSyntax* type,
-        std::size_t beginIndex,
-        bool isReferenceReturn);
-    ast::AstNode* finishFunctionOrGlobalVariable(
-        std::size_t beginIndex,
-        ast::TypeSyntax* type,
-        const lexer::Token& name,
-        bool isConst,
-        bool isReferenceReturn,
-        std::string returnLifetime,
-        bool deferBlockBody);
-    ast::AstNode* parseFunctionTail(
-        ast::TypeSyntax* returnType,
-        const lexer::Token& name,
-        bool externalOnly,
-        bool deferBlockBody = false);
+    ast::AstNode* parseExtensionOperatorFunction(ast::TypeSyntax* type, std::size_t beginIndex, bool isReferenceReturn);
+    ast::AstNode* finishFunctionOrGlobalVariable(std::size_t beginIndex, ast::TypeSyntax* type,
+                                                 const lexer::Token& name, bool isConst, bool isReferenceReturn,
+                                                 std::string returnLifetime, bool deferBlockBody);
+    ast::AstNode* parseFunctionTail(ast::TypeSyntax* returnType, const lexer::Token& name, bool externalOnly,
+                                    bool deferBlockBody = false);
     bool parseVariadicCallableParameters(ast::AstNode* callable);
     void validateGlobalFunctionConstraints(ast::AstNode* function);
-    void parseGlobalFunctionBody(
-        ast::AstNode* function,
-        bool externalOnly,
-        bool deferBlockBody = false);
+    void parseGlobalFunctionBody(ast::AstNode* function, bool externalOnly, bool deferBlockBody = false);
     void parseThrowsClause(ast::AstNode* callable);
     void parseFloatingPointModeClause(ast::AstNode* callable);
     void parseFfiUnwindClause(ast::AstNode* callable);
@@ -1245,6 +805,7 @@ private:
         Complete,
         NeedsBlock
     };
+
     class ExpressionContinuation
     {
     public:
@@ -1254,12 +815,8 @@ private:
     };
     class ParseContinuationCoordinator;
     ast::AstNode* parseWithContinuation(ContinuationRequestKind kind);
-    std::unique_ptr<ExpressionContinuation> makeExpressionContinuation(
-        ContinuationRequestKind rootKind);
-    ast::AstNode* lowerLocalFunctionDeclaration(
-        ast::AstNode* function,
-        bool isStaticLocal,
-        std::size_t beginIndex);
+    std::unique_ptr<ExpressionContinuation> makeExpressionContinuation(ContinuationRequestKind rootKind);
+    ast::AstNode* lowerLocalFunctionDeclaration(ast::AstNode* function, bool isStaticLocal, std::size_t beginIndex);
     ParseContinuationCoordinator* activeContinuationCoordinator_ = nullptr;
     // Labeled statements and goto (C# semantics; the 1.0 specification does not define them).
     // The statement parser records `label:`, `goto label;`, `goto case value;` and
@@ -1308,6 +865,7 @@ private:
         Copy,
         ReferenceMutable
     };
+
     struct Pattern final
     {
         PatternKind kind = PatternKind::Wildcard;
@@ -1322,6 +880,7 @@ private:
         std::vector<std::string> fieldNames;
         std::vector<Pattern> children;
     };
+
     struct ForeachParseState final
     {
         std::size_t beginIndex = 0;
@@ -1347,6 +906,7 @@ private:
         ast::AstNode* collection = nullptr;
         ast::AstNode* collectionProbe = nullptr;
     };
+
     struct IfParseState final
     {
         std::size_t beginIndex = 0;
@@ -1355,6 +915,7 @@ private:
         ast::AstNode* thenBlock = nullptr;
     };
     class StructuredControlParser;
+
     // Carries a while header across heap-backed body parsing without retaining a C++ frame.
     struct WhileParseState final
     {
@@ -1362,11 +923,13 @@ private:
         ast::AstNode* conditionDeclaration = nullptr;
         ast::AstNode* condition = nullptr;
     };
+
     // Carries the source start of a do-while until its body and trailing condition are complete.
     struct DoWhileParseState final
     {
         std::size_t beginIndex = 0;
     };
+
     // Carries the three for-clause components while its block body is parsed iteratively.
     struct ForParseState final
     {
@@ -1375,6 +938,7 @@ private:
         ast::AstNode* condition = nullptr;
         ast::AstNode* increment = nullptr;
     };
+
     using PatternExpressionFactory = std::function<ast::AstNode*()>;
     class PatternIterationParser;
     class PatternAlternativeExpander;
@@ -1382,6 +946,7 @@ private:
     class PatternLoweringMachine;
     class PatternBindingEmitter;
     class MatchExpressionPatternAnalyzer;
+
     struct MatchPatternAnalysis final
     {
         std::vector<std::pair<std::string, PatternBindingMode>> bindings;
@@ -1393,44 +958,31 @@ private:
         bool wildcard = false;
         bool partial = false;
     };
+
     struct ConditionalPatternAnalysis final
     {
         bool hasReferenceBinding = false;
         bool hasMoveBinding = false;
     };
+
     Pattern parsePattern(bool implicitBinding);
     bool patternLiteralStartsHere() const noexcept;
-    std::pair<ast::AstNode*, std::optional<std::int64_t>>
-        parseSignedPatternIntegerLiteral();
+    std::pair<ast::AstNode*, std::optional<std::int64_t>> parseSignedPatternIntegerLiteral();
     Pattern parseBindingPattern(std::size_t patternBegin);
     Pattern parseRelationalPattern(std::size_t patternBegin);
-    Pattern parseLiteralOrRangePattern(
-        std::size_t patternBegin,
-        SourceRange start);
+    Pattern parseLiteralOrRangePattern(std::size_t patternBegin, SourceRange start);
     bool patternHasBindings(const Pattern& pattern) const;
     std::vector<Pattern> expandPatternAlternatives(const Pattern& pattern) const;
     ast::AstNode* makeBooleanLiteral(const SourceRange& range, bool value);
     bool patternIsConditionOnly(const Pattern& pattern) const;
-    ast::AstNode* makePatternCondition(
-        const Pattern& pattern,
-        const PatternExpressionFactory& source);
-    ast::AstNode* lowerPattern(
-        const Pattern& pattern,
-        const PatternExpressionFactory& source,
-        ast::AstNode* continuation,
-        std::string_view temporaryPrefix,
-        bool emitBindings = true);
-    void collectUniquePatternBindings(
-        const Pattern& pattern,
-        std::vector<std::pair<std::string, PatternBindingMode>>& bindings) const;
-    void applyPatternBindingMode(
-        ast::AstNode* declaration,
-        PatternBindingMode mode) const;
-    void emitPatternBindings(
-        const Pattern& pattern,
-        const PatternExpressionFactory& source,
-        ast::AstNode* destination,
-        std::string_view temporaryPrefix);
+    ast::AstNode* makePatternCondition(const Pattern& pattern, const PatternExpressionFactory& source);
+    ast::AstNode* lowerPattern(const Pattern& pattern, const PatternExpressionFactory& source,
+                               ast::AstNode* continuation, std::string_view temporaryPrefix, bool emitBindings = true);
+    void collectUniquePatternBindings(const Pattern& pattern,
+                                      std::vector<std::pair<std::string, PatternBindingMode>>& bindings) const;
+    void applyPatternBindingMode(ast::AstNode* declaration, PatternBindingMode mode) const;
+    void emitPatternBindings(const Pattern& pattern, const PatternExpressionFactory& source, ast::AstNode* destination,
+                             std::string_view temporaryPrefix);
     ast::AstNode* parseConditionalPatternStatement();
     ConditionalPatternAnalysis analyzeConditionalPattern(const Pattern& pattern);
     bool statementAlwaysDiverges(const ast::AstNode* statement) const;
@@ -1442,43 +994,22 @@ private:
     void parseInlineAssemblyOutputClause(ast::AstNode* statement);
     void parseInlineAssemblyInputClause(ast::AstNode* statement);
     void parseInlineAssemblyClobberClause(ast::AstNode* statement);
-    bool validateInlineAssemblyClobberName(
-        ast::AstNode* statement,
-        const lexer::Token& registerToken,
-        const std::string& registerName,
-        bool specialClobber,
-        std::unordered_set<std::string>& seen);
-    void appendInlineAssemblyClobber(
-        ast::AstNode* statement,
-        const lexer::Token& registerToken,
-        const std::string& registerName,
-        bool specialClobber,
-        std::uint64_t ordinal);
+    bool validateInlineAssemblyClobberName(ast::AstNode* statement, const lexer::Token& registerToken,
+                                           const std::string& registerName, bool specialClobber,
+                                           std::unordered_set<std::string>& seen);
+    void appendInlineAssemblyClobber(ast::AstNode* statement, const lexer::Token& registerToken,
+                                     const std::string& registerName, bool specialClobber, std::uint64_t ordinal);
     std::string parseInlineAssemblyConstraint(bool output, bool& explicitConstraint);
     void validateInlineAssemblyControlFlow(ast::AstNode* statement);
     void validateInlineAssemblyPlaceholders(ast::AstNode* statement);
-    ast::AstNode* parseVariableDeclarator(
-        ast::TypeSyntax* type,
-        bool cloneType,
-        bool isConst,
-        bool isRaii,
-        bool isVolatile,
-        bool isReferenceLocal,
-        bool isReadonlyReference,
-        bool isPinned);
+    ast::AstNode* parseVariableDeclarator(ast::TypeSyntax* type, bool cloneType, bool isConst, bool isRaii,
+                                          bool isVolatile, bool isReferenceLocal, bool isReadonlyReference,
+                                          bool isPinned);
     ast::AstNode* parseVariableDeclaration(bool expectSemicolon, bool isStaticLocal = false);
-    ast::AstNode* finishVariableDeclaration(
-        std::size_t beginIndex,
-        ast::TypeSyntax* type,
-        bool expectSemicolon,
-        bool isStaticLocal,
-        bool isConst,
-        bool isRaii,
-        bool isVolatile,
-        bool isReferenceLocal,
-        bool isReadonlyReference,
-        bool isPinned,
-        bool isScope);
+    ast::AstNode* finishVariableDeclaration(std::size_t beginIndex, ast::TypeSyntax* type, bool expectSemicolon,
+                                            bool isStaticLocal, bool isConst, bool isRaii, bool isVolatile,
+                                            bool isReferenceLocal, bool isReadonlyReference, bool isPinned,
+                                            bool isScope);
     // C7 "aggregate initializer": the braced right-hand side of a declaration.
     ast::AstNode* parseAggregateInitializer();
     ast::AstNode* parseEmbeddedStatementBlock();
@@ -1496,31 +1027,15 @@ private:
     // tree over generated case tests and guarded payload extractors. The source expression is
     // therefore evaluated exactly once and no runtime allocation or boxing protocol is introduced.
     ast::AstNode* parseMatchStatement();
-    MatchPatternAnalysis analyzeMatchExpressionPattern(
-        const Pattern& pattern,
-        bool reportOrDiagnostics);
-    void appendMatchCoverage(
-        MatchPatternAnalysis analysis,
-        const ast::AstNode* guard,
-        std::string& coverage,
-        bool& firstArm) const;
-    void appendMatchExpressionAlternative(
-        ast::AstNode* match,
-        const Pattern& pattern,
-        ast::AstNode* guard,
-        ast::AstNode* value,
-        bool referenceResult,
-        const std::string& temporary,
-        std::size_t armBegin,
-        std::size_t alternativeIndex,
-        std::string& coverage,
-        bool& firstArm);
-    void parseMatchExpressionArm(
-        ast::AstNode* match,
-        const std::string& temporary,
-        std::string& coverage,
-        bool& firstArm,
-        bool& hasReferenceBinding);
+    MatchPatternAnalysis analyzeMatchExpressionPattern(const Pattern& pattern, bool reportOrDiagnostics);
+    void appendMatchCoverage(MatchPatternAnalysis analysis, const ast::AstNode* guard, std::string& coverage,
+                             bool& firstArm) const;
+    void appendMatchExpressionAlternative(ast::AstNode* match, const Pattern& pattern, ast::AstNode* guard,
+                                          ast::AstNode* value, bool referenceResult, const std::string& temporary,
+                                          std::size_t armBegin, std::size_t alternativeIndex, std::string& coverage,
+                                          bool& firstArm);
+    void parseMatchExpressionArm(ast::AstNode* match, const std::string& temporary, std::string& coverage,
+                                 bool& firstArm, bool& hasReferenceBinding);
     ast::AstNode* parseMatchExpression();
     ast::AstNode* parseLoopExpression();
     ast::AstNode* parseNameOfExpression();
@@ -1547,53 +1062,21 @@ private:
     bool parseForeachElement(ForeachParseState& state);
     ast::AstNode* lowerForeachStatement(ForeachParseState&& state, ast::AstNode* body);
     ast::TypeSyntax* makeForeachVarMarker(SourceRange range);
-    void configureForeachElementBinding(
-        const ForeachParseState& state,
-        ast::AstNode* declaration);
-    void emitForeachElementBindings(
-        const ForeachParseState& state,
-        SourceRange range,
-        ast::AstNode* destination);
-    ast::AstNode* lowerForeachRange(
-        ForeachParseState& state,
-        ast::AstNode* body,
-        SourceRange range);
-    ast::AstNode* buildForeachRangeLoop(
-        ForeachParseState& state,
-        ast::AstNode* body,
-        SourceRange range,
-        ast::AstNode* collection,
-        ast::AstNode* begin,
-        ast::AstNode* end,
-        ast::AstNode* step);
-    ast::AstNode* buildForeachRangeCondition(
-        const ForeachParseState& state,
-        SourceRange range,
-        const ast::AstNode* collection);
-    void reportInvalidForeachRangeReference(
-        const ForeachParseState& state,
-        const ast::AstNode* collection);
-    void appendForeachRangeAssertion(
-        const ForeachParseState& state,
-        SourceRange range,
-        ast::AstNode* lowered);
-    ast::AstNode* makeForeachArrayCandidate(
-        const ForeachParseState& state,
-        ast::AstNode* body,
-        SourceRange range);
-    ast::AstNode* makeForeachSpanCandidate(
-        const ForeachParseState& state,
-        ast::AstNode* body,
-        SourceRange range);
+    void configureForeachElementBinding(const ForeachParseState& state, ast::AstNode* declaration);
+    void emitForeachElementBindings(const ForeachParseState& state, SourceRange range, ast::AstNode* destination);
+    ast::AstNode* lowerForeachRange(ForeachParseState& state, ast::AstNode* body, SourceRange range);
+    ast::AstNode* buildForeachRangeLoop(ForeachParseState& state, ast::AstNode* body, SourceRange range,
+                                        ast::AstNode* collection, ast::AstNode* begin, ast::AstNode* end,
+                                        ast::AstNode* step);
+    ast::AstNode* buildForeachRangeCondition(const ForeachParseState& state, SourceRange range,
+                                             const ast::AstNode* collection);
+    void reportInvalidForeachRangeReference(const ForeachParseState& state, const ast::AstNode* collection);
+    void appendForeachRangeAssertion(const ForeachParseState& state, SourceRange range, ast::AstNode* lowered);
+    ast::AstNode* makeForeachArrayCandidate(const ForeachParseState& state, ast::AstNode* body, SourceRange range);
+    ast::AstNode* makeForeachSpanCandidate(const ForeachParseState& state, ast::AstNode* body, SourceRange range);
     // X2: the C++ range candidate (begin()/end(), `!=`, `*`, prefix `++`). / El candidato de rango C++.
-    ast::AstNode* makeForeachCppRangeCandidate(
-        const ForeachParseState& state,
-        ast::AstNode* body,
-        SourceRange range);
-    ast::AstNode* makeForeachPatternCandidate(
-        const ForeachParseState& state,
-        ast::AstNode* body,
-        SourceRange range);
+    ast::AstNode* makeForeachCppRangeCandidate(const ForeachParseState& state, ast::AstNode* body, SourceRange range);
+    ast::AstNode* makeForeachPatternCandidate(const ForeachParseState& state, ast::AstNode* body, SourceRange range);
     void appendParsedStatement(ast::AstNode*& destination, ast::AstNode* statement);
     ast::AstNode* makeIdentifierExpression(const SourceRange& range, std::string name);
     ast::AstNode* makeIntegerLiteralExpression(const SourceRange& range, std::uint64_t value);
@@ -1603,8 +1086,8 @@ private:
     ast::AstNode* makeBinaryExpression(lexer::TokenKind operatorKind, ast::AstNode* left, ast::AstNode* right);
     ast::AstNode* makeAssignmentExpression(ast::AstNode* target, ast::AstNode* value);
     ast::AstNode* makeExpressionStatement(ast::AstNode* expression);
-    ast::AstNode* makeVariableDeclaration(
-        ast::TypeSyntax* type, std::string name, ast::AstNode* initializer, bool isRaii, bool isConst = false);
+    ast::AstNode* makeVariableDeclaration(ast::TypeSyntax* type, std::string name, ast::AstNode* initializer,
+                                          bool isRaii, bool isConst = false);
     ast::AstNode* parseReturnStatement();
     // NativeSharp T06-F05. `defer [ref x, move y] { ... }` is lowered while parsing the
     // enclosing block to nested try/finally regions. This deliberately reuses the one cleanup
@@ -1632,32 +1115,18 @@ private:
     bool looksLikeParenthesizedLambdaHead(std::size_t begin) const noexcept;
     bool looksLikeLambdaParameterHead(std::size_t begin) const noexcept;
     bool looksLikeLambdaCaptureHead() const noexcept;
-    void parseLambdaPrefix(
-        ast::AstNode* lambda,
-        std::string& effects,
-        std::string& callingConvention);
+    void parseLambdaPrefix(ast::AstNode* lambda, std::string& effects, std::string& callingConvention);
     std::string parseLambdaCaptureMode();
     std::string parseLambdaCaptureName(SourceRange& range);
     void parseLambdaCaptureList(std::string& contract);
-    void parseLambdaCaptureOrAttribute(
-        std::string& captureContract,
-        std::string& attributeContract);
+    void parseLambdaCaptureOrAttribute(std::string& captureContract, std::string& attributeContract);
     ast::AstNode* parseLambdaParameter();
     std::vector<ast::AstNode*> parseLambdaParameters();
-    void materializeLambdaAutoParameters(
-        ast::AstNode* lambda,
-        const std::vector<ast::AstNode*>& parameters);
-    void applyLambdaContracts(
-        ast::AstNode* lambda,
-        std::string capture,
-        const std::string& effects,
-        const std::string& callingConvention,
-        const std::string& attribute);
+    void materializeLambdaAutoParameters(ast::AstNode* lambda, const std::vector<ast::AstNode*>& parameters);
+    void applyLambdaContracts(ast::AstNode* lambda, std::string capture, const std::string& effects,
+                              const std::string& callingConvention, const std::string& attribute);
     ast::AstNode* parseLambdaExpressionHead();
-    void finishLambdaExpression(
-        ast::AstNode* lambda,
-        ast::AstNode* body,
-        bool blockBody);
+    void finishLambdaExpression(ast::AstNode* lambda, ast::AstNode* body, bool blockBody);
     ast::AstNode* parseLambdaExpression();
     bool looksLikeLambdaExpression() const noexcept;
     bool lambdaBlockBodyStartsHere() const noexcept;
@@ -1685,10 +1154,8 @@ private:
     ast::AstNode* parseUnaryIterativeExpression();
     class PostfixIterationMachine;
     ast::AstNode* parsePostfixBaseExpression();
-    ast::AstNode* parseCallSuffix(
-        ast::AstNode* expression,
-        std::vector<ast::TypeSyntax*> genericArguments,
-        bool explicitGenericArguments);
+    ast::AstNode* parseCallSuffix(ast::AstNode* expression, std::vector<ast::TypeSyntax*> genericArguments,
+                                  bool explicitGenericArguments);
     ast::AstNode* parseIndexArgument();
     ast::AstNode* parseIndexSuffix(ast::AstNode* expression, bool conditional);
     ast::AstNode* parseNullConditionalMemberSuffix(ast::AstNode* expression);
@@ -1703,43 +1170,22 @@ private:
     std::size_t pureGroupingDepth() const noexcept;
     ast::AstNode* parseTupleElement();
     ast::AstNode* parseParenthesizedPrimaryExpression();
-    std::optional<ast::AstNodeKind> classifyPrimaryToken(
-        lexer::TokenKind kind) const noexcept;
-    ast::AstNode* makeInterpolationStringLiteral(
-        const lexer::Token& token,
-        std::string value);
-    ast::AstNode* makeInterpolationBooleanLiteral(
-        const lexer::Token& token,
-        bool value);
-    ast::AstNode* makeInterpolationCall(
-        const lexer::Token& token,
-        std::string method,
-        std::vector<ast::AstNode*> arguments);
-    std::optional<std::uint64_t> parseInterpolationWidth(
-        std::string_view format) const noexcept;
-    ast::AstNode* parseInterpolationFragment(
-        const lexer::Token& token,
-        const language::InterpolationPart& part,
-        std::string_view label,
-        bool requireEnd);
-    void appendInterpolationHoles(
-        ast::AstNode* node,
-        const lexer::Token& token,
-        const std::vector<language::InterpolationPart>& parts);
-    ast::AstNode* formatRuntimeInterpolationHole(
-        const lexer::Token& token,
-        const language::InterpolationPart& part,
-        ast::AstNode* hole);
-    ast::AstNode* lowerRuntimeInterpolation(
-        const lexer::Token& token,
-        const std::vector<language::InterpolationPart>& parts);
-    ast::AstNode* finishInterpolatedString(
-        ast::AstNode* node,
-        const lexer::Token& token,
-        const std::string& value);
-    ast::AstNode* makeTokenPrimaryExpression(
-        const lexer::Token& token,
-        ast::AstNodeKind kind);
+    std::optional<ast::AstNodeKind> classifyPrimaryToken(lexer::TokenKind kind) const noexcept;
+    ast::AstNode* makeInterpolationStringLiteral(const lexer::Token& token, std::string value);
+    ast::AstNode* makeInterpolationBooleanLiteral(const lexer::Token& token, bool value);
+    ast::AstNode* makeInterpolationCall(const lexer::Token& token, std::string method,
+                                        std::vector<ast::AstNode*> arguments);
+    std::optional<std::uint64_t> parseInterpolationWidth(std::string_view format) const noexcept;
+    ast::AstNode* parseInterpolationFragment(const lexer::Token& token, const language::InterpolationPart& part,
+                                             std::string_view label, bool requireEnd);
+    void appendInterpolationHoles(ast::AstNode* node, const lexer::Token& token,
+                                  const std::vector<language::InterpolationPart>& parts);
+    ast::AstNode* formatRuntimeInterpolationHole(const lexer::Token& token, const language::InterpolationPart& part,
+                                                 ast::AstNode* hole);
+    ast::AstNode* lowerRuntimeInterpolation(const lexer::Token& token,
+                                            const std::vector<language::InterpolationPart>& parts);
+    ast::AstNode* finishInterpolatedString(ast::AstNode* node, const lexer::Token& token, const std::string& value);
+    ast::AstNode* makeTokenPrimaryExpression(const lexer::Token& token, ast::AstNodeKind kind);
     ast::AstNode* parsePrimaryExpression();
     // L-032: `.5f`, `0.f`, `2.` (C floating forms, written without whitespace). / Formas flotantes de C.
     ast::AstNode* tryParseCStyleFloatingLiteral();
@@ -1760,11 +1206,13 @@ private:
     std::optional<lexer::Token> pendingGenericEqualToken_;
     std::size_t nextMatchTemporary_ = 0;
     std::size_t nextDeferTemporary_ = 0;
+
     struct ComprehensionContext final
     {
         std::string builderName;
         std::string loopLabel;
     };
+
     std::vector<ComprehensionContext> comprehensionContexts_;
     std::size_t nextComprehensionTemporary_ = 0;
     bool parsingExtensionBody_ = false;
@@ -1774,8 +1222,9 @@ private:
     // ES: Congelamiento P1: los parametros genericos de los cuerpos de clase y struct en curso,
     //     el exterior primero; una clausula `where` de un metodo puede restringir uno de ellos.
     std::vector<std::string> enclosingGenericParameters_;
-    // NSC-LOCAL-TYPE (internal names "__localtype_<name>_<file>_<n>"): local types hoisted out of the class/struct bodies being parsed (innermost body
-    // last) and the counter that makes their internal names unique within one parser.
+    // NSC-LOCAL-TYPE (internal names "__localtype_<name>_<file>_<n>"): local types hoisted out of the class/struct
+    // bodies being parsed (innermost body last) and the counter that makes their internal names unique within one
+    // parser.
     std::vector<std::vector<ast::AstNode*>> localTypeHoistStack_;
     std::size_t nextLocalTypeOrdinal_ = 0;
     const KnownTypeNameSet* sharedKnownTypeNames_ = nullptr;
@@ -1785,4 +1234,4 @@ private:
     bool cppRangeCandidates_ = false;
     bool inPostfixExpressionBase_ = false;
 };
-}
+} // namespace nativesharp::parser

@@ -24,19 +24,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& project,
-    const std::filesystem::path& executable,
-    std::string_view optimization,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& project, const std::filesystem::path& executable,
+                   std::string_view optimization, std::string& diagnostic)
 {
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, optimization, "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, optimization, "-o",
+                                                       executableText};
     if (driver.run(arguments, out, err) != ExitCode::Success)
     {
         diagnostic = err.str() + out.str();
@@ -50,19 +47,17 @@ bool compileAndRun(
     }
     return true;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "item343_callback_output_parameters";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "item343_callback_output_parameters";
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
-    writeFile(root / "CallbackOutputs.nsproj",
-        "<Project><PropertyGroup><Name>CallbackOutputs</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
+    writeFile(root / "CallbackOutputs.nsproj", "<Project><PropertyGroup><Name>CallbackOutputs</Name></PropertyGroup>"
+                                               "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
     writeFile(root / "Main.ns", R"NS(
 public struct Pair { public int Left; public int Right; }
 public extern C delegate int NativeCallback(ref int counter, out Pair output, in Pair input);
@@ -94,13 +89,11 @@ public class Program
 )NS");
 
     std::string diagnostic;
-    tests.expect(compileAndRun(
-        root / "CallbackOutputs.nsproj", root / "CallbackOutputsO0.exe", "-O0", diagnostic),
-        "callback ref/out/in ABI executes at O0 (" + diagnostic + ")");
+    tests.expect(compileAndRun(root / "CallbackOutputs.nsproj", root / "CallbackOutputsO0.exe", "-O0", diagnostic),
+                 "callback ref/out/in ABI executes at O0 (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(compileAndRun(
-        root / "CallbackOutputs.nsproj", root / "CallbackOutputsO2.exe", "-O2", diagnostic),
-        "callback ref/out/in ABI executes at O2 (" + diagnostic + ")");
+    tests.expect(compileAndRun(root / "CallbackOutputs.nsproj", root / "CallbackOutputsO2.exe", "-O2", diagnostic),
+                 "callback ref/out/in ABI executes at O2 (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, filesystemError);
     return tests.result();

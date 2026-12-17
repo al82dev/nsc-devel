@@ -11,4 +11,4 @@ struct SourceIncludeRule final
     GlobPattern include;
     std::vector<GlobPattern> excludes;
 };
-}
+} // namespace nativesharp::compilation

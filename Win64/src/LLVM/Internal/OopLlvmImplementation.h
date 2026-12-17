@@ -48,24 +48,20 @@
 namespace nativesharp::llvm_backend
 {
 using namespace llvm_api;
+
 class OopLlvmImplementation final
 {
 public:
-    OopLlvmImplementation(
-        const frontend::ProjectNameLookup& nameLookup,
-        const frontend::ProjectMemberModel* memberModel,
-        const frontend::ProjectOopMirModel& mirModel,
-        const source::SourceManager* sourceManager,
-        DebugInformationKind debugInformation,
-        LlvmOptimizationLevel optimizationLevel,
-        std::span<const DebugPrefixMap> debugPrefixMaps = {},
-        bool partitioned = false,
-        bool ownsModuleGlobals = true,
-        std::span<const std::size_t> functionOrdinals = {},
-        std::span<const std::size_t> declarationOrdinals = {},
-        std::span<const std::uint8_t> reachableDefinitions = {},
-        std::span<const std::uint8_t> staticFieldDeclarations = {},
-        std::string_view moduleName = "NativeSharp.Stage34.OOP");
+    OopLlvmImplementation(const frontend::ProjectNameLookup& nameLookup,
+                          const frontend::ProjectMemberModel* memberModel, const frontend::ProjectOopMirModel& mirModel,
+                          const source::SourceManager* sourceManager, DebugInformationKind debugInformation,
+                          LlvmOptimizationLevel optimizationLevel, std::span<const DebugPrefixMap> debugPrefixMaps = {},
+                          bool partitioned = false, bool ownsModuleGlobals = true,
+                          std::span<const std::size_t> functionOrdinals = {},
+                          std::span<const std::size_t> declarationOrdinals = {},
+                          std::span<const std::uint8_t> reachableDefinitions = {},
+                          std::span<const std::uint8_t> staticFieldDeclarations = {},
+                          std::string_view moduleName = "NativeSharp.Stage34.OOP");
 
     // Optional table of source checksums shared by every code unit (see
     // ProjectOopLlvmLoweringRequest::setSourceChecksums). Call before lower.
@@ -99,8 +95,7 @@ public:
     LLVMModuleRef releaseModule() noexcept;
 
 private:
-    template <typename Callback>
-    bool tracePhase(std::string_view phase, Callback&& callback);
+    template <typename Callback> bool tracePhase(std::string_view phase, Callback&& callback);
 
     void dispose() noexcept;
 
@@ -114,35 +109,23 @@ private:
 
     LLVMMetadataRef createDebugSubprogram(const frontend::ProjectOopMirFunction& function);
 
-    LLVMMetadataRef createMemberDebugSubprogram(
-        const frontend::ProjectOopMirFunction& function);
+    LLVMMetadataRef createMemberDebugSubprogram(const frontend::ProjectOopMirFunction& function);
 
-    LLVMMetadataRef createSynthesizedDebugSubprogram(
-        SourceRange range,
-        std::string_view displayName,
-        std::string_view linkageName,
-        std::string_view returnTypeKey,
-        const std::vector<std::string>& parameterTypeKeys,
-        bool localToUnit,
-        bool thunk,
-        const std::vector<frontend::ParameterPassKind>* parameterPassKinds = nullptr);
+    LLVMMetadataRef
+    createSynthesizedDebugSubprogram(SourceRange range, std::string_view displayName, std::string_view linkageName,
+                                     std::string_view returnTypeKey, const std::vector<std::string>& parameterTypeKeys,
+                                     bool localToUnit, bool thunk,
+                                     const std::vector<frontend::ParameterPassKind>* parameterPassKinds = nullptr);
 
-    LLVMMetadataRef debugParameterType(
-        std::string_view typeKey,
-        frontend::ParameterPassKind passKind,
-        std::string_view parameterName);
+    LLVMMetadataRef debugParameterType(std::string_view typeKey, frontend::ParameterPassKind passKind,
+                                       std::string_view parameterName);
 
-    LLVMMetadataRef createGeneratedDebugSubprogram(
-        const frontend::ProjectOopMirFunction& origin,
-        std::string_view role,
-        std::string_view linkageName,
-        bool localToUnit);
+    LLVMMetadataRef createGeneratedDebugSubprogram(const frontend::ProjectOopMirFunction& origin, std::string_view role,
+                                                   std::string_view linkageName, bool localToUnit);
 
     LLVMMetadataRef debugSubprogramLocation(SourceRange range, LLVMMetadataRef subprogram);
 
-    LLVMMetadataRef debugSubprogramLocation(
-        const frontend::ProjectOopMirFunction& origin,
-        LLVMMetadataRef subprogram);
+    LLVMMetadataRef debugSubprogramLocation(const frontend::ProjectOopMirFunction& origin, LLVMMetadataRef subprogram);
 
     LLVMMetadataRef debugLocation(const frontend::ProjectOopMirNode* node);
 
@@ -152,9 +135,7 @@ private:
 
     LLVMMetadataRef debugLocationAt(SourceLocation location);
 
-    LLVMMetadataRef createDebugLexicalScope(
-        const frontend::ProjectOopMirNode* node,
-        LLVMMetadataRef parent);
+    LLVMMetadataRef createDebugLexicalScope(const frontend::ProjectOopMirNode* node, LLVMMetadataRef parent);
 
     const frontend::NamedTypeDeclaration* debugNamedType(std::string_view typeKey) const noexcept;
 
@@ -163,22 +144,14 @@ private:
 
     static LLVMDIFlags debugMemberFlags(frontend::ClassMemberAccessibility accessibility) noexcept;
 
-    LLVMMetadataRef debugClassPointee(
-        std::string_view typeKey,
-        const frontend::NamedTypeDeclaration& named,
-        const frontend::ProjectOopMirClassLayout& layout);
+    LLVMMetadataRef debugClassPointee(std::string_view typeKey, const frontend::NamedTypeDeclaration& named,
+                                      const frontend::ProjectOopMirClassLayout& layout);
 
-    void appendDebugClassMembers(
-        const frontend::ProjectOopMirClassLayout& layout,
-        LLVMMetadataRef file,
-        unsigned line,
-        LLVMMetadataRef temporary,
-        std::vector<LLVMMetadataRef>& members);
+    void appendDebugClassMembers(const frontend::ProjectOopMirClassLayout& layout, LLVMMetadataRef file, unsigned line,
+                                 LLVMMetadataRef temporary, std::vector<LLVMMetadataRef>& members);
 
-    LLVMMetadataRef debugHeaderReference(
-        std::string_view cacheKeyView,
-        std::string_view displayName,
-        std::string_view elementTypeKey);
+    LLVMMetadataRef debugHeaderReference(std::string_view cacheKeyView, std::string_view displayName,
+                                         std::string_view elementTypeKey);
 
     bool debugNameLooksLikeNativeHandle(std::string_view name) const;
 
@@ -186,28 +159,18 @@ private:
 
     LLVMMetadataRef debugNamedValueType(std::string_view typeKey, std::string_view name);
 
-    LLVMMetadataRef debugVariableLengthArrayType(
-        std::string_view elementTypeKey,
-        std::size_t rank);
+    LLVMMetadataRef debugVariableLengthArrayType(std::string_view elementTypeKey, std::size_t rank);
 
     LLVMMetadataRef debugPlacementType(std::string_view typeKey);
 
-    LLVMMetadataRef debugPlacementBase(
-        std::string_view baseKey,
-        const frontend::NamedTypeDeclaration& named,
-        std::uint64_t& size,
-        std::uint32_t& alignment);
+    LLVMMetadataRef debugPlacementBase(std::string_view baseKey, const frontend::NamedTypeDeclaration& named,
+                                       std::uint64_t& size, std::uint32_t& alignment);
 
-    LLVMMetadataRef debugDelegateFunctionPointer(
-        std::string_view typeKey,
-        const frontend::NamedTypeDeclaration& named);
+    LLVMMetadataRef debugDelegateFunctionPointer(std::string_view typeKey, const frontend::NamedTypeDeclaration& named);
 
-    LLVMMetadataRef debugDelegateReference(
-        std::string_view typeKey,
-        const frontend::NamedTypeDeclaration& named);
+    LLVMMetadataRef debugDelegateReference(std::string_view typeKey, const frontend::NamedTypeDeclaration& named);
 
-    std::optional<std::pair<std::string_view, std::uint64_t>> debugSimdShape(
-        std::string_view typeKey) const noexcept;
+    std::optional<std::pair<std::string_view, std::uint64_t>> debugSimdShape(std::string_view typeKey) const noexcept;
 
     LLVMMetadataRef debugType(std::string_view typeKey);
 
@@ -215,54 +178,29 @@ private:
 
     LLVMMetadataRef debugPointerType(std::string_view typeKey);
 
-    LLVMMetadataRef debugEnumType(
-        std::string_view typeKey,
-        const frontend::NamedTypeDeclaration& named,
-        const frontend::builtins::IntegerTypeInfo& enumInfo);
+    LLVMMetadataRef debugEnumType(std::string_view typeKey, const frontend::NamedTypeDeclaration& named,
+                                  const frontend::builtins::IntegerTypeInfo& enumInfo);
 
-    std::vector<LLVMMetadataRef> debugStructMembers(
-        std::string_view typeKey,
-        const frontend::ProjectOopMirStructLayout& layout,
-        LLVMMetadataRef file,
-        unsigned line,
-        LLVMMetadataRef temporary);
+    std::vector<LLVMMetadataRef> debugStructMembers(std::string_view typeKey,
+                                                    const frontend::ProjectOopMirStructLayout& layout,
+                                                    LLVMMetadataRef file, unsigned line, LLVMMetadataRef temporary);
 
-    LLVMMetadataRef debugStructType(
-        std::string_view typeKey,
-        const frontend::NamedTypeDeclaration& named,
-        const frontend::ProjectOopMirStructLayout& layout,
-        std::string_view cacheKey);
+    LLVMMetadataRef debugStructType(std::string_view typeKey, const frontend::NamedTypeDeclaration& named,
+                                    const frontend::ProjectOopMirStructLayout& layout, std::string_view cacheKey);
 
-    LLVMMetadataRef debugOwnershipType(
-        std::string_view typeKey,
-        sema::OwnershipKind ownership,
-        bool automaticDestruction,
-        SourceRange range);
+    LLVMMetadataRef debugOwnershipType(std::string_view typeKey, sema::OwnershipKind ownership,
+                                       bool automaticDestruction, SourceRange range);
 
-    bool emitDebugParameter(
-        const frontend::ProjectOopMirFunction& function,
-        std::size_t index,
-        LLVMValueRef storage,
-        std::string& error);
+    bool emitDebugParameter(const frontend::ProjectOopMirFunction& function, std::size_t index, LLVMValueRef storage,
+                            std::string& error);
 
-    bool emitDebugCatchParameter(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef storage,
-        std::string& error);
+    bool emitDebugCatchParameter(const frontend::ProjectOopMirNode* node, LLVMValueRef storage, std::string& error);
 
-    bool emitDebugThis(
-        const frontend::ProjectOopMirFunction& function,
-        std::string& error);
+    bool emitDebugThis(const frontend::ProjectOopMirFunction& function, std::string& error);
 
-    bool emitDebugLocal(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef storage,
-        std::string& error);
+    bool emitDebugLocal(const frontend::ProjectOopMirNode* node, LLVMValueRef storage, std::string& error);
 
-    bool emitDebugGlobal(
-        const frontend::ProjectOopMirStaticField& field,
-        LLVMValueRef global,
-        std::string& error);
+    bool emitDebugGlobal(const frontend::ProjectOopMirStaticField& field, LLVMValueRef global, std::string& error);
 
     // INSTRUMENTATION CODE: generated-program runtime trace.
     //
@@ -273,38 +211,23 @@ private:
     // corruption it is intended to diagnose.
     bool ensureRuntimeDebugTrace(std::string& error);
 
-    bool buildRuntimeDebugTraceBody(
-        LLVMTypeRef i32,
-        LLVMValueRef path,
-        std::string& error);
+    bool buildRuntimeDebugTraceBody(LLVMTypeRef i32, LLVMValueRef path, std::string& error);
 
-    bool emitRuntimeDebugTrace(
-        std::uint32_t category,
-        std::string_view text,
-        std::string& error);
+    bool emitRuntimeDebugTrace(std::uint32_t category, std::string_view text, std::string& error);
 
-    std::string runtimeDebugCallableRecord(
-        const frontend::ProjectOopMirFunction& function,
-        std::string_view event) const;
+    std::string runtimeDebugCallableRecord(const frontend::ProjectOopMirFunction& function,
+                                           std::string_view event) const;
 
-    std::string runtimeDebugFieldStoreRecord(
-        const frontend::ProjectOopMirNode& store,
-        std::string_view event) const;
+    std::string runtimeDebugFieldStoreRecord(const frontend::ProjectOopMirNode& store, std::string_view event) const;
 
-    std::string runtimeDebugFieldLoadRecord(
-        const frontend::ProjectOopMirNode& field,
-        std::string_view event) const;
+    std::string runtimeDebugFieldLoadRecord(const frontend::ProjectOopMirNode& field, std::string_view event) const;
 
-    std::string runtimeDebugArrayRecord(
-        const frontend::ProjectOopMirNode& node,
-        std::string_view event) const;
+    std::string runtimeDebugArrayRecord(const frontend::ProjectOopMirNode& node, std::string_view event) const;
 
     bool declareRuntime(std::string& error);
     bool declareRuntimeMemory(std::string& error);
-    bool declareRuntimeAllocatorDebug(
-        LLVMValueRef runtimeAllocationFunction,
-        LLVMValueRef runtimeDeallocationFunction,
-        std::string& error);
+    bool declareRuntimeAllocatorDebug(LLVMValueRef runtimeAllocationFunction, LLVMValueRef runtimeDeallocationFunction,
+                                      std::string& error);
     void declareRuntimeConsoleTimeEnvironment();
     void declareRuntimeFilesystem();
     void declareRuntimeFilesystemCompletion();
@@ -323,78 +246,44 @@ private:
 
     bool declareStaticFields(std::string& error, bool defineStorage);
 
-    LLVMValueRef staticFieldInitializer(
-        const frontend::ProjectOopMirStaticField& field,
-        LLVMTypeRef type,
-        std::string& error);
+    LLVMValueRef staticFieldInitializer(const frontend::ProjectOopMirStaticField& field, LLVMTypeRef type,
+                                        std::string& error);
 
     bool defineStaticFieldAccessors(std::string& error);
 
     bool declareTypeInitializers(std::string& error, bool defineStorage);
 
-    bool collectTypeInitializerRequirements(
-        std::unordered_map<std::size_t, bool>& needsInitializer,
-        bool defineStorage,
-        std::string& error);
+    bool collectTypeInitializerRequirements(std::unordered_map<std::size_t, bool>& needsInitializer, bool defineStorage,
+                                            std::string& error);
 
     bool defineTypeInitializers(std::string& error);
 
-    void prepareTypeInitializerFunction(
-        std::size_t typeOrdinal,
-        const FunctionInfo& info,
-        SourceRange& debugRange);
+    void prepareTypeInitializerFunction(std::size_t typeOrdinal, const FunctionInfo& info, SourceRange& debugRange);
 
-    LLVMValueRef emitTypeInitializerGuard(
-        LLVMValueRef stateGlobal,
-        LLVMValueRef ownerGlobal,
-        LLVMValueRef zero,
-        LLVMValueRef one,
-        LLVMValueRef two,
-        LLVMValueRef three,
-        LLVMBasicBlockRef fastFailureCheck,
-        LLVMBasicBlockRef casAttempt,
-        LLVMBasicBlockRef casInitializedCheck,
-        LLVMBasicBlockRef recursionCheck,
-        LLVMBasicBlockRef spinWait,
-        LLVMBasicBlockRef spinTerminal,
-        LLVMBasicBlockRef initialize,
-        LLVMBasicBlockRef done,
-        LLVMBasicBlockRef failed);
+    LLVMValueRef emitTypeInitializerGuard(LLVMValueRef stateGlobal, LLVMValueRef ownerGlobal, LLVMValueRef zero,
+                                          LLVMValueRef one, LLVMValueRef two, LLVMValueRef three,
+                                          LLVMBasicBlockRef fastFailureCheck, LLVMBasicBlockRef casAttempt,
+                                          LLVMBasicBlockRef casInitializedCheck, LLVMBasicBlockRef recursionCheck,
+                                          LLVMBasicBlockRef spinWait, LLVMBasicBlockRef spinTerminal,
+                                          LLVMBasicBlockRef initialize, LLVMBasicBlockRef done,
+                                          LLVMBasicBlockRef failed);
 
-    bool emitTypeInitializerBody(
-        std::size_t typeOrdinal,
-        LLVMValueRef stateGlobal,
-        LLVMValueRef ownerGlobal,
-        LLVMValueRef currentTid,
-        LLVMValueRef initializedState,
-        LLVMBasicBlockRef initialize,
-        LLVMBasicBlockRef done,
-        LLVMBasicBlockRef failureUnwind,
-        std::string& error);
+    bool emitTypeInitializerBody(std::size_t typeOrdinal, LLVMValueRef stateGlobal, LLVMValueRef ownerGlobal,
+                                 LLVMValueRef currentTid, LLVMValueRef initializedState, LLVMBasicBlockRef initialize,
+                                 LLVMBasicBlockRef done, LLVMBasicBlockRef failureUnwind, std::string& error);
 
-    bool emitTypeInitializerFailure(
-        LLVMValueRef stateGlobal,
-        LLVMValueRef failedState,
-        LLVMBasicBlockRef failed,
-        LLVMBasicBlockRef failureUnwind,
-        std::string& error);
+    bool emitTypeInitializerFailure(LLVMValueRef stateGlobal, LLVMValueRef failedState, LLVMBasicBlockRef failed,
+                                    LLVMBasicBlockRef failureUnwind, std::string& error);
 
-    bool defineTypeInitializer(
-        std::size_t typeOrdinal,
-        const FunctionInfo& info,
-        std::string& error);
+    bool defineTypeInitializer(std::size_t typeOrdinal, const FunctionInfo& info, std::string& error);
 
     bool declareFunctions(std::string& error);
 
-    bool declareFunction(
-        const frontend::ProjectOopMirFunction& function,
-        std::size_t functionOrdinal,
-        std::string& error);
+    bool declareFunction(const frontend::ProjectOopMirFunction& function, std::size_t functionOrdinal,
+                         std::string& error);
 
-    LLVMTypeRef createDeclaredFunctionType(
-        const frontend::ProjectOopMirFunction& function,
-        bool sretReturn,
-        std::string& error);
+    LLVMTypeRef createDeclaredFunctionType(const frontend::ProjectOopMirFunction& function, bool sretReturn,
+                                           std::string& error);
 
     bool declareValueDropEntries(std::string& error);
 
@@ -404,15 +293,9 @@ private:
 
     bool declarePartitionedDispatchMetadata(std::string& error);
 
-    bool declareDispatchMetadataStorage(
-        LLVMTypeRef pointerType,
-        LLVMTypeRef integerType,
-        std::string& error);
+    bool declareDispatchMetadataStorage(LLVMTypeRef pointerType, LLVMTypeRef integerType, std::string& error);
 
-    bool defineDispatchMetadataAccessors(
-        LLVMTypeRef pointerType,
-        LLVMTypeRef integerType,
-        std::string& error);
+    bool defineDispatchMetadataAccessors(LLVMTypeRef pointerType, LLVMTypeRef integerType, std::string& error);
 
     bool defineRttiHelpers(std::string& error);
 
@@ -422,27 +305,17 @@ private:
 
     void defineInterfaceRttiHelper();
 
-    void beginInterfaceRttiSearch(
-        LLVMValueRef object,
-        LLVMBasicBlockRef startBlock,
-        LLVMBasicBlockRef mapBlock,
-        LLVMBasicBlockRef failBlock,
-        LLVMValueRef& count,
-        LLVMValueRef& entries);
+    void beginInterfaceRttiSearch(LLVMValueRef object, LLVMBasicBlockRef startBlock, LLVMBasicBlockRef mapBlock,
+                                  LLVMBasicBlockRef failBlock, LLVMValueRef& count, LLVMValueRef& entries);
 
-    void collectTypedCatchTypeOrdinals(
-        const frontend::ProjectOopMirNode* node,
-        std::vector<std::size_t>& ordinals) const;
+    void collectTypedCatchTypeOrdinals(const frontend::ProjectOopMirNode* node,
+                                       std::vector<std::size_t>& ordinals) const;
 
-    LLVMMetadataRef createTypedCatchFilterDebugSubprogram(
-        std::size_t typeOrdinal,
-        std::string_view name,
-        SourceRange& debugRange);
+    LLVMMetadataRef createTypedCatchFilterDebugSubprogram(std::size_t typeOrdinal, std::string_view name,
+                                                          SourceRange& debugRange);
 
-    bool defineTypedCatchFilter(
-        std::size_t typeOrdinal,
-        const frontend::ProjectOopMirDispatchTable& table,
-        std::string& error);
+    bool defineTypedCatchFilter(std::size_t typeOrdinal, const frontend::ProjectOopMirDispatchTable& table,
+                                std::string& error);
 
     bool defineTypedCatchFilters(std::string& error);
 
@@ -489,19 +362,15 @@ private:
     // unwind foreign frames; the process stops here instead, with a defined exit code.
     bool emitCallbackBoundaryHandler(std::string& error);
 
-    LLVMValueRef callbackGuardThunk(
-        const std::string& targetName,
-        std::string& error,
-        bool vectorCall,
-        bool defineBody = true,
-        bool sysvCall = false,
-        std::string_view sysvTypeKey = {});
+    LLVMValueRef callbackGuardThunk(const std::string& targetName, std::string& error, bool vectorCall,
+                                    bool defineBody = true, bool sysvCall = false, std::string_view sysvTypeKey = {});
     // EN: C5-07. A sysv_abi callback whose records or narrow integers follow the Clang plan of its pointer type: an
     //     x86_64_sysvcc shim rebuilds the logical values from the plan and calls the C boundary of the target.
     // ES: C5-07. Un callback sysv_abi cuyos records o enteros estrechos siguen el plan de Clang de su tipo de
     //     puntero: un adaptador x86_64_sysvcc rearma los valores logicos con el plan y llama al limite C del destino.
-    LLVMValueRef sysvPlannedCallbackThunk(
-        const std::string& targetName, std::string_view typeKey, bool defineBody, std::string& error);
+    LLVMValueRef sysvPlannedCallbackThunk(const std::string& targetName, std::string_view typeKey, bool defineBody,
+                                          std::string& error);
+
     // EN: C3-02. A callback of a C pointer type with narrow `_BitInt(N)` positions: an adapter receives `iN`,
     //     extends each value to its carrier, calls the C boundary of the target and truncates an `iN` result.
     // ES: C3-02. Un callback de un puntero C con posiciones `_BitInt(N)` estrechas: un adaptador recibe `iN`,
@@ -514,7 +383,9 @@ private:
             address->kind != frontend::ProjectOopMirNodeKind::FieldAddress || !address->memberOrdinal.has_value() ||
             address->children.empty() || address->children.front() == nullptr ||
             address->children.front()->kind != frontend::ProjectOopMirNodeKind::ThisValue)
+        {
             return;
+        }
         for (const std::size_t ordinal : activeCleanupRegions_)
         {
             const auto action = cleanupRegions_.find(ordinal);
@@ -522,23 +393,28 @@ private:
             if (action != cleanupRegions_.end() && action->second != nullptr &&
                 action->second->stringValue == "constructor.owned.field.cleanup" &&
                 action->second->memberOrdinal == address->memberOrdinal && flag != localStorage_.end())
+            {
                 LLVMBuildStore(builder_, LLVMConstInt(LLVMInt1TypeInContext(context_), 1, 0), flag->second);
+            }
         }
     }
+
     // EN: X3-01. Builds with their default constructor (the adapter's bind entry) the C++ bases of a class that its
     //     construction does not build with `base(args)` (destroy symbols in `skip`), as C++ default-constructs a base;
     //     each built base with a destructor adds its destroy symbol to `built`.
     // ES: X3-01. Construye con su constructor por defecto las bases C++ de una clase que su construccion no
     //     construye con `base(args)`, como C++ construye una base por defecto.
-    bool constructCppBasesByDefault(LLVMValueRef object, std::size_t typeOrdinal,
-        const std::vector<std::string>& skip, std::vector<std::string>& built, std::string& error);
-    LLVMValueRef bitIntCallbackThunk(
-        const std::string& targetName, std::string_view typeKey, bool defineBody, std::string& error);
+    bool constructCppBasesByDefault(LLVMValueRef object, std::size_t typeOrdinal, const std::vector<std::string>& skip,
+                                    std::vector<std::string>& built, std::string& error);
+    LLVMValueRef bitIntCallbackThunk(const std::string& targetName, std::string_view typeKey, bool defineBody,
+                                     std::string& error);
+
     static bool unsignedBitIntCarrier(std::string_view typeKey) noexcept
     {
         return typeKey == "builtin:byte" || typeKey == "builtin:ushort" || typeKey == "builtin:uint" ||
-            typeKey == "builtin:ulong" || typeKey == "builtin:u128";
+               typeKey == "builtin:ulong" || typeKey == "builtin:u128";
     }
+
     std::unordered_map<std::string, std::shared_ptr<const interop::abi_plan::Plan>> sysvCallbackPlans_;
     // X2-05: the storage the next call to a constructed-result function builds its C++ result in. / El
     //     almacenamiento donde la siguiente llamada a una funcion de resultado construido construye su resultado.
@@ -550,44 +426,25 @@ private:
     // C5-07: a function type with the sysv_abi convention. / Un tipo de funcion con la convencion sysv_abi.
     bool isSysVDelegateType(std::string_view typeKey) const noexcept;
 
-    const frontend::ProjectOopMirFunction* findCallbackMirFunction(
-        std::string_view targetName) const noexcept;
+    const frontend::ProjectOopMirFunction* findCallbackMirFunction(std::string_view targetName) const noexcept;
 
-    LLVMTypeRef createCallbackGuardThunkType(
-        const frontend::ProjectOopMirFunction& function,
-        bool vectorCall,
-        bool& internalSretReturn,
-        bool& externalSretReturn,
-        LLVMTypeRef& vectorReturnType,
-        LLVMTypeRef& externalReturnType,
-        std::string& error);
+    LLVMTypeRef createCallbackGuardThunkType(const frontend::ProjectOopMirFunction& function, bool vectorCall,
+                                             bool& internalSretReturn, bool& externalSretReturn,
+                                             LLVMTypeRef& vectorReturnType, LLVMTypeRef& externalReturnType,
+                                             std::string& error);
 
-    void applyCallbackGuardThunkAttributes(
-        LLVMValueRef thunk,
-        const frontend::ProjectOopMirFunction& function,
-        bool vectorCall,
-        bool externalSretReturn);
+    void applyCallbackGuardThunkAttributes(LLVMValueRef thunk, const frontend::ProjectOopMirFunction& function,
+                                           bool vectorCall, bool externalSretReturn);
 
-    bool prepareCallbackGuardArguments(
-        LLVMValueRef thunk,
-        const frontend::ProjectOopMirFunction& function,
-        bool vectorCall,
-        bool internalSretReturn,
-        bool externalSretReturn,
-        std::vector<LLVMValueRef>& forwarded,
-        LLVMValueRef& internalSretSlot,
-        std::string& error);
+    bool prepareCallbackGuardArguments(LLVMValueRef thunk, const frontend::ProjectOopMirFunction& function,
+                                       bool vectorCall, bool internalSretReturn, bool externalSretReturn,
+                                       std::vector<LLVMValueRef>& forwarded, LLVMValueRef& internalSretSlot,
+                                       std::string& error);
 
-    bool defineCallbackGuardThunkBody(
-        LLVMValueRef thunk,
-        const FunctionInfo& target,
-        const frontend::ProjectOopMirFunction& function,
-        bool vectorCall,
-        bool internalSretReturn,
-        bool externalSretReturn,
-        LLVMTypeRef vectorReturnType,
-        LLVMMetadataRef subprogram,
-        std::string& error);
+    bool defineCallbackGuardThunkBody(LLVMValueRef thunk, const FunctionInfo& target,
+                                      const frontend::ProjectOopMirFunction& function, bool vectorCall,
+                                      bool internalSretReturn, bool externalSretReturn, LLVMTypeRef vectorReturnType,
+                                      LLVMMetadataRef subprogram, std::string& error);
 
     // C1.2 "import identity". A NUL-terminated byte array in the module, for the two strings a
     // runtime-bound import needs: its library name and its external symbol name. Deliberately not
@@ -617,100 +474,64 @@ private:
     // ABI-correct for free: since Stage 40.2 that prototype already IS the Win64 C ABI for every
     // C-expressible type (sret returns, indirect aggregate parameters and all), so forwarding
     // every parameter unchanged forwards the ABI unchanged.
-    bool defineRuntimeBoundImport(
-        const frontend::ProjectOopMirFunction& function, std::string& error);
+    bool defineRuntimeBoundImport(const frontend::ProjectOopMirFunction& function, std::string& error);
 
     bool ensureRuntimeImportBindingFunctions(std::string& error);
 
-    bool emitRuntimeBoundForwarding(
-        const frontend::ProjectOopMirFunction& function,
-        LLVMValueRef importFunction,
-        LLVMTypeRef importType,
-        LLVMValueRef target,
-        std::string& error);
+    bool emitRuntimeBoundForwarding(const frontend::ProjectOopMirFunction& function, LLVMValueRef importFunction,
+                                    LLVMTypeRef importType, LLVMValueRef target, std::string& error);
 
     bool isExternCDelegateType(std::string_view typeKey) const noexcept;
 
     bool isVectorCallDelegateType(std::string_view typeKey) const noexcept;
 
-
     bool defineCAbiWrappers(std::string& error);
     bool defineCppMirrorMethodAliases(std::string& error); // MM1
 
-    LLVMValueRef createCAbiWrapper(
-        const frontend::ProjectOopMirFunction& function,
-        bool sretReturn,
-        LLVMTypeRef& returnType,
-        LLVMMetadataRef& subprogram,
-        std::string& error);
+    LLVMValueRef createCAbiWrapper(const frontend::ProjectOopMirFunction& function, bool sretReturn,
+                                   LLVMTypeRef& returnType, LLVMMetadataRef& subprogram, std::string& error);
 
-    bool defineCAbiWrapper(
-        const frontend::ProjectOopMirFunction& function,
-        const FunctionInfo& internal,
-        std::string& error);
+    bool defineCAbiWrapper(const frontend::ProjectOopMirFunction& function, const FunctionInfo& internal,
+                           std::string& error);
 
     bool defineValueDropEntries(std::string& error);
 
     bool defineDestructionEntries(std::string& error);
 
-    LLVMValueRef beginObjectDestructionEntry(
-        const frontend::ProjectOopMirDispatchTable& table,
-        const FunctionInfo& objectEntry,
-        SourceRange& debugRange);
+    LLVMValueRef beginObjectDestructionEntry(const frontend::ProjectOopMirDispatchTable& table,
+                                             const FunctionInfo& objectEntry, SourceRange& debugRange);
 
-    bool emitObjectDestructionSteps(
-        const frontend::ProjectOopMirDispatchTable& table,
-        LLVMValueRef object,
-        std::string& error);
+    bool emitObjectDestructionSteps(const frontend::ProjectOopMirDispatchTable& table, LLVMValueRef object,
+                                    std::string& error);
 
-    bool emitDelegatedBaseDestruction(
-        const frontend::ProjectOopMirDispatchTable& table,
-        LLVMValueRef object,
-        std::string& error);
+    bool emitDelegatedBaseDestruction(const frontend::ProjectOopMirDispatchTable& table, LLVMValueRef object,
+                                      std::string& error);
 
-    void emitReleasingDestructionEntry(
-        const FunctionInfo& entry,
-        const FunctionInfo& objectEntry,
-        const SourceRange& debugRange);
+    void emitReleasingDestructionEntry(const FunctionInfo& entry, const FunctionInfo& objectEntry,
+                                       const SourceRange& debugRange);
 
     bool defineFunction(const frontend::ProjectOopMirFunction& function, std::string& error);
 
-    void prepareFunctionDefinitionState(
-        const frontend::ProjectOopMirFunction& function,
-        const FunctionInfo& info);
+    void prepareFunctionDefinitionState(const frontend::ProjectOopMirFunction& function, const FunctionInfo& info);
 
-    bool initializeFunctionReceiver(
-        const frontend::ProjectOopMirFunction& function,
-        std::string& error);
+    bool initializeFunctionReceiver(const frontend::ProjectOopMirFunction& function, std::string& error);
 
-    bool initializeCapturedThis(
-        const frontend::ProjectOopMirFunction& function,
-        std::string& error);
+    bool initializeCapturedThis(const frontend::ProjectOopMirFunction& function, std::string& error);
 
-    bool initializeFunctionParameters(
-        const frontend::ProjectOopMirFunction& function,
-        bool sretReturn,
-        std::string& error);
+    bool initializeFunctionParameters(const frontend::ProjectOopMirFunction& function, bool sretReturn,
+                                      std::string& error);
 
-    bool initializeFunctionParameter(
-        const frontend::ProjectOopMirFunction& function,
-        std::size_t index,
-        std::string& error);
+    bool initializeFunctionParameter(const frontend::ProjectOopMirFunction& function, std::size_t index,
+                                     std::string& error);
 
     void emitPollStateDebugVariable(const frontend::ProjectOopMirFunction& function);
 
-    bool prepareFunctionCleanupState(
-        const frontend::ProjectOopMirFunction& function,
-        std::string& error);
+    bool prepareFunctionCleanupState(const frontend::ProjectOopMirFunction& function, std::string& error);
 
-    bool finishFunctionDefinition(
-        const frontend::ProjectOopMirFunction& function,
-        std::string& error);
+    bool finishFunctionDefinition(const frontend::ProjectOopMirFunction& function, std::string& error);
 
-    LLVMValueRef collectStaticLocalStorage(
-        const frontend::ProjectOopMirNode* node,
-        std::string_view storageTypeKey,
-        std::string& error);
+    LLVMValueRef collectStaticLocalStorage(const frontend::ProjectOopMirNode* node, std::string_view storageTypeKey,
+                                           std::string& error);
 
     void collectLocalAllocas(const frontend::ProjectOopMirNode* node, std::string& error);
 
@@ -724,17 +545,11 @@ private:
     //     Motivo: el MIR numera los locales de todo el proyecto, asi que declarar un local en
     //     cualquier cuerpo renombraba los locales de todas las funciones siguientes y cambiaba el
     //     texto IR, y con el la llave del cache pre-optimizacion, de cada unidad (parte 2, cuerpos).
-    std::string localValueName(
-        std::size_t localOrdinal, std::string_view prefix, std::string_view suffix);
+    std::string localValueName(std::size_t localOrdinal, std::string_view prefix, std::string_view suffix);
 
-    bool collectLocalStorage(
-        const frontend::ProjectOopMirNode* node,
-        bool& stopAfterChildren,
-        std::string& error);
+    bool collectLocalStorage(const frontend::ProjectOopMirNode* node, bool& stopAfterChildren, std::string& error);
 
-    void collectStackPromotedObjectStorage(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    void collectStackPromotedObjectStorage(const frontend::ProjectOopMirNode* node, std::string& error);
 
     // Emits the guarded entry to a cleanup: branches to `doneBlock` when this owner slot is already
     // empty and to `destroyBlock` otherwise, clearing the slot on the way in. Shared by
@@ -756,84 +571,47 @@ private:
     // tests/unit/Stage50_11OwnershipExecutionTests.cpp, not by any IR-shape check. The owner
     // slot's own null state is the correct guard precisely because storing a new owner into the
     // slot re-arms it automatically.
-    void emitCleanupGuardBranch(
-        LLVMValueRef ownerStorage,
-        LLVMValueRef ownerValue,
-        LLVMBasicBlockRef destroyBlock,
-        LLVMBasicBlockRef doneBlock,
-        const char* namePrefix);
+    void emitCleanupGuardBranch(LLVMValueRef ownerStorage, LLVMValueRef ownerValue, LLVMBasicBlockRef destroyBlock,
+                                LLVMBasicBlockRef doneBlock, const char* namePrefix);
 
-    std::optional<std::size_t> activeCleanupIndex(
-        std::size_t ordinal,
-        const std::vector<std::size_t>& active) const noexcept;
+    std::optional<std::size_t> activeCleanupIndex(std::size_t ordinal,
+                                                  const std::vector<std::size_t>& active) const noexcept;
 
     LLVMValueRef activeFuncletPad() const noexcept;
 
-    LLVMValueRef buildNoUnwindCall(
-        LLVMTypeRef functionType,
-        LLVMValueRef function,
-        LLVMValueRef* arguments,
-        unsigned argumentCount,
-        const char* name);
+    LLVMValueRef buildNoUnwindCall(LLVMTypeRef functionType, LLVMValueRef function, LLVMValueRef* arguments,
+                                   unsigned argumentCount, const char* name);
 
-    LLVMValueRef buildInvokeInCurrentFunclet(
-        LLVMTypeRef functionType,
-        LLVMValueRef function,
-        LLVMValueRef* arguments,
-        unsigned argumentCount,
-        LLVMBasicBlockRef normalBlock,
-        LLVMBasicBlockRef unwindBlock,
-        const char* name);
+    LLVMValueRef buildInvokeInCurrentFunclet(LLVMTypeRef functionType, LLVMValueRef function, LLVMValueRef* arguments,
+                                             unsigned argumentCount, LLVMBasicBlockRef normalBlock,
+                                             LLVMBasicBlockRef unwindBlock, const char* name);
 
-    LLVMBasicBlockRef emitExceptionalCleanupChain(
-        const std::vector<std::size_t>& cleanupPath,
-        LLVMBasicBlockRef finalUnwindTarget,
-        std::string& error);
+    LLVMBasicBlockRef emitExceptionalCleanupChain(const std::vector<std::size_t>& cleanupPath,
+                                                  LLVMBasicBlockRef finalUnwindTarget, std::string& error);
 
-    bool resolveExceptionalCleanupPath(
-        const std::vector<std::size_t>& cleanupPath,
-        const std::vector<std::size_t>& savedActive,
-        const std::vector<FuncletContext>& savedFunclets,
-        LLVMBasicBlockRef sourceBlock,
-        std::vector<std::size_t>& regionIndices,
-        std::vector<LLVMValueRef>& parentPads,
-        std::vector<std::size_t>& parentPrefixes,
-        std::string& error);
+    bool resolveExceptionalCleanupPath(const std::vector<std::size_t>& cleanupPath,
+                                       const std::vector<std::size_t>& savedActive,
+                                       const std::vector<FuncletContext>& savedFunclets, LLVMBasicBlockRef sourceBlock,
+                                       std::vector<std::size_t>& regionIndices, std::vector<LLVMValueRef>& parentPads,
+                                       std::vector<std::size_t>& parentPrefixes, std::string& error);
 
-    LLVMBasicBlockRef buildCurrentUnwindDestination(
-        std::string& error, const frontend::ProjectOopMirNode* callSite = nullptr);
+    LLVMBasicBlockRef buildCurrentUnwindDestination(std::string& error,
+                                                    const frontend::ProjectOopMirNode* callSite = nullptr);
 
-    LLVMValueRef buildPotentiallyThrowingCall(
-        LLVMTypeRef functionType,
-        LLVMValueRef function,
-        LLVMValueRef* arguments,
-        unsigned argumentCount,
-        const char* name,
-        std::string& error, const frontend::ProjectOopMirNode* callSite = nullptr);
+    LLVMValueRef buildPotentiallyThrowingCall(LLVMTypeRef functionType, LLVMValueRef function, LLVMValueRef* arguments,
+                                              unsigned argumentCount, const char* name, std::string& error,
+                                              const frontend::ProjectOopMirNode* callSite = nullptr);
 
-    bool findInterfaceCleanupTarget(
-        std::size_t contractMemberOrdinal,
-        std::uint64_t& stableInterfaceId,
-        std::size_t& slot) const noexcept;
+    bool findInterfaceCleanupTarget(std::size_t contractMemberOrdinal, std::uint64_t& stableInterfaceId,
+                                    std::size_t& slot) const noexcept;
 
-    bool emitInterfaceDispose(
-        LLVMValueRef receiver,
-        std::size_t contractMemberOrdinal,
-        std::string& error);
+    bool emitInterfaceDispose(LLVMValueRef receiver, std::size_t contractMemberOrdinal, std::string& error);
 
-    bool emitInterfaceDisposeSearch(
-        LLVMValueRef receiver,
-        LLVMValueRef map,
-        std::uint64_t interfaceId,
-        std::size_t slot,
-        std::string& error);
+    bool emitInterfaceDisposeSearch(LLVMValueRef receiver, LLVMValueRef map, std::uint64_t interfaceId,
+                                    std::size_t slot, std::string& error);
 
-    bool emitInterfaceDisposeTarget(
-        LLVMValueRef receiver,
-        LLVMValueRef entry,
-        std::size_t slot,
-        LLVMBasicBlockRef doneBlock,
-        std::string& error);
+    bool emitInterfaceDisposeTarget(LLVMValueRef receiver, LLVMValueRef entry, std::size_t slot,
+                                    LLVMBasicBlockRef doneBlock, std::string& error);
 
     bool emitUsingDispose(const frontend::ProjectOopMirNode* node, std::string& error);
 
@@ -841,96 +619,49 @@ private:
     // slots. Destruction clears each slot before descending, destroys nested arrays recursively,
     // and releases the outer allocation last. All owning element shapes are pointer-sized, so
     // their canonical array data offset and stride are both eight on the Windows-x64-only ABI.
-    bool emitNativeArrayDestroy(
-        LLVMValueRef array,
-        std::string_view arrayTypeKey,
-        std::string_view stem,
-        bool destroyElements,
-        std::string& error);
+    bool emitNativeArrayDestroy(LLVMValueRef array, std::string_view arrayTypeKey, std::string_view stem,
+                                bool destroyElements, std::string& error);
 
-    bool emitNativeArrayValueElementDrop(
-        LLVMValueRef array,
-        std::string_view arrayTypeKey,
-        std::string_view elementType,
-        const std::string& prefix,
-        std::string& error);
-    bool emitValueElementDelete(
-        LLVMValueRef address,
-        std::string_view elementType,
-        const std::optional<OopLlvmArrayElementLiveness>& liveness,
-        std::string& error);
+    bool emitNativeArrayValueElementDrop(LLVMValueRef array, std::string_view arrayTypeKey,
+                                         std::string_view elementType, const std::string& prefix, std::string& error);
+    bool emitValueElementDelete(LLVMValueRef address, std::string_view elementType,
+                                const std::optional<OopLlvmArrayElementLiveness>& liveness, std::string& error);
 
-    bool emitNativeArrayElementDestruction(
-        LLVMValueRef array,
-        std::string_view arrayTypeKey,
-        std::string_view elementType,
-        const std::string& prefix,
-        LLVMBasicBlockRef destroyBlock,
-        std::string& error);
+    bool emitNativeArrayElementDestruction(LLVMValueRef array, std::string_view arrayTypeKey,
+                                           std::string_view elementType, const std::string& prefix,
+                                           LLVMBasicBlockRef destroyBlock, std::string& error);
 
-    bool emitOwnedPointerDestroy(
-        LLVMValueRef value,
-        std::string_view typeKey,
-        std::string_view stem,
-        std::string& error);
+    bool emitOwnedPointerDestroy(LLVMValueRef value, std::string_view typeKey, std::string_view stem,
+                                 std::string& error);
 
-    bool emitVariantDropAddress(
-        LLVMValueRef address,
-        const frontend::ProjectOopMirStructLayout& layout,
-        std::string_view stem,
-        std::string& error);
+    bool emitVariantDropAddress(LLVMValueRef address, const frontend::ProjectOopMirStructLayout& layout,
+                                std::string_view stem, std::string& error);
 
-    void collectVariantCaseIndices(
-        const frontend::ProjectOopMirStructLayout& layout,
-        std::unordered_map<std::string, std::uint64_t>& caseIndices) const;
+    void collectVariantCaseIndices(const frontend::ProjectOopMirStructLayout& layout,
+                                   std::unordered_map<std::string, std::uint64_t>& caseIndices) const;
 
-    bool collectVariantDropCases(
-        const frontend::ProjectOopMirStructLayout& payloadLayout,
-        const std::unordered_map<std::string, std::uint64_t>& caseIndices,
-        std::vector<DropCase>& dropCases,
-        std::string& error) const;
+    bool collectVariantDropCases(const frontend::ProjectOopMirStructLayout& payloadLayout,
+                                 const std::unordered_map<std::string, std::uint64_t>& caseIndices,
+                                 std::vector<DropCase>& dropCases, std::string& error) const;
 
-    bool emitVariantDropCases(
-        LLVMValueRef address,
-        const frontend::ObjectFieldLayout& payloadField,
-        LLVMTypeRef tagType,
-        LLVMValueRef tag,
-        const std::vector<DropCase>& dropCases,
-        std::string_view stem,
-        std::string& error);
+    bool emitVariantDropCases(LLVMValueRef address, const frontend::ObjectFieldLayout& payloadField,
+                              LLVMTypeRef tagType, LLVMValueRef tag, const std::vector<DropCase>& dropCases,
+                              std::string_view stem, std::string& error);
 
-    bool emitValueDropAddress(
-        LLVMValueRef address,
-        std::string_view typeKey,
-        std::string_view stem,
-        std::string& error,
-        bool allowNamedThunk = true);
+    bool emitValueDropAddress(LLVMValueRef address, std::string_view typeKey, std::string_view stem, std::string& error,
+                              bool allowNamedThunk = true);
     LLVMValueRef cppUnwindDestructorBoundary(std::string& error);
 
-    bool emitObjectOnlyValueDestruction(
-        LLVMValueRef address,
-        std::string_view pointerTypeKey,
-        std::string& error);
+    bool emitObjectOnlyValueDestruction(LLVMValueRef address, std::string_view pointerTypeKey, std::string& error);
 
-    bool emitFixedArrayDropAddress(
-        LLVMValueRef address,
-        std::string_view typeKey,
-        std::string_view stem,
-        bool& handled,
-        std::string& error);
+    bool emitFixedArrayDropAddress(LLVMValueRef address, std::string_view typeKey, std::string_view stem, bool& handled,
+                                   std::string& error);
 
-    bool emitStructValueDropMembers(
-        LLVMValueRef address,
-        const frontend::ProjectOopMirStructLayout& layout,
-        std::string_view stem,
-        std::string& error);
+    bool emitStructValueDropMembers(LLVMValueRef address, const frontend::ProjectOopMirStructLayout& layout,
+                                    std::string_view stem, std::string& error);
 
-    bool emitValueDrop(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef storage,
-        LLVMValueRef flag,
-        std::string_view stem,
-        std::string& error);
+    bool emitValueDrop(const frontend::ProjectOopMirNode* node, LLVMValueRef storage, LLVMValueRef flag,
+                       std::string_view stem, std::string& error);
 
     bool emitRaiiDestroy(const frontend::ProjectOopMirNode* node, std::string& error);
 
@@ -940,12 +671,8 @@ private:
     //     una expresion completa, para que su limpieza omita el temporal que un `?:` o `??` nunca creo.
     void clearTemporaryOwnerSlots(const frontend::ProjectOopMirNode& fullExpression);
 
-    bool emitRaiiSpecialDestroy(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef value,
-        LLVMBasicBlockRef doneBlock,
-        bool& handled,
-        std::string& error);
+    bool emitRaiiSpecialDestroy(const frontend::ProjectOopMirNode* node, LLVMValueRef value,
+                                LLVMBasicBlockRef doneBlock, bool& handled, std::string& error);
 
     bool emitOwnedParameterDestroy(const frontend::ProjectOopMirNode* node, std::string& error);
 
@@ -967,8 +694,7 @@ private:
     // that frame leaves the innermost clause exactly when it already existed when the clause body
     // began. Testing the innermost clause is enough: an exit that does not leave the innermost one
     // leaves none, and one call clears the single TLS slot however many it leaves.
-    bool structuredExitLeavesCatchBody(
-        bool isReturn, std::size_t targetLoopIndex) const noexcept;
+    bool structuredExitLeavesCatchBody(bool isReturn, std::size_t targetLoopIndex) const noexcept;
 
     // The clear is emitted into a block of its own rather than inline, so that what the obligation
     // produced is NAMEABLE in the emitted IR and can be asserted by a test instead of reasoned
@@ -979,12 +705,10 @@ private:
     // Freeze C-01: destroys and frees the exception held by a catch owner slot, if any.
     bool emitCaughtExceptionRelease(LLVMValueRef ownerSlot, std::string& error);
     bool emitCaughtExceptionReleaseDuringForeignUnwind(LLVMValueRef ownerSlot, std::string& error);
-    bool emitPendingExceptionReplacement(
-        LLVMValueRef ownerSlot, LLVMValueRef replacementSlot,
-        LLVMBasicBlockRef outerUnwind, std::string& error);
-    bool emitAsyncCleanupReplacementCandidate(
-        std::size_t ordinal, LLVMValueRef ownerSlot, LLVMValueRef matchingFilter,
-        LLVMBasicBlockRef outerUnwind, std::string& error);
+    bool emitPendingExceptionReplacement(LLVMValueRef ownerSlot, LLVMValueRef replacementSlot,
+                                         LLVMBasicBlockRef outerUnwind, std::string& error);
+    bool emitAsyncCleanupReplacementCandidate(std::size_t ordinal, LLVMValueRef ownerSlot, LLVMValueRef matchingFilter,
+                                              LLVMBasicBlockRef outerUnwind, std::string& error);
     // Freeze C-01: before a throw, a catch whose exception is the thrown one hands it over,
     // and a catch the throw leaves releases the exception it still owns.
     bool emitCatchOwnershipOnThrow(LLVMValueRef exception, std::string& error);
@@ -992,138 +716,86 @@ private:
     // `move(e)` and a rethrow of `e` transfer the caught exception instead of releasing it.
     void emitCatchOwnershipHandover(LLVMValueRef value, const ActiveCatchBody& frame);
 
-    bool lowerStructuredExit(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        LLVMValueRef returnValueOverride = nullptr);
+    bool lowerStructuredExit(const frontend::ProjectOopMirNode* node, std::string& error,
+                             LLVMValueRef returnValueOverride = nullptr);
 
-    bool resolveStructuredExitTarget(
-        const frontend::ProjectOopMirNode* node,
-        bool isBreak,
-        bool isContinue,
-        std::size_t& targetLoopIndex,
-        std::size_t& targetFuncletDepth,
-        std::string& error);
+    bool resolveStructuredExitTarget(const frontend::ProjectOopMirNode* node, bool isBreak, bool isContinue,
+                                     std::size_t& targetLoopIndex, std::size_t& targetFuncletDepth, std::string& error);
 
-    bool emitSimpleStructuredExit(
-        bool isReturn,
-        bool isBreak,
-        std::size_t targetLoopIndex,
-        LLVMValueRef returnValue,
-        std::string& error);
+    bool emitSimpleStructuredExit(bool isReturn, bool isBreak, std::size_t targetLoopIndex, LLVMValueRef returnValue,
+                                  std::string& error);
 
-    bool emitStructuredExitFunclets(
-        const frontend::ProjectOopMirNode* node,
-        std::size_t targetFuncletDepth,
-        std::size_t& pathIndex,
-        std::string& error);
+    bool emitStructuredExitFunclets(const frontend::ProjectOopMirNode* node, std::size_t targetFuncletDepth,
+                                    std::size_t& pathIndex, std::string& error);
 
-    bool emitRemainingStructuredCleanups(
-        const frontend::ProjectOopMirNode* node,
-        std::size_t& pathIndex,
-        std::string& error);
+    bool emitRemainingStructuredCleanups(const frontend::ProjectOopMirNode* node, std::size_t& pathIndex,
+                                         std::string& error);
 
-    bool finishComplexStructuredExit(
-        bool isReturn,
-        bool isBreak,
-        std::size_t targetLoopIndex,
-        LLVMValueRef returnValue,
-        std::string& error);
+    bool finishComplexStructuredExit(bool isReturn, bool isBreak, std::size_t targetLoopIndex, LLVMValueRef returnValue,
+                                     std::string& error);
 
     bool lowerUsingRegion(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    bool lowerExceptionalTransfer(
-        LLVMValueRef exception,
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    bool lowerExceptionalTransfer(LLVMValueRef exception, const frontend::ProjectOopMirNode* node, std::string& error);
 
     void emitThrowReturnedTrap();
 
-    bool lowerNativePanicTransfer(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef* arguments,
-        std::string& error);
+    bool lowerNativePanicTransfer(const frontend::ProjectOopMirNode* node, LLVMValueRef* arguments, std::string& error);
 
     bool lowerRethrow(const frontend::ProjectOopMirNode* node, std::string& error);
 
     bool lowerInlineAssembly(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    bool collectInlineAssemblyRecords(
-        const frontend::ProjectOopMirNode* node,
-        std::vector<const frontend::ProjectOopMirNode*>& lines,
-        std::vector<const frontend::ProjectOopMirNode*>& inputs,
-        std::vector<const frontend::ProjectOopMirNode*>& outputs,
-        std::vector<const frontend::ProjectOopMirNode*>& clobbers,
-        std::string& error);
+    bool collectInlineAssemblyRecords(const frontend::ProjectOopMirNode* node,
+                                      std::vector<const frontend::ProjectOopMirNode*>& lines,
+                                      std::vector<const frontend::ProjectOopMirNode*>& inputs,
+                                      std::vector<const frontend::ProjectOopMirNode*>& outputs,
+                                      std::vector<const frontend::ProjectOopMirNode*>& clobbers, std::string& error);
 
-    bool collectInlineAssemblyOutputs(
-        const std::vector<const frontend::ProjectOopMirNode*>& outputs,
-        std::vector<std::string>& constraintParts,
-        std::vector<LLVMTypeRef>& resultTypes,
-        std::vector<LLVMValueRef>& resultAddresses,
-        std::vector<LLVMTypeRef>& parameterTypes,
-        std::vector<LLVMValueRef>& arguments,
-        std::vector<std::pair<std::size_t, LLVMTypeRef>>& indirectElementTypes,
-        std::vector<std::pair<LLVMValueRef, LLVMTypeRef>>& readWriteMemoryInputs,
-        std::vector<std::pair<std::size_t, LLVMValueRef>>& readWriteRegisterInputs,
-        std::string& error);
+    bool collectInlineAssemblyOutputs(const std::vector<const frontend::ProjectOopMirNode*>& outputs,
+                                      std::vector<std::string>& constraintParts, std::vector<LLVMTypeRef>& resultTypes,
+                                      std::vector<LLVMValueRef>& resultAddresses,
+                                      std::vector<LLVMTypeRef>& parameterTypes, std::vector<LLVMValueRef>& arguments,
+                                      std::vector<std::pair<std::size_t, LLVMTypeRef>>& indirectElementTypes,
+                                      std::vector<std::pair<LLVMValueRef, LLVMTypeRef>>& readWriteMemoryInputs,
+                                      std::vector<std::pair<std::size_t, LLVMValueRef>>& readWriteRegisterInputs,
+                                      std::string& error);
 
-    bool collectInlineAssemblyInputs(
-        const std::vector<const frontend::ProjectOopMirNode*>& inputs,
-        std::vector<std::string>& constraintParts,
-        std::vector<LLVMTypeRef>& parameterTypes,
-        std::vector<LLVMValueRef>& arguments,
-        std::vector<std::pair<std::size_t, LLVMTypeRef>>& indirectElementTypes,
-        std::string& error);
+    bool collectInlineAssemblyInputs(const std::vector<const frontend::ProjectOopMirNode*>& inputs,
+                                     std::vector<std::string>& constraintParts,
+                                     std::vector<LLVMTypeRef>& parameterTypes, std::vector<LLVMValueRef>& arguments,
+                                     std::vector<std::pair<std::size_t, LLVMTypeRef>>& indirectElementTypes,
+                                     std::string& error);
 
-    bool collectInlineAssemblyClobbers(
-        const frontend::ProjectOopMirNode* node,
-        const std::vector<const frontend::ProjectOopMirNode*>& clobbers,
-        std::vector<std::string>& constraintParts,
-        std::string& error);
+    bool collectInlineAssemblyClobbers(const frontend::ProjectOopMirNode* node,
+                                       const std::vector<const frontend::ProjectOopMirNode*>& clobbers,
+                                       std::vector<std::string>& constraintParts, std::string& error);
 
-    bool rewriteInlineAssemblyPlaceholders(
-        std::string_view source,
-        std::size_t outputCount,
-        const std::vector<std::size_t>& inputConstraintOrdinals,
-        std::string& rewritten,
-        std::string& error);
+    bool rewriteInlineAssemblyPlaceholders(std::string_view source, std::size_t outputCount,
+                                           const std::vector<std::size_t>& inputConstraintOrdinals,
+                                           std::string& rewritten, std::string& error);
 
-    bool buildInlineAssemblyText(
-        const std::vector<const frontend::ProjectOopMirNode*>& lines,
-        std::size_t outputCount,
-        const std::vector<std::size_t>& inputConstraintOrdinals,
-        std::string& assembly,
-        std::string& error);
+    bool buildInlineAssemblyText(const std::vector<const frontend::ProjectOopMirNode*>& lines, std::size_t outputCount,
+                                 const std::vector<std::size_t>& inputConstraintOrdinals, std::string& assembly,
+                                 std::string& error);
 
-    bool emitInlineAssemblyCall(
-        const frontend::ProjectOopMirNode* node,
-        const std::vector<std::string>& constraintParts,
-        const std::vector<LLVMTypeRef>& resultTypes,
-        const std::vector<LLVMValueRef>& resultAddresses,
-        const std::vector<LLVMTypeRef>& parameterTypes,
-        const std::vector<LLVMValueRef>& arguments,
-        const std::vector<std::pair<std::size_t, LLVMTypeRef>>& indirectElementTypes,
-        std::string_view assembly,
-        std::string& error);
+    bool emitInlineAssemblyCall(const frontend::ProjectOopMirNode* node,
+                                const std::vector<std::string>& constraintParts,
+                                const std::vector<LLVMTypeRef>& resultTypes,
+                                const std::vector<LLVMValueRef>& resultAddresses,
+                                const std::vector<LLVMTypeRef>& parameterTypes,
+                                const std::vector<LLVMValueRef>& arguments,
+                                const std::vector<std::pair<std::size_t, LLVMTypeRef>>& indirectElementTypes,
+                                std::string_view assembly, std::string& error);
 
-    std::optional<StaticLocalGuard> beginStaticLocalInitialization(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    std::optional<StaticLocalGuard> beginStaticLocalInitialization(const frontend::ProjectOopMirNode* node,
+                                                                   std::string& error);
 
-    StaticLocalStorage* findStaticLocalStorage(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    StaticLocalStorage* findStaticLocalStorage(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    void emitStaticLocalFastState(
-        const StaticLocalStorage& storage,
-        LLVMTypeRef i8,
-        LLVMValueRef two,
-        LLVMValueRef three,
-        LLVMBasicBlockRef done,
-        LLVMBasicBlockRef fastFailure,
-        LLVMBasicBlockRef failed,
-        LLVMBasicBlockRef casAttempt);
+    void emitStaticLocalFastState(const StaticLocalStorage& storage, LLVMTypeRef i8, LLVMValueRef two,
+                                  LLVMValueRef three, LLVMBasicBlockRef done, LLVMBasicBlockRef fastFailure,
+                                  LLVMBasicBlockRef failed, LLVMBasicBlockRef casAttempt);
 
     bool finishStaticLocalInitialization(const StaticLocalGuard& guard, std::string& error);
 
@@ -1131,71 +803,38 @@ private:
 
     bool emitStaticLocalExitRegistration(std::size_t ordinal, std::string& error);
 
-    bool emitStaticLocalDestruction(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef storage,
-        std::string& error);
+    bool emitStaticLocalDestruction(const frontend::ProjectOopMirNode* node, LLVMValueRef storage, std::string& error);
 
     bool defineStaticLocalDestructors(std::string& error);
 
     LLVMValueRef staticFieldDestructor(std::size_t memberOrdinal);
-    bool emitStaticFieldExitRegistration(
-        std::size_t memberOrdinal,
-        LLVMValueRef global,
-        const std::string& typeKey,
-        std::string& error);
+    bool emitStaticFieldExitRegistration(std::size_t memberOrdinal, LLVMValueRef global, const std::string& typeKey,
+                                         std::string& error);
     bool defineStaticFieldDestructors(std::string& error);
 
     bool lowerStatement(const frontend::ProjectOopMirNode* node, std::string& error);
     bool sharedEmptyDefault(const std::string& typeKey) const;
-    LLVMValueRef completeDelegatedConstructorCall(
-        const frontend::ProjectOopMirNode* node, LLVMValueRef result, const std::string& error);
+    LLVMValueRef completeDelegatedConstructorCall(const frontend::ProjectOopMirNode* node, LLVMValueRef result,
+                                                  const std::string& error);
     bool lowerBlockStatement(const frontend::ProjectOopMirNode* node, std::string& error);
-    bool lowerExpressionStatement(
-        const frontend::ProjectOopMirNode* node, std::string& error);
-    bool lowerGeneratorFrameInitStatement(
-        const frontend::ProjectOopMirNode* node, std::string& error);
-    bool lowerLocalDeclarationStatement(
-        const frontend::ProjectOopMirNode* node, std::string& error);
-    bool initializeAggregateLocalDeclaration(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef address,
-        bool& initialized,
-        std::string& error);
-    bool lowerSuspendPointStatement(
-        const frontend::ProjectOopMirNode* node, std::string& error);
-    bool lowerYieldValueStatement(
-        const frontend::ProjectOopMirNode* node, std::string& error);
-    LLVMValueRef prepareYieldValueFrame(
-        LLVMValueRef self,
-        LLVMBasicBlockRef entryBlock,
-        std::string& error);
+    bool lowerExpressionStatement(const frontend::ProjectOopMirNode* node, std::string& error);
+    bool lowerGeneratorFrameInitStatement(const frontend::ProjectOopMirNode* node, std::string& error);
+    bool lowerLocalDeclarationStatement(const frontend::ProjectOopMirNode* node, std::string& error);
+    bool initializeAggregateLocalDeclaration(const frontend::ProjectOopMirNode* node, LLVMValueRef address,
+                                             bool& initialized, std::string& error);
+    bool lowerSuspendPointStatement(const frontend::ProjectOopMirNode* node, std::string& error);
+    bool lowerYieldValueStatement(const frontend::ProjectOopMirNode* node, std::string& error);
+    LLVMValueRef prepareYieldValueFrame(LLVMValueRef self, LLVMBasicBlockRef entryBlock, std::string& error);
     bool restoreYieldValueFrame(LLVMValueRef self, std::string& error);
-    bool lowerYieldBreakStatement(
-        const frontend::ProjectOopMirNode* node, std::string& error);
-    bool lowerAsyncYieldValueStatement(
-        const frontend::ProjectOopMirNode* node, std::string& error);
-    bool prepareAsyncYieldRun(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef future,
-        LLVMValueRef asyncIterator,
-        LLVMTypeRef intType,
-        LLVMValueRef& iteratorState,
-        LLVMBasicBlockRef& runBlock,
-        std::string& error);
-    LLVMValueRef prepareAsyncYieldFrame(
-        LLVMValueRef asyncIterator,
-        LLVMBasicBlockRef entryBlock,
-        std::string& error);
-    LLVMValueRef lowerAsyncYieldItem(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef frame,
-        std::string& error);
-    bool restoreAsyncYieldFrame(
-        LLVMValueRef asyncIterator,
-        std::string& error);
-    bool lowerDropFrameStatement(
-        const frontend::ProjectOopMirNode* node, std::string& error);
+    bool lowerYieldBreakStatement(const frontend::ProjectOopMirNode* node, std::string& error);
+    bool lowerAsyncYieldValueStatement(const frontend::ProjectOopMirNode* node, std::string& error);
+    bool prepareAsyncYieldRun(const frontend::ProjectOopMirNode* node, LLVMValueRef future, LLVMValueRef asyncIterator,
+                              LLVMTypeRef intType, LLVMValueRef& iteratorState, LLVMBasicBlockRef& runBlock,
+                              std::string& error);
+    LLVMValueRef prepareAsyncYieldFrame(LLVMValueRef asyncIterator, LLVMBasicBlockRef entryBlock, std::string& error);
+    LLVMValueRef lowerAsyncYieldItem(const frontend::ProjectOopMirNode* node, LLVMValueRef frame, std::string& error);
+    bool restoreAsyncYieldFrame(LLVMValueRef asyncIterator, std::string& error);
+    bool lowerDropFrameStatement(const frontend::ProjectOopMirNode* node, std::string& error);
 
     // C7 "definite assignment", backend half. A local declared without an initializer used to be
     // an `alloca` and nothing else, so reading it returned whatever the stack happened to hold --
@@ -1217,80 +856,46 @@ private:
 
     bool lowerTryRegion(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    bool collectTryHandlers(
-        const frontend::ProjectOopMirNode* node,
-        std::vector<const frontend::ProjectOopMirNode*>& catchNodes,
-        const frontend::ProjectOopMirNode*& finallyNode,
-        std::string& error);
+    bool collectTryHandlers(const frontend::ProjectOopMirNode* node,
+                            std::vector<const frontend::ProjectOopMirNode*>& catchNodes,
+                            const frontend::ProjectOopMirNode*& finallyNode, std::string& error);
 
-    void createTryHandlerBlocks(
-        std::size_t catchCount,
-        bool hasFinally,
-        LLVMBasicBlockRef& continueBlock,
-        LLVMBasicBlockRef& normalFinallyBlock,
-        LLVMBasicBlockRef& dispatchBlock,
-        std::vector<LLVMBasicBlockRef>& clauseTestBlocks,
-        std::vector<LLVMBasicBlockRef>& catchBlocks,
-        std::vector<LLVMBasicBlockRef>& handlerBlocks,
-        std::vector<LLVMBasicBlockRef>& handledBlocks);
+    void createTryHandlerBlocks(std::size_t catchCount, bool hasFinally, LLVMBasicBlockRef& continueBlock,
+                                LLVMBasicBlockRef& normalFinallyBlock, LLVMBasicBlockRef& dispatchBlock,
+                                std::vector<LLVMBasicBlockRef>& clauseTestBlocks,
+                                std::vector<LLVMBasicBlockRef>& catchBlocks,
+                                std::vector<LLVMBasicBlockRef>& handlerBlocks,
+                                std::vector<LLVMBasicBlockRef>& handledBlocks);
 
-    bool lowerTryProtectedBody(
-        const frontend::ProjectOopMirNode* node,
-        bool hasFinally,
-        LLVMBasicBlockRef normalFinallyBlock,
-        LLVMBasicBlockRef continueBlock,
-        LLVMBasicBlockRef dispatchBlock,
-        bool hasCatches,
-        std::string& error);
+    bool lowerTryProtectedBody(const frontend::ProjectOopMirNode* node, bool hasFinally,
+                               LLVMBasicBlockRef normalFinallyBlock, LLVMBasicBlockRef continueBlock,
+                               LLVMBasicBlockRef dispatchBlock, bool hasCatches, std::string& error);
 
-    bool beginTryCatchDispatch(
-        LLVMBasicBlockRef dispatchBlock,
-        bool hasFinally,
-        LLVMValueRef& caughtException,
-        LLVMBasicBlockRef& unmatchedBlock,
-        std::string& error);
+    bool beginTryCatchDispatch(LLVMBasicBlockRef dispatchBlock, bool hasFinally, LLVMValueRef& caughtException,
+                               LLVMBasicBlockRef& unmatchedBlock, std::string& error);
 
-    bool emitTryCatchClauseTests(
-        const std::vector<const frontend::ProjectOopMirNode*>& catchNodes,
-        const std::vector<LLVMBasicBlockRef>& clauseTestBlocks,
-        const std::vector<LLVMBasicBlockRef>& catchBlocks,
-        LLVMValueRef caughtException,
-        LLVMBasicBlockRef unmatchedBlock,
-        bool hasFinally,
-        std::string& error);
+    bool emitTryCatchClauseTests(const std::vector<const frontend::ProjectOopMirNode*>& catchNodes,
+                                 const std::vector<LLVMBasicBlockRef>& clauseTestBlocks,
+                                 const std::vector<LLVMBasicBlockRef>& catchBlocks, LLVMValueRef caughtException,
+                                 LLVMBasicBlockRef unmatchedBlock, bool hasFinally, std::string& error);
 
-    bool emitUnmatchedTryCatch(
-        LLVMValueRef caughtException,
-        LLVMBasicBlockRef unmatchedBlock,
-        bool hasFinally,
-        std::string& error);
+    bool emitUnmatchedTryCatch(LLVMValueRef caughtException, LLVMBasicBlockRef unmatchedBlock, bool hasFinally,
+                               std::string& error);
 
-    bool emitTryCatchBodies(
-        const std::vector<const frontend::ProjectOopMirNode*>& catchNodes,
-        const std::vector<LLVMBasicBlockRef>& clauseTestBlocks,
-        const std::vector<LLVMBasicBlockRef>& catchBlocks,
-        const std::vector<LLVMBasicBlockRef>& handlerBlocks,
-        const std::vector<LLVMBasicBlockRef>& handledBlocks,
-        LLVMValueRef caughtException,
-        LLVMBasicBlockRef unmatchedBlock,
-        LLVMBasicBlockRef normalFinallyBlock,
-        LLVMBasicBlockRef continueBlock,
-        bool hasFinally,
-        std::string& error);
+    bool emitTryCatchBodies(const std::vector<const frontend::ProjectOopMirNode*>& catchNodes,
+                            const std::vector<LLVMBasicBlockRef>& clauseTestBlocks,
+                            const std::vector<LLVMBasicBlockRef>& catchBlocks,
+                            const std::vector<LLVMBasicBlockRef>& handlerBlocks,
+                            const std::vector<LLVMBasicBlockRef>& handledBlocks, LLVMValueRef caughtException,
+                            LLVMBasicBlockRef unmatchedBlock, LLVMBasicBlockRef normalFinallyBlock,
+                            LLVMBasicBlockRef continueBlock, bool hasFinally, std::string& error);
 
-    bool emitOneTryCatchBody(
-        const frontend::ProjectOopMirNode* catchNode,
-        std::size_t index,
-        const std::vector<LLVMBasicBlockRef>& clauseTestBlocks,
-        LLVMBasicBlockRef catchBlock,
-        LLVMBasicBlockRef handlerBlock,
-        LLVMBasicBlockRef handledBlock,
-        LLVMValueRef caughtException,
-        LLVMBasicBlockRef unmatchedBlock,
-        LLVMBasicBlockRef normalFinallyBlock,
-        LLVMBasicBlockRef continueBlock,
-        bool hasFinally,
-        std::string& error);
+    bool emitOneTryCatchBody(const frontend::ProjectOopMirNode* catchNode, std::size_t index,
+                             const std::vector<LLVMBasicBlockRef>& clauseTestBlocks, LLVMBasicBlockRef catchBlock,
+                             LLVMBasicBlockRef handlerBlock, LLVMBasicBlockRef handledBlock,
+                             LLVMValueRef caughtException, LLVMBasicBlockRef unmatchedBlock,
+                             LLVMBasicBlockRef normalFinallyBlock, LLVMBasicBlockRef continueBlock, bool hasFinally,
+                             std::string& error);
 
     bool lowerThrow(const frontend::ProjectOopMirNode* node, std::string& error);
 
@@ -1307,8 +912,7 @@ private:
 
     LLVMValueRef beginLoopResumeScope(const frontend::ProjectOopMirNode* node, LLVMBasicBlockRef bodyBlock);
     void finishLoopResumeScope(LLVMValueRef reentry);
-    LLVMValueRef lowerLoopExpression(
-        const frontend::ProjectOopMirNode* node, std::string& error);
+    LLVMValueRef lowerLoopExpression(const frontend::ProjectOopMirNode* node, std::string& error);
 
     // `do { body } while (cond);` -- the same loop as lowerWhile with one difference: the entry
     // branch goes to the BODY instead of to the condition, so the body always runs once.
@@ -1339,9 +943,7 @@ private:
     // family. These cases have no sub-expression recursion; the machine dispatches them directly.
     LLVMValueRef lowerLeafExpression(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef lowerParameterValue(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef lowerParameterValue(const frontend::ProjectOopMirNode* node, std::string& error);
 
     // NSC305-L04. The address sub-family of the member/index family. These cases compute an address
     // (not a value); the machine dispatches them directly.
@@ -1354,9 +956,7 @@ private:
     // NSC305-L04. The exception sub-family of the cleanup/exceptions/async family (family 6/6).
     LLVMValueRef lowerExceptionExpression(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef lowerPanicExpression(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef lowerPanicExpression(const frontend::ProjectOopMirNode* node, std::string& error);
 
     // NSC305-L04. The cleanup sub-family of the cleanup/exceptions/async family (family 6/6).
     LLVMValueRef lowerCleanupExpression(const frontend::ProjectOopMirNode* node, std::string& error);
@@ -1365,123 +965,58 @@ private:
     LLVMValueRef lowerIteratorExpression(const frontend::ProjectOopMirNode* node, std::string& error);
 
     // NSC305-L04. The await sub-family of the cleanup/exceptions/async family (family 6/6).
-    LLVMValueRef lowerAwaitExpression(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        LLVMValueRef childOverride = nullptr);
-    std::uint64_t futureFieldOffset(
-        std::string_view futureTypeKey,
-        std::size_t memberOrdinal) const;
-    bool resolveAwaitPollTarget(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef futureSlot,
-        std::string_view addressName,
-        std::string_view loadName,
-        LLVMValueRef& pollFunction,
-        LLVMTypeRef& pollFunctionType,
-        std::string& error);
-    LLVMValueRef allocateAwaitFrame(
-        std::uint64_t frameSize,
-        bool frameOnHeap,
-        std::string_view stackName,
-        std::string_view heapName,
-        std::string_view heapFailure,
-        std::string_view frameFailure,
-        std::string& error);
-    bool attachBlockingAwaitFrame(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef futureSlot,
-        LLVMValueRef& heapFrame,
-        std::string& error);
-    bool emitBlockingAwaitPollLoop(
-        LLVMValueRef futureSlot,
-        LLVMValueRef pollFunction,
-        LLVMTypeRef pollFunctionType,
-        LLVMTypeRef intType,
-        bool driveToCompletion,
-        LLVMBasicBlockRef& loopDone,
-        LLVMBasicBlockRef& loopError,
-        std::string& error);
-    void releaseAwaitHeapFrame(
-        LLVMValueRef heapFrame, LLVMValueRef owned = nullptr, LLVMValueRef forgetSlot = nullptr);
+    LLVMValueRef lowerAwaitExpression(const frontend::ProjectOopMirNode* node, std::string& error,
+                                      LLVMValueRef childOverride = nullptr);
+    std::uint64_t futureFieldOffset(std::string_view futureTypeKey, std::size_t memberOrdinal) const;
+    bool resolveAwaitPollTarget(const frontend::ProjectOopMirNode* node, LLVMValueRef futureSlot,
+                                std::string_view addressName, std::string_view loadName, LLVMValueRef& pollFunction,
+                                LLVMTypeRef& pollFunctionType, std::string& error);
+    LLVMValueRef allocateAwaitFrame(std::uint64_t frameSize, bool frameOnHeap, std::string_view stackName,
+                                    std::string_view heapName, std::string_view heapFailure,
+                                    std::string_view frameFailure, std::string& error);
+    bool attachBlockingAwaitFrame(const frontend::ProjectOopMirNode* node, LLVMValueRef futureSlot,
+                                  LLVMValueRef& heapFrame, std::string& error);
+    bool emitBlockingAwaitPollLoop(LLVMValueRef futureSlot, LLVMValueRef pollFunction, LLVMTypeRef pollFunctionType,
+                                   LLVMTypeRef intType, bool driveToCompletion, LLVMBasicBlockRef& loopDone,
+                                   LLVMBasicBlockRef& loopError, std::string& error);
+    void releaseAwaitHeapFrame(LLVMValueRef heapFrame, LLVMValueRef owned = nullptr, LLVMValueRef forgetSlot = nullptr);
     LLVMValueRef futureOwnsFrame(LLVMValueRef futureSlot, std::string_view futureKey);
     void consumeAwaitedFuture(const frontend::ProjectOopMirNode* operand, std::string& error);
     static bool awaitOperandIsField(const frontend::ProjectOopMirNode* operand) noexcept;
     LLVMValueRef lowerAwaitOperand(const frontend::ProjectOopMirNode* operand, std::string& error);
     bool guardAwaitedFieldFuture(LLVMValueRef address, std::string_view futureKey, std::string& error);
-    bool emitBlockingAwaitErrorPath(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef futureSlot,
-        LLVMValueRef heapFrame,
-        LLVMBasicBlockRef loopMerge,
-        bool& transfersException,
-        LLVMBasicBlockRef& errorExit,
-        std::string& error);
-    LLVMValueRef finishBlockingAwait(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef futureSlot,
-        LLVMValueRef heapFrame,
-        LLVMBasicBlockRef loopDone,
-        LLVMBasicBlockRef loopError,
-        std::string& error);
-    LLVMValueRef lowerBlockingAwait(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        LLVMValueRef childOverride);
-    void awaitChildFrameInfo(
-        const frontend::ProjectOopMirNode* node,
-        bool& frameOnHeap,
-        std::uint64_t& frameSize) const;
-    bool emitAwaitChildSelection(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef childOverride,
-        LLVMValueRef self,
-        LLVMTypeRef intType,
-        LLVMTypeRef carrier,
-        LLVMValueRef childSlot,
-        bool childFrameOnHeap,
-        std::uint64_t childFrameSize,
-        LLVMBasicBlockRef& pollBlock,
-        std::string& error);
-    void emitAwaitSuspendPath(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef self,
-        LLVMValueRef childSlot,
-        LLVMTypeRef intType,
-        LLVMTypeRef carrier,
-        LLVMBasicBlockRef suspendBlock);
+    bool emitBlockingAwaitErrorPath(const frontend::ProjectOopMirNode* node, LLVMValueRef futureSlot,
+                                    LLVMValueRef heapFrame, LLVMBasicBlockRef loopMerge, bool& transfersException,
+                                    LLVMBasicBlockRef& errorExit, std::string& error);
+    LLVMValueRef finishBlockingAwait(const frontend::ProjectOopMirNode* node, LLVMValueRef futureSlot,
+                                     LLVMValueRef heapFrame, LLVMBasicBlockRef loopDone, LLVMBasicBlockRef loopError,
+                                     std::string& error);
+    LLVMValueRef lowerBlockingAwait(const frontend::ProjectOopMirNode* node, std::string& error,
+                                    LLVMValueRef childOverride);
+    void awaitChildFrameInfo(const frontend::ProjectOopMirNode* node, bool& frameOnHeap,
+                             std::uint64_t& frameSize) const;
+    bool emitAwaitChildSelection(const frontend::ProjectOopMirNode* node, LLVMValueRef childOverride, LLVMValueRef self,
+                                 LLVMTypeRef intType, LLVMTypeRef carrier, LLVMValueRef childSlot,
+                                 bool childFrameOnHeap, std::uint64_t childFrameSize, LLVMBasicBlockRef& pollBlock,
+                                 std::string& error);
+    void emitAwaitSuspendPath(const frontend::ProjectOopMirNode* node, LLVMValueRef self, LLVMValueRef childSlot,
+                              LLVMTypeRef intType, LLVMTypeRef carrier, LLVMBasicBlockRef suspendBlock);
     void releaseAwaitChildFrame(LLVMValueRef childSlot, std::string_view futureKey);
-    bool emitSuspendingAwaitErrorPath(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef self,
-        LLVMValueRef childSlot,
-        LLVMTypeRef intType,
-        LLVMTypeRef errorType,
-        std::uint64_t errorOffset,
-        bool childFrameOnHeap,
-        LLVMBasicBlockRef errorBlock,
-        std::string& error);
-    LLVMValueRef finishSuspendingAwait(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef self,
-        LLVMValueRef childSlot,
-        LLVMTypeRef intType,
-        LLVMTypeRef carrier,
-        bool childFrameOnHeap,
-        std::string& error);
-    LLVMValueRef lowerSuspendingAwait(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        LLVMValueRef childOverride);
+    bool emitSuspendingAwaitErrorPath(const frontend::ProjectOopMirNode* node, LLVMValueRef self,
+                                      LLVMValueRef childSlot, LLVMTypeRef intType, LLVMTypeRef errorType,
+                                      std::uint64_t errorOffset, bool childFrameOnHeap, LLVMBasicBlockRef errorBlock,
+                                      std::string& error);
+    LLVMValueRef finishSuspendingAwait(const frontend::ProjectOopMirNode* node, LLVMValueRef self,
+                                       LLVMValueRef childSlot, LLVMTypeRef intType, LLVMTypeRef carrier,
+                                       bool childFrameOnHeap, std::string& error);
+    LLVMValueRef lowerSuspendingAwait(const frontend::ProjectOopMirNode* node, std::string& error,
+                                      LLVMValueRef childOverride);
     // EN: Freeze C-02: attaches a frame to the awaited future only when its constructor left
     //     none; the constructor's frame already holds the captured parameters.
     // ES: Congelamiento C-02: adjunta un frame al future esperado solo si su constructor no
     //     dejo ninguno; el frame del constructor ya guarda los parametros capturados.
-    bool attachAwaitFrameIfMissing(
-        LLVMValueRef futureSlot,
-        std::uint64_t frameSize,
-        bool frameOnHeap,
-        std::string& error);
+    bool attachAwaitFrameIfMissing(LLVMValueRef futureSlot, std::uint64_t frameSize, bool frameOnHeap,
+                                   std::string& error);
     // EN: Freeze C-02 resume machinery (OopLlvmCoroutines.cpp): frame-resident locals, the
     //     entry dispatch, and the suspension points of a poll or MoveNext.
     // ES: Maquinaria de reanudacion del Congelamiento C-02 (OopLlvmCoroutines.cpp): locales
@@ -1489,34 +1024,30 @@ private:
     bool isFrameResidentCoroutine(const frontend::ProjectOopMirFunction& function) const;
     bool beginCoroutineDispatch(const frontend::ProjectOopMirFunction& function, std::string& error);
     void collectCoroutineSuspensions(const frontend::ProjectOopMirNode* root);
-    LLVMValueRef ensureCoroutineFrame(
-        const frontend::ProjectOopMirFunction& function, std::string& error);
-    bool aliasCoroutineFrameLocals(
-        const frontend::ProjectOopMirFunction& function, std::string& error);
-    LLVMValueRef ensureCoroutineCaptureCell(
-        LLVMValueRef cellSlot, std::string_view typeKey, std::size_t localOrdinal, std::string& error);
+    LLVMValueRef ensureCoroutineFrame(const frontend::ProjectOopMirFunction& function, std::string& error);
+    bool aliasCoroutineFrameLocals(const frontend::ProjectOopMirFunction& function, std::string& error);
+    LLVMValueRef ensureCoroutineCaptureCell(LLVMValueRef cellSlot, std::string_view typeKey, std::size_t localOrdinal,
+                                            std::string& error);
     void zeroCoroutineDropFlags(LLVMValueRef frame, const frontend::ProjectOopMirFunction& function);
     bool emitCoroutineDoneReturn(const frontend::ProjectOopMirFunction& function, std::string& error);
     bool finishCoroutineDispatch(std::string& error);
     void enterCoroutineResumeTarget(const frontend::ProjectOopMirNode* statement);
     // EN: Freeze D-01: the replay slot of an operand next to a suspending await.
     // ES: Congelamiento D-01: el slot de repeticion de un operando junto a un await que suspende.
-    void markCoroutineReplayOperands(
-        const frontend::ProjectOopMirNode* ancestor, const frontend::ProjectOopMirNode* onPath, std::int64_t id);
-    bool beginCoroutineReplaySpill(
-        const frontend::ProjectOopMirNode* node, OopLlvmReplaySpill& spill, std::string& error);
-    LLVMValueRef finishCoroutineReplaySpill(
-        const OopLlvmReplaySpill& spill, LLVMValueRef value, std::string& error);
+    void markCoroutineReplayOperands(const frontend::ProjectOopMirNode* ancestor,
+                                     const frontend::ProjectOopMirNode* onPath, std::int64_t id);
+    bool beginCoroutineReplaySpill(const frontend::ProjectOopMirNode* node, OopLlvmReplaySpill& spill,
+                                   std::string& error);
+    LLVMValueRef finishCoroutineReplaySpill(const OopLlvmReplaySpill& spill, LLVMValueRef value, std::string& error);
     bool coroutineReplaySpillable(const frontend::ProjectOopMirNode* node, LLVMValueRef value);
     bool coroutineReplayAddressStable(const frontend::ProjectOopMirNode* node);
-    LLVMValueRef coroutineAwaitCreatesChild(
-        const frontend::ProjectOopMirNode* node, std::int64_t id, LLVMValueRef seen, LLVMTypeRef intType);
-    LLVMValueRef coroutineResumeMatches(
-        const frontend::ProjectOopMirNode* node, std::int64_t& id, std::string& error);
+    LLVMValueRef coroutineAwaitCreatesChild(const frontend::ProjectOopMirNode* node, std::int64_t id, LLVMValueRef seen,
+                                            LLVMTypeRef intType);
+    LLVMValueRef coroutineResumeMatches(const frontend::ProjectOopMirNode* node, std::int64_t& id, std::string& error);
     bool lowerCoroutineSuspendPoint(const frontend::ProjectOopMirNode* node, std::string& error);
     bool lowerCoroutineYieldValue(const frontend::ProjectOopMirNode* node, std::string& error);
-    bool emitCoroutineYieldCancel(
-        const frontend::ProjectOopMirNode* node, LLVMBasicBlockRef cancel, std::string& error);
+    bool emitCoroutineYieldCancel(const frontend::ProjectOopMirNode* node, LLVMBasicBlockRef cancel,
+                                  std::string& error);
     bool emitCancelledYieldDiscard(const frontend::ProjectOopMirNode* node, std::string& error);
     bool lowerSyncGeneratorDrop(LLVMValueRef self, std::string& error);
     // EN: Freeze C-17: the async-generator poll as a frame-resident coroutine.
@@ -1526,190 +1057,160 @@ private:
     bool lowerAsyncGeneratorDrop(LLVMValueRef self, std::string& error);
     bool lowerFutureDrop(LLVMValueRef self, std::string& error);
     LLVMValueRef capturedParameterSlot(std::size_t parameterOrdinal, std::string_view typeKey);
-    bool destroyCapturedOwnedParameter(
-        LLVMValueRef slot, std::string_view typeKey, std::string& error);
+    bool destroyCapturedOwnedParameter(LLVMValueRef slot, std::string_view typeKey, std::string& error);
     bool markCoroutineFinished(std::string& error);
-    bool storeYieldValueItem(
-        const frontend::ProjectOopMirNode* node, LLVMValueRef self, std::string& error);
-    LLVMValueRef lowerCoroutineAwait(
-        const frontend::ProjectOopMirNode* node, std::string& error, LLVMValueRef childOverride);
-    LLVMValueRef pollCoroutineAwaitChild(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef childSlot,
-        LLVMTypeRef intType,
-        std::string& error);
+    bool storeYieldValueItem(const frontend::ProjectOopMirNode* node, LLVMValueRef self, std::string& error);
+    LLVMValueRef lowerCoroutineAwait(const frontend::ProjectOopMirNode* node, std::string& error,
+                                     LLVMValueRef childOverride);
+    LLVMValueRef pollCoroutineAwaitChild(const frontend::ProjectOopMirNode* node, LLVMValueRef childSlot,
+                                         LLVMTypeRef intType, std::string& error);
     // NSC305-L04. The iterative expression machine's trampoline (first family: unary/binary). The
     // unary/binary self-calls are replaced by frame pushes; the sub-expressions receive their
     // values from a ValueStack. The remaining families still use the recursive lowerExpression and
     // are migrated family by family in later tandas.
     LLVMValueRef lowerExpressionIterative(const frontend::ProjectOopMirNode* node, std::string& error);
-    bool lowerExpressionFrameGroup01(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrameGroup02(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrameGroup03(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrameGroup04(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrameGroup05(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrameGroup06(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrameGroup07(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrameGroup08(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrameGroup09(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrameGroup10(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame001Unary(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame002Binary(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerShortCircuitBinaryFrame(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values);
-    void lowerOrdinaryBinaryFrame(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame003FieldAddress(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame004FieldLoad(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame005BitFieldLoad(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame006ArrayElementAddress(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    void finishArrayElementFrame(
-        const frontend::ProjectOopMirNode* current, LLVMValueRef object,
-        LLVMValueRef index, bool stringValue,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame007FutureFieldAddress(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrameGroup01(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrameGroup02(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrameGroup03(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrameGroup04(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrameGroup05(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrameGroup06(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrameGroup07(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrameGroup08(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrameGroup09(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrameGroup10(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame001Unary(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                      std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame002Binary(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                       std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerShortCircuitBinaryFrame(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                      std::vector<LLVMValueRef>& values);
+    void lowerOrdinaryBinaryFrame(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                  std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame003FieldAddress(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                             std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame004FieldLoad(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                          std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame005BitFieldLoad(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                             std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame006ArrayElementAddress(const LlvmExpressionFrame& frame,
+                                                    std::vector<LlvmExpressionFrame>& frames,
+                                                    std::vector<LLVMValueRef>& values, std::string& error);
+    void finishArrayElementFrame(const frontend::ProjectOopMirNode* current, LLVMValueRef object, LLVMValueRef index,
+                                 bool stringValue, std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame007FutureFieldAddress(const LlvmExpressionFrame& frame,
+                                                   std::vector<LlvmExpressionFrame>& frames,
+                                                   std::vector<LLVMValueRef>& values, std::string& error);
     // X2-05: clears the drop flag of each by-value parameter temporary its callee destroys, after every argument
     //     is evaluated and just before the call. / Apaga el indicador de cada temporal que destruye el llamado.
     bool clearCalleeDestroyedDropFlags(const frontend::ProjectOopMirNode* call, std::string& error);
-    bool lowerExpressionFrame008OwnedTemporaryBorrow(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame009FullExpressionCleanup(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame010OverflowPolicy(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame011IteratorGetEnumerator(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame012IteratorCurrent(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame013IteratorDrop(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame014IteratorCancel(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame015IteratorMoveNextAsync(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame016IteratorMoveNext(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame017BorrowValue(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame018DirectInstanceCall(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame019DelegateInvoke(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame020DirectStaticCall(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame021ObjectDestroy(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame022Deallocate(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame023ValueConstruct(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame024AllocateAndConstruct(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame025PlacementConstruct(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame026AwaitFuture(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame027AggregateInitialize(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame028AddressValue(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame029MoveArrayElement(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame030PointerLoad(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame031MoveOwnedField(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame032MoveIteratorCurrent(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame033RawElementAddress(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame034PointerArithmetic(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame035CompoundStore(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame036StackAllocation(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame037NullConditionalFieldLoad(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame038NullConditionalArrayLoad(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame039NullConditionalFieldStore(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame040NullConditionalArrayStore(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame008OwnedTemporaryBorrow(const LlvmExpressionFrame& frame,
+                                                     std::vector<LlvmExpressionFrame>& frames,
+                                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame009FullExpressionCleanup(const LlvmExpressionFrame& frame,
+                                                      std::vector<LlvmExpressionFrame>& frames,
+                                                      std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame010OverflowPolicy(const LlvmExpressionFrame& frame,
+                                               std::vector<LlvmExpressionFrame>& frames,
+                                               std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame011IteratorGetEnumerator(const LlvmExpressionFrame& frame,
+                                                      std::vector<LlvmExpressionFrame>& frames,
+                                                      std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame012IteratorCurrent(const LlvmExpressionFrame& frame,
+                                                std::vector<LlvmExpressionFrame>& frames,
+                                                std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame013IteratorDrop(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                             std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame014IteratorCancel(const LlvmExpressionFrame& frame,
+                                               std::vector<LlvmExpressionFrame>& frames,
+                                               std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame015IteratorMoveNextAsync(const LlvmExpressionFrame& frame,
+                                                      std::vector<LlvmExpressionFrame>& frames,
+                                                      std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame016IteratorMoveNext(const LlvmExpressionFrame& frame,
+                                                 std::vector<LlvmExpressionFrame>& frames,
+                                                 std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame017BorrowValue(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                            std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame018DirectInstanceCall(const LlvmExpressionFrame& frame,
+                                                   std::vector<LlvmExpressionFrame>& frames,
+                                                   std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame019DelegateInvoke(const LlvmExpressionFrame& frame,
+                                               std::vector<LlvmExpressionFrame>& frames,
+                                               std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame020DirectStaticCall(const LlvmExpressionFrame& frame,
+                                                 std::vector<LlvmExpressionFrame>& frames,
+                                                 std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame021ObjectDestroy(const LlvmExpressionFrame& frame,
+                                              std::vector<LlvmExpressionFrame>& frames,
+                                              std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame022Deallocate(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                           std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame023ValueConstruct(const LlvmExpressionFrame& frame,
+                                               std::vector<LlvmExpressionFrame>& frames,
+                                               std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame024AllocateAndConstruct(const LlvmExpressionFrame& frame,
+                                                     std::vector<LlvmExpressionFrame>& frames,
+                                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame025PlacementConstruct(const LlvmExpressionFrame& frame,
+                                                   std::vector<LlvmExpressionFrame>& frames,
+                                                   std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame026AwaitFuture(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                            std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame027AggregateInitialize(const LlvmExpressionFrame& frame,
+                                                    std::vector<LlvmExpressionFrame>& frames,
+                                                    std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame028AddressValue(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                             std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame029MoveArrayElement(const LlvmExpressionFrame& frame,
+                                                 std::vector<LlvmExpressionFrame>& frames,
+                                                 std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame030PointerLoad(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                            std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame031MoveOwnedField(const LlvmExpressionFrame& frame,
+                                               std::vector<LlvmExpressionFrame>& frames,
+                                               std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame032MoveIteratorCurrent(const LlvmExpressionFrame& frame,
+                                                    std::vector<LlvmExpressionFrame>& frames,
+                                                    std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame033RawElementAddress(const LlvmExpressionFrame& frame,
+                                                  std::vector<LlvmExpressionFrame>& frames,
+                                                  std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame034PointerArithmetic(const LlvmExpressionFrame& frame,
+                                                  std::vector<LlvmExpressionFrame>& frames,
+                                                  std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame035CompoundStore(const LlvmExpressionFrame& frame,
+                                              std::vector<LlvmExpressionFrame>& frames,
+                                              std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame036StackAllocation(const LlvmExpressionFrame& frame,
+                                                std::vector<LlvmExpressionFrame>& frames,
+                                                std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame037NullConditionalFieldLoad(const LlvmExpressionFrame& frame,
+                                                         std::vector<LlvmExpressionFrame>& frames,
+                                                         std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame038NullConditionalArrayLoad(const LlvmExpressionFrame& frame,
+                                                         std::vector<LlvmExpressionFrame>& frames,
+                                                         std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame039NullConditionalFieldStore(const LlvmExpressionFrame& frame,
+                                                          std::vector<LlvmExpressionFrame>& frames,
+                                                          std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame040NullConditionalArrayStore(const LlvmExpressionFrame& frame,
+                                                          std::vector<LlvmExpressionFrame>& frames,
+                                                          std::vector<LLVMValueRef>& values, std::string& error);
     // L-003: NUL-terminated stack copies of runtime strings passed to a C `const char*`. / Copias con NUL.
     bool isCStringArgument(const frontend::ProjectOopMirNode* node) const noexcept;
     LLVMValueRef materializeCStringArguments(const frontend::ProjectOopMirNode* call, std::size_t firstArgumentChild,
-        std::vector<LLVMValueRef>& arguments);
+                                             std::vector<LLVMValueRef>& arguments);
     void releaseCStringArguments(LLVMValueRef stackSave);
     // CS1: the NUL-terminated stack copy itself, shared by call arguments and by pointer locals that own a copy.
     LLVMValueRef buildCStringStackCopy(LLVMValueRef string);
@@ -1718,205 +1219,196 @@ private:
     LLVMValueRef buildWideStringStackCopy(LLVMValueRef string, unsigned unitBytes);
     LLVMValueRef loadWideSourceByte(LLVMValueRef data, LLVMValueRef index, unsigned offset);
     std::vector<const frontend::ProjectOopMirNode*> claimedCStringArguments_;
-    bool lowerExpressionFrame041Convert(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame042Assert(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame043ResultPropagation(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame044Store(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame045TupleDeconstruct(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame046ParameterPack(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame047CoreConsoleWriteLine(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame048CoreConsoleReadLine(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame049CoreEnvironmentExit(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame050CoreEnvironmentGetVariable(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame051CoreEnvironmentSetVariable(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame052CoreFileExists(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame053CoreFileReadAllText(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame054CoreFileReadBytes(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame055CoreFileWriteAllBytes(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame056CoreFileWriteAllText(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame057CoreDirectoryDelete(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame058CoreEnvironmentGetCommandLineArgs(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame059CoreDirectoryGetFiles(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame060CoreThreadCreate(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame061CoreThreadJoin(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame062CoreMutexCreateNamed(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame063CoreMonitorEnter(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame064CoreSemaphoreRelease(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame065CoreSemaphoreWait(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame066CoreSemaphoreCreate(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame067CoreSemaphoreCreateNamed(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame068CoreProcessRun(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame069CoreProcessSetPriorityClass(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame070CoreFileCopy(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame071CoreFileMove(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame072CoreInterlockedIncrementInt32(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame073CoreInterlockedIncrementInt64(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame074CoreInterlockedAddInt32(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame075CoreInterlockedAddInt64(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame076CoreAtomicLoadInt32(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame077CoreAtomicStoreInt32(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame078CoreAtomicLoadPointer(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame079CoreAtomicStorePointer(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame080CoreInterlockedCompareExchangeInt32(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame081CoreInterlockedCompareExchangePointer(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame082CoreSimdLoadAligned128(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame083CoreSimdStoreAligned128(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame041Convert(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                        std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame042Assert(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                       std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame043ResultPropagation(const LlvmExpressionFrame& frame,
+                                                  std::vector<LlvmExpressionFrame>& frames,
+                                                  std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame044Store(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                      std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame045TupleDeconstruct(const LlvmExpressionFrame& frame,
+                                                 std::vector<LlvmExpressionFrame>& frames,
+                                                 std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame046ParameterPack(const LlvmExpressionFrame& frame,
+                                              std::vector<LlvmExpressionFrame>& frames,
+                                              std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame047CoreConsoleWriteLine(const LlvmExpressionFrame& frame,
+                                                     std::vector<LlvmExpressionFrame>& frames,
+                                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame048CoreConsoleReadLine(const LlvmExpressionFrame& frame,
+                                                    std::vector<LlvmExpressionFrame>& frames,
+                                                    std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame049CoreEnvironmentExit(const LlvmExpressionFrame& frame,
+                                                    std::vector<LlvmExpressionFrame>& frames,
+                                                    std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame050CoreEnvironmentGetVariable(const LlvmExpressionFrame& frame,
+                                                           std::vector<LlvmExpressionFrame>& frames,
+                                                           std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame051CoreEnvironmentSetVariable(const LlvmExpressionFrame& frame,
+                                                           std::vector<LlvmExpressionFrame>& frames,
+                                                           std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame052CoreFileExists(const LlvmExpressionFrame& frame,
+                                               std::vector<LlvmExpressionFrame>& frames,
+                                               std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame053CoreFileReadAllText(const LlvmExpressionFrame& frame,
+                                                    std::vector<LlvmExpressionFrame>& frames,
+                                                    std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame054CoreFileReadBytes(const LlvmExpressionFrame& frame,
+                                                  std::vector<LlvmExpressionFrame>& frames,
+                                                  std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame055CoreFileWriteAllBytes(const LlvmExpressionFrame& frame,
+                                                      std::vector<LlvmExpressionFrame>& frames,
+                                                      std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame056CoreFileWriteAllText(const LlvmExpressionFrame& frame,
+                                                     std::vector<LlvmExpressionFrame>& frames,
+                                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame057CoreDirectoryDelete(const LlvmExpressionFrame& frame,
+                                                    std::vector<LlvmExpressionFrame>& frames,
+                                                    std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame058CoreEnvironmentGetCommandLineArgs(const LlvmExpressionFrame& frame,
+                                                                  std::vector<LlvmExpressionFrame>& frames,
+                                                                  std::vector<LLVMValueRef>& values,
+                                                                  std::string& error);
+    bool lowerExpressionFrame059CoreDirectoryGetFiles(const LlvmExpressionFrame& frame,
+                                                      std::vector<LlvmExpressionFrame>& frames,
+                                                      std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame060CoreThreadCreate(const LlvmExpressionFrame& frame,
+                                                 std::vector<LlvmExpressionFrame>& frames,
+                                                 std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame061CoreThreadJoin(const LlvmExpressionFrame& frame,
+                                               std::vector<LlvmExpressionFrame>& frames,
+                                               std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame062CoreMutexCreateNamed(const LlvmExpressionFrame& frame,
+                                                     std::vector<LlvmExpressionFrame>& frames,
+                                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame063CoreMonitorEnter(const LlvmExpressionFrame& frame,
+                                                 std::vector<LlvmExpressionFrame>& frames,
+                                                 std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame064CoreSemaphoreRelease(const LlvmExpressionFrame& frame,
+                                                     std::vector<LlvmExpressionFrame>& frames,
+                                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame065CoreSemaphoreWait(const LlvmExpressionFrame& frame,
+                                                  std::vector<LlvmExpressionFrame>& frames,
+                                                  std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame066CoreSemaphoreCreate(const LlvmExpressionFrame& frame,
+                                                    std::vector<LlvmExpressionFrame>& frames,
+                                                    std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame067CoreSemaphoreCreateNamed(const LlvmExpressionFrame& frame,
+                                                         std::vector<LlvmExpressionFrame>& frames,
+                                                         std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame068CoreProcessRun(const LlvmExpressionFrame& frame,
+                                               std::vector<LlvmExpressionFrame>& frames,
+                                               std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame069CoreProcessSetPriorityClass(const LlvmExpressionFrame& frame,
+                                                            std::vector<LlvmExpressionFrame>& frames,
+                                                            std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame070CoreFileCopy(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                             std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame071CoreFileMove(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                             std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame072CoreInterlockedIncrementInt32(const LlvmExpressionFrame& frame,
+                                                              std::vector<LlvmExpressionFrame>& frames,
+                                                              std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame073CoreInterlockedIncrementInt64(const LlvmExpressionFrame& frame,
+                                                              std::vector<LlvmExpressionFrame>& frames,
+                                                              std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame074CoreInterlockedAddInt32(const LlvmExpressionFrame& frame,
+                                                        std::vector<LlvmExpressionFrame>& frames,
+                                                        std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame075CoreInterlockedAddInt64(const LlvmExpressionFrame& frame,
+                                                        std::vector<LlvmExpressionFrame>& frames,
+                                                        std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame076CoreAtomicLoadInt32(const LlvmExpressionFrame& frame,
+                                                    std::vector<LlvmExpressionFrame>& frames,
+                                                    std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame077CoreAtomicStoreInt32(const LlvmExpressionFrame& frame,
+                                                     std::vector<LlvmExpressionFrame>& frames,
+                                                     std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame078CoreAtomicLoadPointer(const LlvmExpressionFrame& frame,
+                                                      std::vector<LlvmExpressionFrame>& frames,
+                                                      std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame079CoreAtomicStorePointer(const LlvmExpressionFrame& frame,
+                                                       std::vector<LlvmExpressionFrame>& frames,
+                                                       std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame080CoreInterlockedCompareExchangeInt32(const LlvmExpressionFrame& frame,
+                                                                    std::vector<LlvmExpressionFrame>& frames,
+                                                                    std::vector<LLVMValueRef>& values,
+                                                                    std::string& error);
+    bool lowerExpressionFrame081CoreInterlockedCompareExchangePointer(const LlvmExpressionFrame& frame,
+                                                                      std::vector<LlvmExpressionFrame>& frames,
+                                                                      std::vector<LLVMValueRef>& values,
+                                                                      std::string& error);
+    bool lowerExpressionFrame082CoreSimdLoadAligned128(const LlvmExpressionFrame& frame,
+                                                       std::vector<LlvmExpressionFrame>& frames,
+                                                       std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame083CoreSimdStoreAligned128(const LlvmExpressionFrame& frame,
+                                                        std::vector<LlvmExpressionFrame>& frames,
+                                                        std::vector<LLVMValueRef>& values, std::string& error);
     // L-062: va_start / va_end / va_copy / va_arg.
-    bool lowerExpressionFrameVariadicArguments(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame084CoreCpuPrefetchRead(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame085CoreHalfFromFloat(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame086CoreHalfToFloat(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame087CoreMonitorWait(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame088CoreSimdFloat32x4Multiply(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame089CoreSimdInt128Multiply(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame090TemporaryAddress(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame091CoreBitPopulationCount(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame092CoreBitRotateLeft(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame093CoreSimdFloat256Add(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame094CoreSimdInt256Add(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame095CoreSimdSqrt(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame096CoreSimdSwizzleWzyx(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    LLVMValueRef loadShuffleVector(
-        LLVMTypeRef carrier, LLVMTypeRef vectorType,
-        LLVMValueRef value, const char* name);
-    bool lowerExpressionFrame097StringViewFromString(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    void finishStringViewFrame(
-        const frontend::ProjectOopMirNode* current, LLVMValueRef object,
-        LLVMValueRef index, LLVMValueRef count, LLVMValueRef countIsZero,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    bool lowerExpressionFrame098SpanFromArray(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    void finishArraySpanFrame(
-        const frontend::ProjectOopMirNode* current, LLVMValueRef object,
-        LLVMValueRef index, LLVMValueRef count, LLVMValueRef countIsZero,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    void storeArraySpanSource(
-        std::string_view spanTypeKey, LLVMValueRef slot, LLVMValueRef countIsZero,
-        LLVMValueRef object, LLVMValueRef index);
-    bool lowerExpressionFrame099SpanFromFixedArray(
-        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
-        std::vector<LLVMValueRef>& values, std::string& error);
-    void finishFixedArraySpanFrame(
-        const frontend::ProjectOopMirNode* current, std::uint64_t fixedCount,
-        LLVMValueRef base, LLVMValueRef start, LLVMValueRef countNative,
-        LLVMValueRef zero64, std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrameVariadicArguments(const LlvmExpressionFrame& frame,
+                                               std::vector<LlvmExpressionFrame>& frames,
+                                               std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame084CoreCpuPrefetchRead(const LlvmExpressionFrame& frame,
+                                                    std::vector<LlvmExpressionFrame>& frames,
+                                                    std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame085CoreHalfFromFloat(const LlvmExpressionFrame& frame,
+                                                  std::vector<LlvmExpressionFrame>& frames,
+                                                  std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame086CoreHalfToFloat(const LlvmExpressionFrame& frame,
+                                                std::vector<LlvmExpressionFrame>& frames,
+                                                std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame087CoreMonitorWait(const LlvmExpressionFrame& frame,
+                                                std::vector<LlvmExpressionFrame>& frames,
+                                                std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame088CoreSimdFloat32x4Multiply(const LlvmExpressionFrame& frame,
+                                                          std::vector<LlvmExpressionFrame>& frames,
+                                                          std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame089CoreSimdInt128Multiply(const LlvmExpressionFrame& frame,
+                                                       std::vector<LlvmExpressionFrame>& frames,
+                                                       std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame090TemporaryAddress(const LlvmExpressionFrame& frame,
+                                                 std::vector<LlvmExpressionFrame>& frames,
+                                                 std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame091CoreBitPopulationCount(const LlvmExpressionFrame& frame,
+                                                       std::vector<LlvmExpressionFrame>& frames,
+                                                       std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame092CoreBitRotateLeft(const LlvmExpressionFrame& frame,
+                                                  std::vector<LlvmExpressionFrame>& frames,
+                                                  std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame093CoreSimdFloat256Add(const LlvmExpressionFrame& frame,
+                                                    std::vector<LlvmExpressionFrame>& frames,
+                                                    std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame094CoreSimdInt256Add(const LlvmExpressionFrame& frame,
+                                                  std::vector<LlvmExpressionFrame>& frames,
+                                                  std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame095CoreSimdSqrt(const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+                                             std::vector<LLVMValueRef>& values, std::string& error);
+    bool lowerExpressionFrame096CoreSimdSwizzleWzyx(const LlvmExpressionFrame& frame,
+                                                    std::vector<LlvmExpressionFrame>& frames,
+                                                    std::vector<LLVMValueRef>& values, std::string& error);
+    LLVMValueRef loadShuffleVector(LLVMTypeRef carrier, LLVMTypeRef vectorType, LLVMValueRef value, const char* name);
+    bool lowerExpressionFrame097StringViewFromString(const LlvmExpressionFrame& frame,
+                                                     std::vector<LlvmExpressionFrame>& frames,
+                                                     std::vector<LLVMValueRef>& values, std::string& error);
+    void finishStringViewFrame(const frontend::ProjectOopMirNode* current, LLVMValueRef object, LLVMValueRef index,
+                               LLVMValueRef count, LLVMValueRef countIsZero, std::vector<LLVMValueRef>& values,
+                               std::string& error);
+    bool lowerExpressionFrame098SpanFromArray(const LlvmExpressionFrame& frame,
+                                              std::vector<LlvmExpressionFrame>& frames,
+                                              std::vector<LLVMValueRef>& values, std::string& error);
+    void finishArraySpanFrame(const frontend::ProjectOopMirNode* current, LLVMValueRef object, LLVMValueRef index,
+                              LLVMValueRef count, LLVMValueRef countIsZero, std::vector<LLVMValueRef>& values,
+                              std::string& error);
+    void storeArraySpanSource(std::string_view spanTypeKey, LLVMValueRef slot, LLVMValueRef countIsZero,
+                              LLVMValueRef object, LLVMValueRef index);
+    bool lowerExpressionFrame099SpanFromFixedArray(const LlvmExpressionFrame& frame,
+                                                   std::vector<LlvmExpressionFrame>& frames,
+                                                   std::vector<LLVMValueRef>& values, std::string& error);
+    void finishFixedArraySpanFrame(const frontend::ProjectOopMirNode* current, std::uint64_t fixedCount,
+                                   LLVMValueRef base, LLVMValueRef start, LLVMValueRef countNative, LLVMValueRef zero64,
+                                   std::vector<LLVMValueRef>& values, std::string& error);
 
     LLVMValueRef lowerExpression(const frontend::ProjectOopMirNode* node, std::string& error);
     LLVMValueRef lowerExpressionGroup01(const frontend::ProjectOopMirNode* node, std::string& error);
@@ -1931,8 +1423,8 @@ private:
     LLVMValueRef lowerExpressionGroup10(const frontend::ProjectOopMirNode* node, std::string& error);
     LLVMValueRef lowerExpressionGroup11(const frontend::ProjectOopMirNode* node, std::string& error);
     LLVMValueRef lowerExpressionGroup12(const frontend::ProjectOopMirNode* node, std::string& error);
-    LLVMValueRef lowerExpressionGroup12DiagnosticsAndUtilities(
-        const frontend::ProjectOopMirNode* node, std::string& error);
+    LLVMValueRef lowerExpressionGroup12DiagnosticsAndUtilities(const frontend::ProjectOopMirNode* node,
+                                                               std::string& error);
     LLVMValueRef lowerExpressionGroup13(const frontend::ProjectOopMirNode* node, std::string& error);
     LLVMValueRef lowerExpressionGroup14(const frontend::ProjectOopMirNode* node, std::string& error);
     LLVMValueRef lowerExpressionGroup15(const frontend::ProjectOopMirNode* node, std::string& error);
@@ -1941,22 +1433,15 @@ private:
 
     LLVMValueRef byteOffset(LLVMValueRef base, std::uint64_t offset, const char* name);
 
-    std::pair<std::uint64_t, std::uint64_t> captureValueLayout(
-        std::string_view typeKey, std::string& error) const;
+    std::pair<std::uint64_t, std::uint64_t> captureValueLayout(std::string_view typeKey, std::string& error) const;
 
     bool ensureCaptureCellRuntime(std::string& error);
 
-    LLVMValueRef allocateCaptureCell(
-        std::string_view typeKey,
-        LLVMValueRef& valueAddress,
-        std::string_view stem,
-        std::string& error);
+    LLVMValueRef allocateCaptureCell(std::string_view typeKey, LLVMValueRef& valueAddress, std::string_view stem,
+                                     std::string& error);
 
-    LLVMValueRef captureCellValueAddress(
-        LLVMValueRef cell,
-        std::string_view typeKey,
-        std::string_view stem,
-        std::string& error);
+    LLVMValueRef captureCellValueAddress(LLVMValueRef cell, std::string_view typeKey, std::string_view stem,
+                                         std::string& error);
 
     void retainCaptureCell(LLVMValueRef cell);
 
@@ -1966,40 +1451,23 @@ private:
 
     LLVMBasicBlockRef captureCellExceptionalCleanup(std::string& error);
 
-    LLVMValueRef closureContextDestroy(
-        std::string_view calleeName,
-        std::size_t captureCount,
-        std::string& error);
+    LLVMValueRef closureContextDestroy(std::string_view calleeName, std::size_t captureCount, std::string& error);
 
-    LLVMValueRef createClosureContextDestroyFunction(
-        const frontend::ProjectOopMirFunction& origin,
-        std::string_view name,
-        SourceRange& debugRange,
-        LLVMMetadataRef& subprogram,
-        std::string& error);
+    LLVMValueRef createClosureContextDestroyFunction(const frontend::ProjectOopMirFunction& origin,
+                                                     std::string_view name, SourceRange& debugRange,
+                                                     LLVMMetadataRef& subprogram, std::string& error);
 
-    bool dropClosureContextCaptures(
-        LLVMValueRef environment,
-        const frontend::ProjectOopMirFunction& origin,
-        std::size_t captureCount,
-        std::string& error);
+    bool dropClosureContextCaptures(LLVMValueRef environment, const frontend::ProjectOopMirFunction& origin,
+                                    std::size_t captureCount, std::string& error);
 
-    bool emitClosureContextDestroyFunctionBody(
-        LLVMValueRef function,
-        const frontend::ProjectOopMirFunction& origin,
-        std::size_t captureCount,
-        const SourceRange& debugRange,
-        LLVMMetadataRef subprogram,
-        std::string& error);
+    bool emitClosureContextDestroyFunctionBody(LLVMValueRef function, const frontend::ProjectOopMirFunction& origin,
+                                               std::size_t captureCount, const SourceRange& debugRange,
+                                               LLVMMetadataRef subprogram, std::string& error);
 
     LLVMValueRef checkedStage42Allocation(LLVMValueRef memory, std::string_view stem, std::string& error);
 
-    LLVMValueRef allocateDelegateCell(
-        LLVMValueRef code,
-        LLVMValueRef receiver,
-        LLVMValueRef contextDestroy,
-        std::string_view stem,
-        std::string& error);
+    LLVMValueRef allocateDelegateCell(LLVMValueRef code, LLVMValueRef receiver, LLVMValueRef contextDestroy,
+                                      std::string_view stem, std::string& error);
 
     bool emitDelegateDestroy(LLVMValueRef cell, std::string_view stem, std::string& error);
 
@@ -2013,10 +1481,7 @@ private:
 
     // ES: Dirección del valor de la captura `capture` dentro de su celda compartida.
     // EN: Address of capture `capture`'s value inside its shared cell.
-    LLVMValueRef closureCaptureValueAddress(
-        std::size_t capture,
-        std::string_view typeKey,
-        std::string& error);
+    LLVMValueRef closureCaptureValueAddress(std::size_t capture, std::string_view typeKey, std::string& error);
 
     // ES: Declara, al entrar a una lambda, una variable de depuración por cada captura. Ver la
     // definición en OopLlvmClosuresDelegatesEvents.cpp.
@@ -2030,52 +1495,28 @@ private:
 
     LLVMValueRef lowerLambdaCreate(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef createLambdaCaptureEnvironment(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef createLambdaCaptureEnvironment(const frontend::ProjectOopMirNode* node, std::string& error);
 
     LLVMValueRef lowerDelegateCreate(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef emitDelegateCall(
-        LLVMValueRef delegateCell,
-        const std::vector<LLVMValueRef>& argumentValues,
-        const std::vector<std::string>& argumentTypeKeys,
-        std::string_view returnTypeKey,
-        std::string& error);
+    LLVMValueRef emitDelegateCall(LLVMValueRef delegateCell, const std::vector<LLVMValueRef>& argumentValues,
+                                  const std::vector<std::string>& argumentTypeKeys, std::string_view returnTypeKey,
+                                  std::string& error);
 
-    bool prepareDelegateCallTypes(
-        const std::vector<std::string>& argumentTypeKeys,
-        std::string_view returnTypeKey,
-        LLVMValueRef& sretSlot,
-        LLVMTypeRef& returnType,
-        LLVMTypeRef& staticFunctionType,
-        LLVMTypeRef& instanceFunctionType,
-        std::string& error);
+    bool prepareDelegateCallTypes(const std::vector<std::string>& argumentTypeKeys, std::string_view returnTypeKey,
+                                  LLVMValueRef& sretSlot, LLVMTypeRef& returnType, LLVMTypeRef& staticFunctionType,
+                                  LLVMTypeRef& instanceFunctionType, std::string& error);
 
-    LLVMValueRef emitDelegateBranchCall(
-        LLVMBasicBlockRef branchBlock,
-        LLVMBasicBlockRef mergeBlock,
-        LLVMTypeRef functionType,
-        LLVMValueRef code,
-        LLVMValueRef receiver,
-        LLVMValueRef sretSlot,
-        const std::vector<LLVMValueRef>& argumentValues,
-        LLVMTypeRef returnType,
-        std::string_view returnTypeKey,
-        const char* resultName,
-        unsigned sretPosition,
-        LLVMBasicBlockRef& incomingBlock,
-        std::string& error);
+    LLVMValueRef emitDelegateBranchCall(LLVMBasicBlockRef branchBlock, LLVMBasicBlockRef mergeBlock,
+                                        LLVMTypeRef functionType, LLVMValueRef code, LLVMValueRef receiver,
+                                        LLVMValueRef sretSlot, const std::vector<LLVMValueRef>& argumentValues,
+                                        LLVMTypeRef returnType, std::string_view returnTypeKey, const char* resultName,
+                                        unsigned sretPosition, LLVMBasicBlockRef& incomingBlock, std::string& error);
 
-    LLVMValueRef emitExternCDelegateCall(
-        LLVMValueRef functionPointer,
-        const std::vector<LLVMValueRef>& argumentValues,
-        const std::vector<std::string>& argumentTypeKeys,
-        std::string_view returnTypeKey,
-        std::string_view delegateTypeKey,
-        bool vectorCall,
-        bool regCallRecordRoundTrip,
-        std::string& error);
+    LLVMValueRef emitExternCDelegateCall(LLVMValueRef functionPointer, const std::vector<LLVMValueRef>& argumentValues,
+                                         const std::vector<std::string>& argumentTypeKeys,
+                                         std::string_view returnTypeKey, std::string_view delegateTypeKey,
+                                         bool vectorCall, bool regCallRecordRoundTrip, std::string& error);
 
     // EN: T08-D22: the x64 vectorcall homogeneous aggregate, as Clang classifies it (WinX86_64ABIInfo):
     //     one base type -- float, double or a 128-bit vector (Float32x4) -- one to four times, with no
@@ -2095,31 +1536,25 @@ private:
     // ES: T08-D22: como viaja cada argumento vectorcall, segun las dos pasadas de Clang.
     enum class VectorCallPassing : std::uint8_t
     {
-        Ordinary,    // the ordinary Win64 rule / la regla Win64 ordinaria
-        Vector,      // a Float32x4 in an XMM register / un Float32x4 en un registro XMM
-        HvaInReg,    // a homogeneous aggregate in XMM registers (inreg) / un agregado en registros XMM
-        HvaIndirect  // a homogeneous aggregate by reference to a copy / un agregado por referencia a una copia
+        Ordinary,   // the ordinary Win64 rule / la regla Win64 ordinaria
+        Vector,     // a Float32x4 in an XMM register / un Float32x4 en un registro XMM
+        HvaInReg,   // a homogeneous aggregate in XMM registers (inreg) / un agregado en registros XMM
+        HvaIndirect // a homogeneous aggregate by reference to a copy / un agregado por referencia a una copia
     };
 
     // EN: `passing` is empty for the ordinary C convention (T08-D22).
     // ES: `passing` esta vacio para la convencion C ordinaria (T08-D22).
     // T19-044. / T19-044.
     bool cVariadicWideIntegers(const frontend::ProjectOopMirFunction& function) const;
-    bool appendExternCDelegateParameterTypes(
-        const std::vector<std::string>& argumentTypeKeys,
-        std::size_t fixedParameterCount,
-        bool sretReturn,
-        const std::vector<VectorCallPassing>& passing,
-        std::vector<LLVMTypeRef>& parameterTypes,
-        std::string& error);
+    bool appendExternCDelegateParameterTypes(const std::vector<std::string>& argumentTypeKeys,
+                                             std::size_t fixedParameterCount, bool sretReturn,
+                                             const std::vector<VectorCallPassing>& passing,
+                                             std::vector<LLVMTypeRef>& parameterTypes, std::string& error);
 
     // EN: T08-D22: the physical type of a `__vectorcall` C import, shared by its declaration and its calls.
     // ES: T08-D22: el tipo fisico de una importacion C `__vectorcall`, comun a su declaracion y sus llamadas.
-    LLVMTypeRef vectorCallImportType(
-        const frontend::ProjectOopMirFunction& function,
-        bool& sretReturn,
-        std::vector<VectorCallPassing>& passing,
-        std::string& error);
+    LLVMTypeRef vectorCallImportType(const frontend::ProjectOopMirFunction& function, bool& sretReturn,
+                                     std::vector<VectorCallPassing>& passing, std::string& error);
 
     // EN: T19-036: a C++ record that the Microsoft ABI returns through memory (T12-001).
     // ES: T19-036: un record C++ que el ABI de Microsoft devuelve en memoria (T12-001).
@@ -2127,28 +1562,25 @@ private:
 
     // EN: T19-036: checks a C++ record value of a `__vectorcall` import against Clang's plan.
     // ES: T19-036: comprueba un record C++ por valor de una importacion `__vectorcall` contra el plan de Clang.
-    bool vectorCallPlanAgrees(
-        const frontend::ProjectOopMirFunction& function,
-        bool sretReturn,
-        const std::vector<VectorCallPassing>& passing,
-        std::string& error) const;
+    bool vectorCallPlanAgrees(const frontend::ProjectOopMirFunction& function, bool sretReturn,
+                              const std::vector<VectorCallPassing>& passing, std::string& error) const;
 
     template <typename AddAttribute>
-    void applyVectorCallInRegAttributes(
-        AddAttribute&& addAttribute, unsigned firstPosition, const std::vector<VectorCallPassing>& passing)
+    void applyVectorCallInRegAttributes(AddAttribute&& addAttribute, unsigned firstPosition,
+                                        const std::vector<VectorCallPassing>& passing)
     {
         for (std::size_t index = 0; index < passing.size(); ++index)
         {
             if (passing[index] == VectorCallPassing::HvaInReg)
+            {
                 applyInRegAttribute(addAttribute, firstPosition + static_cast<unsigned>(index));
+            }
         }
     }
 
-    LLVMValueRef lowerDelegateInvoke(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        LLVMValueRef delegateOverride = nullptr,
-        const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
+    LLVMValueRef lowerDelegateInvoke(const frontend::ProjectOopMirNode* node, std::string& error,
+                                     LLVMValueRef delegateOverride = nullptr,
+                                     const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
 
     LLVMValueRef delegateCellsEqual(LLVMValueRef left, LLVMValueRef right);
 
@@ -2156,11 +1588,9 @@ private:
 
     LLVMValueRef lowerEventRemove(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef lowerEventInvoke(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        LLVMValueRef headOverride = nullptr,
-        const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
+    LLVMValueRef lowerEventInvoke(const frontend::ProjectOopMirNode* node, std::string& error,
+                                  LLVMValueRef headOverride = nullptr,
+                                  const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
 
     // C8 "type root", struct half. Both members below read the struct's SCALAR LEAVES -- the flat
     // list of primitive fields with absolute byte offsets that the HIR pass computed (see
@@ -2179,11 +1609,8 @@ private:
     // Equals and GetHashCode agree by construction -- a "compare floats with fcmp, hash their
     // bits" pairing would not, since +0.0 and -0.0 compare equal but hash apart, and a NaN would
     // never equal itself while hashing identically.
-    LLVMValueRef loadLeafBits(
-        LLVMValueRef base,
-        const frontend::ProjectOopMirNode* leaf,
-        std::string_view stem,
-        std::string& error);
+    LLVMValueRef loadLeafBits(LLVMValueRef base, const frontend::ProjectOopMirNode* leaf, std::string_view stem,
+                              std::string& error);
 
     LLVMValueRef lowerAggregateEquals(const frontend::ProjectOopMirNode* node, std::string& error);
 
@@ -2261,9 +1688,8 @@ private:
     // `Dame().ToString()` no puede llamar a `Dame()` una vez por enumerador.
     LLVMValueRef lowerEnumName(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    std::vector<std::pair<std::uint64_t, std::size_t>> collectEnumNameCases(
-        const frontend::ProjectOopMirNode* node,
-        std::uint64_t mask) const;
+    std::vector<std::pair<std::uint64_t, std::size_t>> collectEnumNameCases(const frontend::ProjectOopMirNode* node,
+                                                                            std::uint64_t mask) const;
 
     static std::uint64_t enumNameMask(unsigned governingWidth) noexcept;
 
@@ -2275,176 +1701,103 @@ private:
 
     LLVMValueRef nullableStringLength(LLVMValueRef value, std::string_view stem);
 
-    LLVMValueRef dynamicByteOffset(
-        LLVMValueRef base,
-        LLVMValueRef offset,
-        const char* name);
+    LLVMValueRef dynamicByteOffset(LLVMValueRef base, LLVMValueRef offset, const char* name);
 
-    bool emitMemcpyBytes(
-        LLVMValueRef destination,
-        LLVMValueRef source,
-        LLVMValueRef length,
-        std::string_view stem,
-        std::string& error);
+    bool emitMemcpyBytes(LLVMValueRef destination, LLVMValueRef source, LLVMValueRef length, std::string_view stem,
+                         std::string& error);
 
-    LLVMValueRef allocateNativeString(
-        LLVMValueRef length,
-        std::string_view stem,
-        std::string& error);
+    LLVMValueRef allocateNativeString(LLVMValueRef length, std::string_view stem, std::string& error);
 
-    LLVMValueRef lowerStringConcat(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef lowerStringConcat(const frontend::ProjectOopMirNode* node, std::string& error);
 
     // L-046: ordinal `<`, `<=`, `>`, `>=` between strings. / Comparacion ordinal entre strings.
     LLVMValueRef lowerStringOrdinalComparison(lexer::TokenKind operation, LLVMValueRef left, LLVMValueRef right);
-    LLVMValueRef lowerStringEquals(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef lowerStringEquals(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    void emitEqualLengthStringComparison(
-        LLVMValueRef left,
-        LLVMValueRef right,
-        LLVMValueRef leftLength,
-        LLVMBasicBlockRef doneBlock,
-        LLVMBasicBlockRef& byteMismatchIncoming,
-        LLVMBasicBlockRef& equalIncoming);
+    void emitEqualLengthStringComparison(LLVMValueRef left, LLVMValueRef right, LLVMValueRef leftLength,
+                                         LLVMBasicBlockRef doneBlock, LLVMBasicBlockRef& byteMismatchIncoming,
+                                         LLVMBasicBlockRef& equalIncoming);
 
-    LLVMValueRef lowerStringSubstring(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef lowerStringSubstring(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef lowerStringFromCharArray(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef lowerStringFromCharArray(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef normalizeNativeIndex(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef normalizeNativeIndex(const frontend::ProjectOopMirNode* node, std::string& error);
 
     // NSC305-L04. The conversion half of normalizeNativeIndex, separated so the iterative machine
     // can evaluate the index operand as a frame and convert the resulting value here.
-    LLVMValueRef normalizeNativeIndexFromValue(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef value,
-        std::string& error);
+    LLVMValueRef normalizeNativeIndexFromValue(const frontend::ProjectOopMirNode* node, LLVMValueRef value,
+                                               std::string& error);
 
-    LLVMValueRef lowerNativeLength(
-        const frontend::ProjectOopMirNode* node,
-        bool stringValue,
-        std::string& error);
+    LLVMValueRef lowerNativeLength(const frontend::ProjectOopMirNode* node, bool stringValue, std::string& error);
 
     // NSC305-L04. The array/string element-address compute (the bounds check + the GEP), separated
     // from the receiver/index evaluation so the iterative machine can push them as frames.
-    LLVMValueRef arrayElementAddressFromParts(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef object,
-        LLVMValueRef index,
-        bool stringValue,
-        std::string& error);
+    LLVMValueRef arrayElementAddressFromParts(const frontend::ProjectOopMirNode* node, LLVMValueRef object,
+                                              LLVMValueRef index, bool stringValue, std::string& error);
 
     // NSC305-L04. The C2.1 raw element-address compute (flexible-array bounds + byte-wise GEP),
     // separated from the base/index evaluation so the iterative machine can push them as frames.
-    LLVMValueRef rawElementAddressFromParts(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef base,
-        LLVMValueRef index,
-        std::string& error);
+    LLVMValueRef rawElementAddressFromParts(const frontend::ProjectOopMirNode* node, LLVMValueRef base,
+                                            LLVMValueRef index, std::string& error);
 
     // NSC305-L04. The CC1 pointer-arithmetic compute (ptrdiff or byte-wise GEP), separated from the
     // operand evaluation so the iterative machine can push both operands as frames.
-    LLVMValueRef pointerArithmeticFromParts(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef left,
-        LLVMValueRef right,
-        std::string& error);
+    LLVMValueRef pointerArithmeticFromParts(const frontend::ProjectOopMirNode* node, LLVMValueRef left,
+                                            LLVMValueRef right, std::string& error);
 
     // NSC305-L04. The compound-store compute (load, operate, store), separated from the
     // address/operand evaluation so the iterative machine can push both as frames.
-    LLVMValueRef compoundStoreFromParts(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef address,
-        LLVMValueRef value,
-        std::string& error);
+    LLVMValueRef compoundStoreFromParts(const frontend::ProjectOopMirNode* node, LLVMValueRef address,
+                                        LLVMValueRef value, std::string& error);
 
-    LLVMValueRef compoundUpdatedValue(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef previous,
-        LLVMValueRef value,
-        std::string& error);
+    LLVMValueRef compoundUpdatedValue(const frontend::ProjectOopMirNode* node, LLVMValueRef previous,
+                                      LLVMValueRef value, std::string& error);
 
     // NSC305-L04. The CC1 stackalloc compute (extent guards + byte alloca), separated from the
     // extent evaluation so the iterative machine can push each extent as a frame.
-    LLVMValueRef stackAllocationFromParts(
-        const frontend::ProjectOopMirNode* node,
-        const std::vector<LLVMValueRef>& rawExtents,
-        std::string& error);
+    LLVMValueRef stackAllocationFromParts(const frontend::ProjectOopMirNode* node,
+                                          const std::vector<LLVMValueRef>& rawExtents, std::string& error);
 
     // NSC305-L04. The store compute (bitfield/RAII/owned release + final store), separated from the
     // address/value evaluation so the iterative machine can push both as frames.
-    LLVMValueRef storeFromParts(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef address,
-        LLVMValueRef value,
-        std::string& error);
+    LLVMValueRef storeFromParts(const frontend::ProjectOopMirNode* node, LLVMValueRef address, LLVMValueRef value,
+                                std::string& error);
 
-    LLVMValueRef storeBitFieldFromParts(
-        const frontend::ProjectOopMirNode* field,
-        LLVMValueRef address,
-        LLVMValueRef value,
-        std::string& error);
+    LLVMValueRef storeBitFieldFromParts(const frontend::ProjectOopMirNode* field, LLVMValueRef address,
+                                        LLVMValueRef value, std::string& error);
 
     // NSC305-L04. The tuple-deconstruction compute (element loads + stores), separated from the
     // source/target evaluation so the iterative machine can push them as frames.
-    LLVMValueRef tupleDeconstructFromParts(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef sourceValue,
-        const std::vector<LLVMValueRef>& targetAddresses,
-        std::string& error);
+    LLVMValueRef tupleDeconstructFromParts(const frontend::ProjectOopMirNode* node, LLVMValueRef sourceValue,
+                                           const std::vector<LLVMValueRef>& targetAddresses, std::string& error);
 
     LLVMValueRef lowerArrayAllocate(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef collectArrayAllocationCount(
-        const frontend::ProjectOopMirNode* node,
-        std::vector<LLVMValueRef>& segmentValues,
-        std::vector<LLVMValueRef>& segmentLengths,
-        std::string& error);
+    LLVMValueRef collectArrayAllocationCount(const frontend::ProjectOopMirNode* node,
+                                             std::vector<LLVMValueRef>& segmentValues,
+                                             std::vector<LLVMValueRef>& segmentLengths, std::string& error);
 
-    bool initializeArrayElements(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef memory,
-        std::uint64_t dataOffset,
-        const std::vector<LLVMValueRef>& segmentValues,
-        const std::vector<LLVMValueRef>& segmentLengths,
-        std::string& error);
+    bool initializeArrayElements(const frontend::ProjectOopMirNode* node, LLVMValueRef memory, std::uint64_t dataOffset,
+                                 const std::vector<LLVMValueRef>& segmentValues,
+                                 const std::vector<LLVMValueRef>& segmentLengths, std::string& error);
 
     // NativeSharp T32 Windows-x64 ABI:
     // [total:i64][dimension0..R-1:i64][stride0..R-1:i64][aligned row-major data].
     // Rank is part of the canonical type/MIR, so it is intentionally not repeated at runtime.
-    LLVMValueRef lowerRangeArrayAllocate(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef lowerRangeArrayAllocate(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    bool collectRangeArrayDimensions(
-        const frontend::ProjectOopMirNode* node,
-        std::vector<LLVMValueRef>& dimensions,
-        std::string& error);
+    bool collectRangeArrayDimensions(const frontend::ProjectOopMirNode* node, std::vector<LLVMValueRef>& dimensions,
+                                     std::string& error);
 
-    LLVMValueRef computeRangeArrayElementCount(
-        const frontend::ProjectOopMirNode* node,
-        const std::vector<LLVMValueRef>& dimensions,
-        std::uint64_t dataOffset,
-        std::string& error);
+    LLVMValueRef computeRangeArrayElementCount(const frontend::ProjectOopMirNode* node,
+                                               const std::vector<LLVMValueRef>& dimensions, std::uint64_t dataOffset,
+                                               std::string& error);
 
-    void initializeRangeArrayHeader(
-        LLVMValueRef memory,
-        LLVMValueRef totalBytes,
-        LLVMValueRef totalCount,
-        const std::vector<LLVMValueRef>& dimensions);
+    void initializeRangeArrayHeader(LLVMValueRef memory, LLVMValueRef totalBytes, LLVMValueRef totalCount,
+                                    const std::vector<LLVMValueRef>& dimensions);
 
-    LLVMValueRef lowerRangeArrayElementAddress(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef lowerRangeArrayElementAddress(const frontend::ProjectOopMirNode* node, std::string& error);
 
     // EN: Freeze DEC-11: live/dead state per element of an array of structs with a destructor
     //     (OopLlvmArraysAndStores.cpp).
@@ -2456,52 +1809,31 @@ private:
     void classifyArrayElementAccesses(const frontend::ProjectOopMirNode* root);
     OopLlvmArrayElementAccess arrayElementAccessFor(
         const frontend::ProjectOopMirNode* element,
-        const std::unordered_map<const frontend::ProjectOopMirNode*, const frontend::ProjectOopMirNode*>&
-            parents) const;
+        const std::unordered_map<const frontend::ProjectOopMirNode*, const frontend::ProjectOopMirNode*>& parents)
+        const;
     LLVMValueRef arrayLivenessByteCount(LLVMValueRef count);
-    OopLlvmArrayElementLiveness arrayElementLiveness(
-        LLVMValueRef array, LLVMValueRef linearIndex, std::uint64_t dataOffset, std::uint64_t elementSize);
+    OopLlvmArrayElementLiveness arrayElementLiveness(LLVMValueRef array, LLVMValueRef linearIndex,
+                                                     std::uint64_t dataOffset, std::uint64_t elementSize);
     LLVMValueRef arrayElementIsAlive(const OopLlvmArrayElementLiveness& liveness);
     void setArrayElementAlive(const OopLlvmArrayElementLiveness& liveness, bool alive);
-    bool applyArrayElementAccess(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef array,
-        LLVMValueRef address,
-        std::uint64_t dataOffset,
-        std::uint64_t elementSize,
-        std::string& error);
-    bool reviveArrayElement(
-        const OopLlvmArrayElementLiveness& liveness, LLVMValueRef address, std::uint64_t elementSize);
-    std::optional<OopLlvmArrayElementLiveness> takeArrayElementLiveness(
-        const frontend::ProjectOopMirNode* node);
-    bool dropReplacedArrayElement(
-        LLVMValueRef address,
-        std::string_view typeKey,
-        const OopLlvmArrayElementLiveness& liveness,
-        std::string& error);
+    bool applyArrayElementAccess(const frontend::ProjectOopMirNode* node, LLVMValueRef array, LLVMValueRef address,
+                                 std::uint64_t dataOffset, std::uint64_t elementSize, std::string& error);
+    bool reviveArrayElement(const OopLlvmArrayElementLiveness& liveness, LLVMValueRef address,
+                            std::uint64_t elementSize);
+    std::optional<OopLlvmArrayElementLiveness> takeArrayElementLiveness(const frontend::ProjectOopMirNode* node);
+    bool dropReplacedArrayElement(LLVMValueRef address, std::string_view typeKey,
+                                  const OopLlvmArrayElementLiveness& liveness, std::string& error);
 
-    LLVMValueRef emitRuntimeTypeTest(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef object,
-        std::string& error);
+    LLVMValueRef emitRuntimeTypeTest(const frontend::ProjectOopMirNode* node, LLVMValueRef object, std::string& error);
 
-    LLVMValueRef lowerRuntimeTypeTest(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef lowerRuntimeTypeTest(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef lowerSafeReferenceCast(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef lowerSafeReferenceCast(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef lowerCheckedReferenceCast(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef lowerCheckedReferenceCast(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef normalizeShiftCount(
-        LLVMValueRef count,
-        const std::string& countTypeKey,
-        const std::string& valueTypeKey,
-        std::string& error);
+    LLVMValueRef normalizeShiftCount(LLVMValueRef count, const std::string& countTypeKey,
+                                     const std::string& valueTypeKey, std::string& error);
 
     // IDs 79/81. La aritmetica de DOS VALORES YA BAJADOS, sacada de lowerBinary para que la
     // asignacion compuesta y `++`/`--` la reusen en vez de traer una segunda copia de las mismas
@@ -2509,98 +1841,40 @@ private:
     // division y resto con signo contra sin signo, y desplazamiento a la derecha aritmetico
     // contra logico. Duplicarlas es exactamente el defecto que el milestone CC1 existe para
     // quitar -- una regla del lenguaje definida por dos capas que pueden discrepar.
-    LLVMValueRef applyBinaryOperation(
-        lexer::TokenKind operation,
-        LLVMValueRef left,
-        LLVMValueRef right,
-        const std::string& operandType,
-        std::string& error,
-        bool divisorProvenNonZero);
-    LLVMValueRef applyComparisonOperation(
-        lexer::TokenKind operation,
-        LLVMValueRef left,
-        LLVMValueRef right,
-        const std::string& operandType,
-        const std::optional<language::PortableSimdType>& portableSimd,
-        bool floating);
+    LLVMValueRef applyBinaryOperation(lexer::TokenKind operation, LLVMValueRef left, LLVMValueRef right,
+                                      const std::string& operandType, std::string& error, bool divisorProvenNonZero);
+    LLVMValueRef applyComparisonOperation(lexer::TokenKind operation, LLVMValueRef left, LLVMValueRef right,
+                                          const std::string& operandType,
+                                          const std::optional<language::PortableSimdType>& portableSimd, bool floating);
     LLVMValueRef applyDecimalEquality(lexer::TokenKind operation, LLVMValueRef left, LLVMValueRef right);
     LLVMValueRef alignDecimalCoefficient(LLVMValueRef coefficient, LLVMValueRef scaleDifference);
-    LLVMValueRef tryApplyConstrainedFloatingOperation(
-        lexer::TokenKind operation,
-        LLVMValueRef left,
-        LLVMValueRef right,
-        FloatingPointRoundingMode rounding);
-    LLVMValueRef applyFloatingBinaryOperation(
-        lexer::TokenKind operation,
-        LLVMValueRef left,
-        LLVMValueRef right,
-        std::string& error);
-    LLVMValueRef applyDecimalAddOrSubtract(
-        lexer::TokenKind operation,
-        LLVMValueRef left,
-        LLVMValueRef leftCoefficient,
-        LLVMValueRef rightCoefficient,
-        LLVMValueRef leftScale,
-        LLVMValueRef right,
-        LLVMValueRef scaleShift,
-        LLVMValueRef scaleMask,
-        LLVMValueRef& effectiveScale,
-        std::string& error);
-    LLVMValueRef buildSaturatedDecimalMultiply(
-        LLVMValueRef left,
-        LLVMValueRef right,
-        LLVMValueRef mask96,
-        LLVMTypeRef wide);
-    void mergeSaturatedDecimalMultiply(
-        LLVMValueRef saturated,
-        LLVMBasicBlockRef preheader,
-        LLVMBasicBlockRef trapBlock,
-        LLVMValueRef& combined,
-        LLVMValueRef& effectiveScale,
-        LLVMTypeRef wide);
-    bool resolveDecimalMultiplyOverflow(
-        LLVMValueRef left,
-        LLVMValueRef right,
-        LLVMValueRef& combined,
-        LLVMValueRef& effectiveScale,
-        std::string& error);
-    LLVMValueRef applyDecimalMultiply(
-        LLVMValueRef left,
-        LLVMValueRef right,
-        LLVMValueRef leftCoefficient,
-        LLVMValueRef rightCoefficient,
-        LLVMValueRef leftScale,
-        LLVMValueRef scaleShift,
-        LLVMValueRef scaleMask,
-        LLVMValueRef& effectiveScale,
-        std::string& error);
-    LLVMValueRef applyDecimalDivide(
-        LLVMValueRef right,
-        LLVMValueRef leftCoefficient,
-        LLVMValueRef rightCoefficient,
-        LLVMValueRef leftScale,
-        LLVMValueRef scaleShift,
-        LLVMValueRef& effectiveScale,
-        std::string& error);
-    LLVMValueRef applyDecimalRemainder(
-        LLVMValueRef right,
-        LLVMValueRef leftCoefficient,
-        LLVMValueRef rightCoefficient,
-        LLVMValueRef leftScale,
-        LLVMValueRef scaleShift,
-        LLVMValueRef& effectiveScale);
-    LLVMValueRef applyDecimalBinaryOperation(
-        lexer::TokenKind operation,
-        LLVMValueRef left,
-        LLVMValueRef right,
-        std::string& error);
-    LLVMValueRef applyIntegerBinaryOperation(
-        lexer::TokenKind operation,
-        LLVMValueRef left,
-        LLVMValueRef right,
-        const std::string& operandType,
-        std::string& error,
-        bool divisorProvenNonZero);
+    LLVMValueRef tryApplyConstrainedFloatingOperation(lexer::TokenKind operation, LLVMValueRef left, LLVMValueRef right,
+                                                      FloatingPointRoundingMode rounding);
+    LLVMValueRef applyFloatingBinaryOperation(lexer::TokenKind operation, LLVMValueRef left, LLVMValueRef right,
+                                              std::string& error);
+    LLVMValueRef applyDecimalAddOrSubtract(lexer::TokenKind operation, LLVMValueRef left, LLVMValueRef leftCoefficient,
+                                           LLVMValueRef rightCoefficient, LLVMValueRef leftScale, LLVMValueRef right,
+                                           LLVMValueRef scaleShift, LLVMValueRef scaleMask,
+                                           LLVMValueRef& effectiveScale, std::string& error);
+    LLVMValueRef buildSaturatedDecimalMultiply(LLVMValueRef left, LLVMValueRef right, LLVMValueRef mask96,
+                                               LLVMTypeRef wide);
+    void mergeSaturatedDecimalMultiply(LLVMValueRef saturated, LLVMBasicBlockRef preheader, LLVMBasicBlockRef trapBlock,
+                                       LLVMValueRef& combined, LLVMValueRef& effectiveScale, LLVMTypeRef wide);
+    bool resolveDecimalMultiplyOverflow(LLVMValueRef left, LLVMValueRef right, LLVMValueRef& combined,
+                                        LLVMValueRef& effectiveScale, std::string& error);
+    LLVMValueRef applyDecimalMultiply(LLVMValueRef left, LLVMValueRef right, LLVMValueRef leftCoefficient,
+                                      LLVMValueRef rightCoefficient, LLVMValueRef leftScale, LLVMValueRef scaleShift,
+                                      LLVMValueRef scaleMask, LLVMValueRef& effectiveScale, std::string& error);
+    LLVMValueRef applyDecimalDivide(LLVMValueRef right, LLVMValueRef leftCoefficient, LLVMValueRef rightCoefficient,
+                                    LLVMValueRef leftScale, LLVMValueRef scaleShift, LLVMValueRef& effectiveScale,
+                                    std::string& error);
+    LLVMValueRef applyDecimalRemainder(LLVMValueRef right, LLVMValueRef leftCoefficient, LLVMValueRef rightCoefficient,
+                                       LLVMValueRef leftScale, LLVMValueRef scaleShift, LLVMValueRef& effectiveScale);
+    LLVMValueRef applyDecimalBinaryOperation(lexer::TokenKind operation, LLVMValueRef left, LLVMValueRef right,
+                                             std::string& error);
+    LLVMValueRef applyIntegerBinaryOperation(lexer::TokenKind operation, LLVMValueRef left, LLVMValueRef right,
+                                             const std::string& operandType, std::string& error,
+                                             bool divisorProvenNonZero);
 
     // LA DIVISION ENTERA, CON SUS DOS CASOS DEGENERADOS. Sacada de applyBinaryOperation porque
     // ya no cabe en una linea, y porque los dos casos son decisiones del contrato (doc 110 §2.5)
@@ -2618,13 +1892,8 @@ private:
     //
     // Lo sin signo no necesita nada mas que la guarda del cero: `udiv`/`urem` no tienen caso
     // degenerado de desbordamiento.
-    LLVMValueRef applyIntegerDivision(
-        lexer::TokenKind operation,
-        LLVMValueRef left,
-        LLVMValueRef right,
-        const std::string& operandType,
-        std::string& error,
-        bool divisorProvenNonZero);
+    LLVMValueRef applyIntegerDivision(lexer::TokenKind operation, LLVMValueRef left, LLVMValueRef right,
+                                      const std::string& operandType, std::string& error, bool divisorProvenNonZero);
 
     // Emit signed i128 division with a bounded 128-step restoring division.
     LLVMValueRef emitSignedI128Division(LLVMValueRef left, LLVMValueRef right);
@@ -2634,57 +1903,30 @@ private:
     // MatchValue nodes use that frozen pair as a value or address. Arms remain lazy and ordered.
     // Bindings exist only after the structural predicate succeeds, and their cleanup executes on
     // both a failed guard and the selected-result edge before the phi join.
-    LLVMValueRef lowerMatchExpression(
-        const frontend::ProjectOopMirNode* node, std::string& error);
-    LLVMValueRef lowerMatchGoverningValue(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef& governingAddress,
-        std::string& error);
-    bool lowerMatchArmDeclarations(
-        const frontend::ProjectOopMirNode* arm,
-        std::string& error);
+    LLVMValueRef lowerMatchExpression(const frontend::ProjectOopMirNode* node, std::string& error);
+    LLVMValueRef lowerMatchGoverningValue(const frontend::ProjectOopMirNode* node, LLVMValueRef& governingAddress,
+                                          std::string& error);
+    bool lowerMatchArmDeclarations(const frontend::ProjectOopMirNode* arm, std::string& error);
     bool emitMatchArmCleanups(std::size_t cleanupDepth, std::string& error);
-    bool lowerSelectedMatchArm(
-        const frontend::ProjectOopMirNode* arm,
-        const std::vector<std::size_t>& outerCleanups,
-        LLVMBasicBlockRef endBlock,
-        std::vector<LLVMValueRef>& incomingValues,
-        std::vector<LLVMBasicBlockRef>& incomingBlocks,
-        std::string& error);
-    LLVMValueRef finishMatchResult(
-        const frontend::ProjectOopMirNode* node,
-        LLVMBasicBlockRef endBlock,
-        std::vector<LLVMValueRef>& incomingValues,
-        std::vector<LLVMBasicBlockRef>& incomingBlocks,
-        std::string& error);
-    LLVMValueRef lowerSwitchMatchExpression(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef governingAddress,
-        const std::vector<std::size_t>& outerCleanups,
-        LLVMBasicBlockRef endBlock,
-        std::vector<LLVMValueRef>& incomingValues,
-        std::vector<LLVMBasicBlockRef>& incomingBlocks,
-        std::string& error);
-    bool lowerGuardedMatchArm(
-        const frontend::ProjectOopMirNode* arm,
-        const std::vector<std::size_t>& outerCleanups,
-        LLVMBasicBlockRef nextBlock,
-        std::size_t& cleanupDepth,
-        std::string& error);
-    bool lowerPatternMatchArm(
-        const frontend::ProjectOopMirNode* arm,
-        const std::vector<std::size_t>& outerCleanups,
-        LLVMBasicBlockRef endBlock,
-        std::vector<LLVMValueRef>& incomingValues,
-        std::vector<LLVMBasicBlockRef>& incomingBlocks,
-        std::string& error);
-    LLVMValueRef lowerPatternMatchExpression(
-        const frontend::ProjectOopMirNode* node,
-        const std::vector<std::size_t>& outerCleanups,
-        LLVMBasicBlockRef endBlock,
-        std::vector<LLVMValueRef>& incomingValues,
-        std::vector<LLVMBasicBlockRef>& incomingBlocks,
-        std::string& error);
+    bool lowerSelectedMatchArm(const frontend::ProjectOopMirNode* arm, const std::vector<std::size_t>& outerCleanups,
+                               LLVMBasicBlockRef endBlock, std::vector<LLVMValueRef>& incomingValues,
+                               std::vector<LLVMBasicBlockRef>& incomingBlocks, std::string& error);
+    LLVMValueRef finishMatchResult(const frontend::ProjectOopMirNode* node, LLVMBasicBlockRef endBlock,
+                                   std::vector<LLVMValueRef>& incomingValues,
+                                   std::vector<LLVMBasicBlockRef>& incomingBlocks, std::string& error);
+    LLVMValueRef lowerSwitchMatchExpression(const frontend::ProjectOopMirNode* node, LLVMValueRef governingAddress,
+                                            const std::vector<std::size_t>& outerCleanups, LLVMBasicBlockRef endBlock,
+                                            std::vector<LLVMValueRef>& incomingValues,
+                                            std::vector<LLVMBasicBlockRef>& incomingBlocks, std::string& error);
+    bool lowerGuardedMatchArm(const frontend::ProjectOopMirNode* arm, const std::vector<std::size_t>& outerCleanups,
+                              LLVMBasicBlockRef nextBlock, std::size_t& cleanupDepth, std::string& error);
+    bool lowerPatternMatchArm(const frontend::ProjectOopMirNode* arm, const std::vector<std::size_t>& outerCleanups,
+                              LLVMBasicBlockRef endBlock, std::vector<LLVMValueRef>& incomingValues,
+                              std::vector<LLVMBasicBlockRef>& incomingBlocks, std::string& error);
+    LLVMValueRef lowerPatternMatchExpression(const frontend::ProjectOopMirNode* node,
+                                             const std::vector<std::size_t>& outerCleanups, LLVMBasicBlockRef endBlock,
+                                             std::vector<LLVMValueRef>& incomingValues,
+                                             std::vector<LLVMBasicBlockRef>& incomingBlocks, std::string& error);
 
     // `c ? a : b`. Both branches are LAZILY evaluated -- only the taken one runs -- so this is
     // control flow plus a phi, not an LLVM `select`, which would evaluate both. That matters for
@@ -2698,180 +1940,108 @@ private:
     // T01-F03 `left ?? right`. The left value is both the condition input and one incoming phi
     // value, so it is physically lowered once. The fallback has its own block and therefore keeps
     // calls, moves and traps lazy even at O0.
-    LLVMValueRef lowerNullCoalescing(
-        const frontend::ProjectOopMirNode* node, std::string& error);
+    LLVMValueRef lowerNullCoalescing(const frontend::ProjectOopMirNode* node, std::string& error);
 
     // E017 `Optional<T> ?? fallback`. The compiler consumes the carrier exclusively through its
     // public HasValue()/UncheckedValue() protocol. The carrier is spilled once so both instance
     // calls observe the same value; no private field offset or layout convention is baked here.
-    LLVMValueRef lowerOptionalCoalescing(
-        const frontend::ProjectOopMirNode* node, std::string& error);
+    LLVMValueRef lowerOptionalCoalescing(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef lowerOptionalPresentValue(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef carrierSlot,
-        const FunctionInfo& uncheckedValueTarget,
-        std::string& error);
+    LLVMValueRef lowerOptionalPresentValue(const frontend::ProjectOopMirNode* node, LLVMValueRef carrierSlot,
+                                           const FunctionInfo& uncheckedValueTarget, std::string& error);
 
     // NS304-T09-F05: a sequenced expression (Block that yields a value). Every child except the
     // last is a statement (LocalDeclaration/ExpressionStatement); the last child is the result
     // expression lowered by the expression path.
-    LLVMValueRef lowerBlockExpression(
-        const frontend::ProjectOopMirNode* node, std::string& error);
+    LLVMValueRef lowerBlockExpression(const frontend::ProjectOopMirNode* node, std::string& error);
 
     // T07-F01 `carrier?`. The carrier is evaluated and spilled exactly once. The public variant
     // protocol performs the tag test and payload extraction, so this lowering never reaches into
     // private variant storage. The Error edge builds the callable's return carrier and then uses
     // the ordinary structured-return helper, including lexical cleanup and catch-state handling.
-    LLVMValueRef lowerResultPropagation(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        LLVMValueRef carrierOverride = nullptr);
+    LLVMValueRef lowerResultPropagation(const frontend::ProjectOopMirNode* node, std::string& error,
+                                        LLVMValueRef carrierOverride = nullptr);
 
-    LLVMValueRef lowerResultPropagationInstanceCall(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef carrierSlot,
-        std::string_view callee,
-        std::string_view resultType,
-        std::string_view stem,
-        std::string& error);
+    LLVMValueRef lowerResultPropagationInstanceCall(const frontend::ProjectOopMirNode* node, LLVMValueRef carrierSlot,
+                                                    std::string_view callee, std::string_view resultType,
+                                                    std::string_view stem, std::string& error);
 
-    LLVMValueRef lowerResultPropagationStaticCall(
-        std::string_view callee,
-        std::string_view argumentType,
-        LLVMValueRef argument,
-        std::string_view resultType,
-        std::string_view stem,
-        std::string& error);
+    LLVMValueRef lowerResultPropagationStaticCall(std::string_view callee, std::string_view argumentType,
+                                                  LLVMValueRef argument, std::string_view resultType,
+                                                  std::string_view stem, std::string& error);
 
     // T01-F03 `place ??= fallback`. Address, current value and fallback are each evaluated once;
     // the store exists only on the null edge. A null slot owns nothing, so no replacement cleanup
     // is necessary here (unlike an ordinary owning store of a non-null displaced value).
-    LLVMValueRef lowerNullCoalescingStore(
-        const frontend::ProjectOopMirNode* node, std::string& error);
+    LLVMValueRef lowerNullCoalescingStore(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef lowerNullConditionalField(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        LLVMValueRef receiverOverride = nullptr);
+    LLVMValueRef lowerNullConditionalField(const frontend::ProjectOopMirNode* node, std::string& error,
+                                           LLVMValueRef receiverOverride = nullptr);
 
-    bool prepareNullConditionalFieldStore(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef receiver,
-        std::string& error,
-        LLVMValueRef& address,
-        LLVMValueRef& current,
-        LLVMTypeRef& resultType,
-        LLVMBasicBlockRef& nullBlock,
-        LLVMBasicBlockRef& endBlock);
+    bool prepareNullConditionalFieldStore(const frontend::ProjectOopMirNode* node, LLVMValueRef receiver,
+                                          std::string& error, LLVMValueRef& address, LLVMValueRef& current,
+                                          LLVMTypeRef& resultType, LLVMBasicBlockRef& nullBlock,
+                                          LLVMBasicBlockRef& endBlock);
 
-    LLVMValueRef concatenateNullConditionalFieldValue(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef current,
-        LLVMValueRef value,
-        std::string& error);
+    LLVMValueRef concatenateNullConditionalFieldValue(const frontend::ProjectOopMirNode* node, LLVMValueRef current,
+                                                      LLVMValueRef value, std::string& error);
 
-    LLVMValueRef computeNullConditionalFieldValue(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef current,
-        LLVMValueRef value,
-        std::string& error);
+    LLVMValueRef computeNullConditionalFieldValue(const frontend::ProjectOopMirNode* node, LLVMValueRef current,
+                                                  LLVMValueRef value, std::string& error);
 
-    LLVMValueRef finishNullConditionalFieldStore(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef address,
-        LLVMValueRef current,
-        LLVMValueRef value,
-        LLVMTypeRef resultType,
-        LLVMBasicBlockRef nullBlock,
-        LLVMBasicBlockRef endBlock,
-        std::string& error);
+    LLVMValueRef finishNullConditionalFieldStore(const frontend::ProjectOopMirNode* node, LLVMValueRef address,
+                                                 LLVMValueRef current, LLVMValueRef value, LLVMTypeRef resultType,
+                                                 LLVMBasicBlockRef nullBlock, LLVMBasicBlockRef endBlock,
+                                                 std::string& error);
 
-    bool prepareNullConditionalArrayLoad(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef receiver,
-        std::string& error,
-        LLVMTypeRef& resultType,
-        LLVMBasicBlockRef& nullBlock,
-        LLVMBasicBlockRef& endBlock);
+    bool prepareNullConditionalArrayLoad(const frontend::ProjectOopMirNode* node, LLVMValueRef receiver,
+                                         std::string& error, LLVMTypeRef& resultType, LLVMBasicBlockRef& nullBlock,
+                                         LLVMBasicBlockRef& endBlock);
 
-    LLVMValueRef nullConditionalArrayLoadAddress(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef receiver,
-        LLVMValueRef index,
-        std::string& error);
+    LLVMValueRef nullConditionalArrayLoadAddress(const frontend::ProjectOopMirNode* node, LLVMValueRef receiver,
+                                                 LLVMValueRef index, std::string& error);
 
-    LLVMValueRef finishNullConditionalArrayLoad(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef receiver,
-        LLVMValueRef index,
-        LLVMTypeRef resultType,
-        LLVMBasicBlockRef nullBlock,
-        LLVMBasicBlockRef endBlock,
-        std::string& error);
+    LLVMValueRef finishNullConditionalArrayLoad(const frontend::ProjectOopMirNode* node, LLVMValueRef receiver,
+                                                LLVMValueRef index, LLVMTypeRef resultType, LLVMBasicBlockRef nullBlock,
+                                                LLVMBasicBlockRef endBlock, std::string& error);
 
-    bool prepareNullConditionalArrayStore(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef receiver,
-        std::string& error,
-        LLVMTypeRef& resultType,
-        LLVMBasicBlockRef& nullBlock,
-        LLVMBasicBlockRef& endBlock);
+    bool prepareNullConditionalArrayStore(const frontend::ProjectOopMirNode* node, LLVMValueRef receiver,
+                                          std::string& error, LLVMTypeRef& resultType, LLVMBasicBlockRef& nullBlock,
+                                          LLVMBasicBlockRef& endBlock);
 
-    LLVMValueRef nullConditionalArrayStoreAddress(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef receiver,
-        LLVMValueRef index,
-        std::string& error);
+    LLVMValueRef nullConditionalArrayStoreAddress(const frontend::ProjectOopMirNode* node, LLVMValueRef receiver,
+                                                  LLVMValueRef index, std::string& error);
 
-    LLVMValueRef finishNullConditionalArrayStore(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef receiver,
-        LLVMValueRef index,
-        LLVMValueRef value,
-        LLVMTypeRef resultType,
-        LLVMBasicBlockRef nullBlock,
-        LLVMBasicBlockRef endBlock,
-        std::string& error);
+    LLVMValueRef finishNullConditionalArrayStore(const frontend::ProjectOopMirNode* node, LLVMValueRef receiver,
+                                                 LLVMValueRef index, LLVMValueRef value, LLVMTypeRef resultType,
+                                                 LLVMBasicBlockRef nullBlock, LLVMBasicBlockRef endBlock,
+                                                 std::string& error);
 
-    bool callArgumentOrder(
-        const frontend::ProjectOopMirNode* node,
-        std::size_t sourceCount,
-        std::vector<std::size_t>& parameterToSource,
-        std::string& error);
+    bool callArgumentOrder(const frontend::ProjectOopMirNode* node, std::size_t sourceCount,
+                           std::vector<std::size_t>& parameterToSource, std::string& error);
 
-    bool applyMustTail(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef call,
-        std::string& error);
+    bool applyMustTail(const frontend::ProjectOopMirNode* node, LLVMValueRef call, std::string& error);
 
     // T01-F03. `?.` shares the ordinary direct/virtual/interface call lowerers.  Only the
     // scheduling differs: evaluate the receiver, branch on null, and lower every argument plus
     // the actual dispatch inside the non-null block.  This makes effectful arguments lazy and
     // keeps the receiver single-evaluation without a second call ABI implementation.
-    LLVMValueRef lowerNullConditionalCall(
-        const frontend::ProjectOopMirNode* node, std::string& error);
+    LLVMValueRef lowerNullConditionalCall(const frontend::ProjectOopMirNode* node, std::string& error);
 
     // NativeSharp T01-F04. The receiver is lowered once, then reused for both structural
     // protocol calls. Endpoints are half-open: omitted start/end mean 0/Length, and `^n` means
     // Length-n. The compiler validates 0 <= start <= end <= Length before invoking Slice, so a
     // user type cannot silently reinterpret malformed range syntax.
-    LLVMValueRef lowerRangeSlice(
-        const frontend::ProjectOopMirNode* node, std::string& error);
+    LLVMValueRef lowerRangeSlice(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef lowerCall(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        LLVMValueRef receiverOverride = nullptr,
-        const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
+    LLVMValueRef lowerCall(const frontend::ProjectOopMirNode* node, std::string& error,
+                           LLVMValueRef receiverOverride = nullptr,
+                           const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
 
-    bool collectCallArguments(
-        const frontend::ProjectOopMirNode* node,
-        const std::vector<LLVMValueRef>* argumentOverrides,
-        std::vector<LLVMValueRef>& sourceArguments,
-        LLVMValueRef& assignedValue,
-        LLVMValueRef& terminatedValue,
-        std::string& error);
+    bool collectCallArguments(const frontend::ProjectOopMirNode* node,
+                              const std::vector<LLVMValueRef>* argumentOverrides,
+                              std::vector<LLVMValueRef>& sourceArguments, LLVMValueRef& assignedValue,
+                              LLVMValueRef& terminatedValue, std::string& error);
 
     bool ensureTypeInitialized(std::size_t typeOrdinal, std::string& error);
 
@@ -2880,57 +2050,36 @@ private:
     LLVMValueRef staticFieldStorageAddress(const frontend::ProjectOopMirNode* node, std::string& error);
 
     void releaseTransferredArguments(const frontend::ProjectOopMirNode* call);
-    LLVMValueRef lowerDirectClosureCall(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef lowerDirectClosureCall(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef objectSizeForCallArgument(const frontend::ProjectOopMirNode* node, std::size_t source,
-                                          unsigned mode, LLVMValueRef pointer, std::string& error);
-    LLVMValueRef lowerStaticCall(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
+    LLVMValueRef objectSizeForCallArgument(const frontend::ProjectOopMirNode* node, std::size_t source, unsigned mode,
+                                           LLVMValueRef pointer, std::string& error);
+    LLVMValueRef lowerStaticCall(const frontend::ProjectOopMirNode* node, std::string& error,
+                                 const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
 
-    LLVMValueRef loadVirtualTarget(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef receiver,
-        std::string& error);
+    LLVMValueRef loadVirtualTarget(const frontend::ProjectOopMirNode* node, LLVMValueRef receiver, std::string& error);
 
-    LLVMValueRef lowerVirtualCall(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        LLVMValueRef receiverOverride = nullptr,
-        const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
+    LLVMValueRef lowerVirtualCall(const frontend::ProjectOopMirNode* node, std::string& error,
+                                  LLVMValueRef receiverOverride = nullptr,
+                                  const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
 
-    bool prepareDynamicCallArguments(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef receiver,
-        const std::vector<LLVMValueRef>* argumentOverrides,
-        std::vector<LLVMValueRef>& arguments,
-        std::vector<LLVMTypeRef>& parameterTypes,
-        LLVMValueRef& sretSlot,
-        LLVMValueRef& assignedValue,
-        LLVMValueRef& terminatedValue,
-        std::string& error);
+    bool prepareDynamicCallArguments(const frontend::ProjectOopMirNode* node, LLVMValueRef receiver,
+                                     const std::vector<LLVMValueRef>* argumentOverrides,
+                                     std::vector<LLVMValueRef>& arguments, std::vector<LLVMTypeRef>& parameterTypes,
+                                     LLVMValueRef& sretSlot, LLVMValueRef& assignedValue, LLVMValueRef& terminatedValue,
+                                     std::string& error);
 
-    LLVMValueRef loadInterfaceTarget(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef receiver,
-        std::string& error);
+    LLVMValueRef loadInterfaceTarget(const frontend::ProjectOopMirNode* node, LLVMValueRef receiver,
+                                     std::string& error);
 
     void emitInterfaceDispatchTrap();
 
-    LLVMValueRef loadInterfaceMethodSlot(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef entry,
-        LLVMTypeRef ptr,
-        LLVMTypeRef i64);
+    LLVMValueRef loadInterfaceMethodSlot(const frontend::ProjectOopMirNode* node, LLVMValueRef entry, LLVMTypeRef ptr,
+                                         LLVMTypeRef i64);
 
-    LLVMValueRef lowerInterfaceCall(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        LLVMValueRef receiverOverride = nullptr,
-        const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
+    LLVMValueRef lowerInterfaceCall(const frontend::ProjectOopMirNode* node, std::string& error,
+                                    LLVMValueRef receiverOverride = nullptr,
+                                    const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
 
     // C6 "struct members": `new Vec2(1, 2)` on a struct.
     //
@@ -2948,122 +2097,72 @@ private:
     // in this backend follows, which is what lets `new Vec2(1,2)` appear anywhere a Vec2 may:
     // an aggregate of 1/2/4/8 bytes travels directly, so the value is a load of that width; any
     // other size is indirect, and the value IS the address of the storage.
-    LLVMValueRef lowerValueConstruction(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        const std::vector<LLVMValueRef>* argumentOverrides = nullptr,
-        bool discardCppTemporary = false,
-        LLVMValueRef cppDestination = nullptr);
+    LLVMValueRef lowerValueConstruction(const frontend::ProjectOopMirNode* node, std::string& error,
+                                        const std::vector<LLVMValueRef>* argumentOverrides = nullptr,
+                                        bool discardCppTemporary = false, LLVMValueRef cppDestination = nullptr);
 
-    LLVMValueRef lowerParameterPack(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
+    LLVMValueRef lowerParameterPack(const frontend::ProjectOopMirNode* node, std::string& error,
+                                    const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
 
-    bool initializeAggregateIntoSlot(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef slot,
-        std::string& error,
-        const std::vector<LLVMValueRef>* fieldValues = nullptr);
+    bool initializeAggregateIntoSlot(const frontend::ProjectOopMirNode* node, LLVMValueRef slot, std::string& error,
+                                     const std::vector<LLVMValueRef>* fieldValues = nullptr);
 
-    bool initializeAggregateSpread(
-        const frontend::ProjectOopMirNode* child,
-        LLVMValueRef slot,
-        const std::vector<LLVMValueRef>* fieldValues,
-        std::size_t& fieldIndex,
-        std::string& error);
+    bool initializeAggregateSpread(const frontend::ProjectOopMirNode* child, LLVMValueRef slot,
+                                   const std::vector<LLVMValueRef>* fieldValues, std::size_t& fieldIndex,
+                                   std::string& error);
 
-    bool initializeAggregateField(
-        const frontend::ProjectOopMirNode* child,
-        LLVMValueRef slot,
-        const std::vector<LLVMValueRef>* fieldValues,
-        std::size_t& fieldIndex,
-        std::string& error,
-        unsigned aggregateAlignment = 0);
+    bool initializeAggregateField(const frontend::ProjectOopMirNode* child, LLVMValueRef slot,
+                                  const std::vector<LLVMValueRef>* fieldValues, std::size_t& fieldIndex,
+                                  std::string& error, unsigned aggregateAlignment = 0);
 
     // C7/T01-F05 aggregate expression. Locals bypass this temporary and call
     // initializeAggregateIntoSlot with their final storage from lowerStatement. A temporary is
     // still required when the aggregate is itself an argument, return value, or subexpression.
-    LLVMValueRef lowerAggregateInitializer(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        const std::vector<LLVMValueRef>* fieldValues = nullptr);
+    LLVMValueRef lowerAggregateInitializer(const frontend::ProjectOopMirNode* node, std::string& error,
+                                           const std::vector<LLVMValueRef>* fieldValues = nullptr);
 
-    LLVMValueRef lowerConstruction(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
+    LLVMValueRef lowerConstruction(const frontend::ProjectOopMirNode* node, std::string& error,
+                                   const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
 
-    bool collectConstructionArguments(
-        const frontend::ProjectOopMirNode* node,
-        std::size_t childOffset,
-        const std::vector<LLVMValueRef>* argumentOverrides,
-        std::vector<LLVMValueRef>& orderedArguments,
-        std::string& error);
+    bool collectConstructionArguments(const frontend::ProjectOopMirNode* node, std::size_t childOffset,
+                                      const std::vector<LLVMValueRef>* argumentOverrides,
+                                      std::vector<LLVMValueRef>& orderedArguments, std::string& error);
 
-    LLVMValueRef allocateConstructionStorage(
-        const frontend::ProjectOopMirNode* node,
-        LLVMBasicBlockRef& endBlock,
-        std::string& error);
+    LLVMValueRef allocateConstructionStorage(const frontend::ProjectOopMirNode* node, LLVMBasicBlockRef& endBlock,
+                                             std::string& error);
 
-    bool invokeConstructionInitializer(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef object,
-        const std::vector<LLVMValueRef>& orderedArguments,
-        std::string& error);
+    bool invokeConstructionInitializer(const frontend::ProjectOopMirNode* node, LLVMValueRef object,
+                                       const std::vector<LLVMValueRef>& orderedArguments, std::string& error);
 
-    LLVMValueRef lowerPlacementConstruction(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        LLVMValueRef storageOverride = nullptr,
-        const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
+    LLVMValueRef lowerPlacementConstruction(const frontend::ProjectOopMirNode* node, std::string& error,
+                                            LLVMValueRef storageOverride = nullptr,
+                                            const std::vector<LLVMValueRef>* argumentOverrides = nullptr);
 
-    bool initializePlacementStorage(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef storage,
-        const frontend::NamedTypeDeclaration& targetType,
-        std::string& error);
+    bool initializePlacementStorage(const frontend::ProjectOopMirNode* node, LLVMValueRef storage,
+                                    const frontend::NamedTypeDeclaration& targetType, std::string& error);
 
-    bool invokePlacementConstructor(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef storage,
-        const frontend::NamedTypeDeclaration& targetType,
-        const std::vector<LLVMValueRef>& orderedArguments,
-        std::string& error);
+    bool invokePlacementConstructor(const frontend::ProjectOopMirNode* node, LLVMValueRef storage,
+                                    const frontend::NamedTypeDeclaration& targetType,
+                                    const std::vector<LLVMValueRef>& orderedArguments, std::string& error);
 
-    bool runPlacementInitializers(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef storage,
-        std::string& error);
+    bool runPlacementInitializers(const frontend::ProjectOopMirNode* node, LLVMValueRef storage, std::string& error);
 
-    LLVMValueRef lowerObjectDestruction(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error);
+    LLVMValueRef lowerObjectDestruction(const frontend::ProjectOopMirNode* node, std::string& error);
 
-    LLVMValueRef lowerDeallocation(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error,
-        LLVMValueRef loweredOperandOverride = nullptr);
+    LLVMValueRef lowerDeallocation(const frontend::ProjectOopMirNode* node, std::string& error,
+                                   LLVMValueRef loweredOperandOverride = nullptr);
 
-    LLVMTypeRef bitFieldStorageType(
-        const frontend::ProjectOopMirNode* node,
-        std::string& error) const;
+    LLVMTypeRef bitFieldStorageType(const frontend::ProjectOopMirNode* node, std::string& error) const;
 
-    LLVMValueRef extractBitField(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef storage,
-        std::string& error);
+    LLVMValueRef extractBitField(const frontend::ProjectOopMirNode* node, LLVMValueRef storage, std::string& error);
 
-    LLVMValueRef insertBitField(
-        const frontend::ProjectOopMirNode* node,
-        LLVMValueRef previousStorage,
-        LLVMValueRef value,
-        std::string& error);
+    LLVMValueRef insertBitField(const frontend::ProjectOopMirNode* node, LLVMValueRef previousStorage,
+                                LLVMValueRef value, std::string& error);
 
     // NSC305-L04. The field-address compute (the null check + the GEP), separated from the receiver
     // evaluation so the iterative machine can push the receiver as a frame.
-    LLVMValueRef fieldAddressFromReceiver(
-        const frontend::ProjectOopMirNode* node, LLVMValueRef receiver, std::string& error);
+    LLVMValueRef fieldAddressFromReceiver(const frontend::ProjectOopMirNode* node, LLVMValueRef receiver,
+                                          std::string& error);
 
     // NSC-NEW-029: the receiver of an async or generator instance method, read from its frame.
     // NSC-NEW-029: el receptor de un método async o generador de instancia, leído de su frame.
@@ -3071,47 +2170,20 @@ private:
 
     LLVMValueRef checkedReceiver(LLVMValueRef receiver, std::string& error);
 
-    LLVMValueRef convert(
-        LLVMValueRef value,
-        std::string_view source,
-        std::string_view target,
-        std::string& error);
-    LLVMValueRef convertStructuralTuple(
-        LLVMValueRef value,
-        std::string_view source,
-        std::string_view target,
-        LLVMTypeRef destination,
-        std::string& error);
+    LLVMValueRef convert(LLVMValueRef value, std::string_view source, std::string_view target, std::string& error);
+    LLVMValueRef convertStructuralTuple(LLVMValueRef value, std::string_view source, std::string_view target,
+                                        LLVMTypeRef destination, std::string& error);
     std::string_view terminalTypeKey(std::string_view key) const;
-    LLVMValueRef tryConvertSpanView(
-        LLVMValueRef value,
-        std::string_view source,
-        std::string_view target,
-        LLVMTypeRef destination,
-        bool& handled,
-        std::string& error);
-    LLVMValueRef convertDecimalToInteger(
-        LLVMValueRef value,
-        LLVMTypeRef destination,
-        unsigned destinationWidth);
-    LLVMValueRef convertIntegerToDecimal(
-        LLVMValueRef value,
-        bool sourceSigned);
-    LLVMValueRef convertDecimalToFloating(
-        LLVMValueRef value,
-        LLVMTypeRef destination);
-    LLVMValueRef convertFloatingToDecimal(
-        LLVMValueRef value,
-        std::string_view source,
-        std::string& error);
+    LLVMValueRef tryConvertSpanView(LLVMValueRef value, std::string_view source, std::string_view target,
+                                    LLVMTypeRef destination, bool& handled, std::string& error);
+    LLVMValueRef convertDecimalToInteger(LLVMValueRef value, LLVMTypeRef destination, unsigned destinationWidth);
+    LLVMValueRef convertIntegerToDecimal(LLVMValueRef value, bool sourceSigned);
+    LLVMValueRef convertDecimalToFloating(LLVMValueRef value, LLVMTypeRef destination);
+    LLVMValueRef convertFloatingToDecimal(LLVMValueRef value, std::string_view source, std::string& error);
     LLVMValueRef convertHalf(LLVMValueRef value, std::string_view source, std::string_view target,
-        LLVMTypeRef destination, std::string& error);
-    LLVMValueRef convertScalar(
-        LLVMValueRef value,
-        std::string_view source,
-        std::string_view target,
-        LLVMTypeRef destination,
-        std::string& error);
+                             LLVMTypeRef destination, std::string& error);
+    LLVMValueRef convertScalar(LLVMValueRef value, std::string_view source, std::string_view target,
+                               LLVMTypeRef destination, std::string& error);
 
     // EL TIPO ENTERO SUBYACENTE DE UN ENUM, buscado por su clave de tipo. Nulo si la clave no
     // nombra un enum -- ni una struct ni una referencia de clase, que comparten el prefijo
@@ -3135,21 +2207,15 @@ private:
     // Installs custom allocator provenance without changing the object's physical layout. The
     // sidecar allocation is compiler-owned; if it fails after the user's Allocate succeeded, the
     // original block is returned through the user's thunk before reporting AllocationFailure.
-    bool installAllocatorDescriptorSidecar(
-        LLVMValueRef object,
-        LLVMValueRef descriptor,
-        LLVMValueRef context,
-        LLVMValueRef thunk,
-        std::string& error);
+    bool installAllocatorDescriptorSidecar(LLVMValueRef object, LLVMValueRef descriptor, LLVMValueRef context,
+                                           LLVMValueRef thunk, std::string& error);
 
     // NS304-T13-F07: a custom allocator owns the raw block as soon as Allocate succeeds. If the
     // constructor unwinds, its own cleanup has already destroyed every initialized subobject; this
     // caller-side cleanuppad must therefore release only the block and its descriptor sidecar,
     // then continue the original unwind without running the object destructor.
-    LLVMBasicBlockRef emitAllocatorConstructionFailureCleanup(
-        LLVMValueRef object,
-        LLVMBasicBlockRef outerUnwind,
-        std::string& error);
+    LLVMBasicBlockRef emitAllocatorConstructionFailureCleanup(LLVMValueRef object, LLVMBasicBlockRef outerUnwind,
+                                                              std::string& error);
 
     // NS304-T13-F07: generate (and cache) the per-allocator-type deallocate thunk
     // void(void* context, void* ptr) { <T>::Deallocate(context, ptr); }. Internal linkage, so each
@@ -3161,12 +2227,8 @@ private:
     // ES: Congelamiento C-08: un thunk por (tipo de allocator, tamano, alineacion del
     //     objeto); conserva el ABI congelado (context, objeto) del sidecar y pasa tamano y
     //     alineacion a IAllocator.Deallocate(byte*, long, int) como constantes.
-    LLVMValueRef allocatorDeallocateThunk(
-        std::size_t allocatorTypeOrdinal,
-        std::string_view deallocateCalleeName,
-        std::uint64_t objectSize,
-        std::uint64_t objectAlignment,
-        std::string& error);
+    LLVMValueRef allocatorDeallocateThunk(std::size_t allocatorTypeOrdinal, std::string_view deallocateCalleeName,
+                                          std::uint64_t objectSize, std::uint64_t objectAlignment, std::string& error);
 
     bool isStructValue(std::string_view typeKey) const noexcept;
 
@@ -3202,8 +2264,7 @@ private:
     // the three call sites that already live in this file.
     bool requiresOwnedDestruction(std::string_view typeKey) const noexcept;
 
-    std::optional<std::size_t> resolveKnownSimdTypeOrdinal(
-        std::string_view fullyQualifiedName) const noexcept;
+    std::optional<std::size_t> resolveKnownSimdTypeOrdinal(std::string_view fullyQualifiedName) const noexcept;
 
     void initializeKnownSimdTypeOrdinals();
 
@@ -3248,16 +2309,15 @@ private:
     // ES: El tipo directo de vectorcall de Float32x4 o de un registro agregado homogeneo; nulo en otro caso.
     LLVMTypeRef vectorCallAbiType(std::string_view typeKey) const;
 
-    std::vector<VectorCallPassing> vectorCallPassing(
-        const std::vector<std::string>& argumentTypeKeys, std::size_t fixedParameterCount) const;
+    std::vector<VectorCallPassing> vectorCallPassing(const std::vector<std::string>& argumentTypeKeys,
+                                                     std::size_t fixedParameterCount) const;
 
     // EN: The parameter value of one vectorcall argument whose carrier is still unwrapped.
     // ES: El valor de parametro de un argumento vectorcall cuyo portador sigue sin envolver.
-    LLVMValueRef vectorCallArgument(
-        LLVMValueRef carrier, std::string_view typeKey, VectorCallPassing passing, std::string& error);
+    LLVMValueRef vectorCallArgument(LLVMValueRef carrier, std::string_view typeKey, VectorCallPassing passing,
+                                    std::string& error);
 
-    LLVMValueRef carrierToVectorCallAbi(
-        LLVMValueRef value, std::string_view typeKey, std::string& error);
+    LLVMValueRef carrierToVectorCallAbi(LLVMValueRef value, std::string_view typeKey, std::string& error);
 
     // EN: T19-036. The vector positions of a C/C++ import whose Clang plan passes or returns a 128-bit vector
     //     directly (its NativeSharp carrier is an ordinary struct): one LLVM vector type per such parameter (null
@@ -3265,27 +2325,23 @@ private:
     // ES: T19-036. Las posiciones vectoriales de una importacion C/C++ cuyo plan de Clang pasa o devuelve un
     //     vector de 128 bits directo (su portador NativeSharp es un struct ordinario): un tipo vector LLVM por
     //     parametro asi (nulo en los demas) y para el resultado. Falso si no tiene ninguna, o con `__vectorcall`.
-    bool cVectorPlanValues(const frontend::ProjectOopMirFunction& function,
-        std::vector<LLVMTypeRef>& parameters, LLVMTypeRef& result) const;
+    bool cVectorPlanValues(const frontend::ProjectOopMirFunction& function, std::vector<LLVMTypeRef>& parameters,
+                           LLVMTypeRef& result) const;
 
     // EN: T19-036. A NativeSharp carrier and the ABI type of the same bytes, converted through an aligned slot.
     // ES: T19-036. Un portador NativeSharp y el tipo de ABI de los mismos bytes, por una ranura alineada.
-    LLVMValueRef carrierToAbiValue(
-        LLVMValueRef value, std::string_view typeKey, LLVMTypeRef abiType, std::string& error);
+    LLVMValueRef carrierToAbiValue(LLVMValueRef value, std::string_view typeKey, LLVMTypeRef abiType,
+                                   std::string& error);
 
-    LLVMValueRef abiValueToCarrier(
-        LLVMValueRef value, std::string_view typeKey, LLVMTypeRef abiType, std::string& error);
+    LLVMValueRef abiValueToCarrier(LLVMValueRef value, std::string_view typeKey, LLVMTypeRef abiType,
+                                   std::string& error);
 
-    LLVMValueRef vectorCallAbiToCarrier(
-        LLVMValueRef value, std::string_view typeKey, std::string& error);
+    LLVMValueRef vectorCallAbiToCarrier(LLVMValueRef value, std::string_view typeKey, std::string& error);
 
-    template <typename AddAttribute>
-    void applyInRegAttribute(AddAttribute&& addAttribute, unsigned parameterPosition)
+    template <typename AddAttribute> void applyInRegAttribute(AddAttribute&& addAttribute, unsigned parameterPosition)
     {
         const unsigned inregKind = LLVMGetEnumAttributeKindForName("inreg", 5);
-        addAttribute(
-            parameterPosition + 1U,
-            LLVMCreateEnumAttribute(context_, inregKind, 0));
+        addAttribute(parameterPosition + 1U, LLVMCreateEnumAttribute(context_, inregKind, 0));
     }
 
     // Win64 aggregate ABI (ground truth: clang for x86_64-pc-windows-msvc). True for a struct
@@ -3325,8 +2381,8 @@ private:
     //     x86-64: `load/store atomic iN seq_cst` para 1, 2, 4 y 8 bytes y, si no, las llamadas genericas
     //     `__atomic_load`/`__atomic_store` sobre un bufer del ancho completo con relleno a cero. Un acceso volatile
     //     sin bloqueo tambien es volatile, como en Clang.
-    LLVMValueRef lowerCAtomicRecord(LLVMValueRef address, LLVMTypeRef recordType, std::size_t width,
-                                    LLVMValueRef value, bool volatileAccess, std::string& error);
+    LLVMValueRef lowerCAtomicRecord(LLVMValueRef address, LLVMTypeRef recordType, std::size_t width, LLVMValueRef value,
+                                    bool volatileAccess, std::string& error);
 
     // The parameter type a signature actually carries for `typeKey`: indirect aggregates travel
     // as an untyped pointer (clang emits a PLAIN `ptr` here -- no byval on Win64), everything
@@ -3342,24 +2398,24 @@ private:
     // Attaches `sret(<carrier>) noalias align <n>` to parameter `parameterPosition` (0-based) of
     // a function or call -- the exact attribute set clang stamps on the hidden return slot.
     template <typename AddAttribute>
-    void applySretAttributes(
-        AddAttribute&& addAttribute, unsigned parameterPosition, std::string_view typeKey)
+    void applySretAttributes(AddAttribute&& addAttribute, unsigned parameterPosition, std::string_view typeKey)
     {
         LLVMTypeRef carrier = nullptr;
         {
             std::string ignored;
             carrier = llvmType(typeKey, ignored);
         }
-        if (carrier == nullptr) return;
+        if (carrier == nullptr)
+        {
+            return;
+        }
         const LLVMAttributeIndex index = parameterPosition + 1U;
         const unsigned sretKind = LLVMGetEnumAttributeKindForName("sret", 4);
         const unsigned noaliasKind = LLVMGetEnumAttributeKindForName("noalias", 7);
         const unsigned alignKind = LLVMGetEnumAttributeKindForName("align", 5);
         addAttribute(index, LLVMCreateTypeAttribute(context_, sretKind, carrier));
         addAttribute(index, LLVMCreateEnumAttribute(context_, noaliasKind, 0));
-        addAttribute(
-            index,
-            LLVMCreateEnumAttribute(context_, alignKind, structAlignmentFor(typeKey)));
+        addAttribute(index, LLVMCreateEnumAttribute(context_, alignKind, structAlignmentFor(typeKey)));
     }
 
     // The one way a value leaves a function: through RAX for direct types, through the sret
@@ -3728,11 +2784,13 @@ private:
     LLVMValueRef sehPersonalityFunction_ = nullptr;
     LLVMValueRef cppPersonalityOwner_ = nullptr;
     LLVMValueRef cppPersonalityFunction_ = nullptr;
+
     LLVMValueRef currentExceptionPersonality() const noexcept
     {
-        return currentFunction_ == cppPersonalityOwner_ && cppPersonalityFunction_
-            ? cppPersonalityFunction_ : sehPersonalityFunction_;
+        return currentFunction_ == cppPersonalityOwner_ && cppPersonalityFunction_ ? cppPersonalityFunction_
+                                                                                   : sehPersonalityFunction_;
     }
+
     LLVMValueRef cppUnwindDestructorBoundary_ = nullptr;
     LLVMTypeRef sehPersonalityFunctionType_ = nullptr;
     LLVMValueRef memsetFunction_ = nullptr;
@@ -3773,6 +2831,7 @@ private:
     // T01-F06. Each declaration owns private module storage even in partitioned builds; only the
     // code unit that defines the containing function emits the storage and its unload thunk.
     std::unordered_map<std::size_t, StaticLocalStorage> staticLocalStorage_;
+
     // SF2: static C++ record fields with non-trivial destructors registered with __nativesharp_at_exit.
     struct StaticFieldDestructorEntry
     {
@@ -3781,6 +2840,7 @@ private:
         std::string typeKey;
         LLVMValueRef exitNode = nullptr;
     };
+
     std::vector<StaticFieldDestructorEntry> staticFieldDestructors_;
     // Non-null only while the generated body of one type-initialization guard is being lowered.
     // Potentially throwing calls and native-unwind panic use this cleanuppad to publish the
@@ -3894,4 +2954,4 @@ private:
     LLVMValueRef sretStorage_ = nullptr;
     std::size_t blockCounter_ = 0;
 };
-}
+} // namespace nativesharp::llvm_backend

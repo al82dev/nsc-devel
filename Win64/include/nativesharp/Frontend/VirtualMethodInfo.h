@@ -23,4 +23,4 @@ struct VirtualMethodInfo final
     std::size_t rootVirtualMemberOrdinal = 0;
     std::optional<std::size_t> overriddenMemberOrdinal;
 };
-}
+} // namespace nativesharp::frontend

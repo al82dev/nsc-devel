@@ -10,10 +10,31 @@
 
 namespace nativesharp::interop
 {
-enum class CppAccess { Public, Protected, Private, None };
-enum class CppRecordKind { Struct, Class, Union };
-enum class CppMethodKind { Method, Constructor, Destructor };
-enum class CppMethodRefQualifier { None, LValue, RValue };
+enum class CppAccess
+{
+    Public,
+    Protected,
+    Private,
+    None
+};
+enum class CppRecordKind
+{
+    Struct,
+    Class,
+    Union
+};
+enum class CppMethodKind
+{
+    Method,
+    Constructor,
+    Destructor
+};
+enum class CppMethodRefQualifier
+{
+    None,
+    LValue,
+    RValue
+};
 
 struct CppRecordField
 {
@@ -159,6 +180,7 @@ struct CppRecordDeclaration
         std::uint32_t byteOffset = 0;
         bool operator==(const SourceProvenance&) const = default;
     };
+
     std::string name;
     std::string qualifiedName;
     std::vector<std::string> namespaceSegments;
@@ -206,4 +228,4 @@ struct CppRecordDeclaration
     // libre, observada para records C++ trivialmente copiables que las reglas de C quiza no describen.
     std::optional<bool> indirectReturn;
 };
-}
+} // namespace nativesharp::interop

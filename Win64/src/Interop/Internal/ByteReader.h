@@ -24,4 +24,4 @@ private:
     std::span<const std::uint8_t> bytes_;
     std::size_t position_ = 0;
 };
-}
+} // namespace nativesharp::interop

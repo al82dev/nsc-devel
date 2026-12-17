@@ -19,4 +19,4 @@ struct NamespaceCompletionScope final
     std::vector<std::string> importedNamespaces;
     std::unordered_map<std::string, std::string> aliases;
 };
-}
+} // namespace nativesharp::frontend

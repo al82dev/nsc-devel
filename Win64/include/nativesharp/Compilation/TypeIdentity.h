@@ -88,12 +88,8 @@ std::string irTextIdentitySymbolPrefix(std::string_view prefix);
 class TypeIdentity final
 {
 public:
-    TypeIdentity(
-        std::string moduleName,
-        std::vector<std::string> namespaceSegments,
-        std::vector<TypeNameSegment> containingTypes,
-        std::string name,
-        std::uint32_t arity = 0);
+    TypeIdentity(std::string moduleName, std::vector<std::string> namespaceSegments,
+                 std::vector<TypeNameSegment> containingTypes, std::string name, std::uint32_t arity = 0);
 
     const std::string& moduleName() const noexcept;
     const std::vector<std::string>& namespaceSegments() const noexcept;
@@ -131,4 +127,4 @@ private:
     std::string fullyQualifiedName_;
     std::string key_;
 };
-}
+} // namespace nativesharp::compilation

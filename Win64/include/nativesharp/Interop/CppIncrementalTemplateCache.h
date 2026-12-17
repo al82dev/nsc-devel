@@ -27,13 +27,14 @@ namespace nativesharp::interop
 class CppIncrementalTemplateCache
 {
 public:
-    using InstantiationMap = std::unordered_map<std::string, CppTemplateInstantiation,
-                                                basic::TransparentStringHash, std::equal_to<>>;
+    using InstantiationMap =
+        std::unordered_map<std::string, CppTemplateInstantiation, basic::TransparentStringHash, std::equal_to<>>;
     using IntegerConstExprMap = std::unordered_map<std::string, std::optional<std::pair<std::uint64_t, bool>>,
                                                    basic::TransparentStringHash, std::equal_to<>>;
     // AB0 S11 (T073): object-like macro name -> the constant Clang evaluated (nullopt: not a constant).
     using ObjectMacroConstantMap = std::unordered_map<std::string, std::optional<CppGlobalDeclaration>,
                                                       basic::TransparentStringHash, std::equal_to<>>;
+
     // Semantic delta produced by a positive template instantiation or function/macro deduction.
     struct InstantiationDelta
     {
@@ -44,8 +45,9 @@ public:
         std::vector<CppNativeStructLayout> nativeStructLayouts;
         std::vector<std::pair<std::string, CppRecordSpecialization>> recordSpecializations;
     };
-    using InstantiationDeltaMap = std::unordered_map<std::string, InstantiationDelta,
-                                                     basic::TransparentStringHash, std::equal_to<>>;
+
+    using InstantiationDeltaMap =
+        std::unordered_map<std::string, InstantiationDelta, basic::TransparentStringHash, std::equal_to<>>;
     using RecordSpecializationMap = std::unordered_map<std::string, std::optional<CppRecordSpecialization>,
                                                        basic::TransparentStringHash, std::equal_to<>>;
 
@@ -53,31 +55,52 @@ public:
 
     void reset(const basic::Sha256Digest& configHash);
 
-    bool load(const std::filesystem::path& path,
-              const basic::Sha256Digest& expectedConfigHash,
-              std::string& error);
+    bool load(const std::filesystem::path& path, const basic::Sha256Digest& expectedConfigHash, std::string& error);
 
     bool saveAtomic(const std::filesystem::path& path, std::string& error) const;
 
     // AB0 S9 (T052): loads a .nscppinc for reading only (nsc --dump-cpp-index), taking the configuration hash
     // from the file itself instead of checking it, and returns that hash. Never used to decide a reuse.
-    bool loadForInspection(const std::filesystem::path& path, basic::Sha256Digest& fileConfigHash,
-                           std::string& error);
+    bool loadForInspection(const std::filesystem::path& path, basic::Sha256Digest& fileConfigHash, std::string& error);
 
     // AB0 S9 (T052): read-only views of what the cache holds.
-    const InstantiationMap& instantiations() const noexcept { return instantiations_; }
-    const IntegerConstExprMap& integerConstExprs() const noexcept { return intConstExprs_; }
-    const ObjectMacroConstantMap& objectMacroConstants() const noexcept { return macroConstants_; }
-    const InstantiationDeltaMap& instantiationDeltas() const noexcept { return deltas_; }
-    const RecordSpecializationMap& recordSpecializations() const noexcept { return recordSpecializations_; }
+    const InstantiationMap& instantiations() const noexcept
+    {
+        return instantiations_;
+    }
 
-    bool isDirty() const noexcept { return dirty_; }
-    void markClean() noexcept { dirty_ = false; }
+    const IntegerConstExprMap& integerConstExprs() const noexcept
+    {
+        return intConstExprs_;
+    }
+
+    const ObjectMacroConstantMap& objectMacroConstants() const noexcept
+    {
+        return macroConstants_;
+    }
+
+    const InstantiationDeltaMap& instantiationDeltas() const noexcept
+    {
+        return deltas_;
+    }
+
+    const RecordSpecializationMap& recordSpecializations() const noexcept
+    {
+        return recordSpecializations_;
+    }
+
+    bool isDirty() const noexcept
+    {
+        return dirty_;
+    }
+
+    void markClean() noexcept
+    {
+        dirty_ = false;
+    }
 
     // Canonical request key builders for templates and function-like macros.
-    static std::string makeTemplateKey(std::string_view kindTag,
-                                       std::string_view name,
-                                       bool isFunction,
+    static std::string makeTemplateKey(std::string_view kindTag, std::string_view name, bool isFunction,
                                        std::span<const CppTemplateArgument> arguments,
                                        std::span<const CppTemplateArgument> explicitArguments = {},
                                        const CppMacroCallSite* site = nullptr);
@@ -121,6 +144,7 @@ private:
         std::map<std::tuple<std::string, std::vector<std::string>, std::string>, std::size_t> layouts;
         std::unordered_set<std::string> specializations;
     };
+
     std::unordered_map<std::string, DeltaIndex> deltaIndexes_;
     basic::Sha256Digest configHash_{};
     bool dirty_ = false;
@@ -131,4 +155,4 @@ private:
     InstantiationDeltaMap deltas_;
     RecordSpecializationMap recordSpecializations_;
 };
-}
+} // namespace nativesharp::interop

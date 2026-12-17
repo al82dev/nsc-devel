@@ -18,7 +18,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     std::ofstream stream(path, std::ios::binary);
     stream << text;
 }
-}
+} // namespace
 
 int main()
 {
@@ -27,22 +27,17 @@ int main()
     using nativesharp::tests::TestContext;
 
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::temp_directory_path() / "nativesharp_member_type_worklists";
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / "nativesharp_member_type_worklists";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
-    writeFile(
-        root / "TypeWorklists.nsproj",
-        "<Project><PropertyGroup><Name>TypeWorklists</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
-    writeFile(
-        root / "Main.ns",
-        "class Resource {}\n"
-        "copy struct CopyLeaf { public int Value; }\n"
-        "struct Owner { public owned Resource Value; }\n"
-        "struct DropLeaf { public int Value; ~DropLeaf() {} }\n"
-        "struct DropOuter { public DropLeaf Value; }\n");
+    writeFile(root / "TypeWorklists.nsproj", "<Project><PropertyGroup><Name>TypeWorklists</Name></PropertyGroup>"
+                                             "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(root / "Main.ns", "class Resource {}\n"
+                                "copy struct CopyLeaf { public int Value; }\n"
+                                "struct Owner { public owned Resource Value; }\n"
+                                "struct DropLeaf { public int Value; ~DropLeaf() {} }\n"
+                                "struct DropOuter { public DropLeaf Value; }\n");
 
     ProjectCompilation compilation;
     std::string error;
@@ -66,22 +61,17 @@ int main()
 
         tests.expect(model.typeIsImplicitlyCopyable(copyLeaf), "explicit Copy struct is copyable");
         tests.expect(model.typeIsImplicitlyCopyable(copyTuple), "Copy tuple is copyable");
-        tests.expect(model.typeIsImplicitlyCopyable(copyLeaf + "[4]"),
-            "fixed array of Copy values is copyable");
+        tests.expect(model.typeIsImplicitlyCopyable(copyLeaf + "[4]"), "fixed array of Copy values is copyable");
         tests.expect(!model.typeIsImplicitlyCopyable(owner), "owned field makes struct non-Copy");
-        tests.expect(!model.typeIsImplicitlyCopyable(moveTuple),
-            "tuple containing an owner is non-Copy");
+        tests.expect(!model.typeIsImplicitlyCopyable(moveTuple), "tuple containing an owner is non-Copy");
         tests.expect(model.typeIsMoveOnly(owner), "owned struct is move-only");
         tests.expect(model.typeIsMoveOnly(moveTuple), "tuple propagates move-only");
         tests.expect(model.typeIsMoveOnly(owner + "[4]"), "fixed array propagates move-only");
-        tests.expect(model.typeTransitivelyHasCustomDestructor(dropOuter),
-            "struct field propagates custom destructor");
-        tests.expect(model.typeTransitivelyHasCustomDestructor(dropTuple),
-            "tuple propagates custom destructor");
+        tests.expect(model.typeTransitivelyHasCustomDestructor(dropOuter), "struct field propagates custom destructor");
+        tests.expect(model.typeTransitivelyHasCustomDestructor(dropTuple), "tuple propagates custom destructor");
         tests.expect(model.typeTransitivelyHasCustomDestructor(dropOuter + "[4]"),
-            "fixed array propagates custom destructor");
-        tests.expect(!model.typeTransitivelyHasCustomDestructor(copyTuple),
-            "Copy-only tuple has no custom destructor");
+                     "fixed array propagates custom destructor");
+        tests.expect(!model.typeTransitivelyHasCustomDestructor(copyTuple), "Copy-only tuple has no custom destructor");
     }
 
     std::filesystem::remove_all(root, cleanupError);

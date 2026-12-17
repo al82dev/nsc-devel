@@ -37,4 +37,4 @@ struct StaticMemberInfo final
     std::string sourcePath;
     language::FrameStorage frameStorage = language::FrameStorage::CallerStack;
 };
-}
+} // namespace nativesharp::frontend

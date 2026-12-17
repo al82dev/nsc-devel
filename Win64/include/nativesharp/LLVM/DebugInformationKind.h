@@ -12,4 +12,4 @@ enum class DebugInformationKind
 };
 
 std::string_view debugInformationKindName(DebugInformationKind kind) noexcept;
-}
+} // namespace nativesharp::llvm_backend

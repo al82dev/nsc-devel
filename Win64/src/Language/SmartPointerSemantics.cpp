@@ -15,9 +15,12 @@ const char* threadModelName(SmartPointerThreadModel model) noexcept
 {
     switch (model)
     {
-        case SmartPointerThreadModel::UniqueTransfer: return "unique-transfer-if-payload-send";
-        case SmartPointerThreadModel::LocalOnly: return "local-only";
-        case SmartPointerThreadModel::AtomicShared: return "atomic-shared-if-payload-send-sync";
+    case SmartPointerThreadModel::UniqueTransfer:
+        return "unique-transfer-if-payload-send";
+    case SmartPointerThreadModel::LocalOnly:
+        return "local-only";
+    case SmartPointerThreadModel::AtomicShared:
+        return "atomic-shared-if-payload-send-sync";
     }
     return "unknown";
 }
@@ -36,7 +39,7 @@ bool countCanIncrement(std::uint64_t count) noexcept
 {
     return count != std::numeric_limits<std::uint64_t>::max();
 }
-}
+} // namespace
 
 const SmartPointerFamilyContract* smartPointerFamilyContract(SmartPointerFamily family) noexcept
 {
@@ -44,9 +47,7 @@ const SmartPointerFamilyContract* smartPointerFamilyContract(SmartPointerFamily 
     return index < kSmartPointerFamilies.size() ? &kSmartPointerFamilies[index] : nullptr;
 }
 
-bool validateSmartPointerOperation(
-    const SmartPointerOperationContext& context,
-    std::string& error)
+bool validateSmartPointerOperation(const SmartPointerOperationContext& context, std::string& error)
 {
     error.clear();
     const SmartPointerFamilyContract* family = smartPointerFamilyContract(context.family);
@@ -57,77 +58,77 @@ bool validateSmartPointerOperation(
     }
     switch (context.operation)
     {
-        case SmartPointerOperation::Move:
-            return true;
-        case SmartPointerOperation::ImplicitCopy:
-            error = std::string(family->name) + " is never implicitly copyable; use Move or explicit Clone";
+    case SmartPointerOperation::Move:
+        return true;
+    case SmartPointerOperation::ImplicitCopy:
+        error = std::string(family->name) + " is never implicitly copyable; use Move or explicit Clone";
+        return false;
+    case SmartPointerOperation::Clone:
+        if (!family->explicitClone)
+        {
+            error = std::string(family->name) + " does not support Clone";
             return false;
-        case SmartPointerOperation::Clone:
-            if (!family->explicitClone)
-            {
-                error = std::string(family->name) + " does not support Clone";
-                return false;
-            }
-            if (!countCanIncrement(family->weak ? context.weakCount : context.strongCount))
-            {
-                error = std::string(family->name) + " reference count overflow";
-                return false;
-            }
-            return true;
-        case SmartPointerOperation::Downgrade:
-            if (!isStrongShared(context.family))
-            {
-                error = "Downgrade requires Rc or Arc";
-                return false;
-            }
-            if (!countCanIncrement(context.weakCount))
-            {
-                error = std::string(family->name) + " weak reference count overflow";
-                return false;
-            }
-            return true;
-        case SmartPointerOperation::Upgrade:
-            if (!isWeak(context.family))
-            {
-                error = "Upgrade requires WeakRc or WeakArc";
-                return false;
-            }
-            if (context.strongCount == 0)
-            {
-                error = std::string(family->name) + " is expired; Upgrade cannot resurrect the payload";
-                return false;
-            }
-            if (!countCanIncrement(context.strongCount))
-            {
-                error = std::string(family->name) + " strong reference count overflow";
-                return false;
-            }
-            return true;
-        case SmartPointerOperation::Release:
-        case SmartPointerOperation::Reset:
-            if (context.family != SmartPointerFamily::Unique)
-            {
-                error = std::string(family->name) + " does not expose Unique ownership transfer operations";
-                return false;
-            }
-            return true;
-        case SmartPointerOperation::CrossThread:
-            if (family->threadModel == SmartPointerThreadModel::LocalOnly)
-            {
-                error = std::string(family->name) + " is local-only; use Arc/WeakArc for shared cross-thread ownership";
-                return false;
-            }
-            if (!context.payloadSendSync)
-            {
-                error = std::string(family->name) + " cannot cross threads because the payload is not Send/Sync";
-                return false;
-            }
-            if (!context.producerModulePinned)
-            {
-                error = std::string(family->name) + " cannot outlive its producer module destroy/deallocate thunks";
-                return false;
-            }
-            return true;
+        }
+        if (!countCanIncrement(family->weak ? context.weakCount : context.strongCount))
+        {
+            error = std::string(family->name) + " reference count overflow";
+            return false;
+        }
+        return true;
+    case SmartPointerOperation::Downgrade:
+        if (!isStrongShared(context.family))
+        {
+            error = "Downgrade requires Rc or Arc";
+            return false;
+        }
+        if (!countCanIncrement(context.weakCount))
+        {
+            error = std::string(family->name) + " weak reference count overflow";
+            return false;
+        }
+        return true;
+    case SmartPointerOperation::Upgrade:
+        if (!isWeak(context.family))
+        {
+            error = "Upgrade requires WeakRc or WeakArc";
+            return false;
+        }
+        if (context.strongCount == 0)
+        {
+            error = std::string(family->name) + " is expired; Upgrade cannot resurrect the payload";
+            return false;
+        }
+        if (!countCanIncrement(context.strongCount))
+        {
+            error = std::string(family->name) + " strong reference count overflow";
+            return false;
+        }
+        return true;
+    case SmartPointerOperation::Release:
+    case SmartPointerOperation::Reset:
+        if (context.family != SmartPointerFamily::Unique)
+        {
+            error = std::string(family->name) + " does not expose Unique ownership transfer operations";
+            return false;
+        }
+        return true;
+    case SmartPointerOperation::CrossThread:
+        if (family->threadModel == SmartPointerThreadModel::LocalOnly)
+        {
+            error = std::string(family->name) + " is local-only; use Arc/WeakArc for shared cross-thread ownership";
+            return false;
+        }
+        if (!context.payloadSendSync)
+        {
+            error = std::string(family->name) + " cannot cross threads because the payload is not Send/Sync";
+            return false;
+        }
+        if (!context.producerModulePinned)
+        {
+            error = std::string(family->name) + " cannot outlive its producer module destroy/deallocate thunks";
+            return false;
+        }
+        return true;
     }
     error = "unknown smart pointer operation";
     return false;
@@ -136,7 +137,7 @@ bool validateSmartPointerOperation(
 std::string smartPointerContractManifest()
 {
     std::string result = "NSSMARTPTR " + std::to_string(kSmartPointerContractMajor) + "." +
-        std::to_string(kSmartPointerContractMinor) + "\n";
+                         std::to_string(kSmartPointerContractMinor) + "\n";
     result += "target=x86_64-pc-windows-msvc\n";
     result += "ownership_basis=owned-T\n";
     result += "null_access=checked-failure\n";
@@ -201,7 +202,7 @@ bool writeSmartPointerContract(const std::filesystem::path& destination, std::st
         if (filesystemError)
         {
             error = "cannot create smart pointer contract directory '" + parent.string() +
-                "': " + filesystemError.message();
+                    "': " + filesystemError.message();
             return false;
         }
     }
@@ -228,10 +229,10 @@ bool verifySmartPointerContractFile(const std::filesystem::path& source, std::st
     actual.erase(std::remove(actual.begin(), actual.end(), '\r'), actual.end());
     if (actual != smartPointerContractManifest())
     {
-        error = "incompatible smart pointer contract '" + source.string() +
-            "': expected fingerprint " + smartPointerContractFingerprintHex();
+        error = "incompatible smart pointer contract '" + source.string() + "': expected fingerprint " +
+                smartPointerContractFingerprintHex();
         return false;
     }
     return true;
 }
-}
+} // namespace nativesharp::language

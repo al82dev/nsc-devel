@@ -14,4 +14,4 @@ struct RepresentationContract final
     std::optional<std::size_t> alignment;
     std::size_t nonZeroFields = 0;
 };
-}
+} // namespace nativesharp::language

@@ -15,4 +15,4 @@ enum class MemberCompletionEntryKind
     Function,
     Variable
 };
-}
+} // namespace nativesharp::language_service

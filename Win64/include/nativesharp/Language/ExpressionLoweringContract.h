@@ -15,4 +15,4 @@ struct ExpressionLoweringContract final
     bool mayAllocateImplicitly = false;
     bool preservesAbi = true;
 };
-}
+} // namespace nativesharp::language

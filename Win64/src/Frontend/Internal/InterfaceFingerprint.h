@@ -11,4 +11,4 @@ struct InterfaceFingerprint final
     std::string layoutAbi;
     std::vector<std::string> publicDependencies;
 };
-}
+} // namespace nativesharp::frontend::internal

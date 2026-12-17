@@ -8,7 +8,9 @@ std::string_view astNodeKindNamePart1(AstNodeKind kind) noexcept
 {
     switch (kind)
     {
-#define NS_AST_KIND(name) case AstNodeKind::name: return #name
+#define NS_AST_KIND(name)                                                                                              \
+    case AstNodeKind::name:                                                                                            \
+        return #name
         NS_AST_KIND(CompilationUnit);
         NS_AST_KIND(NamespaceDeclaration);
         NS_AST_KIND(UsingNamespaceDirective);
@@ -50,7 +52,8 @@ std::string_view astNodeKindNamePart1(AstNodeKind kind) noexcept
         NS_AST_KIND(ThrowStatement);
         NS_AST_KIND(UsingStatement);
 #undef NS_AST_KIND
-        default: break;
+    default:
+        break;
     }
 
     return {};
@@ -60,7 +63,9 @@ std::string_view astNodeKindNamePart2(AstNodeKind kind) noexcept
 {
     switch (kind)
     {
-#define NS_AST_KIND(name) case AstNodeKind::name: return #name
+#define NS_AST_KIND(name)                                                                                              \
+    case AstNodeKind::name:                                                                                            \
+        return #name
         NS_AST_KIND(StaticAssertStatement);
         NS_AST_KIND(InlineAssemblyStatement);
         NS_AST_KIND(InlineAssemblyLine);
@@ -102,7 +107,8 @@ std::string_view astNodeKindNamePart2(AstNodeKind kind) noexcept
         NS_AST_KIND(DeleteExpression);
         NS_AST_KIND(DestroyExpression);
 #undef NS_AST_KIND
-        default: break;
+    default:
+        break;
     }
 
     return {};
@@ -112,7 +118,9 @@ std::string_view astNodeKindNamePart3(AstNodeKind kind) noexcept
 {
     switch (kind)
     {
-#define NS_AST_KIND(name) case AstNodeKind::name: return #name
+#define NS_AST_KIND(name)                                                                                              \
+    case AstNodeKind::name:                                                                                            \
+        return #name
         NS_AST_KIND(StackallocExpression);
         NS_AST_KIND(MoveExpression);
         NS_AST_KIND(AggregateInitializerExpression);
@@ -145,13 +153,14 @@ std::string_view astNodeKindNamePart3(AstNodeKind kind) noexcept
         NS_AST_KIND(VariableTemplateExpression);
         NS_AST_KIND(StaticFieldIterationStatement);
 #undef NS_AST_KIND
-        default: break;
+    default:
+        break;
     }
 
     return {};
 }
 
-}
+} // namespace
 
 std::string_view astNodeKindName(AstNodeKind kind) noexcept
 {
@@ -175,4 +184,4 @@ std::string_view astNodeKindName(AstNodeKind kind) noexcept
 
     return "UnknownAstNode";
 }
-}
+} // namespace nativesharp::ast

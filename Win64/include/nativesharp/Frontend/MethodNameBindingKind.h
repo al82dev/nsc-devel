@@ -62,4 +62,4 @@ enum class MethodNameBindingKind
     StaticEvent,
     TypeReference
 };
-}
+} // namespace nativesharp::frontend

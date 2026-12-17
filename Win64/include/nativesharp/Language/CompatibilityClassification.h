@@ -11,4 +11,4 @@ struct CompatibilityClassification final
     AbiCompatibility abi;
     bool requiresConsumerRebuild;
 };
-}
+} // namespace nativesharp::language

@@ -12,4 +12,4 @@ struct PartitionCandidate final
     std::uint64_t cost = 0;
     std::string_view stableName;
 };
-}
+} // namespace nativesharp::llvm_backend

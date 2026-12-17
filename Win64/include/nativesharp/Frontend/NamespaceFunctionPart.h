@@ -20,6 +20,7 @@ class DiagnosticEngine;
 namespace nativesharp::frontend
 {
 class ProjectGenericModel;
+
 struct NamespaceFunctionPart final
 {
     NamespaceFunctionAccessibility accessibility = NamespaceFunctionAccessibility::Internal;
@@ -30,4 +31,4 @@ struct NamespaceFunctionPart final
     const ast::AstNode* syntax = nullptr;
     bool hasBody = false;
 };
-}
+} // namespace nativesharp::frontend

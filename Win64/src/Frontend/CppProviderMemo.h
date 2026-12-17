@@ -31,7 +31,10 @@
 #include <utility>
 #include <vector>
 
-namespace nativesharp::ast { class AstNode; }
+namespace nativesharp::ast
+{
+class AstNode;
+}
 
 namespace nativesharp::frontend
 {
@@ -85,7 +88,11 @@ public:
     // A stored result for exactly this call key, or nullptr.
     const FunctionResult* findFunctions(const std::string& key) const;
     const std::vector<NamespaceStateSymbol>* findGlobals(const std::string& key) const;
-    const IncrementalFunctionBase* incrementalFunctionBase() const noexcept { return incrementalBase_ ? &*incrementalBase_ : nullptr; }
+
+    const IncrementalFunctionBase* incrementalFunctionBase() const noexcept
+    {
+        return incrementalBase_ ? &*incrementalBase_ : nullptr;
+    }
 
     // Stores a complete provider result (only after the provider succeeded). One entry per provider: a round
     // only ever asks again for the previous round's call.
@@ -100,4 +107,4 @@ private:
     std::optional<IncrementalFunctionBase> incrementalBase_;
     std::optional<std::pair<std::string, std::vector<NamespaceStateSymbol>>> globals_;
 };
-}
+} // namespace nativesharp::frontend

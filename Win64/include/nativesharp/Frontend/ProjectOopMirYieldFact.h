@@ -33,4 +33,4 @@ struct ProjectOopMirYieldFact final
     sema::OwnershipKind objectLifetimeOwnership = sema::OwnershipKind::None;
     sema::OwnershipKind storageOwnership = sema::OwnershipKind::None;
 };
-}
+} // namespace nativesharp::frontend

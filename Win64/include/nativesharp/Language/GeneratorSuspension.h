@@ -19,4 +19,4 @@ struct GeneratorSuspension final
     // lifetime is carried by the frame. This marker is supplied after borrow analysis.
     bool lifetimeTiedToFrame = false;
 };
-}
+} // namespace nativesharp::language

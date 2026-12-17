@@ -10,10 +10,15 @@ namespace
 {
 int checks = 0;
 int failures = 0;
+
 void check(bool value, const char* message)
 {
     ++checks;
-    if (!value) { ++failures; std::cerr << "FAIL: " << message << '\n'; }
+    if (!value)
+    {
+        ++failures;
+        std::cerr << "FAIL: " << message << '\n';
+    }
 }
 
 SemanticDebugEntry entry(std::string role, DebugEntityKind kind, DebugOptimization optimization)
@@ -30,19 +35,18 @@ SemanticDebugEntry entry(std::string role, DebugEntityKind kind, DebugOptimizati
     result.hasInlineSite = kind == DebugEntityKind::InlineSite;
     return result;
 }
-}
+} // namespace
 
 int main()
 {
-    std::array evidence = {
-        entry("local", DebugEntityKind::Local, DebugOptimization::O0),
-        entry("inline", DebugEntityKind::InlineSite, DebugOptimization::O0),
-        entry("capture", DebugEntityKind::ClosureCapture, DebugOptimization::O0),
-        entry("variant", DebugEntityKind::VariantPayload, DebugOptimization::O0),
-        entry("owner", DebugEntityKind::OwnershipState, DebugOptimization::O0),
-        entry("exception", DebugEntityKind::ExceptionValue, DebugOptimization::O0),
-        entry("coroutine", DebugEntityKind::CoroutineState, DebugOptimization::O0),
-        entry("temporary", DebugEntityKind::Temporary, DebugOptimization::O2)};
+    std::array evidence = {entry("local", DebugEntityKind::Local, DebugOptimization::O0),
+                           entry("inline", DebugEntityKind::InlineSite, DebugOptimization::O0),
+                           entry("capture", DebugEntityKind::ClosureCapture, DebugOptimization::O0),
+                           entry("variant", DebugEntityKind::VariantPayload, DebugOptimization::O0),
+                           entry("owner", DebugEntityKind::OwnershipState, DebugOptimization::O0),
+                           entry("exception", DebugEntityKind::ExceptionValue, DebugOptimization::O0),
+                           entry("coroutine", DebugEntityKind::CoroutineState, DebugOptimization::O0),
+                           entry("temporary", DebugEntityKind::Temporary, DebugOptimization::O2)};
     std::string error;
     check(validateSemanticDebugEvidence(evidence, error), "complete O0/O2 evidence passes");
     check(semanticToolingSchemaVersion() == "nsc-semantic-tooling-v1", "tooling schema remains stable");
@@ -70,7 +74,10 @@ int main()
     optimizedOutO0[3].availability = DebugAvailability::OptimizedOut;
     check(!validateSemanticDebugEvidence(optimizedOutO0, error), "optimized-out O0 value is rejected");
 
-    if (failures != 0) return 1;
+    if (failures != 0)
+    {
+        return 1;
+    }
     std::cout << "PASS: " << checks << " semantic debug checks\n";
     return 0;
 }

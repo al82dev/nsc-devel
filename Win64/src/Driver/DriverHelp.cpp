@@ -4,7 +4,7 @@ namespace nativesharp::driver
 {
 using target::BuiltinLayoutKind;
 
-void printHelpUsagePart1(std::ostream &output)
+void printHelpUsagePart1(std::ostream& output)
 {
     output << '\n'
            << compilerText("Usage:\n", "Uso:\n")
@@ -66,7 +66,8 @@ void printHelpUsagePart1(std::ostream &output)
               "[-fdebug-prefix-map=<absolute-source-prefix>=<replacement-prefix>] "
               "[/subsystem:console|/subsystem:windows]\n";
 }
-void printHelpUsagePart2(std::ostream &output)
+
+void printHelpUsagePart2(std::ostream& output)
 {
     output << "  nsc --emit-project-oop-lib <file.nsproj> [-O0|-O1|-O2|-O3] -o "
               "<file.lib> [--profile=debug|release] [-g0|-gline-tables-only|-g] "
@@ -121,7 +122,8 @@ void printHelpUsagePart2(std::ostream &output)
            << "  nsc --write-migration-baseline <file.baseline>\n"
            << "  nsc --verify-migration-baseline <file.baseline>\n";
 }
-void printHelpUsagePart3(std::ostream &output)
+
+void printHelpUsagePart3(std::ostream& output)
 {
     output << "  nsc --analyze-migration <source.ns>\n"
            << "  nsc --analyze-migration-strict <source.ns>\n"
@@ -149,11 +151,10 @@ void printHelpUsagePart3(std::ostream &output)
            << "  nsc --write-installation-update-plan <current> <next> <plan>\n"
            << "  nsc --write-installation-removal-plan <current> <plan>\n"
            << "  nsc --apply-installation-removal-plan <prefix> <current> <next|none> <plan>\n"
-           << compilerText(
-                  "  A <file.ns> compiles as its implicit project: that file plus a reference to "
-                  "NativeSharp.Core.\n",
-                  "  Un <file.ns> compila como su proyecto implicito: ese archivo y una referencia a "
-                  "NativeSharp.Core.\n")
+           << compilerText("  A <file.ns> compiles as its implicit project: that file plus a reference to "
+                           "NativeSharp.Core.\n",
+                           "  Un <file.ns> compila como su proyecto implicito: ese archivo y una referencia a "
+                           "NativeSharp.Core.\n")
            << "  nsc <file.ns>\n"
            << "  nsc --check <file.ns>\n"
            << "  nsc --dump-source <file.ns>\n"
@@ -165,11 +166,10 @@ void printHelpUsagePart3(std::ostream &output)
            << "  nsc --verify-hir <file.ns>\n"
            << "  nsc --dump-mir <file.ns>\n"
            << "  nsc --verify-mir <file.ns>\n"
-           << compilerText(
-                  "  CFG, dominance and SSA read the unoptimized LLVM of the implicit project; -opt and the "
-                  "pass pipeline follow -O (formats nsc-llvm-*/1).\n",
-                  "  CFG, dominancia y SSA leen el LLVM sin optimizar del proyecto implicito; -opt y el "
-                  "pipeline de pases siguen a -O (formatos nsc-llvm-*/1).\n")
+           << compilerText("  CFG, dominance and SSA read the unoptimized LLVM of the implicit project; -opt and the "
+                           "pass pipeline follow -O (formats nsc-llvm-*/1).\n",
+                           "  CFG, dominancia y SSA leen el LLVM sin optimizar del proyecto implicito; -opt y el "
+                           "pipeline de pases siguen a -O (formatos nsc-llvm-*/1).\n")
            << "  nsc --dump-cfg <file.ns>\n"
            << "  nsc --verify-cfg <file.ns>\n"
            << "  nsc --dump-dominance <file.ns>\n"
@@ -186,7 +186,8 @@ void printHelpUsagePart3(std::ostream &output)
            << "  nsc --emit-obj <file.ns> [-O0|-O1|-O2|-O3] -o <file.obj>\n"
            << "  nsc --emit-asm <file.ns> [-O0|-O1|-O2|-O3] -o <file.asm>\n";
 }
-void printHelpUsagePart4(std::ostream &output)
+
+void printHelpUsagePart4(std::ostream& output)
 {
     output << "  nsc --emit-exe <file.ns> [-O0|-O1|-O2|-O3] -o <file.exe> "
               "[/subsystem:console|/subsystem:windows]\n"
@@ -210,7 +211,8 @@ void printHelpUsagePart4(std::ostream &output)
            << "  nsc --version\n\n"
            << "  nsc --language <en|es> ...\n\n";
 }
-void printHelpSpanishPart1(std::ostream &output)
+
+void printHelpSpanishPart1(std::ostream& output)
 {
     output << "Las opciones -O0, -O1, -O2 y -O3 pueden aparecer en cualquier posición del comando de compilación.\n"
            << "--fp-mode, --fp-contract, --fp-rounding y --fp-denormal controlan el contrato de punto flotante.\n"
@@ -239,9 +241,11 @@ void printHelpSpanishPart1(std::ostream &output)
               "de configuración.\n"
            << "--cpp-clang-root=<directorio-absoluto> configura los recursos de Clang para C/C++; "
               "--cpp-system-include=<directorio-absoluto> agrega una ruta de sistema y puede repetirse.\n"
-           << "--cpp-header-cache=<directorio> agrega un directorio de caché compartida de encabezados C/C++ (.nscppidx/.pch) "
+           << "--cpp-header-cache=<directorio> agrega un directorio de caché compartida de encabezados C/C++ "
+              "(.nscppidx/.pch) "
               "y puede repetirse; --no-cpp-header-cache desactiva la caché de encabezados C/C++.\n"
-           << "--build-cpp-cache <archivo.nsproj|manifiesto> --out-cache=<directorio> preconstruye entradas .nscppidx y .pch "
+           << "--build-cpp-cache <archivo.nsproj|manifiesto> --out-cache=<directorio> preconstruye entradas .nscppidx "
+              "y .pch "
               "en paralelo para las referencias C/C++ del proyecto o manifiesto.\n"
            << "--generic-depth-limit=N y --generic-instantiation-limit=N ajustan los presupuestos de "
               "monomorfización; "
@@ -252,7 +256,8 @@ void printHelpSpanishPart1(std::ostream &output)
            << "Este ejecutable pertenece a NativeSharp; "
               "la documentación se distribuye por separado.\n";
 }
-void printHelpEnglishPart1(std::ostream &output)
+
+void printHelpEnglishPart1(std::ostream& output)
 {
     output << "Optimization flags -O0, -O1, -O2 and -O3 may appear anywhere in a "
               "compilation command.\n"
@@ -317,7 +322,8 @@ void printHelpEnglishPart1(std::ostream &output)
            << "Recovered Stage 35 adds abstract/sealed classes and methods plus "
               "descriptor-driven native destruction.\n";
 }
-void printHelpEnglishPart2(std::ostream &output)
+
+void printHelpEnglishPart2(std::ostream& output)
 {
     output << "Stage 36 interfaces, Stage 38 properties/indexers/operators, and "
               "Stage 39 native RTTI remain preserved. "
@@ -358,7 +364,8 @@ void printHelpEnglishPart2(std::ostream &output)
            << "This executable belongs to NativeSharp; "
               "documentation is distributed separately.\n";
 }
-void Driver::printHelp(std::ostream &output)
+
+void Driver::printHelp(std::ostream& output)
 {
     printCompilerBanner(output);
     printHelpUsagePart1(output);

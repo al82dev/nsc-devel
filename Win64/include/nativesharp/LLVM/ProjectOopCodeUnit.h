@@ -21,4 +21,4 @@ struct ProjectOopCodeUnit final
     // linkage into this partition so alwaysinline expands without collapsing to 1 monolithic module.
     std::vector<std::size_t> inlineHelperOrdinals;
 };
-}
+} // namespace nativesharp::llvm_backend

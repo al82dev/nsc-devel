@@ -59,4 +59,4 @@ struct CppLibraryReference final
     // ES: R1 (D6). Contratos de frontera declarados junto a la referencia (`<Contract>`).
     std::vector<interop::CppContract> contracts;
 };
-}
+} // namespace nativesharp::compilation

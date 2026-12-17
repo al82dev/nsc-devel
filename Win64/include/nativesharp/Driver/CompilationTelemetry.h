@@ -17,10 +17,6 @@ enum class ProgressFormat
 
 bool parseProgressFormat(std::string_view value, ProgressFormat& format) noexcept;
 std::uint64_t currentProcessPeakWorkingSetBytes() noexcept;
-std::string renderCompilationEvent(
-    const basic::CompilationEvent& event,
-    ProgressFormat format);
-std::string renderCompilationTimeTraceJson(
-    std::string_view timingOutput,
-    int exitCode);
-}
+std::string renderCompilationEvent(const basic::CompilationEvent& event, ProgressFormat format);
+std::string renderCompilationTimeTraceJson(std::string_view timingOutput, int exitCode);
+} // namespace nativesharp::driver

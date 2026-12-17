@@ -78,4 +78,4 @@ struct MethodCallBinding final
     std::vector<const ast::AstNode*> placeReferenceArgumentSyntaxes;
     std::string resultTypeKey;
 };
-}
+} // namespace nativesharp::frontend

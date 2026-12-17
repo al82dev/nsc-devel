@@ -9,4 +9,4 @@ struct LibraryMetadataPlatformImport final
     std::string dllName;
     std::string symbolName;
 };
-}
+} // namespace nativesharp::interop

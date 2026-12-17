@@ -23,10 +23,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -40,31 +37,26 @@ nativesharp::ExitCode runDriver(
 void writeProject(const std::filesystem::path& root, std::string_view program)
 {
     writeFile(root / "ReferenceReturns.nsproj",
-        "<Project><PropertyGroup><Name>ReferenceReturnsItem313</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>ReferenceReturnsItem313</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", program);
 }
 
-void expectReject(
-    nativesharp::tests::TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view program,
-    std::string_view diagnostic)
+void expectReject(nativesharp::tests::TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                  std::string_view program, std::string_view diagnostic)
 {
     const auto caseRoot = root / std::string(name);
     writeProject(caseRoot, program);
     const std::string project = (caseRoot / "ReferenceReturns.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     tests.expect(runDriver(arguments, output, error) != nativesharp::ExitCode::Success,
-        std::string(name) + " is rejected");
+                 std::string(name) + " is rejected");
     tests.expect(error.find(diagnostic) != std::string::npos,
-        std::string(name) + " reports the reference-return contract (" + error + ")");
+                 std::string(name) + " reports the reference-return contract (" + error + ")");
 }
-}
+} // namespace
 
 int main()
 {
@@ -151,18 +143,16 @@ public class Program
     std::string output;
     std::string error;
 
-    const std::array<std::string_view, 3> bodiesArguments = {
-        "--dump-project-method-bodies", project, "-O0"};
+    const std::array<std::string_view, 3> bodiesArguments = {"--dump-project-method-bodies", project, "-O0"};
     const bool bodies = runDriver(bodiesArguments, output, error) == ExitCode::Success;
     tests.expect(bodies, "reference returns pass semantic analysis (" + error + ")");
     if (bodies)
     {
         tests.expect(output.find("name=alias type=builtin:int ref=true") != std::string::npos,
-            "a ref-return call can initialize a reference local");
+                     "a ref-return call can initialize a reference local");
     }
 
-    const std::array<std::string_view, 3> hirArguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> hirArguments = {"--dump-project-oop-hir", project, "-O0"};
     output.clear();
     error.clear();
     const bool hir = runDriver(hirArguments, output, error) == ExitCode::Success;
@@ -170,14 +160,13 @@ public class Program
     if (hir)
     {
         tests.expect(output.find("ref-return=true") != std::string::npos &&
-                output.find("reference-result=true") != std::string::npos,
-            "HIR preserves function and call reference identity");
+                         output.find("reference-result=true") != std::string::npos,
+                     "HIR preserves function and call reference identity");
         tests.expect(output.find("pointer-load type=builtin:int") != std::string::npos,
-            "value use of a ref-return call loads through the returned address");
+                     "value use of a ref-return call loads through the returned address");
     }
 
-    const std::array<std::string_view, 3> mirArguments = {
-        "--dump-project-oop-mir", project, "-O0"};
+    const std::array<std::string_view, 3> mirArguments = {"--dump-project-oop-mir", project, "-O0"};
     output.clear();
     error.clear();
     const bool mir = runDriver(mirArguments, output, error) == ExitCode::Success;
@@ -185,12 +174,11 @@ public class Program
     if (mir)
     {
         tests.expect(output.find("ref-return=true") != std::string::npos &&
-                output.find("reference-result=true") != std::string::npos,
-            "MIR transports the reference-return ABI facts");
+                         output.find("reference-result=true") != std::string::npos,
+                     "MIR transports the reference-return ABI facts");
     }
 
-    const std::array<std::string_view, 3> llvmArguments = {
-        "--dump-project-oop-llvm", project, "-O0"};
+    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", project, "-O0"};
     output.clear();
     error.clear();
     const bool llvm = runDriver(llvmArguments, output, error) == ExitCode::Success;
@@ -199,13 +187,13 @@ public class Program
     {
         writeFile(validRoot / "ReferenceReturns.ll", output);
         tests.expect(output.find("define ptr") != std::string::npos &&
-                output.find("%pointer.load = load i32, ptr") != std::string::npos,
-            "LLVM returns an address and loads it only in value context");
+                         output.find("%pointer.load = load i32, ptr") != std::string::npos,
+                     "LLVM returns an address and loads it only in value context");
     }
 
     const std::string executable = (validRoot / "ReferenceReturns.exe").string();
-    const std::array<std::string_view, 5> executableArguments = {
-        "-O0", "--emit-project-oop-exe", project, "-o", executable};
+    const std::array<std::string_view, 5> executableArguments = {"-O0", "--emit-project-oop-exe", project, "-o",
+                                                                 executable};
     output.clear();
     error.clear();
     const bool emitted = runDriver(executableArguments, output, error) == ExitCode::Success;
@@ -214,7 +202,7 @@ public class Program
     {
         const std::string command = "\"" + executable + "\"";
         tests.expect(std::system(command.c_str()) == 0,
-            "ref-return calls mutate parameters, fields, and virtual/interface targets");
+                     "ref-return calls mutate parameters, fields, and virtual/interface targets");
     }
 
     expectReject(tests, root, "stack_local", R"NS(
@@ -223,7 +211,8 @@ public class Program
     private static ref int Bad() { int value = 1; return ref value; }
     public static int Main() { return 0; }
 }
-)NS", "cannot expose storage owned by the current stack frame");
+)NS",
+                 "cannot expose storage owned by the current stack frame");
 
     expectReject(tests, root, "literal", R"NS(
 public class Program
@@ -231,7 +220,8 @@ public class Program
     private static ref int Bad() { return ref 1; }
     public static int Main() { return 0; }
 }
-)NS", "requires a mutable addressable storage location");
+)NS",
+                 "requires a mutable addressable storage location");
 
     expectReject(tests, root, "mismatch", R"NS(
 public class Program
@@ -240,7 +230,8 @@ public class Program
     private static ref int Bad() { return ref Value; }
     public static int Main() { return 0; }
 }
-)NS", "requires exact type identity");
+)NS",
+                 "requires exact type identity");
 
     expectReject(tests, root, "missing_return_ref", R"NS(
 public class Program
@@ -249,7 +240,8 @@ public class Program
     private static ref int Bad() { return Value; }
     public static int Main() { return 0; }
 }
-)NS", "must return an alias with 'return ref expression;'");
+)NS",
+                 "must return an alias with 'return ref expression;'");
 
     expectReject(tests, root, "ordinary_return_ref", R"NS(
 public class Program
@@ -258,7 +250,8 @@ public class Program
     private static int Bad() { return ref Value; }
     public static int Main() { return 0; }
 }
-)NS", "return ref is valid only inside a ref-returning method");
+)NS",
+                 "return ref is valid only inside a ref-returning method");
 
     expectReject(tests, root, "value_parameter", R"NS(
 public class Program
@@ -266,7 +259,8 @@ public class Program
     private static ref int Bad(int value) { return ref value; }
     public static int Main() { return 0; }
 }
-)NS", "cannot expose a by-value or readonly parameter");
+)NS",
+                 "cannot expose a by-value or readonly parameter");
 
     expectReject(tests, root, "override_mode_mismatch", R"NS(
 public class Base
@@ -279,12 +273,13 @@ public class Derived : Base
     public override int Slot() { return 1; }
 }
 public class Program { public static int Main() { return 0; } }
-)NS", "preserve the exact return type and ref-return mode");
+)NS",
+                 "preserve the exact return type and ref-return mode");
 
     const auto producer = root / "producer";
     writeFile(producer / "RefProducer.nsproj",
-        "<Project><PropertyGroup><Name>RefProducer</Name><OutputType>StaticLibrary</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>RefProducer</Name><OutputType>StaticLibrary</OutputType>"
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(producer / "Slots.ns", R"NS(
 namespace CrossRef
 {
@@ -297,12 +292,12 @@ namespace CrossRef
 )NS");
     const std::string producerProject = (producer / "RefProducer.nsproj").string();
     const std::string producerLibrary = (producer / "RefProducer.lib").string();
-    const std::array<std::string_view, 5> producerArguments = {
-        "-O0", "--emit-project-oop-lib", producerProject, "-o", producerLibrary};
+    const std::array<std::string_view, 5> producerArguments = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                               producerLibrary};
     output.clear();
     error.clear();
     tests.expect(runDriver(producerArguments, output, error) == ExitCode::Success,
-        "public ref-return producer emits a static library and NSMETA (" + error + ")");
+                 "public ref-return producer emits a static library and NSMETA (" + error + ")");
 
     nativesharp::interop::LibraryMetadataCodec codec;
     nativesharp::interop::LibraryMetadata metadata;
@@ -314,19 +309,20 @@ namespace CrossRef
     {
         for (const auto& member : metadata.members)
         {
-            if (member.name == "Current" &&
-                (member.flags & nativesharp::interop::kMetadataMemberReferenceReturn) != 0U)
+            if (member.name == "Current" && (member.flags & nativesharp::interop::kMetadataMemberReferenceReturn) != 0U)
+            {
                 metadataReferenceReturn = true;
+            }
         }
     }
     tests.expect(metadataRead && metadataReferenceReturn,
-        "current NSMETA preserves the public ref-return bit (" + metadataError + ")");
+                 "current NSMETA preserves the public ref-return bit (" + metadataError + ")");
     const auto consumer = root / "consumer";
-    writeFile(consumer / "RefConsumer.nsproj",
-        "<Project><PropertyGroup><Name>RefConsumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + (producer / "RefProducer.lib").generic_string() +
-        "\" Metadata=\"" + metadataPath.generic_string() + "\" /></ItemGroup></Project>");
+    writeFile(consumer / "RefConsumer.nsproj", "<Project><PropertyGroup><Name>RefConsumer</Name></PropertyGroup>"
+                                               "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+                                               "<LibraryReference Include=\"" +
+                                                   (producer / "RefProducer.lib").generic_string() + "\" Metadata=\"" +
+                                                   metadataPath.generic_string() + "\" /></ItemGroup></Project>");
     writeFile(consumer / "Main.ns", R"NS(
 using CrossRef;
 public class Program
@@ -340,18 +336,17 @@ public class Program
 )NS");
     const std::string consumerProject = (consumer / "RefConsumer.nsproj").string();
     const std::string consumerExecutable = (consumer / "RefConsumer.exe").string();
-    const std::array<std::string_view, 5> consumerArguments = {
-        "-O0", "--emit-project-oop-exe", consumerProject, "-o", consumerExecutable};
+    const std::array<std::string_view, 5> consumerArguments = {"-O0", "--emit-project-oop-exe", consumerProject, "-o",
+                                                               consumerExecutable};
     output.clear();
     error.clear();
     const bool consumerEmitted = runDriver(consumerArguments, output, error) == ExitCode::Success;
-    tests.expect(consumerEmitted,
-        "LibraryReference reconstructs and links the ref-return signature (" + error + ")");
+    tests.expect(consumerEmitted, "LibraryReference reconstructs and links the ref-return signature (" + error + ")");
     if (consumerEmitted)
     {
         const std::string command = "\"" + consumerExecutable + "\"";
         tests.expect(std::system(command.c_str()) == 0,
-            "a consumer mutates producer storage through a precompiled ref-return call");
+                     "a consumer mutates producer storage through a precompiled ref-return call");
     }
 
     return tests.resultKeeping(root);

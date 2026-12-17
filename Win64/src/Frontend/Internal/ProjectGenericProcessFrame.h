@@ -15,4 +15,4 @@ struct ProjectGenericModel::ProcessFrame final
     bool insideTemplate;
     std::size_t overloadGroup = 0;
 };
-}
+} // namespace nativesharp::frontend

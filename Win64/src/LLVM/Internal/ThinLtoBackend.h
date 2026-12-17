@@ -55,12 +55,8 @@ public:
     /// ES: Ejecuta el pipeline de pre-enlace de `level` sobre `module` (ya configurado para
     ///     `targetMachine`) y guarda su bitcode con resumen para la unidad `ordinal`. Devuelve false
     ///     con `error` si falla.
-    bool addModule(
-        std::size_t ordinal,
-        LlvmModule& module,
-        const LlvmTargetMachine& targetMachine,
-        LlvmOptimizationLevel level,
-        std::string& error);
+    bool addModule(std::size_t ordinal, LlvmModule& module, const LlvmTargetMachine& targetMachine,
+                   LlvmOptimizationLevel level, std::string& error);
 
     /// EN: Adds a unit that arrives already as summary bitcode (a library sidecar, optimization part
     ///     2 item 48) under module identifier `identifier`. Called after every addModule(); the unit
@@ -89,13 +85,9 @@ public:
     /// ES: Arma el indice, importa entre unidades y escribe la unidad i en `objectFiles[i]`, con a
     ///     lo mas `threads` backends a la vez y `cacheDirectory` como cache de backends (vacio:
     ///     ninguno).
-    bool run(
-        std::span<const std::filesystem::path> objectFiles,
-        const LlvmTargetMachine& targetMachine,
-        LlvmOptimizationLevel level,
-        std::size_t threads,
-        const std::filesystem::path& cacheDirectory,
-        std::string& error);
+    bool run(std::span<const std::filesystem::path> objectFiles, const LlvmTargetMachine& targetMachine,
+             LlvmOptimizationLevel level, std::size_t threads, const std::filesystem::path& cacheDirectory,
+             std::string& error);
 
     /// EN: Captures the optimized IR of every unit after its post-link pipeline (tests, dumps).
     /// ES: Captura el IR optimizado de cada unidad despues de su pipeline de post-enlace.
@@ -120,10 +112,8 @@ public:
     /// ES: Agrega a `symbols` cada simbolo indefinido del objeto o archivo COFF `file`: lo que una
     ///     entrada nativa del enlace puede necesitar del programa. Devuelve false con `error` cuando no
     ///     se puede leer el archivo o uno de sus miembros.
-    static bool collectUndefinedSymbols(
-        const std::filesystem::path& file,
-        std::vector<std::string>& symbols,
-        std::string& error);
+    static bool collectUndefinedSymbols(const std::filesystem::path& file, std::vector<std::string>& symbols,
+                                        std::string& error);
     static bool validateNativeObject(std::string_view bytes, std::string& error);
     static bool requiresLldForStaticInput(const std::filesystem::path& file, bool& found, std::string& error);
     // T16-003: `input` (and `member`, for an archive) names the first linked input with a C or C++ dynamic
@@ -168,4 +158,4 @@ private:
     std::mutex diagnosticsMutex_;
     std::string diagnostics_;
 };
-}
+} // namespace nativesharp::llvm_backend

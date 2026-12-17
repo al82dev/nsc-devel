@@ -10,4 +10,4 @@ enum class LibraryMetadataOwnershipKind : std::uint8_t
     Owned = 1,
     Borrowed = 2
 };
-}
+} // namespace nativesharp::interop

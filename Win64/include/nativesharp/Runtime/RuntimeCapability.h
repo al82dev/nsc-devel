@@ -15,4 +15,4 @@ struct RuntimeCapability final
     std::vector<std::string> evidence;
     std::vector<std::string> missing;
 };
-}
+} // namespace nativesharp::runtime

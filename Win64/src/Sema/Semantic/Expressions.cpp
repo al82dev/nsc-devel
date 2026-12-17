@@ -25,7 +25,7 @@ using semantic_analyzer::isNegativeConstant;
 using semantic_analyzer::maskForWidth;
 using semantic_analyzer::signedFromBits;
 using semantic_analyzer::underlyingBinaryOperator;
-}
+} // namespace
 
 ExpressionInfo SemanticAnalyzer::analyzeExpression(ast::AstNode* node, bool allowFunctionDesignator)
 {
@@ -36,36 +36,34 @@ ExpressionInfo SemanticAnalyzer::analyzeExpression(ast::AstNode* node, bool allo
 
     switch (node->kind())
     {
-        case ast::AstNodeKind::IdentifierExpression:
-            return analyzeIdentifier(node, allowFunctionDesignator);
-        case ast::AstNodeKind::ThisExpression:
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidMemberAccess,
-                "'this' is available only in the Stage 34 instance-method project pipeline");
-            return makeError(node);
-        case ast::AstNodeKind::IntegerLiteralExpression:
-        case ast::AstNodeKind::FloatingLiteralExpression:
-        case ast::AstNodeKind::CharacterLiteralExpression:
-        case ast::AstNodeKind::StringLiteralExpression:
-        case ast::AstNodeKind::BooleanLiteralExpression:
-        case ast::AstNodeKind::NullLiteralExpression:
-            return analyzeLiteral(node);
-        case ast::AstNodeKind::UnaryExpression:
-        case ast::AstNodeKind::PostfixExpression:
-            return analyzeUnary(node);
-        case ast::AstNodeKind::BinaryExpression:
-            return analyzeBinary(node);
-        case ast::AstNodeKind::ConditionalExpression:
-            return analyzeConditional(node);
-        case ast::AstNodeKind::AssignmentExpression:
-            return analyzeAssignment(node);
-        case ast::AstNodeKind::CallExpression:
-            return analyzeCall(node);
-        case ast::AstNodeKind::IndexExpression:
-            return analyzeIndex(node);
-        default:
-            return analyzeExtendedExpression(node);
+    case ast::AstNodeKind::IdentifierExpression:
+        return analyzeIdentifier(node, allowFunctionDesignator);
+    case ast::AstNodeKind::ThisExpression:
+        report(node->range(), diagnostics::DiagnosticId::InvalidMemberAccess,
+               "'this' is available only in the Stage 34 instance-method project pipeline");
+        return makeError(node);
+    case ast::AstNodeKind::IntegerLiteralExpression:
+    case ast::AstNodeKind::FloatingLiteralExpression:
+    case ast::AstNodeKind::CharacterLiteralExpression:
+    case ast::AstNodeKind::StringLiteralExpression:
+    case ast::AstNodeKind::BooleanLiteralExpression:
+    case ast::AstNodeKind::NullLiteralExpression:
+        return analyzeLiteral(node);
+    case ast::AstNodeKind::UnaryExpression:
+    case ast::AstNodeKind::PostfixExpression:
+        return analyzeUnary(node);
+    case ast::AstNodeKind::BinaryExpression:
+        return analyzeBinary(node);
+    case ast::AstNodeKind::ConditionalExpression:
+        return analyzeConditional(node);
+    case ast::AstNodeKind::AssignmentExpression:
+        return analyzeAssignment(node);
+    case ast::AstNodeKind::CallExpression:
+        return analyzeCall(node);
+    case ast::AstNodeKind::IndexExpression:
+        return analyzeIndex(node);
+    default:
+        return analyzeExtendedExpression(node);
     }
 }
 
@@ -73,38 +71,39 @@ ExpressionInfo SemanticAnalyzer::analyzeExtendedExpression(ast::AstNode* node)
 {
     switch (node->kind())
     {
-        case ast::AstNodeKind::MemberExpression:
-            return analyzeMember(node, false);
-        case ast::AstNodeKind::PointerMemberExpression:
-            return analyzeMember(node, true);
-        case ast::AstNodeKind::CastExpression:
-            return analyzeCast(node);
-        case ast::AstNodeKind::SizeofTypeExpression:
-            return analyzeSizeof(node, true);
-        case ast::AstNodeKind::SizeofExpression:
-            return analyzeSizeof(node, false);
-        case ast::AstNodeKind::AlignofTypeExpression:
-            return analyzeAlignof(node, true);
-        case ast::AstNodeKind::AlignofExpression:
-            return analyzeAlignof(node, false);
-        case ast::AstNodeKind::OffsetofExpression:
-            return analyzeOffsetof(node);
-        case ast::AstNodeKind::NewExpression:
-            return analyzeNew(node);
-        case ast::AstNodeKind::PlacementConstructionExpression:
-            analyzeExpression(node->first());
-            for (ast::AstNode* argument : node->children()) analyzeExpression(argument);
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::PlacementConstructionNotAvailable,
-                "placement construction syntax is recognized but is not executable until item 318 lowering");
-            return makeError(node);
-        case ast::AstNodeKind::DeleteExpression:
-            return analyzeDelete(node);
-        case ast::AstNodeKind::StackallocExpression:
-            return analyzeStackalloc(node);
-        default:
-            return makeError(node);
+    case ast::AstNodeKind::MemberExpression:
+        return analyzeMember(node, false);
+    case ast::AstNodeKind::PointerMemberExpression:
+        return analyzeMember(node, true);
+    case ast::AstNodeKind::CastExpression:
+        return analyzeCast(node);
+    case ast::AstNodeKind::SizeofTypeExpression:
+        return analyzeSizeof(node, true);
+    case ast::AstNodeKind::SizeofExpression:
+        return analyzeSizeof(node, false);
+    case ast::AstNodeKind::AlignofTypeExpression:
+        return analyzeAlignof(node, true);
+    case ast::AstNodeKind::AlignofExpression:
+        return analyzeAlignof(node, false);
+    case ast::AstNodeKind::OffsetofExpression:
+        return analyzeOffsetof(node);
+    case ast::AstNodeKind::NewExpression:
+        return analyzeNew(node);
+    case ast::AstNodeKind::PlacementConstructionExpression:
+        analyzeExpression(node->first());
+        for (ast::AstNode* argument : node->children())
+        {
+            analyzeExpression(argument);
+        }
+        report(node->range(), diagnostics::DiagnosticId::PlacementConstructionNotAvailable,
+               "placement construction syntax is recognized but is not executable until item 318 lowering");
+        return makeError(node);
+    case ast::AstNodeKind::DeleteExpression:
+        return analyzeDelete(node);
+    case ast::AstNodeKind::StackallocExpression:
+        return analyzeStackalloc(node);
+    default:
+        return makeError(node);
     }
 }
 
@@ -113,19 +112,15 @@ ExpressionInfo SemanticAnalyzer::analyzeIdentifier(ast::AstNode* node, bool allo
     Symbol* symbol = lookup(node->text());
     if (symbol == nullptr)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::UnknownIdentifier,
-            "unknown identifier '" + node->text() + "'");
+        report(node->range(), diagnostics::DiagnosticId::UnknownIdentifier,
+               "unknown identifier '" + node->text() + "'");
         return makeError(node);
     }
 
     if (symbol->kind() == SymbolKind::Struct || symbol->kind() == SymbolKind::Enum)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidOperand,
-            "type name '" + node->text() + "' cannot be used as a runtime expression");
+        report(node->range(), diagnostics::DiagnosticId::InvalidOperand,
+               "type name '" + node->text() + "' cannot be used as a runtime expression");
         return makeError(node);
     }
 
@@ -135,10 +130,8 @@ ExpressionInfo SemanticAnalyzer::analyzeIdentifier(ast::AstNode* node, bool allo
         info.symbol = symbol;
         if (!allowFunctionDesignator)
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidOperand,
-                "function name can only be used as the designator of a call in NativeSharp");
+            report(node->range(), diagnostics::DiagnosticId::InvalidOperand,
+                   "function name can only be used as the designator of a call in NativeSharp");
             info.type = types_.builtin(TypeKind::Error);
         }
         return record(node, info);
@@ -176,42 +169,40 @@ ExpressionInfo SemanticAnalyzer::analyzeLiteral(ast::AstNode* node)
 
     switch (node->kind())
     {
-        case ast::AstNodeKind::IntegerLiteralExpression:
-            return analyzeIntegerLiteral(node);
+    case ast::AstNodeKind::IntegerLiteralExpression:
+        return analyzeIntegerLiteral(node);
 
-        case ast::AstNodeKind::FloatingLiteralExpression:
-            info.type = (!node->text().empty() &&
-                         (node->text().back() == 'f' || node->text().back() == 'F'))
-                ? types_.builtin(TypeKind::Float)
-                : types_.builtin(TypeKind::Double);
-            info.constantValue = ConstantValue::floating(
-                info.type->kind() == TypeKind::Float
-                    ? static_cast<double>(static_cast<float>(node->floatingValue()))
-                    : node->floatingValue());
-            break;
+    case ast::AstNodeKind::FloatingLiteralExpression:
+        info.type = (!node->text().empty() && (node->text().back() == 'f' || node->text().back() == 'F'))
+                        ? types_.builtin(TypeKind::Float)
+                        : types_.builtin(TypeKind::Double);
+        info.constantValue = ConstantValue::floating(
+            info.type->kind() == TypeKind::Float ? static_cast<double>(static_cast<float>(node->floatingValue()))
+                                                 : node->floatingValue());
+        break;
 
-        case ast::AstNodeKind::CharacterLiteralExpression:
-            info.type = types_.builtin(TypeKind::Char);
-            info.constantValue = ConstantValue::unsignedInteger(node->integerValue());
-            break;
+    case ast::AstNodeKind::CharacterLiteralExpression:
+        info.type = types_.builtin(TypeKind::Char);
+        info.constantValue = ConstantValue::unsignedInteger(node->integerValue());
+        break;
 
-        case ast::AstNodeKind::StringLiteralExpression:
-            info.type = types_.stringLiteral(static_cast<std::uint64_t>(node->text().size()) + 1);
-            info.constantValue = ConstantValue::stringValue(node->text());
-            break;
+    case ast::AstNodeKind::StringLiteralExpression:
+        info.type = types_.stringLiteral(static_cast<std::uint64_t>(node->text().size()) + 1);
+        info.constantValue = ConstantValue::stringValue(node->text());
+        break;
 
-        case ast::AstNodeKind::BooleanLiteralExpression:
-            info.type = types_.builtin(TypeKind::Bool);
-            info.constantValue = ConstantValue::boolean(node->tokenKind() == TokenKind::KwTrue);
-            break;
+    case ast::AstNodeKind::BooleanLiteralExpression:
+        info.type = types_.builtin(TypeKind::Bool);
+        info.constantValue = ConstantValue::boolean(node->tokenKind() == TokenKind::KwTrue);
+        break;
 
-        case ast::AstNodeKind::NullLiteralExpression:
-            info.type = types_.builtin(TypeKind::NullLiteral);
-            info.constantValue = ConstantValue::nullValue();
-            break;
+    case ast::AstNodeKind::NullLiteralExpression:
+        info.type = types_.builtin(TypeKind::NullLiteral);
+        info.constantValue = ConstantValue::nullValue();
+        break;
 
-        default:
-            return makeError(node);
+    default:
+        return makeError(node);
     }
 
     return record(node, info);
@@ -228,8 +219,14 @@ ExpressionInfo SemanticAnalyzer::analyzeIntegerLiteral(ast::AstNode* node)
     bool longSuffix = false;
     for (char value : text)
     {
-        if (value == 'u' || value == 'U') unsignedSuffix = true;
-        if (value == 'l' || value == 'L') longSuffix = true;
+        if (value == 'u' || value == 'U')
+        {
+            unsignedSuffix = true;
+        }
+        if (value == 'l' || value == 'L')
+        {
+            longSuffix = true;
+        }
     }
 
     const std::uint64_t value = node->integerValue();
@@ -254,10 +251,8 @@ ExpressionInfo SemanticAnalyzer::analyzeIntegerLiteral(ast::AstNode* node)
     {
         if (value > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidNumericLiteral,
-                "L-suffixed integer literal must fit in NativeSharp long");
+            report(node->range(), diagnostics::DiagnosticId::InvalidNumericLiteral,
+                   "L-suffixed integer literal must fit in NativeSharp long");
             return makeError(node);
         }
         info.type = types_.builtin(TypeKind::Long);
@@ -275,10 +270,8 @@ ExpressionInfo SemanticAnalyzer::analyzeIntegerLiteral(ast::AstNode* node)
     }
     else
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidNumericLiteral,
-            "unsuffixed integer literal does not fit in NativeSharp long; use an unsigned suffix");
+        report(node->range(), diagnostics::DiagnosticId::InvalidNumericLiteral,
+               "unsuffixed integer literal does not fit in NativeSharp long; use an unsigned suffix");
         return makeError(node);
     }
     return record(node, info);
@@ -316,10 +309,8 @@ ExpressionInfo SemanticAnalyzer::analyzeUnary(ast::AstNode* node)
     {
         if (!isInteger(operand.type))
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidOperand,
-                "operator ~ requires non-bool integer operand");
+            report(node->range(), diagnostics::DiagnosticId::InvalidOperand,
+                   "operator ~ requires non-bool integer operand");
             return makeError(node);
         }
         result = makeRValue(promoteInteger(operand.type));
@@ -332,10 +323,8 @@ ExpressionInfo SemanticAnalyzer::analyzeUnary(ast::AstNode* node)
     {
         if (!isNumeric(operand.type))
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidOperand,
-                "unary numeric operator requires numeric operand");
+            report(node->range(), diagnostics::DiagnosticId::InvalidOperand,
+                   "unary numeric operator requires numeric operand");
             return makeError(node);
         }
         result = makeRValue(isInteger(operand.type) ? promoteInteger(operand.type) : operand.type);
@@ -350,20 +339,16 @@ ExpressionInfo SemanticAnalyzer::analyzeUnary(ast::AstNode* node)
     return makeError(node);
 }
 
-std::optional<ExpressionInfo> SemanticAnalyzer::analyzeStorageUnary(
-    ast::AstNode* node,
-    const ExpressionInfo& operand,
-    TokenKind operation)
+std::optional<ExpressionInfo> SemanticAnalyzer::analyzeStorageUnary(ast::AstNode* node, const ExpressionInfo& operand,
+                                                                    TokenKind operation)
 {
     ExpressionInfo result;
     if (operation == TokenKind::Amp)
     {
         if (!operand.addressable)
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidAddressOf,
-                "operand of & must be addressable and non-const");
+            report(node->range(), diagnostics::DiagnosticId::InvalidAddressOf,
+                   "operand of & must be addressable and non-const");
             return makeError(node);
         }
         result = makeRValue(types_.pointerTo(operand.type));
@@ -380,14 +365,11 @@ std::optional<ExpressionInfo> SemanticAnalyzer::analyzeStorageUnary(
             // synthesized dereference so diagnostics keep naming the operator the
             // programmer wrote. A source-level `*value` remains InvalidDereference.
             const bool writtenAsArrow = node->auxiliaryText() == "arrow";
-            report(
-                node->range(),
-                writtenAsArrow
-                    ? diagnostics::DiagnosticId::InvalidMemberAccess
-                    : diagnostics::DiagnosticId::InvalidDereference,
-                writtenAsArrow
-                    ? "operator -> requires pointer to complete struct"
-                    : "operand of * must point to a complete non-void type");
+            report(node->range(),
+                   writtenAsArrow ? diagnostics::DiagnosticId::InvalidMemberAccess
+                                  : diagnostics::DiagnosticId::InvalidDereference,
+                   writtenAsArrow ? "operator -> requires pointer to complete struct"
+                                  : "operand of * must point to a complete non-void type");
             return makeError(node);
         }
         result.type = operand.type->elementType();
@@ -402,10 +384,8 @@ std::optional<ExpressionInfo> SemanticAnalyzer::analyzeStorageUnary(
     {
         if (!operand.modifiable || !isScalarIncrementType(operand.type))
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidAssignmentTarget,
-                "increment/decrement requires a modifiable integer, floating or non-void pointer lvalue");
+            report(node->range(), diagnostics::DiagnosticId::InvalidAssignmentTarget,
+                   "increment/decrement requires a modifiable integer, floating or non-void pointer lvalue");
             return makeError(node);
         }
         result = makeRValue(operand.type);
@@ -421,8 +401,8 @@ ExpressionInfo SemanticAnalyzer::analyzeBinary(ast::AstNode* node)
     ExpressionInfo left = analyzeExpression(node->first());
 
     const bool shortCircuit = left.isConstant && left.constantValue.kind() == ConstantKind::Boolean &&
-        ((operation == TokenKind::AmpAmp && !left.constantValue.boolean()) ||
-         (operation == TokenKind::PipePipe && left.constantValue.boolean()));
+                              ((operation == TokenKind::AmpAmp && !left.constantValue.boolean()) ||
+                               (operation == TokenKind::PipePipe && left.constantValue.boolean()));
 
     if (shortCircuit)
     {
@@ -461,12 +441,9 @@ ExpressionInfo SemanticAnalyzer::analyzeBinary(ast::AstNode* node)
     return makeError(node);
 }
 
-std::optional<ExpressionInfo> SemanticAnalyzer::analyzeLogicalBinary(
-    ast::AstNode* node,
-    const ExpressionInfo& left,
-    const ExpressionInfo& right,
-    TokenKind operation,
-    bool shortCircuit)
+std::optional<ExpressionInfo> SemanticAnalyzer::analyzeLogicalBinary(ast::AstNode* node, const ExpressionInfo& left,
+                                                                     const ExpressionInfo& right, TokenKind operation,
+                                                                     bool shortCircuit)
 {
     ExpressionInfo result;
     if (operation == TokenKind::AmpAmp || operation == TokenKind::PipePipe)
@@ -489,12 +466,9 @@ std::optional<ExpressionInfo> SemanticAnalyzer::analyzeLogicalBinary(
     return std::nullopt;
 }
 
-std::optional<ExpressionInfo> SemanticAnalyzer::analyzeEqualityBinary(
-    ast::AstNode* node,
-    const ExpressionInfo& left,
-    const ExpressionInfo& right,
-    TokenKind operation,
-    bool shortCircuit)
+std::optional<ExpressionInfo> SemanticAnalyzer::analyzeEqualityBinary(ast::AstNode* node, const ExpressionInfo& left,
+                                                                      const ExpressionInfo& right, TokenKind operation,
+                                                                      bool shortCircuit)
 {
     (void)shortCircuit;
     ExpressionInfo result;
@@ -524,10 +498,8 @@ std::optional<ExpressionInfo> SemanticAnalyzer::analyzeEqualityBinary(
 
         if (!valid)
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidOperand,
-                "operands are not compatible for equality comparison");
+            report(node->range(), diagnostics::DiagnosticId::InvalidOperand,
+                   "operands are not compatible for equality comparison");
             return makeError(node);
         }
         result = makeRValue(types_.builtin(TypeKind::Bool));
@@ -566,24 +538,19 @@ std::optional<ExpressionInfo> SemanticAnalyzer::analyzeEqualityBinary(
     return std::nullopt;
 }
 
-std::optional<ExpressionInfo> SemanticAnalyzer::analyzeRelationalBinary(
-    ast::AstNode* node,
-    const ExpressionInfo& left,
-    const ExpressionInfo& right,
-    TokenKind operation,
-    bool shortCircuit)
+std::optional<ExpressionInfo> SemanticAnalyzer::analyzeRelationalBinary(ast::AstNode* node, const ExpressionInfo& left,
+                                                                        const ExpressionInfo& right,
+                                                                        TokenKind operation, bool shortCircuit)
 {
     (void)shortCircuit;
     ExpressionInfo result;
-    if (operation == TokenKind::Less || operation == TokenKind::LessEqual ||
-        operation == TokenKind::Greater || operation == TokenKind::GreaterEqual)
+    if (operation == TokenKind::Less || operation == TokenKind::LessEqual || operation == TokenKind::Greater ||
+        operation == TokenKind::GreaterEqual)
     {
         if (!isNumeric(left.type) || !isNumeric(right.type) || commonNumericType(left.type, right.type) == nullptr)
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidOperand,
-                "relational operators require compatible numeric operands");
+            report(node->range(), diagnostics::DiagnosticId::InvalidOperand,
+                   "relational operators require compatible numeric operands");
             return makeError(node);
         }
         result = makeRValue(types_.builtin(TypeKind::Bool));
@@ -599,10 +566,8 @@ std::optional<ExpressionInfo> SemanticAnalyzer::analyzeRelationalBinary(
         Type* common = commonIntegralType(left.type, right.type);
         if (common == nullptr)
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidOperand,
-                "bitwise operators require compatible integer operands");
+            report(node->range(), diagnostics::DiagnosticId::InvalidOperand,
+                   "bitwise operators require compatible integer operands");
             return makeError(node);
         }
         result = makeRValue(common);
@@ -616,10 +581,8 @@ std::optional<ExpressionInfo> SemanticAnalyzer::analyzeRelationalBinary(
     {
         if (!isInteger(left.type) || !isInteger(right.type))
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidOperand,
-                "shift operators require integer operands");
+            report(node->range(), diagnostics::DiagnosticId::InvalidOperand,
+                   "shift operators require integer operands");
             return makeError(node);
         }
         result = makeRValue(promoteInteger(left.type));
@@ -630,12 +593,9 @@ std::optional<ExpressionInfo> SemanticAnalyzer::analyzeRelationalBinary(
     return std::nullopt;
 }
 
-std::optional<ExpressionInfo> SemanticAnalyzer::analyzeArithmeticBinary(
-    ast::AstNode* node,
-    const ExpressionInfo& left,
-    const ExpressionInfo& right,
-    TokenKind operation,
-    bool shortCircuit)
+std::optional<ExpressionInfo> SemanticAnalyzer::analyzeArithmeticBinary(ast::AstNode* node, const ExpressionInfo& left,
+                                                                        const ExpressionInfo& right,
+                                                                        TokenKind operation, bool shortCircuit)
 {
     (void)shortCircuit;
     ExpressionInfo result;
@@ -667,10 +627,8 @@ std::optional<ExpressionInfo> SemanticAnalyzer::analyzeArithmeticBinary(
         Type* common = commonIntegralType(left.type, right.type);
         if (common == nullptr)
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidOperand,
-                "operator % requires compatible integer operands");
+            report(node->range(), diagnostics::DiagnosticId::InvalidOperand,
+                   "operator % requires compatible integer operands");
             return makeError(node);
         }
         result = makeRValue(common);
@@ -686,10 +644,8 @@ std::optional<ExpressionInfo> SemanticAnalyzer::analyzeArithmeticBinary(
         Type* common = commonNumericType(left.type, right.type);
         if (common == nullptr)
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidOperand,
-                "arithmetic operands do not have a common numeric type");
+            report(node->range(), diagnostics::DiagnosticId::InvalidOperand,
+                   "arithmetic operands do not have a common numeric type");
             return makeError(node);
         }
         result = makeRValue(common);
@@ -706,17 +662,15 @@ ExpressionInfo SemanticAnalyzer::analyzeConditional(ast::AstNode* node)
     ExpressionInfo condition = analyzeExpression(node->first());
     ExpressionInfo whenTrue = analyzeExpression(node->second());
     ExpressionInfo whenFalse = analyzeExpression(node->third());
-    if (condition.type->kind() == TypeKind::Error ||
-        whenTrue.type->kind() == TypeKind::Error || whenFalse.type->kind() == TypeKind::Error)
+    if (condition.type->kind() == TypeKind::Error || whenTrue.type->kind() == TypeKind::Error ||
+        whenFalse.type->kind() == TypeKind::Error)
     {
         return makeError(node);
     }
     if (condition.type->kind() != TypeKind::Bool)
     {
-        report(
-            node->first()->range(),
-            diagnostics::DiagnosticId::InvalidCondition,
-            "conditional expression condition must have type bool");
+        report(node->first()->range(), diagnostics::DiagnosticId::InvalidCondition,
+               "conditional expression condition must have type bool");
         return makeError(node);
     }
 
@@ -740,10 +694,8 @@ ExpressionInfo SemanticAnalyzer::analyzeConditional(ast::AstNode* node)
 
     if (resultType == nullptr)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidOperand,
-            "conditional expression branches do not have a common type");
+        report(node->range(), diagnostics::DiagnosticId::InvalidOperand,
+               "conditional expression branches do not have a common type");
         return makeError(node);
     }
 
@@ -768,10 +720,8 @@ ExpressionInfo SemanticAnalyzer::analyzeAssignment(ast::AstNode* node)
     ExpressionInfo right = analyzeExpression(node->second());
     if (!left.modifiable)
     {
-        report(
-            node->first()->range(),
-            diagnostics::DiagnosticId::InvalidAssignmentTarget,
-            "left side of assignment must be a modifiable lvalue");
+        report(node->first()->range(), diagnostics::DiagnosticId::InvalidAssignmentTarget,
+               "left side of assignment must be a modifiable lvalue");
         return makeError(node);
     }
 
@@ -779,10 +729,9 @@ ExpressionInfo SemanticAnalyzer::analyzeAssignment(ast::AstNode* node)
     {
         if (!canImplicitlyConvert(right, left.type))
         {
-            report(
-                node->second()->range(),
-                diagnostics::DiagnosticId::InvalidConversion,
-                "cannot implicitly convert '" + right.type->displayName() + "' to '" + left.type->displayName() + "'");
+            report(node->second()->range(), diagnostics::DiagnosticId::InvalidConversion,
+                   "cannot implicitly convert '" + right.type->displayName() + "' to '" + left.type->displayName() +
+                       "'");
             return makeError(node);
         }
         recordImplicitConversion(node, node->second(), right, left.type, 1);
@@ -796,7 +745,7 @@ ExpressionInfo SemanticAnalyzer::analyzeAssignment(ast::AstNode* node)
     if (isPointer(left.type) && (binaryOperation == TokenKind::Plus || binaryOperation == TokenKind::Minus))
     {
         valid = isInteger(right.type) && left.type->elementType()->kind() != TypeKind::Void &&
-            left.type->elementType()->isComplete();
+                left.type->elementType()->isComplete();
     }
     else if (binaryOperation == TokenKind::Percent || binaryOperation == TokenKind::Amp ||
              binaryOperation == TokenKind::Pipe || binaryOperation == TokenKind::Caret)
@@ -815,10 +764,8 @@ ExpressionInfo SemanticAnalyzer::analyzeAssignment(ast::AstNode* node)
 
     if (!valid)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidOperand,
-            "invalid operand types for compound assignment");
+        report(node->range(), diagnostics::DiagnosticId::InvalidOperand,
+               "invalid operand types for compound assignment");
         return makeError(node);
     }
 
@@ -826,11 +773,11 @@ ExpressionInfo SemanticAnalyzer::analyzeAssignment(ast::AstNode* node)
     if (!isPointer(left.type))
     {
         operationType = (binaryOperation == TokenKind::LessLess || binaryOperation == TokenKind::GreaterGreater)
-            ? promoteInteger(left.type)
-            : (binaryOperation == TokenKind::Percent || binaryOperation == TokenKind::Amp ||
-                       binaryOperation == TokenKind::Pipe || binaryOperation == TokenKind::Caret
-                   ? commonIntegralType(left.type, right.type)
-                   : commonNumericType(left.type, right.type));
+                            ? promoteInteger(left.type)
+                            : (binaryOperation == TokenKind::Percent || binaryOperation == TokenKind::Amp ||
+                                       binaryOperation == TokenKind::Pipe || binaryOperation == TokenKind::Caret
+                                   ? commonIntegralType(left.type, right.type)
+                                   : commonNumericType(left.type, right.type));
         recordImplicitConversion(node, node->first(), left, operationType, 0);
         if (binaryOperation != TokenKind::LessLess && binaryOperation != TokenKind::GreaterGreater)
         {
@@ -838,15 +785,8 @@ ExpressionInfo SemanticAnalyzer::analyzeAssignment(ast::AstNode* node)
         }
         if (operationType != left.type)
         {
-            model_.addConversion(
-                node,
-                ConversionInfo{
-                    classifyExplicitConversion(operationType, left.type),
-                    ConversionRole::Result,
-                    nullptr,
-                    operationType,
-                    left.type,
-                    -1});
+            model_.addConversion(node, ConversionInfo{classifyExplicitConversion(operationType, left.type),
+                                                      ConversionRole::Result, nullptr, operationType, left.type, -1});
         }
     }
     recordOperator(node, binaryOperation, left.type, right.type, operationType, left.type, false);
@@ -856,8 +796,7 @@ ExpressionInfo SemanticAnalyzer::analyzeAssignment(ast::AstNode* node)
 ExpressionInfo SemanticAnalyzer::analyzeCall(ast::AstNode* node)
 {
     ExpressionInfo callee = analyzeExpression(node->first(), true);
-    if (callee.symbol == nullptr ||
-        callee.symbol->kind() != SymbolKind::Function ||
+    if (callee.symbol == nullptr || callee.symbol->kind() != SymbolKind::Function ||
         callee.type->kind() != TypeKind::Function)
     {
         report(node->range(), diagnostics::DiagnosticId::InvalidCall, "call target is not a NativeSharp function");
@@ -867,11 +806,9 @@ ExpressionInfo SemanticAnalyzer::analyzeCall(ast::AstNode* node)
     const std::vector<Type*>& parameters = callee.type->parameterTypes();
     if (parameters.size() != node->children().size())
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidArgumentCount,
-            "function '" + callee.symbol->name() + "' expects " + std::to_string(parameters.size()) +
-                " arguments but received " + std::to_string(node->children().size()));
+        report(node->range(), diagnostics::DiagnosticId::InvalidArgumentCount,
+               "function '" + callee.symbol->name() + "' expects " + std::to_string(parameters.size()) +
+                   " arguments but received " + std::to_string(node->children().size()));
     }
 
     const std::size_t count = std::min(parameters.size(), node->children().size());
@@ -880,20 +817,14 @@ ExpressionInfo SemanticAnalyzer::analyzeCall(ast::AstNode* node)
         ExpressionInfo argument = analyzeExpression(node->children()[index]);
         if (!canImplicitlyConvert(argument, parameters[index]))
         {
-            report(
-                node->children()[index]->range(),
-                diagnostics::DiagnosticId::InvalidConversion,
-                "argument " + std::to_string(index + 1) + " cannot convert from '" + argument.type->displayName() +
-                    "' to '" + parameters[index]->displayName() + "'");
+            report(node->children()[index]->range(), diagnostics::DiagnosticId::InvalidConversion,
+                   "argument " + std::to_string(index + 1) + " cannot convert from '" + argument.type->displayName() +
+                       "' to '" + parameters[index]->displayName() + "'");
         }
         else
         {
-            recordImplicitConversion(
-                node,
-                node->children()[index],
-                argument,
-                parameters[index],
-                static_cast<int>(index));
+            recordImplicitConversion(node, node->children()[index], argument, parameters[index],
+                                     static_cast<int>(index));
         }
     }
 
@@ -921,10 +852,16 @@ ExpressionInfo SemanticAnalyzer::analyzeIndex(ast::AstNode* node)
     {
         indices.emplace_back(node->second(), analyzeExpression(node->second()));
     }
-    if (!validateIndexOperands(node, base, indices)) return makeError(node);
+    if (!validateIndexOperands(node, base, indices))
+    {
+        return makeError(node);
+    }
     bool fixedArray = false;
     Type* element = resolveIndexedElement(node, base, indices, fixedArray);
-    if (element == nullptr) return makeError(node);
+    if (element == nullptr)
+    {
+        return makeError(node);
+    }
 
     ExpressionInfo result;
     result.type = element;
@@ -936,15 +873,12 @@ ExpressionInfo SemanticAnalyzer::analyzeIndex(ast::AstNode* node)
     return record(node, result);
 }
 
-bool SemanticAnalyzer::validateIndexOperands(
-    ast::AstNode* node,
-    const ExpressionInfo& base,
-    const std::vector<std::pair<ast::AstNode*, ExpressionInfo>>& indices)
+bool SemanticAnalyzer::validateIndexOperands(ast::AstNode* node, const ExpressionInfo& base,
+                                             const std::vector<std::pair<ast::AstNode*, ExpressionInfo>>& indices)
 {
     if (indices.empty())
     {
-        report(node->range(), diagnostics::DiagnosticId::InvalidIndex,
-            "index expression requires at least one index");
+        report(node->range(), diagnostics::DiagnosticId::InvalidIndex, "index expression requires at least one index");
         return false;
     }
     if (base.type->kind() == TypeKind::Error)
@@ -961,21 +895,20 @@ bool SemanticAnalyzer::validateIndexOperands(
     }
     for (const auto& [syntax, index] : indices)
     {
-        if (isInteger(index.type)) continue;
-        report(
-            syntax->range(),
-            diagnostics::DiagnosticId::InvalidIndex,
-            "index expression must have a non-bool integer type");
+        if (isInteger(index.type))
+        {
+            continue;
+        }
+        report(syntax->range(), diagnostics::DiagnosticId::InvalidIndex,
+               "index expression must have a non-bool integer type");
         return false;
     }
     return true;
 }
 
-Type* SemanticAnalyzer::resolveIndexedElement(
-    ast::AstNode* node,
-    const ExpressionInfo& base,
-    const std::vector<std::pair<ast::AstNode*, ExpressionInfo>>& indices,
-    bool& fixedArray)
+Type* SemanticAnalyzer::resolveIndexedElement(ast::AstNode* node, const ExpressionInfo& base,
+                                              const std::vector<std::pair<ast::AstNode*, ExpressionInfo>>& indices,
+                                              bool& fixedArray)
 {
     Type* element = nullptr;
     fixedArray = false;
@@ -987,10 +920,8 @@ Type* SemanticAnalyzer::resolveIndexedElement(
         {
             if (dimension->kind() != TypeKind::Array)
             {
-                report(
-                    syntax->range(),
-                    diagnostics::DiagnosticId::InvalidIndex,
-                    "fixed array index count exceeds its rank");
+                report(syntax->range(), diagnostics::DiagnosticId::InvalidIndex,
+                       "fixed array index count exceeds its rank");
                 return nullptr;
             }
             const std::uint64_t count = dimension->count();
@@ -1002,10 +933,8 @@ Type* SemanticAnalyzer::resolveIndexedElement(
                 const bool tooLarge = unsignedValue.has_value() && *unsignedValue >= count;
                 if (negative || tooLarge)
                 {
-                    report(
-                        syntax->range(),
-                        diagnostics::DiagnosticId::ConstantIndexOutOfBounds,
-                        "constant fixed-array index is outside [0, " + std::to_string(count) + ")");
+                    report(syntax->range(), diagnostics::DiagnosticId::ConstantIndexOutOfBounds,
+                           "constant fixed-array index is outside [0, " + std::to_string(count) + ")");
                 }
             }
             dimension = dimension->elementType();
@@ -1017,7 +946,7 @@ Type* SemanticAnalyzer::resolveIndexedElement(
         if (indices.size() != 1)
         {
             report(node->range(), diagnostics::DiagnosticId::InvalidIndex,
-                "string indexing requires exactly one integral index");
+                   "string indexing requires exactly one integral index");
             return nullptr;
         }
         element = types_.builtin(TypeKind::Char);
@@ -1032,31 +961,26 @@ Type* SemanticAnalyzer::resolveIndexedElement(
             const bool tooLarge = unsignedValue.has_value() && *unsignedValue >= count;
             if (negative || tooLarge)
             {
-                report(
-                    indices.front().first->range(),
-                    diagnostics::DiagnosticId::ConstantIndexOutOfBounds,
-                    "constant fixed-array index is outside [0, " + std::to_string(count) + ")");
+                report(indices.front().first->range(), diagnostics::DiagnosticId::ConstantIndexOutOfBounds,
+                       "constant fixed-array index is outside [0, " + std::to_string(count) + ")");
             }
         }
     }
-    else if (isPointer(base.type) &&
-             base.type->elementType()->kind() != TypeKind::Void &&
+    else if (isPointer(base.type) && base.type->elementType()->kind() != TypeKind::Void &&
              base.type->elementType()->isComplete())
     {
         if (indices.size() != 1)
         {
             report(node->range(), diagnostics::DiagnosticId::InvalidIndex,
-                "pointer indexing requires exactly one integral index");
+                   "pointer indexing requires exactly one integral index");
             return nullptr;
         }
         element = base.type->elementType();
     }
     else
     {
-        report(
-            node->first()->range(),
-            diagnostics::DiagnosticId::InvalidIndex,
-            "index base must be a fixed array or non-void pointer");
+        report(node->first()->range(), diagnostics::DiagnosticId::InvalidIndex,
+               "index base must be a fixed array or non-void pointer");
         return nullptr;
     }
     return element;
@@ -1072,10 +996,8 @@ ExpressionInfo SemanticAnalyzer::analyzeMember(ast::AstNode* node, bool pointerF
             Symbol* member = qualifier->findMember(node->text());
             if (member == nullptr)
             {
-                report(
-                    node->range(),
-                    diagnostics::DiagnosticId::UnknownMember,
-                    "enum '" + qualifier->name() + "' has no member '" + node->text() + "'");
+                report(node->range(), diagnostics::DiagnosticId::UnknownMember,
+                       "enum '" + qualifier->name() + "' has no member '" + node->text() + "'");
                 return makeError(node);
             }
 
@@ -1098,20 +1020,16 @@ ExpressionInfo SemanticAnalyzer::analyzeMember(ast::AstNode* node, bool pointerF
         if (!isPointer(base.type) || base.type->elementType()->kind() != TypeKind::Struct ||
             !base.type->elementType()->isComplete())
         {
-            report(
-                node->range(),
-                diagnostics::DiagnosticId::InvalidMemberAccess,
-                "operator -> requires pointer to complete struct");
+            report(node->range(), diagnostics::DiagnosticId::InvalidMemberAccess,
+                   "operator -> requires pointer to complete struct");
             return makeError(node);
         }
         structType = base.type->elementType();
     }
     else if (structType->kind() != TypeKind::Struct)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidMemberAccess,
-            "operator . requires a struct value or enum type qualifier");
+        report(node->range(), diagnostics::DiagnosticId::InvalidMemberAccess,
+               "operator . requires a struct value or enum type qualifier");
         return makeError(node);
     }
 
@@ -1119,10 +1037,8 @@ ExpressionInfo SemanticAnalyzer::analyzeMember(ast::AstNode* node, bool pointerF
     Symbol* field = structSymbol == nullptr ? nullptr : structSymbol->findMember(node->text());
     if (field == nullptr)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::UnknownMember,
-            "struct '" + structType->name() + "' has no field '" + node->text() + "'");
+        report(node->range(), diagnostics::DiagnosticId::UnknownMember,
+               "struct '" + structType->name() + "' has no field '" + node->text() + "'");
         return makeError(node);
     }
 
@@ -1131,9 +1047,8 @@ ExpressionInfo SemanticAnalyzer::analyzeMember(ast::AstNode* node, bool pointerF
     if (pointerForm || base.category == ValueCategory::LValue)
     {
         result.category = ValueCategory::LValue;
-        result.modifiable = pointerForm
-            ? field->type()->kind() != TypeKind::Array
-            : base.modifiable && field->type()->kind() != TypeKind::Array;
+        result.modifiable = pointerForm ? field->type()->kind() != TypeKind::Array
+                                        : base.modifiable && field->type()->kind() != TypeKind::Array;
         result.addressable = pointerForm ? true : base.addressable;
     }
     else
@@ -1165,11 +1080,9 @@ ExpressionInfo SemanticAnalyzer::analyzeCast(ast::AstNode* node)
 
     if (!canExplicitlyConvert(source.type, destination))
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidConversion,
-            "explicit conversion from '" + source.type->displayName() + "' to '" + destination->displayName() +
-                "' is not allowed");
+        report(node->range(), diagnostics::DiagnosticId::InvalidConversion,
+               "explicit conversion from '" + source.type->displayName() + "' to '" + destination->displayName() +
+                   "' is not allowed");
         return makeError(node);
     }
 
@@ -1184,12 +1097,10 @@ ExpressionInfo SemanticAnalyzer::analyzeCast(ast::AstNode* node)
         if (!outOfRange && isSignedInteger(destination))
         {
             const std::uint32_t width = integerWidth(destination);
-            const long double minimum = width == 64
-                ? static_cast<long double>(std::numeric_limits<std::int64_t>::min())
-                : -static_cast<long double>(std::uint64_t{1} << (width - 1));
-            const long double maximum = width == 64
-                ? static_cast<long double>(std::numeric_limits<std::int64_t>::max())
-                : static_cast<long double>((std::uint64_t{1} << (width - 1)) - 1);
+            const long double minimum = width == 64 ? static_cast<long double>(std::numeric_limits<std::int64_t>::min())
+                                                    : -static_cast<long double>(std::uint64_t{1} << (width - 1));
+            const long double maximum = width == 64 ? static_cast<long double>(std::numeric_limits<std::int64_t>::max())
+                                                    : static_cast<long double>((std::uint64_t{1} << (width - 1)) - 1);
             outOfRange = truncated < minimum || truncated > maximum;
         }
         else if (!outOfRange)
@@ -1202,10 +1113,8 @@ ExpressionInfo SemanticAnalyzer::analyzeCast(ast::AstNode* node)
         {
             if (constantTrapSuppressionDepth_ == 0)
             {
-                report(
-                    node->range(),
-                    diagnostics::DiagnosticId::ConstantEvaluationTrap,
-                    "constant floating-to-integer conversion would trap at runtime");
+                report(node->range(), diagnostics::DiagnosticId::ConstantEvaluationTrap,
+                       "constant floating-to-integer conversion would trap at runtime");
                 return makeError(node);
             }
             return record(node, result);
@@ -1291,10 +1200,8 @@ ExpressionInfo SemanticAnalyzer::analyzeOffsetof(ast::AstNode* node)
     }
     if (targetType->kind() != TypeKind::Struct || !targetType->isComplete())
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidOffsetof,
-            "offsetof requires a complete struct or union type");
+        report(node->range(), diagnostics::DiagnosticId::InvalidOffsetof,
+               "offsetof requires a complete struct or union type");
         return makeError(node);
     }
 
@@ -1302,18 +1209,14 @@ ExpressionInfo SemanticAnalyzer::analyzeOffsetof(ast::AstNode* node)
     Symbol* field = typeSymbol == nullptr ? nullptr : typeSymbol->findMember(node->text());
     if (field == nullptr || field->kind() != SymbolKind::Field)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidOffsetof,
-            "struct '" + targetType->name() + "' has no field '" + node->text() + "'");
+        report(node->range(), diagnostics::DiagnosticId::InvalidOffsetof,
+               "struct '" + targetType->name() + "' has no field '" + node->text() + "'");
         return makeError(node);
     }
     if (!field->hasFieldOffset())
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidOffsetof,
-            "field '" + node->text() + "' has no resolved physical offset");
+        report(node->range(), diagnostics::DiagnosticId::InvalidOffsetof,
+               "field '" + node->text() + "' has no resolved physical offset");
         return makeError(node);
     }
 
@@ -1328,10 +1231,8 @@ ExpressionInfo SemanticAnalyzer::analyzeNew(ast::AstNode* node)
     Type* elementType = resolveType(node->typeSyntax());
     if (!validateObjectType(elementType, node->range(), false) || elementType->kind() == TypeKind::Array)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidAllocationType,
-            "new requires complete sized non-void non-array element type");
+        report(node->range(), diagnostics::DiagnosticId::InvalidAllocationType,
+               "new requires complete sized non-void non-array element type");
         return makeError(node);
     }
 
@@ -1340,18 +1241,14 @@ ExpressionInfo SemanticAnalyzer::analyzeNew(ast::AstNode* node)
         ExpressionInfo count = analyzeExpression(node->first());
         if (!isInteger(count.type))
         {
-            report(
-                node->first()->range(),
-                diagnostics::DiagnosticId::InvalidAllocationType,
-                "new[] count must have non-bool integer type");
+            report(node->first()->range(), diagnostics::DiagnosticId::InvalidAllocationType,
+                   "new[] count must have non-bool integer type");
             return makeError(node);
         }
         if (isNegativeConstant(count) && constantTrapSuppressionDepth_ == 0)
         {
-            report(
-                node->first()->range(),
-                diagnostics::DiagnosticId::ConstantEvaluationTrap,
-                "negative new[] count is a defined runtime trap and is rejected when constant");
+            report(node->first()->range(), diagnostics::DiagnosticId::ConstantEvaluationTrap,
+                   "negative new[] count is a defined runtime trap and is rejected when constant");
         }
         else if (count.isConstant)
         {
@@ -1360,10 +1257,8 @@ ExpressionInfo SemanticAnalyzer::analyzeNew(ast::AstNode* node)
             if (value.has_value() && *value != 0 && elementLayout.has_value() &&
                 !dataLayout_.layoutArray(*elementLayout, *value).has_value() && constantTrapSuppressionDepth_ == 0)
             {
-                report(
-                    node->first()->range(),
-                    diagnostics::DiagnosticId::ConstantEvaluationTrap,
-                    "constant new[] byte-size calculation overflows nuint");
+                report(node->first()->range(), diagnostics::DiagnosticId::ConstantEvaluationTrap,
+                       "constant new[] byte-size calculation overflows nuint");
             }
         }
     }
@@ -1376,10 +1271,8 @@ ExpressionInfo SemanticAnalyzer::analyzeDelete(ast::AstNode* node)
     ExpressionInfo operand = analyzeExpression(node->first());
     if (!isPointer(operand.type) && operand.type->kind() != TypeKind::NullLiteral)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidDeleteOperand,
-            "delete/delete[] operand must be pointer or null");
+        report(node->range(), diagnostics::DiagnosticId::InvalidDeleteOperand,
+               "delete/delete[] operand must be pointer or null");
         return makeError(node);
     }
     return record(node, makeRValue(types_.builtin(TypeKind::Void)));
@@ -1390,28 +1283,22 @@ ExpressionInfo SemanticAnalyzer::analyzeStackalloc(ast::AstNode* node)
     Type* elementType = resolveType(node->typeSyntax());
     if (!validateObjectType(elementType, node->range(), false) || elementType->kind() == TypeKind::Array)
     {
-        report(
-            node->range(),
-            diagnostics::DiagnosticId::InvalidStackalloc,
-            "stackalloc requires complete sized non-void non-array element type");
+        report(node->range(), diagnostics::DiagnosticId::InvalidStackalloc,
+               "stackalloc requires complete sized non-void non-array element type");
         return makeError(node);
     }
 
     ExpressionInfo count = analyzeExpression(node->first());
     if (!isInteger(count.type))
     {
-        report(
-            node->first()->range(),
-            diagnostics::DiagnosticId::InvalidStackalloc,
-            "stackalloc count must have non-bool integer type");
+        report(node->first()->range(), diagnostics::DiagnosticId::InvalidStackalloc,
+               "stackalloc count must have non-bool integer type");
         return makeError(node);
     }
     if (isNegativeConstant(count) && constantTrapSuppressionDepth_ == 0)
     {
-        report(
-            node->first()->range(),
-            diagnostics::DiagnosticId::ConstantEvaluationTrap,
-            "negative stackalloc count is a defined runtime trap and is rejected when constant");
+        report(node->first()->range(), diagnostics::DiagnosticId::ConstantEvaluationTrap,
+               "negative stackalloc count is a defined runtime trap and is rejected when constant");
     }
     else if (count.isConstant)
     {
@@ -1420,14 +1307,11 @@ ExpressionInfo SemanticAnalyzer::analyzeStackalloc(ast::AstNode* node)
         if (value.has_value() && *value != 0 && elementLayout.has_value() &&
             !dataLayout_.layoutArray(*elementLayout, *value).has_value() && constantTrapSuppressionDepth_ == 0)
         {
-            report(
-                node->first()->range(),
-                diagnostics::DiagnosticId::ConstantEvaluationTrap,
-                "constant stackalloc byte-size calculation overflows nuint");
+            report(node->first()->range(), diagnostics::DiagnosticId::ConstantEvaluationTrap,
+                   "constant stackalloc byte-size calculation overflows nuint");
         }
     }
     return record(node, makeRValue(types_.pointerTo(elementType)));
 }
 
-
-}
+} // namespace nativesharp::sema

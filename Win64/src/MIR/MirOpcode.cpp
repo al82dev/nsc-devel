@@ -6,7 +6,9 @@ std::string_view mirOpcodeName(MirOpcode opcode) noexcept
 {
     switch (opcode)
     {
-#define NS_MIR_OPCODE(name, text) case MirOpcode::name: return text
+#define NS_MIR_OPCODE(name, text)                                                                                      \
+    case MirOpcode::name:                                                                                              \
+        return text
         NS_MIR_OPCODE(Parameter, "param");
         NS_MIR_OPCODE(Undef, "undef");
         NS_MIR_OPCODE(Phi, "phi");
@@ -62,6 +64,6 @@ std::string_view mirOpcodeName(MirOpcode opcode) noexcept
 bool isMirTerminator(MirOpcode opcode) noexcept
 {
     return opcode == MirOpcode::Jump || opcode == MirOpcode::Branch || opcode == MirOpcode::Return ||
-        opcode == MirOpcode::Unreachable;
+           opcode == MirOpcode::Unreachable;
 }
-}
+} // namespace nativesharp::mir

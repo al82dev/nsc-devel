@@ -16,4 +16,4 @@ struct TraitOperatorWitness final
     std::size_t implementationMemberOrdinal = 0;
     std::string langItem;
 };
-}
+} // namespace nativesharp::frontend

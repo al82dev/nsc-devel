@@ -48,4 +48,4 @@ enum class MethodCleanupRegionKind
     ValueLocalDrop,
     ValueParameterDrop
 };
-}
+} // namespace nativesharp::frontend

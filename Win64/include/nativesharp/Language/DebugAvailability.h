@@ -2,5 +2,11 @@
 
 namespace nativesharp::language
 {
-enum class DebugAvailability { NotYetDeclared, Live, Ended, OptimizedOut };
-}
+enum class DebugAvailability
+{
+    NotYetDeclared,
+    Live,
+    Ended,
+    OptimizedOut
+};
+} // namespace nativesharp::language

@@ -24,10 +24,10 @@ basic::Sha256Digest cppHeaderIndexHashString(std::string_view text);
 
 // Computes the deterministic 64-hex-character cache key combining format version, nsc build hash,
 // Clang version, normalized cppSessionConfigurationIdentity(options), and normalized entry input.
-std::string computeCppHeaderCacheKey(const CppSessionOptions& options,
-                                     std::string_view nscBuildHash,
+std::string computeCppHeaderCacheKey(const CppSessionOptions& options, std::string_view nscBuildHash,
                                      std::string_view clangVersion);
 
-// Computes the 32-byte configHash stored inside the .nscppidx header (matches computeCppHeaderCacheKey's config portion).
+// Computes the 32-byte configHash stored inside the .nscppidx header (matches computeCppHeaderCacheKey's config
+// portion).
 basic::Sha256Digest computeCppHeaderConfigHash(const CppSessionOptions& options);
-}
+} // namespace nativesharp::interop

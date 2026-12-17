@@ -72,47 +72,11 @@ inline constexpr std::uint16_t kProjectOopMirSchemaMajor = 1;
 // 1.30 publishes verified must-tail call sites independently from optimization hints.
 inline constexpr std::uint16_t kProjectOopMirSchemaMinor = 30;
 
-
-
 const char* projectOopMirAbiPassingName(ProjectOopMirAbiPassing passing) noexcept;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 const char* projectOopMirCleanupKindName(ProjectOopMirCleanupKind kind) noexcept;
 
-
-
-
-
 const char* projectOopMirNonlocalExitKindName(ProjectOopMirNonlocalExitKind kind) noexcept;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 class ProjectOopMirModel final
 {
@@ -124,71 +88,47 @@ public:
     void setPanicHandler(std::string handler);
     std::string_view panicHandler() const noexcept;
     std::string_view panicHandlerMangledName() const noexcept;
-    bool build(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectVirtualDispatchModel& virtualDispatchModel,
-        const ProjectInterfaceModel& interfaceModel,
-        const ProjectDestructionModel& destructionModel,
-        const ProjectOopHirModel& hirModel,
-        const ProjectNamespaceFunctionModel& namespaceFunctionModel,
-        std::string& error,
-        std::size_t workerCount = 1);
-    bool build(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectVirtualDispatchModel& virtualDispatchModel,
-        const ProjectInterfaceModel& interfaceModel,
-        const ProjectDestructionModel& destructionModel,
-        const ProjectOopHirModel& hirModel,
-        const ProjectNamespaceFunctionModel& namespaceFunctionModel,
-        std::string& error,
-        std::size_t workerCount,
-        driver::CompilationWorkerPool* workerPool);
+    bool build(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+               const ProjectObjectLayoutModel& objectLayoutModel,
+               const ProjectVirtualDispatchModel& virtualDispatchModel, const ProjectInterfaceModel& interfaceModel,
+               const ProjectDestructionModel& destructionModel, const ProjectOopHirModel& hirModel,
+               const ProjectNamespaceFunctionModel& namespaceFunctionModel, std::string& error,
+               std::size_t workerCount = 1);
+    bool build(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+               const ProjectObjectLayoutModel& objectLayoutModel,
+               const ProjectVirtualDispatchModel& virtualDispatchModel, const ProjectInterfaceModel& interfaceModel,
+               const ProjectDestructionModel& destructionModel, const ProjectOopHirModel& hirModel,
+               const ProjectNamespaceFunctionModel& namespaceFunctionModel, std::string& error, std::size_t workerCount,
+               driver::CompilationWorkerPool* workerPool);
 
     std::span<const ProjectOopMirFunction> functions() const noexcept;
     std::span<const ProjectOopMirFieldInitializer> fieldInitializers() const noexcept;
     std::span<const ProjectOopMirStaticField> staticFields() const noexcept;
     std::span<const ProjectOopMirStructLayout> structLayouts() const noexcept;
     std::span<const ProjectOopMirClassLayout> classLayouts() const noexcept;
-    const ProjectOopMirStructLayout* structLayoutForType(
-        std::size_t typeOrdinal) const noexcept;
-    const ProjectOopMirStructLayout* structLayoutForTypeKey(
-        std::string_view typeKey) const noexcept;
-    const ProjectOopMirClassLayout* classLayoutForType(
-        std::size_t typeOrdinal) const noexcept;
-    const ProjectOopMirClassLayout* classLayoutForTypeKey(
-        std::string_view typeKey) const noexcept;
+    const ProjectOopMirStructLayout* structLayoutForType(std::size_t typeOrdinal) const noexcept;
+    const ProjectOopMirStructLayout* structLayoutForTypeKey(std::string_view typeKey) const noexcept;
+    const ProjectOopMirClassLayout* classLayoutForType(std::size_t typeOrdinal) const noexcept;
+    const ProjectOopMirClassLayout* classLayoutForTypeKey(std::string_view typeKey) const noexcept;
     std::span<const ProjectOopMirDispatchTable> dispatchTables() const noexcept;
     std::span<const ProjectOopMirGenericSpecialization> genericSpecializations() const noexcept;
     std::span<const ProjectOopMirInterfaceBinding> interfaceBindings() const noexcept;
     const ProjectOopMirDispatchTable* dispatchTableForType(std::size_t typeOrdinal) const noexcept;
-    const ProjectOopMirInterfaceBinding* interfaceBindingForTypes(
-        std::size_t implementingTypeOrdinal,
-        std::size_t interfaceTypeOrdinal) const noexcept;
-    bool interfaceSlotForMember(
-        std::size_t interfaceMemberOrdinal,
-        std::uint64_t& stableInterfaceTypeId,
-        std::size_t& slot) const noexcept;
+    const ProjectOopMirInterfaceBinding* interfaceBindingForTypes(std::size_t implementingTypeOrdinal,
+                                                                  std::size_t interfaceTypeOrdinal) const noexcept;
+    bool interfaceSlotForMember(std::size_t interfaceMemberOrdinal, std::uint64_t& stableInterfaceTypeId,
+                                std::size_t& slot) const noexcept;
     const ProjectOopMirFunction* functionForMember(std::size_t memberOrdinal) const noexcept;
-    const ProjectOopMirFunction* functionForNamespaceFunction(
-        std::size_t functionOrdinal) const noexcept;
-    const ProjectOopMirFunction* functionForMangledName(
-        std::string_view mangledName) const noexcept;
-    const ProjectOopMirFunction* functionForLambda(
-        std::size_t lambdaOrdinal) const noexcept;
-    const std::tuple<std::size_t, std::uint64_t, std::string>* asyncFrameLocal(
-        const ProjectOopMirFunction& function,
-        std::size_t localOrdinal) const noexcept;
-    const std::tuple<std::size_t, std::uint64_t, std::string>* asyncFrameParameter(
-        const ProjectOopMirFunction& function,
-        std::size_t parameterOrdinal,
-        std::string_view typeKey) const noexcept;
-    const ProjectOopMirFunction* executableEntryPoint(
-        const ProjectNamespaceFunctionModel& namespaceFunctionModel,
-        bool& ambiguous) const noexcept;
+    const ProjectOopMirFunction* functionForNamespaceFunction(std::size_t functionOrdinal) const noexcept;
+    const ProjectOopMirFunction* functionForMangledName(std::string_view mangledName) const noexcept;
+    const ProjectOopMirFunction* functionForLambda(std::size_t lambdaOrdinal) const noexcept;
+    const std::tuple<std::size_t, std::uint64_t, std::string>* asyncFrameLocal(const ProjectOopMirFunction& function,
+                                                                               std::size_t localOrdinal) const noexcept;
+    const std::tuple<std::size_t, std::uint64_t, std::string>*
+    asyncFrameParameter(const ProjectOopMirFunction& function, std::size_t parameterOrdinal,
+                        std::string_view typeKey) const noexcept;
+    const ProjectOopMirFunction* executableEntryPoint(const ProjectNamespaceFunctionModel& namespaceFunctionModel,
+                                                      bool& ambiguous) const noexcept;
     bool isBuilt() const noexcept;
     // NSC305-C04. Sets the MIR cache root (empty = disabled).
     void setMirCacheRoot(std::filesystem::path root);
@@ -205,263 +145,149 @@ private:
     class MirNodeMachine;
     class MirVerifier;
 
-    bool importLayouts(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectOopHirModel& hirModel,
-        std::string& error);
-    void importNamedStructLayouts(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectObjectLayoutModel& objectLayoutModel);
-    static void collectTupleTypeKey(
-        std::string_view key,
-        std::vector<std::string>& tupleKeys);
-    static void collectTupleNodeKeys(
-        const ProjectOopHirNode* root,
-        std::vector<std::string>& tupleKeys);
-    bool appendTupleLayout(
-        const std::string& key,
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        std::string& error);
-    bool importTupleLayouts(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectOopHirModel& hirModel,
-        std::string& error);
+    bool importLayouts(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                       const ProjectObjectLayoutModel& objectLayoutModel, const ProjectOopHirModel& hirModel,
+                       std::string& error);
+    void importNamedStructLayouts(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                                  const ProjectObjectLayoutModel& objectLayoutModel);
+    static void collectTupleTypeKey(std::string_view key, std::vector<std::string>& tupleKeys);
+    static void collectTupleNodeKeys(const ProjectOopHirNode* root, std::vector<std::string>& tupleKeys);
+    bool appendTupleLayout(const std::string& key, const ProjectNameLookup& nameLookup,
+                           const ProjectMemberModel& memberModel, const ProjectObjectLayoutModel& objectLayoutModel,
+                           std::string& error);
+    bool importTupleLayouts(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                            const ProjectObjectLayoutModel& objectLayoutModel, const ProjectOopHirModel& hirModel,
+                            std::string& error);
     void importClassLayouts(const ProjectObjectLayoutModel& objectLayoutModel);
     static std::uint64_t alignLayoutOffset(std::uint64_t value, std::uint64_t alignment);
-    bool appendFutureLayout(
-        const std::string& key,
-        const ProjectNameLookup& nameLookup,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        std::string& error);
-    bool importFutureLayouts(
-        const ProjectNameLookup& nameLookup,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectOopHirModel& hirModel,
-        std::string& error);
-    bool appendIteratorLayout(
-        const std::string& key,
-        const ProjectNameLookup& nameLookup,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        std::string& error);
-    bool importIteratorLayouts(
-        const ProjectNameLookup& nameLookup,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectOopHirModel& hirModel,
-        std::string& error);
-    bool initializeBuild(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectVirtualDispatchModel& virtualDispatchModel,
-        const ProjectInterfaceModel& interfaceModel,
-        const ProjectDestructionModel& destructionModel,
-        const ProjectOopHirModel& hirModel,
-        std::string& error);
-    bool appendDispatchSlots(
-        const ClassVirtualTable& sourceTable,
-        const ProjectOopHirModel& hirModel,
-        ProjectOopMirDispatchTable& table,
-        std::string& error);
-    bool appendDispatchDestructors(
-        const ProjectMemberModel& memberModel,
-        const ProjectDestructionModel& destructionModel,
-        const ProjectOopHirModel& hirModel,
-        ProjectOopMirDispatchTable& table,
-        std::string& error);
-    bool appendDispatchInterfaces(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectInterfaceModel& interfaceModel,
-        const ProjectOopHirModel& hirModel,
-        std::string_view suffix,
-        ProjectOopMirDispatchTable& table,
-        std::string& error);
-    bool appendDispatchTable(
-        const ClassVirtualTable& sourceTable,
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectInterfaceModel& interfaceModel,
-        const ProjectDestructionModel& destructionModel,
-        const ProjectOopHirModel& hirModel,
-        std::string& error);
-    bool buildDispatchTables(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectVirtualDispatchModel& virtualDispatchModel,
-        const ProjectInterfaceModel& interfaceModel,
-        const ProjectDestructionModel& destructionModel,
-        const ProjectOopHirModel& hirModel,
-        std::string& error);
-    bool appendOwnedFieldDestructionSteps(
-        ProjectOopMirDispatchTable& table,
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectDestructionModel& destructionModel,
-        const ProjectOopHirModel& hirModel,
-        const std::unordered_set<std::string>& destroyableClassTypeKeys,
-        std::string& error);
-    bool appendValueFieldDropStep(
-        ProjectOopMirDispatchTable& table,
-        const ProjectMemberModel& memberModel,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ClassMemberSymbol& member,
-        std::size_t memberOrdinal,
-        std::string& error);
-    bool buildOwnedFieldDestructionPlans(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectDestructionModel& destructionModel,
-        const ProjectOopHirModel& hirModel,
-        std::string& error);
+    bool appendFutureLayout(const std::string& key, const ProjectNameLookup& nameLookup,
+                            const ProjectObjectLayoutModel& objectLayoutModel, std::string& error);
+    bool importFutureLayouts(const ProjectNameLookup& nameLookup, const ProjectObjectLayoutModel& objectLayoutModel,
+                             const ProjectOopHirModel& hirModel, std::string& error);
+    bool appendIteratorLayout(const std::string& key, const ProjectNameLookup& nameLookup,
+                              const ProjectObjectLayoutModel& objectLayoutModel, std::string& error);
+    bool importIteratorLayouts(const ProjectNameLookup& nameLookup, const ProjectObjectLayoutModel& objectLayoutModel,
+                               const ProjectOopHirModel& hirModel, std::string& error);
+    bool initializeBuild(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                         const ProjectObjectLayoutModel& objectLayoutModel,
+                         const ProjectVirtualDispatchModel& virtualDispatchModel,
+                         const ProjectInterfaceModel& interfaceModel, const ProjectDestructionModel& destructionModel,
+                         const ProjectOopHirModel& hirModel, std::string& error);
+    bool appendDispatchSlots(const ClassVirtualTable& sourceTable, const ProjectOopHirModel& hirModel,
+                             ProjectOopMirDispatchTable& table, std::string& error);
+    bool appendDispatchDestructors(const ProjectMemberModel& memberModel,
+                                   const ProjectDestructionModel& destructionModel, const ProjectOopHirModel& hirModel,
+                                   ProjectOopMirDispatchTable& table, std::string& error);
+    bool appendDispatchInterfaces(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                                  const ProjectInterfaceModel& interfaceModel, const ProjectOopHirModel& hirModel,
+                                  std::string_view suffix, ProjectOopMirDispatchTable& table, std::string& error);
+    bool appendDispatchTable(const ClassVirtualTable& sourceTable, const ProjectNameLookup& nameLookup,
+                             const ProjectMemberModel& memberModel, const ProjectInterfaceModel& interfaceModel,
+                             const ProjectDestructionModel& destructionModel, const ProjectOopHirModel& hirModel,
+                             std::string& error);
+    bool buildDispatchTables(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                             const ProjectVirtualDispatchModel& virtualDispatchModel,
+                             const ProjectInterfaceModel& interfaceModel,
+                             const ProjectDestructionModel& destructionModel, const ProjectOopHirModel& hirModel,
+                             std::string& error);
+    bool appendOwnedFieldDestructionSteps(ProjectOopMirDispatchTable& table, const ProjectNameLookup& nameLookup,
+                                          const ProjectMemberModel& memberModel,
+                                          const ProjectObjectLayoutModel& objectLayoutModel,
+                                          const ProjectDestructionModel& destructionModel,
+                                          const ProjectOopHirModel& hirModel,
+                                          const std::unordered_set<std::string>& destroyableClassTypeKeys,
+                                          std::string& error);
+    bool appendValueFieldDropStep(ProjectOopMirDispatchTable& table, const ProjectMemberModel& memberModel,
+                                  const ProjectObjectLayoutModel& objectLayoutModel, const ClassMemberSymbol& member,
+                                  std::size_t memberOrdinal, std::string& error);
+    bool buildOwnedFieldDestructionPlans(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                                         const ProjectObjectLayoutModel& objectLayoutModel,
+                                         const ProjectDestructionModel& destructionModel,
+                                         const ProjectOopHirModel& hirModel, std::string& error);
     bool lowerFieldInitializers(const ProjectOopHirModel& hirModel, std::string& error);
-    bool appendStaticField(
-        std::size_t memberOrdinal,
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectOopHirModel& hirModel,
-        std::string& error);
-    bool materializeStaticFieldConstant(
-        std::size_t memberOrdinal,
-        const ClassMemberSymbol& field,
-        const ProjectOopHirModel& hirModel,
-        ProjectOopMirStaticField& staticField,
-        std::string& error);
-    bool buildStaticFields(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectOopHirModel& hirModel,
-        std::string& error);
-    void buildNamespaceStateFields(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectNamespaceFunctionModel& namespaceFunctionModel);
-    static void collectFutureLayoutKeys(
-        const ProjectOopHirNode* root,
-        std::vector<std::string>& futureKeys);
-    static void collectIteratorLayoutKeys(
-        const ProjectOopHirNode* root,
-        std::vector<std::string>& iteratorKeys);
-    bool lowerFunctions(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectVirtualDispatchModel& virtualDispatchModel,
-        const ProjectInterfaceModel& interfaceModel,
-        const ProjectDestructionModel& destructionModel,
-        const ProjectOopHirModel& hirModel,
-        std::string& error,
-        std::size_t workerCount);
-    bool lowerFunctions(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectVirtualDispatchModel& virtualDispatchModel,
-        const ProjectInterfaceModel& interfaceModel,
-        const ProjectDestructionModel& destructionModel,
-        const ProjectOopHirModel& hirModel,
-        std::string& error,
-        std::size_t workerCount,
-        driver::CompilationWorkerPool* workerPool);
+    bool appendStaticField(std::size_t memberOrdinal, const ProjectNameLookup& nameLookup,
+                           const ProjectMemberModel& memberModel, const ProjectOopHirModel& hirModel,
+                           std::string& error);
+    bool materializeStaticFieldConstant(std::size_t memberOrdinal, const ClassMemberSymbol& field,
+                                        const ProjectOopHirModel& hirModel, ProjectOopMirStaticField& staticField,
+                                        std::string& error);
+    bool buildStaticFields(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                           const ProjectOopHirModel& hirModel, std::string& error);
+    void buildNamespaceStateFields(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                                   const ProjectNamespaceFunctionModel& namespaceFunctionModel);
+    static void collectFutureLayoutKeys(const ProjectOopHirNode* root, std::vector<std::string>& futureKeys);
+    static void collectIteratorLayoutKeys(const ProjectOopHirNode* root, std::vector<std::string>& iteratorKeys);
+    bool lowerFunctions(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                        const ProjectObjectLayoutModel& objectLayoutModel,
+                        const ProjectVirtualDispatchModel& virtualDispatchModel,
+                        const ProjectInterfaceModel& interfaceModel, const ProjectDestructionModel& destructionModel,
+                        const ProjectOopHirModel& hirModel, std::string& error, std::size_t workerCount);
+    bool lowerFunctions(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                        const ProjectObjectLayoutModel& objectLayoutModel,
+                        const ProjectVirtualDispatchModel& virtualDispatchModel,
+                        const ProjectInterfaceModel& interfaceModel, const ProjectDestructionModel& destructionModel,
+                        const ProjectOopHirModel& hirModel, std::string& error, std::size_t workerCount,
+                        driver::CompilationWorkerPool* workerPool);
     void calculateMirCacheKeys(const ProjectOopHirModel& hirModel);
     void lookupMirCachePayloads();
-    void installRestoredMirFunctions(
-        std::vector<std::optional<ProjectOopMirFunction>>& loweredFunctions);
-    ProjectOopMirFunction lowerOneFunction(
-        const ProjectOopHirFunction& source,
-        const ProjectNameLookup& nameLookup,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        std::span<const ProjectOopMirStructLayout> functionLayouts,
-        language::PanicProfile panicProfile,
-        std::string& error);
-    static bool collectCleanupContract(
-        ProjectOopMirFunction& function,
-        const ProjectOopMirNode* root,
-        language::PanicProfile panicProfile,
-        std::string& error);
-    static bool validateCleanupReferences(
-        const ProjectOopMirFunction& function,
-        const ProjectOopMirNode* root,
-        std::string& error);
-    static void sumAwaitedFrameSize(
-        const ProjectOopMirNode* root,
-        std::span<const ProjectOopMirStructLayout> layouts,
-        std::uint64_t& frameSize);
-    static void collectPollLiveness(
-        const ProjectOopMirNode* root,
-        std::uint64_t& order,
-        std::unordered_map<std::size_t, std::uint64_t>& localDefinition,
-        std::unordered_map<std::size_t, std::uint64_t>& localLastUse,
-        std::unordered_map<std::size_t, std::uint64_t>& parameterLastUse,
-        std::vector<std::uint64_t>& suspendOrders);
-    static void collectMoveNextLiveness(
-        const ProjectOopMirNode* root,
-        std::uint64_t& order,
-        std::unordered_map<std::size_t, std::uint64_t>& localDefinition,
-        std::unordered_map<std::size_t, std::uint64_t>& localLastUse,
-        std::unordered_map<std::size_t, std::uint64_t>& parameterLastUse,
-        std::vector<std::uint64_t>& yieldOrders);
-    static void collectBorrowSources(
-        const ProjectOopMirNode* root,
-        std::unordered_map<std::size_t, std::size_t>& borrowSource,
-        std::unordered_set<std::size_t>& borrowNonLocalSource);
-    static void collectLivePollLocals(
-        const ProjectOopMirNode* root,
-        const std::unordered_map<std::size_t, std::uint64_t>& localDefinition,
-        const std::unordered_map<std::size_t, std::uint64_t>& localLastUse,
-        std::span<const std::uint64_t> suspendOrders,
-        std::unordered_set<std::size_t>& liveSet);
-    static void appendPollFrameLocals(
-        const ProjectOopMirNode* root,
-        const std::unordered_set<std::size_t>& liveSet,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectNameLookup& nameLookup,
-        ProjectOopMirFunction& function,
-        std::uint64_t& frameSize);
-    static void appendMoveNextFrameLocals(
-        const ProjectOopMirNode* root,
-        const std::unordered_map<std::size_t, std::uint64_t>& localDefinition,
-        const std::unordered_map<std::size_t, std::uint64_t>& localLastUse,
-        std::span<const std::uint64_t> yieldOrders,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectNameLookup& nameLookup,
-        ProjectOopMirFunction& function,
-        std::uint64_t& frameSize);
+    void installRestoredMirFunctions(std::vector<std::optional<ProjectOopMirFunction>>& loweredFunctions);
+    ProjectOopMirFunction lowerOneFunction(const ProjectOopHirFunction& source, const ProjectNameLookup& nameLookup,
+                                           const ProjectObjectLayoutModel& objectLayoutModel,
+                                           std::span<const ProjectOopMirStructLayout> functionLayouts,
+                                           language::PanicProfile panicProfile, std::string& error);
+    static bool collectCleanupContract(ProjectOopMirFunction& function, const ProjectOopMirNode* root,
+                                       language::PanicProfile panicProfile, std::string& error);
+    static bool validateCleanupReferences(const ProjectOopMirFunction& function, const ProjectOopMirNode* root,
+                                          std::string& error);
+    static void sumAwaitedFrameSize(const ProjectOopMirNode* root, std::span<const ProjectOopMirStructLayout> layouts,
+                                    std::uint64_t& frameSize);
+    static void collectPollLiveness(const ProjectOopMirNode* root, std::uint64_t& order,
+                                    std::unordered_map<std::size_t, std::uint64_t>& localDefinition,
+                                    std::unordered_map<std::size_t, std::uint64_t>& localLastUse,
+                                    std::unordered_map<std::size_t, std::uint64_t>& parameterLastUse,
+                                    std::vector<std::uint64_t>& suspendOrders);
+    static void collectMoveNextLiveness(const ProjectOopMirNode* root, std::uint64_t& order,
+                                        std::unordered_map<std::size_t, std::uint64_t>& localDefinition,
+                                        std::unordered_map<std::size_t, std::uint64_t>& localLastUse,
+                                        std::unordered_map<std::size_t, std::uint64_t>& parameterLastUse,
+                                        std::vector<std::uint64_t>& yieldOrders);
+    static void collectBorrowSources(const ProjectOopMirNode* root,
+                                     std::unordered_map<std::size_t, std::size_t>& borrowSource,
+                                     std::unordered_set<std::size_t>& borrowNonLocalSource);
+    static void collectLivePollLocals(const ProjectOopMirNode* root,
+                                      const std::unordered_map<std::size_t, std::uint64_t>& localDefinition,
+                                      const std::unordered_map<std::size_t, std::uint64_t>& localLastUse,
+                                      std::span<const std::uint64_t> suspendOrders,
+                                      std::unordered_set<std::size_t>& liveSet);
+    static void appendPollFrameLocals(const ProjectOopMirNode* root, const std::unordered_set<std::size_t>& liveSet,
+                                      const ProjectObjectLayoutModel& objectLayoutModel,
+                                      const ProjectNameLookup& nameLookup, ProjectOopMirFunction& function,
+                                      std::uint64_t& frameSize);
+    static void appendMoveNextFrameLocals(const ProjectOopMirNode* root,
+                                          const std::unordered_map<std::size_t, std::uint64_t>& localDefinition,
+                                          const std::unordered_map<std::size_t, std::uint64_t>& localLastUse,
+                                          std::span<const std::uint64_t> yieldOrders,
+                                          const ProjectObjectLayoutModel& objectLayoutModel,
+                                          const ProjectNameLookup& nameLookup, ProjectOopMirFunction& function,
+                                          std::uint64_t& frameSize);
     static std::string serializeMirNodeTreeForTesting(const ProjectOopMirNode* root);
-    static bool restoreMirNodeTreeForTesting(
-        std::string_view bytes,
-        std::unique_ptr<ProjectOopMirNode>& root);
-    void configureFunctionLowerer(
-        ProjectOopMirModel& lowerer,
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectObjectLayoutModel& objectLayoutModel,
-        const ProjectVirtualDispatchModel& virtualDispatchModel,
-        const ProjectInterfaceModel& interfaceModel,
-        const ProjectDestructionModel& destructionModel,
-        const ProjectOopHirModel& hirModel) const;
+    static bool restoreMirNodeTreeForTesting(std::string_view bytes, std::unique_ptr<ProjectOopMirNode>& root);
+    void configureFunctionLowerer(ProjectOopMirModel& lowerer, const ProjectNameLookup& nameLookup,
+                                  const ProjectMemberModel& memberModel,
+                                  const ProjectObjectLayoutModel& objectLayoutModel,
+                                  const ProjectVirtualDispatchModel& virtualDispatchModel,
+                                  const ProjectInterfaceModel& interfaceModel,
+                                  const ProjectDestructionModel& destructionModel,
+                                  const ProjectOopHirModel& hirModel) const;
 
     // C2.1 "fixed arrays": size/alignment of one array element, for both the managed
     // (length-prefixed, heap) and the raw (inline storage / raw pointer) element paths -- one
     // answer, so a GEP stride can never disagree with the layout a field was given.
-    std::optional<std::pair<std::uint64_t, std::uint64_t>> elementLayout(
-        std::string_view typeKey) const;
+    std::optional<std::pair<std::uint64_t, std::uint64_t>> elementLayout(std::string_view typeKey) const;
 
-    std::unique_ptr<ProjectOopMirNode> lowerNode(
-        const ProjectOopHirNode* node,
-        std::string& error);
-    std::unique_ptr<ProjectOopMirNode> lowerNode(
-        const ProjectOopHirNode* node,
-        std::string& error,
-        std::span<const ProjectOopMirStructLayout> structLayouts);
+    std::unique_ptr<ProjectOopMirNode> lowerNode(const ProjectOopHirNode* node, std::string& error);
+    std::unique_ptr<ProjectOopMirNode> lowerNode(const ProjectOopHirNode* node, std::string& error,
+                                                 std::span<const ProjectOopMirStructLayout> structLayouts);
     const ObjectFieldLayout* fieldLayout(std::size_t memberOrdinal) const noexcept;
     const ObjectAllocationPlan* allocationPlan(std::size_t constructionOrdinal) const noexcept;
 
@@ -487,10 +313,8 @@ private:
     std::vector<ProjectOopMirGenericSpecialization> genericSpecializations_;
     std::vector<ProjectOopMirInterfaceBinding> interfaceBindings_;
     bool interfaceIndexesBuilt_ = false;
-    std::vector<std::unordered_map<std::size_t, std::size_t>>
-        interfaceBindingIndexByImplementingType_;
-    std::unordered_map<std::size_t, std::pair<std::uint64_t, std::size_t>>
-        interfaceSlotIndexByMember_;
+    std::vector<std::unordered_map<std::size_t, std::size_t>> interfaceBindingIndexByImplementingType_;
+    std::unordered_map<std::size_t, std::pair<std::uint64_t, std::size_t>> interfaceSlotIndexByMember_;
     bool built_ = false;
     language::PanicProfile panicProfile_ = language::PanicProfile::Abort;
     std::string panicHandler_;
@@ -502,4 +326,4 @@ private:
 };
 
 const char* projectOopMirNodeKindName(ProjectOopMirNodeKind kind) noexcept;
-}
+} // namespace nativesharp::frontend

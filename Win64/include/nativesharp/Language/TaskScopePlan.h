@@ -16,4 +16,4 @@ struct TaskScopePlan final
     bool noHeap = false;
     bool fixesThreadPool = false;
 };
-}
+} // namespace nativesharp::language

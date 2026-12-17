@@ -33,12 +33,8 @@ bool needsUnicodeDllLoader(const std::filesystem::path& dllPath);
 ///     la exportacion con LoadLibraryExW y GetProcAddress, la guarda en la ranura y salta a ella. Una DLL
 ///     ausente lanza STATUS_DLL_NOT_FOUND y una exportacion ausente STATUS_ENTRYPOINT_NOT_FOUND, como el
 ///     cargador. `directory` guarda el objeto temporal.
-bool writeUnicodeDllLoaderLibrary(
-    const LldLinker& linker,
-    const llvm_backend::LlvmTargetMachine& targetMachine,
-    const std::filesystem::path& directory,
-    const std::filesystem::path& dllPath,
-    std::span<const std::string> exportSymbols,
-    const std::filesystem::path& importLibraryPath,
-    std::string& error);
-}
+bool writeUnicodeDllLoaderLibrary(const LldLinker& linker, const llvm_backend::LlvmTargetMachine& targetMachine,
+                                  const std::filesystem::path& directory, const std::filesystem::path& dllPath,
+                                  std::span<const std::string> exportSymbols,
+                                  const std::filesystem::path& importLibraryPath, std::string& error);
+} // namespace nativesharp::linker

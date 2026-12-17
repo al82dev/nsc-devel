@@ -7,4 +7,4 @@ enum class ProjectMethodBodyModel::UsingStage
     Start,
     AfterBody
 };
-}
+} // namespace nativesharp::frontend

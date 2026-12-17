@@ -10,4 +10,4 @@ struct PlannedLibrary final
     std::string canonicalDll;
     std::vector<std::string> symbols;
 };
-}
+} // namespace nativesharp::linker

@@ -8,26 +8,25 @@ namespace nativesharp::driver
 {
 namespace
 {
-constexpr const char* kContract =
-    "NSFINALBASELINE 1\n"
-    "release=1.0.0\n"
-    "build=clean-release\n"
-    "staging=verified-A:/native-sharp-baseline\n"
-    "install=promotion-target-C:/native-sharp\n"
-        "linker.001=NSLink\n"
-    "optimization.001=O0\n"
-    "optimization.002=O2\n"
-    "ctest=all-no-skips\n"
-    "fixtures=all\n"
-    "bug_triage=all\n"
-    "gate0=landed\n"
-    "source_digest=S0-equals-S1\n"
-    "compiler_hash=build-equals-install-and-stable\n"
-    "nslink_hash=stable\n"
-    "interactive_debug=disabled\n"
-    "message_boxes=forbidden\n"
-    "failure_count=0\n"
-    "promotion_requires=passed-report\n";
+constexpr const char* kContract = "NSFINALBASELINE 1\n"
+                                  "release=1.0.0\n"
+                                  "build=clean-release\n"
+                                  "staging=verified-A:/native-sharp-baseline\n"
+                                  "install=promotion-target-C:/native-sharp\n"
+                                  "linker.001=NSLink\n"
+                                  "optimization.001=O0\n"
+                                  "optimization.002=O2\n"
+                                  "ctest=all-no-skips\n"
+                                  "fixtures=all\n"
+                                  "bug_triage=all\n"
+                                  "gate0=landed\n"
+                                  "source_digest=S0-equals-S1\n"
+                                  "compiler_hash=build-equals-install-and-stable\n"
+                                  "nslink_hash=stable\n"
+                                  "interactive_debug=disabled\n"
+                                  "message_boxes=forbidden\n"
+                                  "failure_count=0\n"
+                                  "promotion_requires=passed-report\n";
 }
 
 std::string currentFinalBaselineContract()

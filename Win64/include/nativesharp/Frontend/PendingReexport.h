@@ -14,4 +14,4 @@ struct PendingReexport final
     std::string targetName;
     SourceRange range;
 };
-}
+} // namespace nativesharp::frontend

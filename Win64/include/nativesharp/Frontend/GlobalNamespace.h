@@ -22,4 +22,4 @@ public:
 private:
     NamespaceSymbol root_;
 };
-}
+} // namespace nativesharp::frontend

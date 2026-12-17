@@ -28,4 +28,4 @@ private:
     std::string_view lexeme_;
     TokenValue value_;
 };
-}
+} // namespace nativesharp::lexer

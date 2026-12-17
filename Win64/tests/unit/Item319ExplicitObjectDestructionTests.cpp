@@ -21,8 +21,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output,
-                                std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -35,14 +34,13 @@ nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std
 
 void writeProject(const std::filesystem::path& root, std::string_view source)
 {
-    writeFile(root / "Destroy.nsproj",
-              "<Project><PropertyGroup><Name>DestroyItem319</Name></PropertyGroup>"
-              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(root / "Destroy.nsproj", "<Project><PropertyGroup><Name>DestroyItem319</Name></PropertyGroup>"
+                                       "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", source);
 }
 
-void expectReject(nativesharp::tests::TestContext& tests, const std::filesystem::path& root,
-                  std::string_view name, std::string_view source, std::string_view diagnostic)
+void expectReject(nativesharp::tests::TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                  std::string_view source, std::string_view diagnostic)
 {
     const auto caseRoot = root / std::string(name);
     writeProject(caseRoot, source);
@@ -63,8 +61,7 @@ int main()
     using nativesharp::tests::TestContext;
 
     TestContext tests;
-    const auto root =
-        std::filesystem::path(NSC_BINARY_DIR) / "item319_explicit_object_destruction_tests";
+    const auto root = std::filesystem::path(NSC_BINARY_DIR) / "item319_explicit_object_destruction_tests";
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
     std::filesystem::create_directories(root, ignored);
@@ -145,8 +142,7 @@ public class Program
                      "MIR dispatch tables expose a separate object-only entry");
     }
 
-    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", project,
-                                                           "-O0"};
+    const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", project, "-O0"};
     output.clear();
     error.clear();
     const bool llvm = runDriver(llvmArguments, output, error) == ExitCode::Success;
@@ -163,8 +159,8 @@ public class Program
     }
 
     const std::string executable = (validRoot / "Destroy.exe").string();
-    const std::array<std::string_view, 5> executableArguments = {"-O0", "--emit-project-oop-exe",
-                                                                 project, "-o", executable};
+    const std::array<std::string_view, 5> executableArguments = {"-O0", "--emit-project-oop-exe", project, "-o",
+                                                                 executable};
     output.clear();
     error.clear();
     const bool emitted = runDriver(executableArguments, output, error) == ExitCode::Success;
@@ -172,9 +168,8 @@ public class Program
     if (emitted)
     {
         const std::string command = "\"" + executable + "\"";
-        tests.expect(std::system(command.c_str()) == 0,
-                     "dynamic derived/base destruction runs twice while caller "
-                     "storage remains reusable");
+        tests.expect(std::system(command.c_str()) == 0, "dynamic derived/base destruction runs twice while caller "
+                                                        "storage remains reusable");
     }
 
     expectReject(tests, root, "primitive", R"NS(

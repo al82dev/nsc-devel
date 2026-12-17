@@ -23,4 +23,4 @@ struct CachePruneIndexSnapshot final
     // Live entries, one per (kind, key), with their latest publication.
     std::vector<CachePruneIndexRecord> records;
 };
-}
+} // namespace nativesharp::llvm_backend

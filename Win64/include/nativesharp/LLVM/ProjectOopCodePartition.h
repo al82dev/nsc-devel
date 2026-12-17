@@ -15,27 +15,21 @@ namespace nativesharp::frontend
 {
 class ProjectNameLookup;
 class ProjectOopMirModel;
-}
+} // namespace nativesharp::frontend
 
 namespace nativesharp::llvm_backend
 {
 class ProjectOopCodePartition final
 {
 public:
-    bool build(
-        const frontend::ProjectOopMirModel& mirModel,
-        std::size_t requestedUnitCount,
-        std::string& error,
-        ProjectOopCodePartitionPolicy policy = ProjectOopCodePartitionPolicy::Balanced,
-        std::string_view cachedPlan = {},
-        std::span<const std::uint8_t> reachableDefinitions = {},
-        const frontend::ProjectNameLookup* nameLookup = nullptr);
+    bool build(const frontend::ProjectOopMirModel& mirModel, std::size_t requestedUnitCount, std::string& error,
+               ProjectOopCodePartitionPolicy policy = ProjectOopCodePartitionPolicy::Balanced,
+               std::string_view cachedPlan = {}, std::span<const std::uint8_t> reachableDefinitions = {},
+               const frontend::ProjectNameLookup* nameLookup = nullptr);
 
     // NSC305-L05. The key excludes bodies so a body-only edit can restore the same balanced plan.
-    static std::string persistentPlanKey(
-        const frontend::ProjectOopMirModel& mirModel,
-        std::size_t requestedUnitCount,
-        std::span<const std::uint8_t> reachableDefinitions = {});
+    static std::string persistentPlanKey(const frontend::ProjectOopMirModel& mirModel, std::size_t requestedUnitCount,
+                                         std::span<const std::uint8_t> reachableDefinitions = {});
 
     std::span<const ProjectOopCodeUnit> units() const noexcept;
     std::optional<std::size_t> unitForFunction(std::size_t functionOrdinal) const noexcept;
@@ -56,4 +50,4 @@ private:
     bool hasUntransportableRequiredInlining_ = false;
     bool built_ = false;
 };
-}
+} // namespace nativesharp::llvm_backend

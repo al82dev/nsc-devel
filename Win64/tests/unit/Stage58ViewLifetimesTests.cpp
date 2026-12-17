@@ -50,62 +50,47 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup>"
-            "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
 bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view text)
 {
-    return std::ranges::any_of(
-        compilation.diagnostics().diagnostics(),
-        [text](const auto& diagnostic)
-        {
-            return diagnostic.message().find(text) != std::string::npos;
-        });
+    return std::ranges::any_of(compilation.diagnostics().diagnostics(),
+                               [text](const auto& diagnostic)
+                               {
+                                   return diagnostic.message().find(text) != std::string::npos;
+                               });
 }
 
-void expectInvalid(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view caseName,
-    std::string_view source,
-    std::string_view diagnostic)
+void expectInvalid(TestContext& tests, const std::filesystem::path& root, std::string_view caseName,
+                   std::string_view source, std::string_view diagnostic)
 {
     const std::filesystem::path directory = root / std::string(caseName);
     writeProject(directory, caseName, source);
 
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / (std::string(caseName) + ".nsproj"), error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / (std::string(caseName) + ".nsproj"), error);
     tests.expect(!ok, std::string(caseName) + " is rejected by the SHR-013 view lifetime rules");
-    tests.expect(
-        hasDiagnosticText(compilation, diagnostic),
-        std::string(caseName) + " reports the expected SHR-013 diagnostic");
+    tests.expect(hasDiagnosticText(compilation, diagnostic),
+                 std::string(caseName) + " reports the expected SHR-013 diagnostic");
 }
 
-void expectValid(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view caseName,
-    std::string_view source)
+void expectValid(TestContext& tests, const std::filesystem::path& root, std::string_view caseName,
+                 std::string_view source)
 {
     const std::filesystem::path directory = root / std::string(caseName);
     writeProject(directory, caseName, source);
 
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / (std::string(caseName) + ".nsproj"), error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / (std::string(caseName) + ".nsproj"), error);
     tests.expect(ok, std::string(caseName) + " is accepted (" + error + ")");
 }
 
@@ -149,7 +134,8 @@ class Case
 {
     public static Slice Leak(Descriptor descriptor) { return descriptor.View(); }
 }
-)NS", "borrows from local 'descriptor' and cannot be returned");
+)NS",
+                  "borrows from local 'descriptor' and cannot be returned");
 
     // Un arreglo local: la memoria muere al volver, el struct sobrevive, el puntero queda
     // colgando. Nada en el tipo de retorno lo delataria.
@@ -162,7 +148,8 @@ class Case
         return new Slice(&numbers[0], 4);
     }
 }
-)NS", "borrows from local 'numbers' and cannot be returned");
+)NS",
+                  "borrows from local 'numbers' and cannot be returned");
 
     // Con un local intermedio de tipo vista. El enraizamiento se graba al declararla, porque para
     // cuando alguien la devuelve la expresion que la creo ya no esta a la vista.
@@ -176,7 +163,8 @@ class Case
         return view;
     }
 }
-)NS", "borrows from local 'numbers' and cannot be returned");
+)NS",
+                  "borrows from local 'numbers' and cannot be returned");
 
     // Memoria de pila: el mismo defecto con una reserva que no se libera explicitamente, que es
     // lo que lo hace mas facil de pasar por alto.
@@ -189,7 +177,8 @@ class Case
         return new Slice(buffer, 4);
     }
 }
-)NS", "borrows from local 'buffer' and cannot be returned");
+)NS",
+                  "borrows from local 'buffer' and cannot be returned");
 
     // REASIGNACION. La vista nace enraizada en un parametro --lo cual seria correcto-- y despues
     // se reasigna desde un local. Una regla que solo mirara la declaracion aceptaria esto.
@@ -204,7 +193,8 @@ class Case
         return view;
     }
 }
-)NS", "borrows from local 'buffer' and cannot be returned");
+)NS",
+                  "borrows from local 'buffer' and cannot be returned");
 
     // A TRAVES DE UN ARREGLO DE VISTAS. Es la misma fuga con un nivel de indireccion, y sin esta
     // comprobacion seria el camino obvio para rodear las anteriores.
@@ -219,7 +209,8 @@ class Case
         return views;
     }
 }
-)NS", "borrows from local 'numbers' and cannot be returned");
+)NS",
+                  "borrows from local 'numbers' and cannot be returned");
 }
 
 // -----------------------------------------------------------------------------------------------
@@ -233,14 +224,16 @@ class Case
 {
     public Slice cached;
 }
-)NS", "cannot have view type");
+)NS",
+                  "cannot have view type");
 
     expectInvalid(tests, root, "StaticViewField", prefix() + R"NS(
 class Case
 {
     public static Slice cached;
 }
-)NS", "cannot have view type");
+)NS",
+                  "cannot have view type");
 
     // Un ARREGLO de vistas como campo: un arreglo no copia a sus elementos, asi que guardar
     // vistas en un `T[]` de campo es guardar vistas.
@@ -249,7 +242,8 @@ class Case
 {
     public Slice[] cached;
 }
-)NS", "cannot have view type");
+)NS",
+                  "cannot have view type");
 
     // Un campo de vista dentro de un STRUCT ORDINARIO tampoco: el struct puede ser campo de una
     // clase, y entonces la vista habria entrado por la puerta de atras.
@@ -258,7 +252,8 @@ public struct Holder
 {
     public Slice inner;
 }
-)NS", "cannot have view type");
+)NS",
+                  "cannot have view type");
 
     // Y POR MONOMORFIZACION: `Plain<Slice>` no se escribe como campo de vista, pero lo es en
     // cuanto se cierra. Es la razon por la que C# prohibe un `ref struct` como argumento generico,
@@ -277,7 +272,8 @@ class Case
         return boxed.value.Get(0);
     }
 }
-)NS", "cannot have view type");
+)NS",
+                  "cannot have view type");
 }
 
 // -----------------------------------------------------------------------------------------------
@@ -296,7 +292,8 @@ class Case
         return reader;
     }
 }
-)NS", "cannot be captured by a lambda");
+)NS",
+                  "cannot be captured by a lambda");
 
     expectInvalid(tests, root, "CaptureViewParameter", prefix() + R"NS(
 class Case
@@ -307,7 +304,8 @@ class Case
         return reader;
     }
 }
-)NS", "cannot be captured by a lambda");
+)NS",
+                  "cannot be captured by a lambda");
 }
 
 // -----------------------------------------------------------------------------------------------
@@ -320,14 +318,16 @@ public borrowed class Wrong
 {
     public int value;
 }
-)NS", "applies only to struct declarations");
+)NS",
+                  "applies only to struct declarations");
 
     expectInvalid(tests, root, "BorrowedEnum", R"NS(
 public borrowed enum Wrong
 {
     A = 0
 }
-)NS", "applies only to struct declarations");
+)NS",
+                  "applies only to struct declarations");
 
     // Una UNION no tiene un miembro vivo conocido: no hay forma de decir de que presta, y una
     // vista cuyo origen no se puede nombrar es justo lo que la comprobacion existe para impedir.
@@ -337,7 +337,8 @@ public borrowed union Wrong
     public int a;
     public float b;
 }
-)NS", "applies only to struct declarations");
+)NS",
+                  "applies only to struct declarations");
 }
 
 // -----------------------------------------------------------------------------------------------
@@ -380,7 +381,8 @@ class Case { public static int Run() {
     }
     return outside.Get(0);
 } }
-)NS", "view output cannot outlive its possible owner");
+)NS",
+                  "view output cannot outlive its possible owner");
     expectValid(tests, root, "BorrowedClassOutViewWithLiveOwners", borrowedOutputs + R"NS(
 class Case { public static int Run() {
     raii Holder first = new Holder(); raii Holder second = new Holder();
@@ -398,7 +400,8 @@ class Case { public static int Run() {
     }
     return outside.Get(0);
 } }
-)NS", "view output cannot outlive its possible owner");
+)NS",
+                  "view output cannot outlive its possible owner");
     expectInvalid(tests, root, "BorrowedClassOutViewProtectsOwner", borrowedOutputs + R"NS(
 class Case { public static int Run() {
     raii Holder first = new Holder(); raii Holder second = new Holder();
@@ -406,7 +409,8 @@ class Case { public static int Run() {
     PairViews.Get(first, second, out left, out right);
     first.Clear(); return left.Get(0);
 } }
-)NS", "cannot call potentially mutating method while a borrowed field view is alive");
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
     expectInvalid(tests, root, "UnqualifiedClassOutViewOutlivesOwner", holder + R"NS(
 class PairViews {
     public static void Get(Holder first, Holder second, out Slice left, out Slice right) {
@@ -421,7 +425,8 @@ class Case { public static int Run() {
     }
     return outside.Get(0);
 } }
-)NS", "view output cannot outlive its possible owner");
+)NS",
+                  "view output cannot outlive its possible owner");
     expectInvalid(tests, root, "OwnedClassOutViewOutlivesConsumedOwner", holder + R"NS(
 class Case {
     public static void Get(owned Holder owner, out Slice view) { view = owner.View(); }
@@ -430,7 +435,8 @@ class Case {
         Get(move(owner), out view); return view.Get(0);
     }
 }
-)NS", "view output cannot outlive its possible owner");
+)NS",
+                  "view output cannot outlive its possible owner");
     expectInvalid(tests, root, "OwnedClassForwardedOutViewOutlivesConsumedOwner", borrowedOutputs + R"NS(
 class Case {
     public static void Get(owned Holder owner, borrowed Holder other, out Slice view, out Slice spare) {
@@ -442,46 +448,53 @@ class Case {
         Get(move(owner), other, out view, out spare); return view.Get(0);
     }
 }
-)NS", "view output cannot outlive its possible owner");
+)NS",
+                  "view output cannot outlive its possible owner");
     expectInvalid(tests, root, "CustomViewLastUseRemainsConservative", holder + R"NS(
 class Case { public static int Run() {
     raii Holder owner = new Holder(); Slice view = owner.View();
     int result = view.Get(0); owner.Clear(); return result;
 } }
-)NS", "cannot call potentially mutating method while a borrowed field view is alive");
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
     expectInvalid(tests, root, "ViewUsedAfterMutation", holder + R"NS(
 class Case { public static int Run() {
     raii Holder owner = new Holder(); Slice view = owner.View();
     owner.Clear(); return view.Get(0);
 } }
-)NS", "cannot call potentially mutating method while a borrowed field view is alive");
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
     expectInvalid(tests, root, "NestedViewUsedAfterMutation", holder + R"NS(
 class Case { public static int Run() {
     raii Holder owner = new Holder(); Slice view = owner.View(); SliceBox box = new SliceBox(view);
     owner.Clear(); return box.item.Get(0);
 } }
-)NS", "cannot call potentially mutating method while a borrowed field view is alive");
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
     expectInvalid(tests, root, "NestedViewOutlivesOriginalAlias", holder + R"NS(
 class Case { public static int Run() {
     raii Holder owner = new Holder(); SliceBox box = default(SliceBox);
     { Slice view = owner.View(); box = new SliceBox(view); }
     owner.Clear(); return box.item.Get(0);
 } }
-)NS", "cannot call potentially mutating method while a borrowed field view is alive");
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
     expectInvalid(tests, root, "RebuiltViewOutlivesOriginalAlias", holder + R"NS(
 class Case { public static int Run() {
     raii Holder owner = new Holder(); SliceBox box = default(SliceBox);
     { Slice view = owner.View(); box = new SliceBox(new Slice(view.start, view.count)); }
     owner.Clear(); return box.item.Get(0);
 } }
-)NS", "cannot call potentially mutating method while a borrowed field view is alive");
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
     expectInvalid(tests, root, "RebuiltViewThroughPointerAlias", holder + R"NS(
 class Case { public static int Run() {
     raii Holder owner = new Holder(); SliceBox box = default(SliceBox);
     { Slice view = owner.View(); int* pointer = view.start; box = new SliceBox(new Slice(pointer, view.count)); }
     owner.Clear(); return box.item.Get(0);
 } }
-)NS", "cannot call potentially mutating method while a borrowed field view is alive");
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
     expectInvalid(tests, root, "RebuiltViewThroughReassignedPointer", holder + R"NS(
 class Case { public static int Run() {
     raii Holder owner = new Holder(); SliceBox box = default(SliceBox);
@@ -489,7 +502,8 @@ class Case { public static int Run() {
       box = new SliceBox(new Slice(pointer, view.count)); }
     owner.Clear(); return box.item.Get(0);
 } }
-)NS", "cannot call potentially mutating method while a borrowed field view is alive");
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
     expectInvalid(tests, root, "RebuiltViewThroughPointerAfterScope", holder + R"NS(
 class Case { public static int Run() {
     raii Holder owner = new Holder(); int* pointer = null;
@@ -497,7 +511,8 @@ class Case { public static int Run() {
     SliceBox box = new SliceBox(new Slice(pointer, 1));
     owner.Clear(); return box.item.Get(0);
 } }
-)NS", "cannot call potentially mutating method while a borrowed field view is alive");
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
     expectInvalid(tests, root, "RebuiltViewThroughIntegerAlias", holder + R"NS(
 class Case { public static int Run() {
     raii Holder owner = new Holder(); int* pointer = null;
@@ -505,7 +520,8 @@ class Case { public static int Run() {
     SliceBox box = new SliceBox(new Slice(pointer, 1));
     owner.Clear(); return box.item.Get(0);
 } }
-)NS", "cannot call potentially mutating method while a borrowed field view is alive");
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
     expectValid(tests, root, "RebuiltViewWithLiveOwner", holder + R"NS(
 class Case { public static int Run() {
     raii Holder owner = new Holder(); int* pointer = null;
@@ -519,20 +535,23 @@ class Case { public static int Run() {
     raii Holder owner = new Holder(); Slice view = owner.View(); Slice alias = view;
     owner.Clear(); return alias.Get(0);
 } }
-)NS", "cannot call potentially mutating method while a borrowed field view is alive");
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
     expectInvalid(tests, root, "ViewUsedInsideMutationCall", holder + R"NS(
 class Case { public static int Run() {
     raii Holder owner = new Holder(); Slice view = owner.View();
     return owner.ClearWith(view);
 } }
-)NS", "cannot call potentially mutating method while a borrowed field view is alive");
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
     expectInvalid(tests, root, "ViewUsedInNextIteration", holder + R"NS(
 class Case { public static int Run() {
     raii Holder owner = new Holder(); Slice view = owner.View(); int result = 0;
     for (int i = 0; i < 2; i = i + 1) { result = view.Get(0); owner.Clear(); }
     return result;
 } }
-)NS", "cannot call potentially mutating method while a borrowed field view is alive");
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
 }
 
 void testSafeViewUsesAreAccepted(TestContext& tests, const std::filesystem::path& root)
@@ -613,13 +632,12 @@ public borrowed struct Pair
 }
 )NS");
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::temp_directory_path() / "nsc_stage58_view_lifetimes_tests";
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / "nsc_stage58_view_lifetimes_tests";
     std::error_code removeError;
     std::filesystem::remove_all(root, removeError);
 

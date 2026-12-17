@@ -50,44 +50,57 @@ using nativesharp::tests::TestContext;
 
 void testProjectStage52xForeachCompilesToVerifiedObject(TestContext& tests, const std::filesystem::path& sourceRoot)
 {
-    const std::filesystem::path project =
-        sourceRoot / "examples/project_stage52x_foreach/Stage52xForeach.nsproj";
+    const std::filesystem::path project = sourceRoot / "examples/project_stage52x_foreach/Stage52xForeach.nsproj";
     tests.expect(std::filesystem::exists(project), "examples/project_stage52x_foreach is packaged");
-    if (!std::filesystem::exists(project)) return;
+    if (!std::filesystem::exists(project))
+    {
+        return;
+    }
 
     ProjectCompilation mir;
     std::string error;
     const bool lowered = mir.compileProjectOopMir(project, error);
     tests.expect(lowered, "project_stage52x_foreach: lowers to OOP MIR");
     tests.expect(error.empty(), "project_stage52x_foreach: no MIR lowering error (" + error + ")");
-    if (!lowered || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (!lowered || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(),
-        "project_stage52x_foreach: lowers to LLVM (" + lowerer.error() + ")");
-    if (module == nullptr) return;
+                 "project_stage52x_foreach: lowers to LLVM (" + lowerer.error() + ")");
+    if (module == nullptr)
+    {
+        return;
+    }
 
     std::string verifyError;
-    tests.expect(module->verify(verifyError), "project_stage52x_foreach: LLVM module verifies clean (" + verifyError + ")");
+    tests.expect(module->verify(verifyError),
+                 "project_stage52x_foreach: LLVM module verifies clean (" + verifyError + ")");
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(
         nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError);
-    tests.expect(target != nullptr && targetError.empty(), "project_stage52x_foreach: obtains Windows x64 target machine");
-    if (target == nullptr) return;
-    tests.expect(target->configureModuleForTarget(*module, targetError), "project_stage52x_foreach: applies Windows x64 data layout");
+    tests.expect(target != nullptr && targetError.empty(),
+                 "project_stage52x_foreach: obtains Windows x64 target machine");
+    if (target == nullptr)
+    {
+        return;
+    }
+    tests.expect(target->configureModuleForTarget(*module, targetError),
+                 "project_stage52x_foreach: applies Windows x64 data layout");
 
     const auto object = std::filesystem::temp_directory_path() / "nativesharp_stage52_3_foreach.obj";
-    tests.expect(
-        target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "project_stage52x_foreach: emits a real Windows x64 COFF object");
+    tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
+                 "project_stage52x_foreach: emits a real Windows x64 COFF object");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "project_stage52x_foreach: object passes structural COFF verification");
     std::error_code cleanupError;
     std::filesystem::remove(object, cleanupError);
 }
-}
+} // namespace
 
 int main()
 {

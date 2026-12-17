@@ -43,16 +43,13 @@ ExitCode run(std::span<const std::string_view> arguments, std::string& outText, 
     return result;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& project,
-    const std::filesystem::path& executable,
-    std::string_view optimization,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& project, const std::filesystem::path& executable,
+                   std::string_view optimization, std::string& diagnostic)
 {
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, optimization, "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, optimization, "-o",
+                                                       executableText};
     std::string out;
     std::string err;
     if (run(arguments, out, err) != ExitCode::Success)
@@ -68,13 +65,12 @@ bool compileAndRun(
     }
     return true;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "item344_vectorcall";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "item344_vectorcall";
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
@@ -99,33 +95,29 @@ public class Program
     }
 }
 )NS";
-    writeFile(root / "VectorCall.nsproj",
-        "<Project><PropertyGroup><Name>VectorCall</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
+    writeFile(root / "VectorCall.nsproj", "<Project><PropertyGroup><Name>VectorCall</Name></PropertyGroup>"
+                                          "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
     writeFile(root / "Main.ns", source);
 
     std::string diagnostic;
-    tests.expect(compileAndRun(
-        root / "VectorCall.nsproj", root / "VectorCallO0.exe", "-O0", diagnostic),
-        "six-register vectorcall executes at O0 (" + diagnostic + ")");
+    tests.expect(compileAndRun(root / "VectorCall.nsproj", root / "VectorCallO0.exe", "-O0", diagnostic),
+                 "six-register vectorcall executes at O0 (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(compileAndRun(
-        root / "VectorCall.nsproj", root / "VectorCallO2.exe", "-O2", diagnostic),
-        "six-register vectorcall executes at O2 (" + diagnostic + ")");
+    tests.expect(compileAndRun(root / "VectorCall.nsproj", root / "VectorCallO2.exe", "-O2", diagnostic),
+                 "six-register vectorcall executes at O2 (" + diagnostic + ")");
 
     const std::string projectText = (root / "VectorCall.nsproj").string();
     const std::array<std::string_view, 2> irArguments = {"--dump-project-oop-llvm", projectText};
     std::string out;
     std::string err;
-    tests.expect(run(irArguments, out, err) == ExitCode::Success &&
-            out.find("x86_vectorcallcc") != std::string::npos &&
-            out.find("__vectorcall_boundary") != std::string::npos,
-        "LLVM IR marks both vectorcall thunk and indirect call (" + err + ")");
+    tests.expect(run(irArguments, out, err) == ExitCode::Success && out.find("x86_vectorcallcc") != std::string::npos &&
+                     out.find("__vectorcall_boundary") != std::string::npos,
+                 "LLVM IR marks both vectorcall thunk and indirect call (" + err + ")");
 
     const auto contract = root / "contract";
     writeFile(contract / "VectorContract.nsproj",
-        "<Project><PropertyGroup><Name>VectorContract</Name><OutputType>Library</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>VectorContract</Name><OutputType>Library</OutputType>"
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
     writeFile(contract / "Api.ns", R"NS(
 public extern vectorcall delegate float VectorSum(
     float a, float b, float c, float d, float e, float f);
@@ -141,42 +133,46 @@ public class Api
 )NS");
     const std::string contractProject = (contract / "VectorContract.nsproj").string();
     const std::string library = (contract / "VectorContract.lib").string();
-    const std::array<std::string_view, 5> libArguments = {
-        "-O0", "--emit-project-oop-lib", contractProject, "-o", library};
+    const std::array<std::string_view, 5> libArguments = {"-O0", "--emit-project-oop-lib", contractProject, "-o",
+                                                          library};
     out.clear();
     err.clear();
     const bool emitted = run(libArguments, out, err) == ExitCode::Success;
     tests.expect(emitted, "vectorcall contract emits library, header, and metadata (" + err + ")");
     const std::string header = readFile(contract / "VectorContract.h");
     tests.expect(header.find("NS_VECTORCALL *NS_VectorSum") != std::string::npos &&
-            header.find("#define NS_VECTORCALL __vectorcall") != std::string::npos,
-        "generated C header publishes the vectorcall function-pointer typedef");
+                     header.find("#define NS_VECTORCALL __vectorcall") != std::string::npos,
+                 "generated C header publishes the vectorcall function-pointer typedef");
 
     nativesharp::interop::LibraryMetadata metadata;
     nativesharp::interop::LibraryMetadataCodec codec;
     std::string metadataError;
-    const bool metadataRead = emitted &&
-        codec.read(contract / "VectorContract.nsmeta", metadata, metadataError);
+    const bool metadataRead = emitted && codec.read(contract / "VectorContract.nsmeta", metadata, metadataError);
     bool foundVectorCall = false;
     for (const auto& type : metadata.types)
-        foundVectorCall = foundVectorCall || (type.fullyQualifiedName == "VectorSum" &&
-            (type.delegateFlags & 3U) == 3U);
+    {
+        foundVectorCall =
+            foundVectorCall || (type.fullyQualifiedName == "VectorSum" && (type.delegateFlags & 3U) == 3U);
+    }
     tests.expect(metadataRead && foundVectorCall,
-        "current NSMETA preserves the vectorcall delegate flag (" + metadataError + ")");
+                 "current NSMETA preserves the vectorcall delegate flag (" + metadataError + ")");
     // The vectorcall flag must survive a round trip with varied reserved header bytes.
     metadataError.clear();
     nativesharp::interop::LibraryMetadata reread;
     bool rereadVectorCall = false;
-    if (metadataRead && nativesharp::tests::metadataSurvivesReservedBytes(
-            codec, metadata, 19U, contract / "content-sample-19.nsmeta", metadataError) &&
+    if (metadataRead &&
+        nativesharp::tests::metadataSurvivesReservedBytes(codec, metadata, 19U, contract / "content-sample-19.nsmeta",
+                                                          metadataError) &&
         codec.read(contract / "content-sample-19.nsmeta", reread, metadataError))
     {
         for (const auto& type : reread.types)
-            rereadVectorCall = rereadVectorCall || (type.fullyQualifiedName == "VectorSum" &&
-                (type.delegateFlags & 3U) == 3U);
+        {
+            rereadVectorCall =
+                rereadVectorCall || (type.fullyQualifiedName == "VectorSum" && (type.delegateFlags & 3U) == 3U);
+        }
     }
     tests.expect(rereadVectorCall,
-        "metadata keeps the vectorcall flag with varied reserved bytes (" + metadataError + ")");
+                 "metadata keeps the vectorcall flag with varied reserved bytes (" + metadataError + ")");
 
     std::filesystem::remove_all(root, filesystemError);
     return tests.result();

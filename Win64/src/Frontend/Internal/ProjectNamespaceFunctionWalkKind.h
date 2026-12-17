@@ -7,4 +7,4 @@ enum class WalkKind
     Scope,
     Node
 };
-}
+} // namespace nativesharp::frontend::internal

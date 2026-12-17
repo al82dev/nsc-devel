@@ -7,9 +7,7 @@
 
 namespace nativesharp::passes
 {
-void PassPipelineDumper::dump(
-    const OptimizationModule* module,
-    std::ostream& output) const
+void PassPipelineDumper::dump(const OptimizationModule* module, std::ostream& output) const
 {
     if (module == nullptr)
     {
@@ -19,20 +17,14 @@ void PassPipelineDumper::dump(
     output << "pass.pipeline\n";
     output << "iterations: " << module->iterations() << '\n';
     output << "cfg-builds: " << module->cfgBuildCount() << '\n';
-    output << "dominance-builds: "
-           << module->dominanceBuildCount() << '\n';
+    output << "dominance-builds: " << module->dominanceBuildCount() << '\n';
 
     for (const PassRecord& record : module->records())
     {
-        output << "iteration " << record.iteration
-               << " pass " << record.name
-               << " changed=" << (record.changed ? "yes" : "no")
-               << " transforms=" << record.transformations
-               << " instructions=" << record.instructionsBefore
-               << "->" << record.instructionsAfter
-               << " blocks=" << record.blocksBefore
-               << "->" << record.blocksAfter
-               << " preserves=";
+        output << "iteration " << record.iteration << " pass " << record.name
+               << " changed=" << (record.changed ? "yes" : "no") << " transforms=" << record.transformations
+               << " instructions=" << record.instructionsBefore << "->" << record.instructionsAfter
+               << " blocks=" << record.blocksBefore << "->" << record.blocksAfter << " preserves=";
 
         if (record.preservedCfg && record.preservedDominance)
         {
@@ -47,10 +39,8 @@ void PassPipelineDumper::dump(
             output << "none";
         }
 
-        output << " cfg-builds=" << record.cfgBuildsAfter
-               << " dominance-builds="
-               << record.dominanceBuildsAfter
+        output << " cfg-builds=" << record.cfgBuildsAfter << " dominance-builds=" << record.dominanceBuildsAfter
                << '\n';
     }
 }
-}
+} // namespace nativesharp::passes

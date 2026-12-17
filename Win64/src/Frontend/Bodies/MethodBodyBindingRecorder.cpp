@@ -4,7 +4,6 @@
 #include "Support/IntegralConstantArithmetic.h"
 #include "Support/OwnershipFlowSnapshotQueries.h"
 
-
 #include "MethodBodyInternals.h"
 #include "../Internal/Stage37ConstantValue.h"
 
@@ -54,11 +53,8 @@ using method_body_detail::Stage37ConstantKind;
 using method_body_detail::Stage37ConstantValue;
 using method_body_detail::writeMethodBodyTrace;
 
-void ProjectMethodBodyModel::recordExpressionType(
-    const ast::AstNode* expression,
-    std::size_t methodMemberOrdinal,
-    std::size_t scopeOrdinal,
-    const ExpressionResult& result)
+void ProjectMethodBodyModel::recordExpressionType(const ast::AstNode* expression, std::size_t methodMemberOrdinal,
+                                                  std::size_t scopeOrdinal, const ExpressionResult& result)
 {
     if (expression == nullptr || !result.valid || result.methodGroup || isErrorType(result.typeKey))
     {
@@ -69,21 +65,17 @@ void ProjectMethodBodyModel::recordExpressionType(
     // distinguir `move(duenio)` de `duenio`. Los campos se nombran en vez de ir por posicion: la
     // lista crecio a nueve, y un inicializador agregado posicional de nueve campos es un error de
     // una linea esperando a que alguien inserte un miembro en medio.
-    MethodExpressionTypeBinding binding = makeExpressionTypeBinding(
-        expression,
-        methodMemberOrdinal,
-        scopeOrdinal,
-        result);
+    MethodExpressionTypeBinding binding =
+        makeExpressionTypeBinding(expression, methodMemberOrdinal, scopeOrdinal, result);
     const std::size_t bindingOrdinal = expressionTypes_.size();
     expressionTypes_.push_back(std::move(binding));
     expressionTypeBindingIndex_.record(methodMemberOrdinal, expression, bindingOrdinal);
 }
 
-MethodExpressionTypeBinding ProjectMethodBodyModel::makeExpressionTypeBinding(
-    const ast::AstNode* expression,
-    std::size_t methodMemberOrdinal,
-    std::size_t scopeOrdinal,
-    const ExpressionResult& result) const
+MethodExpressionTypeBinding ProjectMethodBodyModel::makeExpressionTypeBinding(const ast::AstNode* expression,
+                                                                              std::size_t methodMemberOrdinal,
+                                                                              std::size_t scopeOrdinal,
+                                                                              const ExpressionResult& result) const
 {
     MethodExpressionTypeBinding binding;
     binding.syntax = expression;
@@ -92,12 +84,10 @@ MethodExpressionTypeBinding ProjectMethodBodyModel::makeExpressionTypeBinding(
     binding.typeKey = result.typeKey;
     if (result.addressable)
     {
-        binding.valueCategory = result.ownership == sema::OwnershipKind::Borrowed
-            ? sema::ValueCategory::BorrowedValue
-            : sema::ValueCategory::Place;
+        binding.valueCategory = result.ownership == sema::OwnershipKind::Borrowed ? sema::ValueCategory::BorrowedValue
+                                                                                  : sema::ValueCategory::Place;
     }
-    else if (!result.ownershipTransfer && !result.ownershipFreshOwner &&
-             typeKeyIsStruct(result.typeKey) &&
+    else if (!result.ownershipTransfer && !result.ownershipFreshOwner && typeKeyIsStruct(result.typeKey) &&
              (expression->kind() == ast::AstNodeKind::CallExpression ||
               expression->kind() == ast::AstNodeKind::ObjectCreationExpression ||
               expression->kind() == ast::AstNodeKind::AggregateInitializerExpression ||
@@ -125,9 +115,8 @@ MethodExpressionTypeBinding ProjectMethodBodyModel::makeExpressionTypeBinding(
     // C1-02: in a chain the immediate pointee is level 0 of the mask. / En una cadena el apuntado inmediato es el
     //     nivel 0 de la mascara.
     const bool nestedChain = method_body_detail::nestedPointerTypeKey(result.typeKey);
-    binding.pointerPointeeVolatile = nestedChain
-        ? language::pointerLevelVolatile(result.pointerLevelQualifiers, 0)
-        : result.pointerPointeeVolatile;
+    binding.pointerPointeeVolatile =
+        nestedChain ? language::pointerLevelVolatile(result.pointerLevelQualifiers, 0) : result.pointerPointeeVolatile;
     binding.pointerLevelQualifiers = result.pointerLevelQualifiers;
     binding.cppPointerPointeeAtomic = result.cppPointerPointeeAtomic;
     // The C contract describes the base access only. / El contrato C describe solo el acceso a la base.
@@ -157,12 +146,12 @@ MethodExpressionTypeBinding ProjectMethodBodyModel::makeExpressionTypeBinding(
     return binding;
 }
 
-
 void ProjectMethodBodyModel::recordCallBinding(MethodCallBinding binding)
 {
-    if (arrayReferenceReplaySource_ != nullptr &&
-        binding.resolution == MethodCallResolutionKind::Resolved)
+    if (arrayReferenceReplaySource_ != nullptr && binding.resolution == MethodCallResolutionKind::Resolved)
+    {
         recordArrayReferenceCall(binding);
+    }
     const std::size_t bindingOrdinal = calls_.size();
     const ast::AstNode* syntax = binding.syntax;
     const std::size_t callableOrdinal = binding.callerMethodMemberOrdinal;
@@ -174,7 +163,10 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
 {
     // EN: A call inside a loop body that is never entered never runs.
     // ES: Una llamada dentro de un cuerpo de ciclo que nunca se ejecuta nunca corre.
-    if (arrayReferenceNeverEntered_.contains(binding.syntax)) return;
+    if (arrayReferenceNeverEntered_.contains(binding.syntax))
+    {
+        return;
+    }
     // EN: A call that receives an adopting owner (as receiver or argument) may replace or release
     //     what it adopted; a proven adoption below re-establishes it for this call's own transfer.
     // ES: Una llamada que recibe un dueno adoptante (como receptor o argumento) puede reemplazar o
@@ -182,67 +174,114 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
     //     transferencia de esta misma llamada.
     if (!arrayReferenceFlow_.adopted.empty())
     {
-        std::vector<const ast::AstNode*> reached(
-            binding.selectedArgumentSyntaxes.begin(), binding.selectedArgumentSyntaxes.end());
-        if (!binding.staticCall && binding.receiverSyntax != nullptr) reached.push_back(binding.receiverSyntax);
+        std::vector<const ast::AstNode*> reached(binding.selectedArgumentSyntaxes.begin(),
+                                                 binding.selectedArgumentSyntaxes.end());
+        if (!binding.staticCall && binding.receiverSyntax != nullptr)
+        {
+            reached.push_back(binding.receiverSyntax);
+        }
         for (const ast::AstNode* expression : reached)
         {
             const ast::AstNode* argument =
-                expression != nullptr && expression->kind() == ast::AstNodeKind::MoveExpression
-                ? expression->first() : expression;
-            if (argument == nullptr || argument->kind() != ast::AstNodeKind::IdentifierExpression) continue;
+                expression != nullptr && expression->kind() == ast::AstNodeKind::MoveExpression ? expression->first()
+                                                                                                : expression;
+            if (argument == nullptr || argument->kind() != ast::AstNodeKind::IdentifierExpression)
+            {
+                continue;
+            }
             const std::optional<ScopeName> name = lookupScopeName(binding.scopeOrdinal, argument->text());
             if (name.has_value() && name->kind == ScopeNameKind::Local)
+            {
                 arrayReferenceFlow_.releaseAdopted(name->semanticOrdinal);
+            }
         }
     }
     // EN: Field routes (docs/3.0/main-fixes/07): stores into and uses of the receiver's reference fields.
     // ES: Rutas de campo (docs/3.0/main-fixes/07): guardados y usos de los campos de referencia del receptor.
-    recordArrayReferenceFieldCall(binding,
-        binding.resolution == MethodCallResolutionKind::Resolved && binding.selectedMemberOrdinal.has_value()
-            ? methodSymbol(*binding.selectedMemberOrdinal) : nullptr);
+    recordArrayReferenceFieldCall(binding, binding.resolution == MethodCallResolutionKind::Resolved &&
+                                                   binding.selectedMemberOrdinal.has_value()
+                                               ? methodSymbol(*binding.selectedMemberOrdinal)
+                                               : nullptr);
     arrayReferenceFlow_.deadPathWitnesses.clear();
     arrayReferenceFlow_.deadPathEvidence.clear();
     arrayReferenceFlow_.noteTrace(ArrayReferenceTraceKind::Call, binding.syntax);
     const auto scalarCallCannotReachPrivateArrays = [&]
     {
-        if (!arrayReferenceReplaySource_->arrayReferenceLinearPublicationCoverage(
-                binding.callerMethodMemberOrdinal) || arrayReferenceFlow_.unknown ||
-            !arrayReferencePendingReturns_.empty()) return false;
+        if (!arrayReferenceReplaySource_->arrayReferenceLinearPublicationCoverage(binding.callerMethodMemberOrdinal) ||
+            arrayReferenceFlow_.unknown || !arrayReferencePendingReturns_.empty())
+        {
+            return false;
+        }
         for (const ast::AstNode* argument : binding.selectedArgumentSyntaxes)
         {
-            if (argument == nullptr) return false;
+            if (argument == nullptr)
+            {
+                return false;
+            }
             if (argument->kind() == ast::AstNodeKind::IntegerLiteralExpression ||
                 argument->kind() == ast::AstNodeKind::BooleanLiteralExpression ||
-                argument->kind() == ast::AstNodeKind::StringLiteralExpression) continue;
+                argument->kind() == ast::AstNodeKind::StringLiteralExpression)
+            {
+                continue;
+            }
             if (argument->kind() == ast::AstNodeKind::CallExpression)
             {
-                const MethodCallBinding* nested = arrayReferenceReplaySource_->callBinding(
-                    argument, binding.callerMethodMemberOrdinal);
+                const MethodCallBinding* nested =
+                    arrayReferenceReplaySource_->callBinding(argument, binding.callerMethodMemberOrdinal);
                 if (nested == nullptr || !nested->selectedMemberOrdinal.has_value() ||
                     !arrayReferenceReplaySource_->arrayReferenceHasOnlyModeledPublication(
-                        *nested->selectedMemberOrdinal)) return false;
+                        *nested->selectedMemberOrdinal))
+                {
+                    return false;
+                }
             }
             else if (argument->kind() == ast::AstNodeKind::IdentifierExpression)
             {
                 const auto name = lookupScopeName(binding.scopeOrdinal, argument->text());
-                if (!name.has_value() || (name->kind != ScopeNameKind::Local &&
-                                         name->kind != ScopeNameKind::Parameter)) return false;
+                if (!name.has_value() || (name->kind != ScopeNameKind::Local && name->kind != ScopeNameKind::Parameter))
+                {
+                    return false;
+                }
             }
-            else return false;
-            const std::string_view type = recordedExpressionTypeKey(
-                argument, binding.callerMethodMemberOrdinal);
-            if (!ProjectTypeConversion::isIntegral(type) && type != "builtin:bool") return false;
+            else
+            {
+                return false;
+            }
+            const std::string_view type = recordedExpressionTypeKey(argument, binding.callerMethodMemberOrdinal);
+            if (!ProjectTypeConversion::isIntegral(type) && type != "builtin:bool")
+            {
+                return false;
+            }
         }
-        if (binding.staticCall || binding.receiverSyntax == nullptr) return true;
-        if (binding.receiverSyntax->kind() != ast::AstNodeKind::IdentifierExpression) return false;
+        if (binding.staticCall || binding.receiverSyntax == nullptr)
+        {
+            return true;
+        }
+        if (binding.receiverSyntax->kind() != ast::AstNodeKind::IdentifierExpression)
+        {
+            return false;
+        }
         const auto receiver = lookupScopeName(binding.scopeOrdinal, binding.receiverSyntax->text());
-        if (!receiver.has_value()) return false;
-        if (receiver->kind == ScopeNameKind::Parameter) return true;
+        if (!receiver.has_value())
+        {
+            return false;
+        }
+        if (receiver->kind == ScopeNameKind::Parameter)
+        {
+            return true;
+        }
         if (receiver->kind != ScopeNameKind::Local ||
-            arrayReferenceFlow_.arrayForLocal(receiver->semanticOrdinal).has_value()) return false;
+            arrayReferenceFlow_.arrayForLocal(receiver->semanticOrdinal).has_value())
+        {
+            return false;
+        }
         for (const auto& [slot, ids] : arrayReferenceFlow_.slots)
-            if (slot.array == receiver->semanticOrdinal) return false;
+        {
+            if (slot.array == receiver->semanticOrdinal)
+            {
+                return false;
+            }
+        }
         return true;
     };
     const auto invalidateTrackedFacts = [&]
@@ -253,27 +292,43 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
         {
             if (scalarCallCannotReachPrivateArrays())
             {
-                arrayReferenceFlow_.unknownArrays.insert(
-                    arrayReferenceFlow_.escapedArrays.begin(), arrayReferenceFlow_.escapedArrays.end());
+                arrayReferenceFlow_.unknownArrays.insert(arrayReferenceFlow_.escapedArrays.begin(),
+                                                         arrayReferenceFlow_.escapedArrays.end());
                 if (arrayReferenceFlow_.publicationCoverageUnknown)
                 {
                     for (const auto& [id, life] : arrayReferenceFlow_.objects)
-                        if (life != ArrayReferenceLife::Dead) arrayReferenceFlow_.unknownObjects.insert(id);
+                    {
+                        if (life != ArrayReferenceLife::Dead)
+                        {
+                            arrayReferenceFlow_.unknownObjects.insert(id);
+                        }
+                    }
                 }
                 else
                 {
                     for (const std::size_t id : arrayReferenceFlow_.exposedObjects)
+                    {
                         if (const auto object = arrayReferenceFlow_.objects.find(id);
-                            object != arrayReferenceFlow_.objects.end() &&
-                            object->second != ArrayReferenceLife::Dead)
+                            object != arrayReferenceFlow_.objects.end() && object->second != ArrayReferenceLife::Dead)
+                        {
                             arrayReferenceFlow_.unknownObjects.insert(id);
+                        }
+                    }
                     for (const auto& [slot, ids] : arrayReferenceFlow_.slots)
+                    {
                         if (arrayReferenceFlow_.escapedArrays.contains(slot.array))
+                        {
                             for (const std::size_t id : ids)
+                            {
                                 if (const auto object = arrayReferenceFlow_.objects.find(id);
                                     object != arrayReferenceFlow_.objects.end() &&
                                     object->second != ArrayReferenceLife::Dead)
+                                {
                                     arrayReferenceFlow_.unknownObjects.insert(id);
+                                }
+                            }
+                        }
+                    }
                 }
                 if (!binding.staticCall && binding.receiverSyntax != nullptr &&
                     binding.receiverSyntax->kind() == ast::AstNodeKind::IdentifierExpression)
@@ -283,7 +338,9 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
                     {
                         const auto owner = arrayReferenceFlow_.owners.find(receiver->semanticOrdinal);
                         if (owner != arrayReferenceFlow_.owners.end())
+                        {
                             arrayReferenceFlow_.unknownObjects.insert(owner->second.begin(), owner->second.end());
+                        }
                     }
                 }
                 return;
@@ -294,23 +351,27 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
     };
     const auto isListAddCall = [&](const ClassMemberSymbol* calleeTarget) -> bool
     {
-        if (binding.resolution != MethodCallResolutionKind::Resolved || binding.staticCall ||
-            binding.interfaceCall || calleeTarget == nullptr || calleeTarget->isVirtual ||
-            calleeTarget->isOverride || calleeTarget->isAbstract ||
-            calleeTarget->name != "Add" || calleeTarget->parameters.size() != 1U ||
-            calleeTarget->parameters[0].ownership != sema::OwnershipKind::Owned ||
-            nameLookup_ == nullptr || calleeTarget->declaringTypeOrdinal >= nameLookup_->namedTypes().size())
+        if (binding.resolution != MethodCallResolutionKind::Resolved || binding.staticCall || binding.interfaceCall ||
+            calleeTarget == nullptr || calleeTarget->isVirtual || calleeTarget->isOverride ||
+            calleeTarget->isAbstract || calleeTarget->name != "Add" || calleeTarget->parameters.size() != 1U ||
+            calleeTarget->parameters[0].ownership != sema::OwnershipKind::Owned || nameLookup_ == nullptr ||
+            calleeTarget->declaringTypeOrdinal >= nameLookup_->namedTypes().size())
+        {
             return false;
-        return nameLookup_->namedTypes()[calleeTarget->declaringTypeOrdinal]
-            .identity.fullyQualifiedName().starts_with("NativeSharp.Core.Collections.Generic.List");
+        }
+        return nameLookup_->namedTypes()[calleeTarget->declaringTypeOrdinal].identity.fullyQualifiedName().starts_with(
+            "NativeSharp.Core.Collections.Generic.List");
     };
     const auto tryAdoptListAddMove = [&](const ClassMemberSymbol* calleeTarget, std::size_t ownerLocal) -> bool
     {
-        if (!isListAddCall(calleeTarget) || binding.receiverSyntax == nullptr) return false;
+        if (!isListAddCall(calleeTarget) || binding.receiverSyntax == nullptr)
+        {
+            return false;
+        }
         if (binding.receiverSyntax->kind() == ast::AstNodeKind::IdentifierExpression)
         {
-            const std::optional<ScopeName> recvName = lookupScopeName(
-                binding.scopeOrdinal, binding.receiverSyntax->text());
+            const std::optional<ScopeName> recvName =
+                lookupScopeName(binding.scopeOrdinal, binding.receiverSyntax->text());
             if (recvName.has_value() && recvName->kind == ScopeNameKind::Local &&
                 recvName->semanticOrdinal != ownerLocal &&
                 arrayReferenceFlow_.owners.contains(recvName->semanticOrdinal))
@@ -320,17 +381,31 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
             }
         }
         const auto ownerIt = arrayReferenceFlow_.owners.find(ownerLocal);
-        if (ownerIt == arrayReferenceFlow_.owners.end()) return false;
+        if (ownerIt == arrayReferenceFlow_.owners.end())
+        {
+            return false;
+        }
         for (const std::size_t id : ownerIt->second)
         {
-            if (arrayReferenceFlow_.routeExposed.contains(id) ||
-                arrayReferenceFlow_.lifeEnded.contains(id) ||
+            if (arrayReferenceFlow_.routeExposed.contains(id) || arrayReferenceFlow_.lifeEnded.contains(id) ||
                 arrayReferenceFlow_.lifeMaybeEnded.contains(id))
+            {
                 return false;
+            }
             for (const auto& [slot, slotIds] : arrayReferenceFlow_.slots)
-                if (slotIds.contains(id)) return false;
+            {
+                if (slotIds.contains(id))
+                {
+                    return false;
+                }
+            }
             for (const auto& [valLocal, valObjs] : arrayReferenceValueLocals_)
-                if (valObjs.objects.contains(id)) return false;
+            {
+                if (valObjs.objects.contains(id))
+                {
+                    return false;
+                }
+            }
         }
         const ArrayReferenceFlowState::IdSet movedIds = ownerIt->second;
         arrayReferenceFlow_.owners.erase(ownerIt);
@@ -339,8 +414,17 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
         {
             bool stillOwned = false;
             for (const auto& [otherOwner, otherIds] : arrayReferenceFlow_.owners)
-                if (otherIds.contains(id)) { stillOwned = true; break; }
-            if (!stillOwned) arrayReferenceFlow_.objects.erase(id);
+            {
+                if (otherIds.contains(id))
+                {
+                    stillOwned = true;
+                    break;
+                }
+            }
+            if (!stillOwned)
+            {
+                arrayReferenceFlow_.objects.erase(id);
+            }
         }
         return true;
     };
@@ -353,25 +437,48 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
     //     la regla conservadora los siga viendo.
     const auto noteUnsummarizedArguments = [&](const ClassMemberSymbol* calleeTarget)
     {
-        std::vector<const ast::AstNode*> arguments(
-            binding.selectedArgumentSyntaxes.begin(), binding.selectedArgumentSyntaxes.end());
+        std::vector<const ast::AstNode*> arguments(binding.selectedArgumentSyntaxes.begin(),
+                                                   binding.selectedArgumentSyntaxes.end());
         if (binding.syntax != nullptr && arguments.empty())
-            for (const ast::AstNode* child : binding.syntax->children()) arguments.push_back(child);
-        if (!binding.staticCall && binding.receiverSyntax != nullptr) arguments.push_back(binding.receiverSyntax);
+        {
+            for (const ast::AstNode* child : binding.syntax->children())
+            {
+                arguments.push_back(child);
+            }
+        }
+        if (!binding.staticCall && binding.receiverSyntax != nullptr)
+        {
+            arguments.push_back(binding.receiverSyntax);
+        }
         for (const ast::AstNode* expression : arguments)
         {
-            if (expression == nullptr) continue;
+            if (expression == nullptr)
+            {
+                continue;
+            }
             const bool moved = expression->kind() == ast::AstNodeKind::MoveExpression;
             const ast::AstNode* argument = moved ? expression->first() : expression;
-            if (argument == nullptr || argument->kind() != ast::AstNodeKind::IdentifierExpression) continue;
+            if (argument == nullptr || argument->kind() != ast::AstNodeKind::IdentifierExpression)
+            {
+                continue;
+            }
             const std::optional<ScopeName> name = lookupScopeName(binding.scopeOrdinal, argument->text());
-            if (!name.has_value() || name->kind != ScopeNameKind::Local) continue;
+            if (!name.has_value() || name->kind != ScopeNameKind::Local)
+            {
+                continue;
+            }
             const auto owner = arrayReferenceFlow_.owners.find(name->semanticOrdinal);
             if (owner != arrayReferenceFlow_.owners.end())
             {
-                if (moved && tryAdoptListAddMove(calleeTarget, name->semanticOrdinal)) continue;
+                if (moved && tryAdoptListAddMove(calleeTarget, name->semanticOrdinal))
+                {
+                    continue;
+                }
                 arrayReferenceFlow_.exposedObjects.insert(owner->second.begin(), owner->second.end());
-                if (moved) arrayReferenceFlow_.releaseUnproven(name->semanticOrdinal);
+                if (moved)
+                {
+                    arrayReferenceFlow_.releaseUnproven(name->semanticOrdinal);
+                }
             }
             if (const auto root = arrayReferenceFlow_.arrayForLocal(name->semanticOrdinal))
             {
@@ -380,8 +487,8 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
             }
         }
     };
-    if (binding.resolution != MethodCallResolutionKind::Resolved ||
-        !binding.selectedMemberOrdinal.has_value() || binding.interfaceCall)
+    if (binding.resolution != MethodCallResolutionKind::Resolved || !binding.selectedMemberOrdinal.has_value() ||
+        binding.interfaceCall)
     {
         noteUnsummarizedArguments(nullptr);
         invalidateTrackedFacts();
@@ -400,11 +507,17 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
     const auto argumentFor = [&](std::size_t parameter) -> const ast::AstNode*
     {
         const ast::AstNode* result = nullptr;
-        for (std::size_t i = 0; i < binding.selectedArgumentParameterOrdinals.size() &&
-             i < binding.selectedArgumentSyntaxes.size(); ++i)
+        for (std::size_t i = 0;
+             i < binding.selectedArgumentParameterOrdinals.size() && i < binding.selectedArgumentSyntaxes.size(); ++i)
         {
-            if (binding.selectedArgumentParameterOrdinals[i] != parameter) continue;
-            if (result != nullptr) return nullptr;
+            if (binding.selectedArgumentParameterOrdinals[i] != parameter)
+            {
+                continue;
+            }
+            if (result != nullptr)
+            {
+                return nullptr;
+            }
             result = binding.selectedArgumentSyntaxes[i];
         }
         return result;
@@ -412,25 +525,40 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
     const auto localFor = [&](const ast::AstNode* argument) -> std::optional<std::size_t>
     {
         if (argument == nullptr || argument->kind() != ast::AstNodeKind::IdentifierExpression)
+        {
             return std::nullopt;
+        }
         const std::optional<ScopeName> name = lookupScopeName(binding.scopeOrdinal, argument->text());
         return name.has_value() && name->kind == ScopeNameKind::Local
-            ? std::optional<std::size_t>(name->semanticOrdinal) : std::nullopt;
+                   ? std::optional<std::size_t>(name->semanticOrdinal)
+                   : std::nullopt;
     };
     const auto recordPossiblePublication = [&](const ast::AstNode* expression)
     {
-        if (expression == nullptr) return;
-        const ast::AstNode* argument = expression->kind() == ast::AstNodeKind::MoveExpression
-            ? expression->first() : expression;
-        if (argument == nullptr) { arrayReferenceFlow_.publicationCoverageUnknown = true; return; }
+        if (expression == nullptr)
+        {
+            return;
+        }
+        const ast::AstNode* argument =
+            expression->kind() == ast::AstNodeKind::MoveExpression ? expression->first() : expression;
+        if (argument == nullptr)
+        {
+            arrayReferenceFlow_.publicationCoverageUnknown = true;
+            return;
+        }
         if (argument->kind() == ast::AstNodeKind::IntegerLiteralExpression ||
             argument->kind() == ast::AstNodeKind::BooleanLiteralExpression ||
-            argument->kind() == ast::AstNodeKind::StringLiteralExpression) return;
+            argument->kind() == ast::AstNodeKind::StringLiteralExpression)
+        {
+            return;
+        }
         const auto local = localFor(argument);
         if (!local.has_value())
         {
             if (argument->kind() != ast::AstNodeKind::IdentifierExpression)
+            {
                 arrayReferenceFlow_.publicationCoverageUnknown = true;
+            }
             return;
         }
         const auto owner = arrayReferenceFlow_.owners.find(*local);
@@ -442,7 +570,9 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
             {
                 const auto object = arrayReferenceFlow_.objects.find(id);
                 if (object == arrayReferenceFlow_.objects.end() || object->second != ArrayReferenceLife::Dead)
+                {
                     arrayReferenceFlow_.unknownObjects.insert(id);
+                }
             }
         }
         if (const auto root = arrayReferenceFlow_.arrayForLocal(*local))
@@ -458,13 +588,15 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
         for (std::size_t i = 0; i < binding.selectedArgumentSyntaxes.size(); ++i)
         {
             const ast::AstNode* argument = binding.selectedArgumentSyntaxes[i];
-            const bool provenForward = argument != nullptr &&
-                argument->kind() == ast::AstNodeKind::MoveExpression &&
+            const bool provenForward =
+                argument != nullptr && argument->kind() == ast::AstNodeKind::MoveExpression &&
                 i < binding.selectedArgumentParameterOrdinals.size() &&
                 arrayReferenceReplaySource_->arrayReferenceOwnedEffect(
-                    callee, binding.selectedArgumentParameterOrdinals[i]) ==
-                    ArrayReferenceOwnedEffect::ReturnedSame;
-            if (!provenForward) recordPossiblePublication(argument);
+                    callee, binding.selectedArgumentParameterOrdinals[i]) == ArrayReferenceOwnedEffect::ReturnedSame;
+            if (!provenForward)
+            {
+                recordPossiblePublication(argument);
+            }
         }
     }
     for (const MethodDirectArrayReferenceWrite& effect :
@@ -503,15 +635,17 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
         }
         const auto direct = arrayReferenceReplaySource_->directArrayReferenceWrites(callee);
         const bool provenWrite = arrayReferenceReplaySource_->arrayReferenceHasOnlyModeledPublication(callee) &&
-            std::find(direct.begin(), direct.end(), effect) != direct.end();
+                                 std::find(direct.begin(), direct.end(), effect) != direct.end();
         std::optional<std::int64_t> index = effect.index;
         bool specialized = false;
         bool potential = false;
         if (!index && effect.indexParameterOrdinal && provenWrite)
         {
             const std::size_t parameter = *effect.indexParameterOrdinal;
-            for (std::size_t i = 0; i < binding.selectedArgumentParameterOrdinals.size() &&
-                 i < binding.selectedArgumentSyntaxes.size() && i < binding.selectedConversions.size(); ++i)
+            for (std::size_t i = 0;
+                 i < binding.selectedArgumentParameterOrdinals.size() && i < binding.selectedArgumentSyntaxes.size() &&
+                 i < binding.selectedConversions.size();
+                 ++i)
             {
                 const auto* syntax = binding.selectedArgumentSyntaxes[i];
                 const ast::AstNode* literal = syntax;
@@ -519,8 +653,8 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
                 if (syntax != nullptr && syntax->kind() == ast::AstNodeKind::IdentifierExpression)
                 {
                     const auto local = localFor(syntax);
-                    if (!local || *local >= locals_.size() || locals_[*local].isStatic ||
-                        locals_[*local].isReference || locals_[*local].syntax == nullptr)
+                    if (!local || *local >= locals_.size() || locals_[*local].isStatic || locals_[*local].isReference ||
+                        locals_[*local].syntax == nullptr)
                     {
                         literal = nullptr;
                         const auto name = lookupScopeName(binding.scopeOrdinal, syntax->text());
@@ -530,28 +664,46 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
                         {
                             const auto& source = caller->parameters[name->semanticOrdinal];
                             potentialParameter = source.passKind == ParameterPassKind::Value &&
-                                source.ownership == sema::OwnershipKind::None &&
-                                ProjectTypeConversion::isIntegral(source.typeKey);
+                                                 source.ownership == sema::OwnershipKind::None &&
+                                                 ProjectTypeConversion::isIntegral(source.typeKey);
                         }
                     }
-                    else literal = locals_[*local].syntax->first();
+                    else
+                    {
+                        literal = locals_[*local].syntax->first();
+                    }
                 }
                 if (binding.selectedArgumentParameterOrdinals[i] == parameter && syntax != nullptr &&
                     binding.selectedConversions[i].kind == ProjectConversionKind::Identity &&
                     parameter < target->parameters.size() &&
                     target->parameters[parameter].passKind == ParameterPassKind::Value)
                 {
-                    if (potentialParameter) { index = 0; specialized = true; potential = true; }
+                    if (potentialParameter)
+                    {
+                        index = 0;
+                        specialized = true;
+                        potential = true;
+                    }
                     else if (literal != nullptr && literal->kind() == ast::AstNodeKind::IntegerLiteralExpression &&
                              literal->integerValue() <= 0x7fffffffffffffffULL)
-                    { index = static_cast<std::int64_t>(literal->integerValue()); specialized = true; }
+                    {
+                        index = static_cast<std::int64_t>(literal->integerValue());
+                        specialized = true;
+                    }
                 }
             }
         }
-        if (provenWrite) arrayReferenceFlow_.write({*root, index}, owner->second, specialized, potential);
-        else arrayReferenceFlow_.writeMaybe({*root, index}, owner->second);
+        if (provenWrite)
+        {
+            arrayReferenceFlow_.write({*root, index}, owner->second, specialized, potential);
+        }
+        else
+        {
+            arrayReferenceFlow_.writeMaybe({*root, index}, owner->second);
+        }
         arrayReferenceFlow_.noteTrace(ArrayReferenceTraceKind::Write, binding.syntax, std::nullopt,
-            argumentFor(effect.sourceParameterOrdinal), argumentFor(effect.arrayParameterOrdinal), index);
+                                      argumentFor(effect.sourceParameterOrdinal),
+                                      argumentFor(effect.arrayParameterOrdinal), index);
     }
     // Only simple proven owned outcomes are applied. More complex control flow
     // remains unknown, rather than treating every move as a destruction.
@@ -559,10 +711,14 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
     {
         const std::size_t parameter = binding.selectedArgumentParameterOrdinals[i];
         if (parameter >= target->parameters.size() ||
-            target->parameters[parameter].ownership != sema::OwnershipKind::Owned) continue;
+            target->parameters[parameter].ownership != sema::OwnershipKind::Owned)
+        {
+            continue;
+        }
         const ast::AstNode* argument = argumentFor(parameter);
         const auto owner = argument != nullptr && argument->kind() == ast::AstNodeKind::MoveExpression
-            ? localFor(argument->first()) : std::optional<std::size_t>{};
+                               ? localFor(argument->first())
+                               : std::optional<std::size_t>{};
         // EN: Follow the move to its new owner: an instance method whose whole body is
         //     `field = move(parameter);` on an owned instance field of its own class hands the object to
         //     the receiver's object, which a tracked local owns.
@@ -591,15 +747,17 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
             //     but nothing proves the object stays alive either.
             // ES: Un move a un parametro owned de efecto desconocido no demuestra una destruccion,
             //     pero tampoco demuestra que el objeto siga vivo.
-            if (owner.has_value()) arrayReferenceFlow_.releaseUnproven(*owner);
+            if (owner.has_value())
+            {
+                arrayReferenceFlow_.releaseUnproven(*owner);
+            }
             arrayReferenceFlow_.markUnknown();
             continue;
         }
         if (effect == ArrayReferenceOwnedEffect::Destroyed)
         {
             arrayReferenceFlow_.cleanup(*owner);
-            arrayReferenceFlow_.noteTrace(ArrayReferenceTraceKind::Destruction, binding.syntax, std::nullopt,
-                argument);
+            arrayReferenceFlow_.noteTrace(ArrayReferenceTraceKind::Destruction, binding.syntax, std::nullopt, argument);
             // EN: The callee runs the destructor of the object's created type; if that chain never
             //     returns, neither does the call.
             // ES: El callee corre el destructor del tipo creado del objeto; si esa cadena no retorna,
@@ -607,15 +765,20 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
             const ast::AstNode* declaration = *owner < locals_.size() ? locals_[*owner].syntax : nullptr;
             const ast::AstNode* creation = declaration != nullptr ? declaration->first() : nullptr;
             const auto site = creation != nullptr ? arrayReferenceReplaySource_->constructionSiteIndex_.latest(
-                creation, binding.callerMethodMemberOrdinal) : std::nullopt;
+                                                        creation, binding.callerMethodMemberOrdinal)
+                                                  : std::nullopt;
             if (site.has_value() && *site < arrayReferenceReplaySource_->constructionSites_.size() &&
                 arrayReferenceReplaySource_->constructionSites_[*site].targetTypeOrdinal.has_value() &&
                 arrayReferenceReplaySource_->arrayReferenceTypeDestructionStops(
                     *arrayReferenceReplaySource_->constructionSites_[*site].targetTypeOrdinal))
+            {
                 arrayReferenceFlow_.stopped = true;
+            }
         }
         else if (binding.syntax != nullptr && !arrayReferencePendingReturns_.contains(binding.syntax))
+        {
             arrayReferencePendingReturns_.emplace(binding.syntax, *owner);
+        }
         else
         {
             arrayReferenceFlow_.releaseUnproven(*owner);
@@ -638,7 +801,10 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
 void ProjectMethodBodyModel::markArrayReferenceCallWithoutNormalExit(const MethodCallBinding& binding)
 {
     if (arrayReferenceReplaySource_ == nullptr || binding.resolution != MethodCallResolutionKind::Resolved ||
-        !binding.selectedMemberOrdinal.has_value() || binding.interfaceCall) return;
+        !binding.selectedMemberOrdinal.has_value() || binding.interfaceCall)
+    {
+        return;
+    }
     const ClassMemberSymbol* target = methodSymbol(*binding.selectedMemberOrdinal);
     if (target != nullptr && target->isStatic &&
         arrayReferenceReplaySource_->arrayReferenceTypeInitializationStops(target->declaringTypeOrdinal))
@@ -646,10 +812,14 @@ void ProjectMethodBodyModel::markArrayReferenceCallWithoutNormalExit(const Metho
         arrayReferenceFlow_.stopped = true;
         return;
     }
-    if (target == nullptr || target->isPrecompiled || target->isVirtual || target->isOverride ||
-        target->isAbstract) return;
+    if (target == nullptr || target->isPrecompiled || target->isVirtual || target->isOverride || target->isAbstract)
+    {
+        return;
+    }
     if (arrayReferenceReplaySource_->arrayReferenceNonReturning_.contains(*binding.selectedMemberOrdinal))
+    {
         arrayReferenceFlow_.stopped = true;
+    }
 }
 
 void ProjectMethodBodyModel::recordNameBinding(MethodNameBinding binding)
@@ -660,26 +830,22 @@ void ProjectMethodBodyModel::recordNameBinding(MethodNameBinding binding)
     binding.analysisContext = MethodNameBindingContext::Unknown;
     binding.recordedLambdaOrdinal = currentLambdaOrdinal_;
     binding.analysisContextRecorded = true;
-    if (arrayReferenceReplaySource_ != nullptr &&
-        (binding.kind == MethodNameBindingKind::ExplicitObjectField ||
-         binding.kind == MethodNameBindingKind::ImplicitField ||
-         binding.kind == MethodNameBindingKind::ExplicitThisField ||
-         binding.kind == MethodNameBindingKind::StaticField))
+    if (arrayReferenceReplaySource_ != nullptr && (binding.kind == MethodNameBindingKind::ExplicitObjectField ||
+                                                   binding.kind == MethodNameBindingKind::ImplicitField ||
+                                                   binding.kind == MethodNameBindingKind::ExplicitThisField ||
+                                                   binding.kind == MethodNameBindingKind::StaticField))
+    {
         recordArrayReferenceFieldAccess(binding);
+    }
     nameBindings_.push_back(std::move(binding));
     nameBindingIndex_.record(callableOrdinal, syntax, bindingOrdinal);
 }
 
-void ProjectMethodBodyModel::reportPrevious(
-    SourceRange range,
-    diagnostics::DiagnosticEngine& diagnostics,
-    std::string message) const
+void ProjectMethodBodyModel::reportPrevious(SourceRange range, diagnostics::DiagnosticEngine& diagnostics,
+                                            std::string message) const
 {
-    diagnostics.report(
-        diagnostics::DiagnosticId::PreviousDeclaration,
-        diagnostics::DiagnosticSeverity::Note,
-        range,
-        std::move(message));
+    diagnostics.report(diagnostics::DiagnosticId::PreviousDeclaration, diagnostics::DiagnosticSeverity::Note, range,
+                       std::move(message));
 }
 
-}
+} // namespace nativesharp::frontend

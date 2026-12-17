@@ -22,4 +22,4 @@ struct ProjectIntegerConstant final
     // superior lo aceptaria.
     bool isNegative = false;
 };
-}
+} // namespace nativesharp::frontend

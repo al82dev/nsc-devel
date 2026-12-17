@@ -10,4 +10,4 @@ enum class StructAggregateCallFrameStage : std::uint8_t
     Argument,
     Ready,
 };
-}
+} // namespace nativesharp::frontend::internal

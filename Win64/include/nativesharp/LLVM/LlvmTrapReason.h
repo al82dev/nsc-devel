@@ -49,4 +49,4 @@ enum class LlvmTrapReason : std::uint32_t
     // Checked signed integer arithmetic overflow. Exit 128 + 19 = 147.
     IntegerOverflow = 19
 };
-}
+} // namespace nativesharp::llvm_backend

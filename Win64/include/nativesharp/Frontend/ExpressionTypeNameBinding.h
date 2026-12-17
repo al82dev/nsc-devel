@@ -47,4 +47,4 @@ struct ExpressionTypeNameBinding final
     // la comprobacion diferida recorre los dos.
     std::vector<std::size_t> enclosingTypeOrdinals;
 };
-}
+} // namespace nativesharp::frontend

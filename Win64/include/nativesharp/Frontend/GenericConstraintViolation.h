@@ -22,4 +22,4 @@ struct GenericConstraintViolation final
     // por tanto se reporta aunque nadie la instancie.
     bool isDeclarationViolation = false;
 };
-}
+} // namespace nativesharp::frontend

@@ -13,9 +13,17 @@ namespace nativesharp::llvm_backend
 StandardErrorCapture::StandardErrorCapture(std::string path) : path_(std::move(path))
 {
     saved_ = ::dup(2);
-    if (saved_ == -1) return;
+    if (saved_ == -1)
+    {
+        return;
+    }
     const int file = ::open(path_.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (file == -1) { ::close(saved_); saved_ = -1; return; }
+    if (file == -1)
+    {
+        ::close(saved_);
+        saved_ = -1;
+        return;
+    }
     active_ = ::dup2(file, 2) != -1;
     ::close(file);
 }
@@ -32,7 +40,10 @@ bool StandardErrorCapture::active() const noexcept
 
 void StandardErrorCapture::restore()
 {
-    if (saved_ == -1) return;
+    if (saved_ == -1)
+    {
+        return;
+    }
     ::dup2(saved_, 2);
     ::close(saved_);
     saved_ = -1;
@@ -42,7 +53,10 @@ void StandardErrorCapture::restore()
 std::string StandardErrorCapture::text() const
 {
     std::ifstream file(path_, std::ios::binary);
-    if (!file) return {};
+    if (!file)
+    {
+        return {};
+    }
     std::ostringstream buffer;
     buffer << file.rdbuf();
     return buffer.str();
@@ -52,5 +66,5 @@ void StandardErrorCapture::remove() const
 {
     std::remove(path_.c_str());
 }
-}
+} // namespace nativesharp::llvm_backend
 #endif

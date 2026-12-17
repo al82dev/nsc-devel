@@ -17,7 +17,8 @@ std::string utf8Path(const std::filesystem::path& path)
     const auto encoded = path.generic_u8string();
     return std::string(reinterpret_cast<const char*>(encoded.data()), encoded.size());
 }
-}
+} // namespace
+
 ProjectSourceSet::ProjectSourceSet(std::filesystem::path projectDirectory)
     : projectDirectory_(std::filesystem::absolute(std::move(projectDirectory)).lexically_normal())
 {
@@ -45,11 +46,8 @@ bool ProjectSourceSet::add(const std::filesystem::path& sourcePath, std::string&
     }
     const std::filesystem::path& canonicalProject = *canonicalProjectDirectory_;
 
-    const std::filesystem::path unresolved = sourcePath.is_absolute()
-        ? sourcePath
-        : canonicalProject / sourcePath;
-    const std::filesystem::path canonicalSource =
-        std::filesystem::weakly_canonical(unresolved, filesystemError);
+    const std::filesystem::path unresolved = sourcePath.is_absolute() ? sourcePath : canonicalProject / sourcePath;
+    const std::filesystem::path canonicalSource = std::filesystem::weakly_canonical(unresolved, filesystemError);
     if (filesystemError || !std::filesystem::is_regular_file(canonicalSource))
     {
         error = "project source does not exist or is not a regular file: '" + unresolved.string() + "'";
@@ -72,7 +70,9 @@ bool ProjectSourceSet::add(const std::filesystem::path& sourcePath, std::string&
 
     const std::string candidateKey = comparisonKey(relative);
     if constexpr (frontend::internal::kIndexShadowCheckEnabled)
+    {
         shadowCheckDuplicateKey(candidateKey, "ProjectSourceSet::add");
+    }
     if (!sourceKeys_.insert(candidateKey).second)
     {
         error = "duplicate project source: '" + relative.generic_string() + "'";
@@ -83,10 +83,8 @@ bool ProjectSourceSet::add(const std::filesystem::path& sourcePath, std::string&
     return true;
 }
 
-bool ProjectSourceSet::addCanonical(
-    const std::filesystem::path& canonicalSource,
-    const std::filesystem::path& projectRelativePath,
-    std::string& error)
+bool ProjectSourceSet::addCanonical(const std::filesystem::path& canonicalSource,
+                                    const std::filesystem::path& projectRelativePath, std::string& error)
 {
     if (finalized_)
     {
@@ -95,7 +93,9 @@ bool ProjectSourceSet::addCanonical(
     }
     const std::string candidateKey = comparisonKey(projectRelativePath);
     if constexpr (frontend::internal::kIndexShadowCheckEnabled)
+    {
         shadowCheckDuplicateKey(candidateKey, "ProjectSourceSet::addCanonical");
+    }
     if (!sourceKeys_.insert(candidateKey).second)
     {
         error = "duplicate project source: '" + projectRelativePath.generic_string() + "'";
@@ -132,17 +132,15 @@ bool ProjectSourceSet::finalize(std::string& error, bool allowEmpty)
     }
     std::vector<std::size_t> order(sources_.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
-    std::sort(
-        order.begin(),
-        order.end(),
-        [&keys, &spellings](std::size_t left, std::size_t right)
-        {
-            if (keys[left] != keys[right])
-            {
-                return keys[left] < keys[right];
-            }
-            return spellings[left] < spellings[right];
-        });
+    std::sort(order.begin(), order.end(),
+              [&keys, &spellings](std::size_t left, std::size_t right)
+              {
+                  if (keys[left] != keys[right])
+                  {
+                      return keys[left] < keys[right];
+                  }
+                  return spellings[left] < spellings[right];
+              });
     std::vector<ProjectSource> sorted;
     sorted.reserve(sources_.size());
     for (const std::size_t index : order)
@@ -177,14 +175,11 @@ bool ProjectSourceSet::isFinalized() const noexcept
 std::string ProjectSourceSet::comparisonKey(const std::filesystem::path& path)
 {
     std::string key = utf8Path(path);
-    std::transform(
-        key.begin(),
-        key.end(),
-        key.begin(),
-        [](unsigned char value)
-        {
-            return static_cast<char>(std::tolower(value));
-        });
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char value)
+                   {
+                       return static_cast<char>(std::tolower(value));
+                   });
     return key;
 }
 
@@ -193,12 +188,15 @@ void ProjectSourceSet::shadowCheckDuplicateKey(const std::string& key, std::stri
     // Validation builds only: the key set must answer like the former scan of every source.
     if constexpr (frontend::internal::kIndexShadowCheckEnabled)
     {
-        const bool scanned = std::ranges::any_of(sources_, [&key](const ProjectSource& source)
-        {
-            return comparisonKey(source.projectRelativePath) == key;
-        });
+        const bool scanned = std::ranges::any_of(sources_,
+                                                 [&key](const ProjectSource& source)
+                                                 {
+                                                     return comparisonKey(source.projectRelativePath) == key;
+                                                 });
         if (scanned != sourceKeys_.contains(key))
+        {
             frontend::internal::reportIndexShadowMismatch(function, key);
+        }
     }
 }
 
@@ -207,4 +205,4 @@ bool ProjectSourceSet::escapesProject(const std::filesystem::path& relativePath)
     const auto first = relativePath.begin();
     return first != relativePath.end() && *first == "..";
 }
-}
+} // namespace nativesharp::compilation

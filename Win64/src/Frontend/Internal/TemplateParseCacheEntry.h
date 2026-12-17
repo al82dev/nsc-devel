@@ -14,4 +14,4 @@ struct TemplateParseCacheEntry final
     std::filesystem::file_time_type publication;
     std::uintmax_t size;
 };
-}
+} // namespace nativesharp::frontend::internal

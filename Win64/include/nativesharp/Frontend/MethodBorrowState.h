@@ -45,4 +45,4 @@ enum class MethodBorrowState
     Invalidated,
     MaybeInvalid
 };
-}
+} // namespace nativesharp::frontend

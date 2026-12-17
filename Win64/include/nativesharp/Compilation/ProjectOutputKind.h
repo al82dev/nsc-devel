@@ -8,4 +8,4 @@ enum class ProjectOutputKind
     Library,
     SharedLibrary
 };
-}
+} // namespace nativesharp::compilation

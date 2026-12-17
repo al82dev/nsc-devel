@@ -19,45 +19,56 @@ namespace nativesharp::frontend
 namespace
 {
 
-
-
-
-
-
-
-using internal::asciiSpace;
-using internal::asciiDigit;
-using internal::asciiAlpha;
 using internal::asciiAlnum;
+using internal::asciiAlpha;
+using internal::asciiDigit;
+using internal::asciiSpace;
 using internal::identifierByte;
 using internal::IntegerExpression;
 
 bool startsWord(std::string_view source, std::size_t offset, std::string_view word)
 {
-    if (source.substr(offset, word.size()) != word) return false;
-    if (offset != 0 && identifierByte(source[offset - 1])) return false;
+    if (source.substr(offset, word.size()) != word)
+    {
+        return false;
+    }
+    if (offset != 0 && identifierByte(source[offset - 1]))
+    {
+        return false;
+    }
     const std::size_t after = offset + word.size();
     return after >= source.size() || !identifierByte(source[after]);
 }
 
 std::string_view trim(std::string_view text) noexcept
 {
-    while (!text.empty() && asciiSpace(text.front())) text.remove_prefix(1);
-    while (!text.empty() && asciiSpace(text.back())) text.remove_suffix(1);
+    while (!text.empty() && asciiSpace(text.front()))
+    {
+        text.remove_prefix(1);
+    }
+    while (!text.empty() && asciiSpace(text.back()))
+    {
+        text.remove_suffix(1);
+    }
     return text;
 }
 
 bool attributeIdentity(std::string_view text) noexcept
 {
-    if (text.empty() || (!asciiAlpha(text.front()) && text.front() != '_')) return false;
+    if (text.empty() || (!asciiAlpha(text.front()) && text.front() != '_'))
+    {
+        return false;
+    }
     for (const char value : text)
     {
         // NS304-T11-F08: a generic attribute identity carries `<...>` type arguments and `::`
         // module qualifiers. They are validated (consteval, non-ref-like, closed) downstream;
         // here we only admit the spelling so the identity can be matched and serialized.
-        if (!identifierByte(value) && value != '.' && value != '<' && value != '>' &&
-            value != ',' && value != ':' && value != ' ')
+        if (!identifierByte(value) && value != '.' && value != '<' && value != '>' && value != ',' && value != ':' &&
+            value != ' ')
+        {
             return false;
+        }
     }
     return true;
 }
@@ -66,20 +77,26 @@ std::optional<std::string_view> optionValue(std::string_view text, std::string_v
 {
     const std::string needle = std::string(option) + "(";
     const std::size_t begin = text.find(needle);
-    if (begin == std::string_view::npos) return std::nullopt;
+    if (begin == std::string_view::npos)
+    {
+        return std::nullopt;
+    }
     const std::size_t valueBegin = begin + needle.size();
     const std::size_t end = text.find(')', valueBegin);
-    if (end == std::string_view::npos) return std::nullopt;
+    if (end == std::string_view::npos)
+    {
+        return std::nullopt;
+    }
     return trim(text.substr(valueBegin, end - valueBegin));
 }
 
-bool parseConstantArguments(
-    std::string_view text,
-    std::vector<std::string>& arguments,
-    std::string& error)
+bool parseConstantArguments(std::string_view text, std::vector<std::string>& arguments, std::string& error)
 {
     text = trim(text);
-    if (text.empty()) return true;
+    if (text.empty())
+    {
+        return true;
+    }
     std::size_t begin = 0;
     bool string = false;
     bool escaped = false;
@@ -88,13 +105,29 @@ bool parseConstantArguments(
         const char value = cursor < text.size() ? text[cursor] : ',';
         if (string)
         {
-            if (escaped) escaped = false;
-            else if (value == '\\') escaped = true;
-            else if (value == '"') string = false;
+            if (escaped)
+            {
+                escaped = false;
+            }
+            else if (value == '\\')
+            {
+                escaped = true;
+            }
+            else if (value == '"')
+            {
+                string = false;
+            }
             continue;
         }
-        if (value == '"') { string = true; continue; }
-        if (value != ',') continue;
+        if (value == '"')
+        {
+            string = true;
+            continue;
+        }
+        if (value != ',')
+        {
+            continue;
+        }
         const std::string_view item = trim(text.substr(begin, cursor - begin));
         const bool quoted = item.size() >= 2 && item.front() == '"' && item.back() == '"';
         const bool boolean = item == "true" || item == "false";
@@ -103,31 +136,36 @@ bool parseConstantArguments(
         const bool nameofString = item.size() >= 8 && item.starts_with("nameof(") && item.ends_with(")");
         std::size_t digit = (!item.empty() && (item.front() == '+' || item.front() == '-')) ? 1 : 0;
         bool integer = digit < item.size();
-        for (; integer && digit < item.size(); ++digit) integer = asciiDigit(item[digit]);
+        for (; integer && digit < item.size(); ++digit)
+        {
+            integer = asciiDigit(item[digit]);
+        }
         if ((!quoted && !boolean && !integer && !nameofString) || string)
         {
             error = "attribute arguments must be string, boolean, or integer constants";
             return false;
         }
         if (nameofString)
+        {
             arguments.emplace_back(item.substr(7, item.size() - 8));
+        }
         else
+        {
             arguments.emplace_back(item);
+        }
         begin = cursor + 1;
     }
     return true;
 }
 
-bool findAuthoredDiagnosticEnd(
-    std::string_view source,
-    std::size_t cursor,
-    std::string_view directiveName,
-    std::size_t& open,
-    std::size_t& end,
-    std::string& error)
+bool findAuthoredDiagnosticEnd(std::string_view source, std::size_t cursor, std::string_view directiveName,
+                               std::size_t& open, std::size_t& end, std::string& error)
 {
     open = cursor + directiveName.size();
-    while (open < source.size() && asciiSpace(source[open])) ++open;
+    while (open < source.size() && asciiSpace(source[open]))
+    {
+        ++open;
+    }
     if (open == source.size() || source[open] != '(')
     {
         error = "expected '(' after " + std::string(directiveName);
@@ -142,14 +180,33 @@ bool findAuthoredDiagnosticEnd(
         const char value = source[close];
         if (quoted)
         {
-            if (escaped) escaped = false;
-            else if (value == '\\') escaped = true;
-            else if (value == '"') quoted = false;
+            if (escaped)
+            {
+                escaped = false;
+            }
+            else if (value == '\\')
+            {
+                escaped = true;
+            }
+            else if (value == '"')
+            {
+                quoted = false;
+            }
             continue;
         }
-        if (value == '"') { quoted = true; continue; }
-        if (value == '(') ++depth;
-        else if (value == ')') --depth;
+        if (value == '"')
+        {
+            quoted = true;
+            continue;
+        }
+        if (value == '(')
+        {
+            ++depth;
+        }
+        else if (value == ')')
+        {
+            --depth;
+        }
     }
     if (depth != 0)
     {
@@ -160,12 +217,8 @@ bool findAuthoredDiagnosticEnd(
     return true;
 }
 
-bool parseAttributeDirective(
-    std::string_view payload,
-    std::size_t offset,
-    std::size_t length,
-    ComptimeAttributeDirective& directive,
-    std::string& error)
+bool parseAttributeDirective(std::string_view payload, std::size_t offset, std::size_t length,
+                             ComptimeAttributeDirective& directive, std::string& error)
 {
     payload = trim(payload);
     directive.offset = offset;
@@ -177,35 +230,71 @@ bool parseAttributeDirective(
         payload = trim(payload);
         const std::size_t separator = payload.find_first_of(" \t\r\n");
         const std::string_view identity = payload.substr(0, separator);
-        if (!attributeIdentity(identity)) { error = "invalid attribute definition identity"; return false; }
+        if (!attributeIdentity(identity))
+        {
+            error = "invalid attribute definition identity";
+            return false;
+        }
         directive.identity.assign(identity);
-        const std::string_view options = separator == std::string_view::npos
-            ? std::string_view{} : payload.substr(separator + 1);
+        const std::string_view options =
+            separator == std::string_view::npos ? std::string_view{} : payload.substr(separator + 1);
         const auto targets = optionValue(options, "targets");
-        if (!targets.has_value()) { error = "attribute definition requires targets(...)"; return false; }
+        if (!targets.has_value())
+        {
+            error = "attribute definition requires targets(...)";
+            return false;
+        }
         std::size_t begin = 0;
         while (begin <= targets->size())
         {
             const std::size_t pipe = targets->find('|', begin);
             const std::string_view target = trim(targets->substr(begin, pipe - begin));
-            if (target == "type") directive.targets.push_back(ComptimeAttributeTarget::Type);
-            else if (target == "field") directive.targets.push_back(ComptimeAttributeTarget::Field);
-            else if (target == "method") directive.targets.push_back(ComptimeAttributeTarget::Method);
-            else { error = "unknown attribute target '" + std::string(target) + "'"; return false; }
-            if (pipe == std::string_view::npos) break;
+            if (target == "type")
+            {
+                directive.targets.push_back(ComptimeAttributeTarget::Type);
+            }
+            else if (target == "field")
+            {
+                directive.targets.push_back(ComptimeAttributeTarget::Field);
+            }
+            else if (target == "method")
+            {
+                directive.targets.push_back(ComptimeAttributeTarget::Method);
+            }
+            else
+            {
+                error = "unknown attribute target '" + std::string(target) + "'";
+                return false;
+            }
+            if (pipe == std::string_view::npos)
+            {
+                break;
+            }
             begin = pipe + 1;
         }
         if (const auto repeatable = optionValue(options, "repeatable"); repeatable.has_value())
         {
-            if (*repeatable == "true") directive.repeatable = true;
-            else if (*repeatable != "false") { error = "repeatable(...) expects true or false"; return false; }
+            if (*repeatable == "true")
+            {
+                directive.repeatable = true;
+            }
+            else if (*repeatable != "false")
+            {
+                error = "repeatable(...) expects true or false";
+                return false;
+            }
         }
         if (const auto retention = optionValue(options, "retention"); retention.has_value())
         {
             if (*retention == "runtime")
+            {
                 directive.retention = ComptimeAttributeRetention::NativeRuntimeSection;
+            }
             else if (*retention != "compiletime")
-            { error = "retention(...) expects compiletime or runtime"; return false; }
+            {
+                error = "retention(...) expects compiletime or runtime";
+                return false;
+            }
         }
         return true;
     }
@@ -213,33 +302,39 @@ bool parseAttributeDirective(
     const std::size_t open = payload.find('(');
     const std::size_t close = payload.rfind(')');
     const std::string_view identity = trim(payload.substr(0, open));
-    if (!attributeIdentity(identity)) { error = "invalid attribute use identity"; return false; }
+    if (!attributeIdentity(identity))
+    {
+        error = "invalid attribute use identity";
+        return false;
+    }
     if ((open == std::string_view::npos) != (close == std::string_view::npos) ||
         (open != std::string_view::npos && close != payload.size() - 1))
-    { error = "malformed attribute constant argument list"; return false; }
+    {
+        error = "malformed attribute constant argument list";
+        return false;
+    }
     directive.identity.assign(identity);
     return open == std::string_view::npos ||
-        parseConstantArguments(payload.substr(open + 1, close - open - 1), directive.constantArguments, error);
+           parseConstantArguments(payload.substr(open + 1, close - open - 1), directive.constantArguments, error);
 }
 
-bool parseAuthoredDiagnostic(
-    std::string_view source,
-    std::size_t cursor,
-    std::string_view directiveName,
-    const std::vector<MacroExpansionRecord>& macroExpansions,
-    ComptimeAuthoredDiagnostic& diagnostic,
-    std::size_t& end,
-    std::string& error)
+bool parseAuthoredDiagnostic(std::string_view source, std::size_t cursor, std::string_view directiveName,
+                             const std::vector<MacroExpansionRecord>& macroExpansions,
+                             ComptimeAuthoredDiagnostic& diagnostic, std::size_t& end, std::string& error)
 {
     std::size_t open = 0;
     if (!findAuthoredDiagnosticEnd(source, cursor, directiveName, open, end, error))
+    {
         return false;
+    }
     std::vector<std::string> arguments;
     if (!parseConstantArguments(source.substr(open + 1, end - open - 2), arguments, error))
+    {
         return false;
-    if (arguments.size() < 2 || arguments.size() > 4 || arguments[0].size() < 2 ||
-        arguments[0].front() != '"' || arguments[0].back() != '"' ||
-        arguments[1].size() < 2 || arguments[1].front() != '"' || arguments[1].back() != '"')
+    }
+    if (arguments.size() < 2 || arguments.size() > 4 || arguments[0].size() < 2 || arguments[0].front() != '"' ||
+        arguments[0].back() != '"' || arguments[1].size() < 2 || arguments[1].front() != '"' ||
+        arguments[1].back() != '"')
     {
         error = "authored diagnostic expects string message, string package code, and optional span offset/length";
         return false;
@@ -247,39 +342,49 @@ bool parseAuthoredDiagnostic(
     diagnostic.message = arguments[0].substr(1, arguments[0].size() - 2);
     diagnostic.code = arguments[1].substr(1, arguments[1].size() - 2);
     const std::size_t separator = diagnostic.code.find('-');
-    const std::string package = separator == std::string::npos
-        ? std::string{} : diagnostic.code.substr(0, separator);
+    const std::string package = separator == std::string::npos ? std::string{} : diagnostic.code.substr(0, separator);
     if (!language::validPackageDiagnosticCode(package, diagnostic.code))
-    { error = "package diagnostic code cannot be empty or collide with NS3xxx"; return false; }
+    {
+        error = "package diagnostic code cannot be empty or collide with NS3xxx";
+        return false;
+    }
     diagnostic.offset = cursor;
     diagnostic.length = end - cursor;
     if (arguments.size() >= 3)
     {
         std::size_t parsed = 0;
-        const auto converted = std::from_chars(
-            arguments[2].data(), arguments[2].data() + arguments[2].size(), parsed);
+        const auto converted = std::from_chars(arguments[2].data(), arguments[2].data() + arguments[2].size(), parsed);
         if (converted.ec != std::errc{} || converted.ptr != arguments[2].data() + arguments[2].size())
-        { error = "diagnostic span offset must be a non-negative integer"; return false; }
+        {
+            error = "diagnostic span offset must be a non-negative integer";
+            return false;
+        }
         diagnostic.offset = parsed;
     }
     if (arguments.size() == 4)
     {
         std::size_t parsed = 0;
-        const auto converted = std::from_chars(
-            arguments[3].data(), arguments[3].data() + arguments[3].size(), parsed);
+        const auto converted = std::from_chars(arguments[3].data(), arguments[3].data() + arguments[3].size(), parsed);
         if (converted.ec != std::errc{} || converted.ptr != arguments[3].data() + arguments[3].size())
-        { error = "diagnostic span length must be a non-negative integer"; return false; }
+        {
+            error = "diagnostic span length must be a non-negative integer";
+            return false;
+        }
         diagnostic.length = parsed;
     }
     if (diagnostic.offset > source.size() || diagnostic.length > source.size() - diagnostic.offset)
-    { error = "authored diagnostic span lies outside its source file"; return false; }
-    diagnostic.severity = directiveName == "#compile_warning"
-        ? ComptimeDiagnosticSeverity::Warning
-        : directiveName == "#compile_note" ? ComptimeDiagnosticSeverity::Note
-                                            : ComptimeDiagnosticSeverity::Error;
+    {
+        error = "authored diagnostic span lies outside its source file";
+        return false;
+    }
+    diagnostic.severity = directiveName == "#compile_warning" ? ComptimeDiagnosticSeverity::Warning
+                          : directiveName == "#compile_note"  ? ComptimeDiagnosticSeverity::Note
+                                                              : ComptimeDiagnosticSeverity::Error;
     for (const MacroExpansionRecord& expansion : macroExpansions)
-        diagnostic.notes.push_back("expanded from macro '" + expansion.macroName +
-            "' at byte " + std::to_string(expansion.invocationOffset));
+    {
+        diagnostic.notes.push_back("expanded from macro '" + expansion.macroName + "' at byte " +
+                                   std::to_string(expansion.invocationOffset));
+    }
     return true;
 }
 
@@ -289,16 +394,10 @@ bool parseAuthoredDiagnostic(
 // ES: LKF-342: `limit` es el presupuesto de memoria restante. La entrada se leía completa y se
 //     comparaba después, así que un archivo o una variable grande se copiaba antes a memoria; ahora
 //     se rechaza antes de copiarla, y de un archivo se lee como mucho un byte más que el límite.
-bool readCapabilityInput(
-    std::string_view kind,
-    const std::string& identity,
-    const ComptimeExecutionContext& context,
-    std::size_t limit,
-    std::string& content,
-    std::string& error)
+bool readCapabilityInput(std::string_view kind, const std::string& identity, const ComptimeExecutionContext& context,
+                         std::size_t limit, std::string& content, std::string& error)
 {
-    static constexpr std::string_view budgetExceeded =
-        "comptime memory budget exceeded while reading declared input";
+    static constexpr std::string_view budgetExceeded = "comptime memory budget exceeded while reading declared input";
     if (kind == "file")
     {
         const std::filesystem::path relative(identity);
@@ -380,12 +479,27 @@ bool containsFunctionCall(std::string_view expression)
 {
     for (std::size_t i = 0; i < expression.size(); ++i)
     {
-        if (!asciiAlpha(expression[i]) && expression[i] != '_') continue;
-        if (i != 0 && identifierByte(expression[i - 1])) continue;
+        if (!asciiAlpha(expression[i]) && expression[i] != '_')
+        {
+            continue;
+        }
+        if (i != 0 && identifierByte(expression[i - 1]))
+        {
+            continue;
+        }
         std::size_t end = i + 1;
-        while (end < expression.size() && identifierByte(expression[end])) ++end;
-        while (end < expression.size() && asciiSpace(expression[end])) ++end;
-        if (end < expression.size() && expression[end] == '(') return true;
+        while (end < expression.size() && identifierByte(expression[end]))
+        {
+            ++end;
+        }
+        while (end < expression.size() && asciiSpace(expression[end]))
+        {
+            ++end;
+        }
+        if (end < expression.size() && expression[end] == '(')
+        {
+            return true;
+        }
     }
     return false;
 }
@@ -394,98 +508,119 @@ std::string comptimeCacheKey(std::string_view expression)
 {
     std::string payload = "nativesharp-comptime-expression-v1\n";
     payload.append(expression);
-    const auto bytes = std::span(
-        reinterpret_cast<const std::uint8_t*>(payload.data()), payload.size());
+    const auto bytes = std::span(reinterpret_cast<const std::uint8_t*>(payload.data()), payload.size());
     return basic::sha256Hex(basic::sha256(bytes));
 }
 
 std::string digestText(std::string_view text)
 {
-    const auto bytes = std::span(
-        reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
+    const auto bytes = std::span(reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
     return basic::sha256Hex(basic::sha256(bytes));
 }
 
-bool declaredCapability(
-    std::span<const std::pair<std::string, std::string>> declarations,
-    std::string_view kind,
-    std::string_view identity)
+bool declaredCapability(std::span<const std::pair<std::string, std::string>> declarations, std::string_view kind,
+                        std::string_view identity)
 {
-    return std::ranges::any_of(declarations, [&](const auto& declaration)
-    {
-        return declaration.first == kind && declaration.second == identity;
-    });
+    return std::ranges::any_of(declarations,
+                               [&](const auto& declaration)
+                               {
+                                   return declaration.first == kind && declaration.second == identity;
+                               });
 }
 
-bool resolveCapabilityCalls(
-    std::string_view expression,
-    std::span<const std::pair<std::string, std::string>> declarations,
-    const ComptimeExecutionContext& context,
-    std::string& resolved,
-    std::vector<ComptimeDependency>& dependencies,
-    std::size_t& memoryUsed,
-    std::size_t maximumMemoryBytes,
-    std::string& error)
+bool resolveCapabilityCalls(std::string_view expression,
+                            std::span<const std::pair<std::string, std::string>> declarations,
+                            const ComptimeExecutionContext& context, std::string& resolved,
+                            std::vector<ComptimeDependency>& dependencies, std::size_t& memoryUsed,
+                            std::size_t maximumMemoryBytes, std::string& error)
 {
     resolved.assign(expression);
     using internal::ComptimeCapabilityCall;
-    static constexpr ComptimeCapabilityCall calls[] =
-    {
-        {"file_i64", "file"},
-        {"env_i64", "env"}
-    };
+    static constexpr ComptimeCapabilityCall calls[] = {{"file_i64", "file"}, {"env_i64", "env"}};
     for (const ComptimeCapabilityCall call : calls)
     {
         std::size_t search = 0;
         while ((search = resolved.find(call.name, search)) != std::string::npos)
         {
             std::size_t cursor = search + call.name.size();
-            while (cursor < resolved.size() && asciiSpace(resolved[cursor])) ++cursor;
+            while (cursor < resolved.size() && asciiSpace(resolved[cursor]))
+            {
+                ++cursor;
+            }
             if (cursor >= resolved.size() || resolved[cursor] != '(')
-            { search += call.name.size(); continue; }
+            {
+                search += call.name.size();
+                continue;
+            }
             ++cursor;
-            while (cursor < resolved.size() && asciiSpace(resolved[cursor])) ++cursor;
+            while (cursor < resolved.size() && asciiSpace(resolved[cursor]))
+            {
+                ++cursor;
+            }
             if (cursor >= resolved.size() || resolved[cursor] != '"')
-            { error = std::string(call.name) + " requires one string literal identity"; return false; }
+            {
+                error = std::string(call.name) + " requires one string literal identity";
+                return false;
+            }
             const std::size_t identityBegin = ++cursor;
-            while (cursor < resolved.size() && resolved[cursor] != '"') ++cursor;
-            if (cursor == resolved.size()) { error = "unterminated capability identity"; return false; }
+            while (cursor < resolved.size() && resolved[cursor] != '"')
+            {
+                ++cursor;
+            }
+            if (cursor == resolved.size())
+            {
+                error = "unterminated capability identity";
+                return false;
+            }
             const std::string identity = resolved.substr(identityBegin, cursor - identityBegin);
             ++cursor;
-            while (cursor < resolved.size() && asciiSpace(resolved[cursor])) ++cursor;
+            while (cursor < resolved.size() && asciiSpace(resolved[cursor]))
+            {
+                ++cursor;
+            }
             if (cursor >= resolved.size() || resolved[cursor] != ')')
-            { error = std::string(call.name) + " accepts exactly one argument"; return false; }
+            {
+                error = std::string(call.name) + " accepts exactly one argument";
+                return false;
+            }
             const std::size_t callEnd = cursor + 1;
             if (!declaredCapability(declarations, call.kind, identity))
             {
-                error = "comptime capability '" + std::string(call.kind) + ":" + identity +
-                    "' was not declared";
+                error = "comptime capability '" + std::string(call.kind) + ":" + identity + "' was not declared";
                 return false;
             }
 
             std::string content;
             const std::size_t remaining = maximumMemoryBytes - std::min(memoryUsed, maximumMemoryBytes);
-            if (!readCapabilityInput(call.kind, identity, context, remaining, content, error)) return false;
+            if (!readCapabilityInput(call.kind, identity, context, remaining, content, error))
+            {
+                return false;
+            }
             if (content.size() > maximumMemoryBytes - std::min(memoryUsed, maximumMemoryBytes))
-            { error = "comptime memory budget exceeded while reading declared input"; return false; }
+            {
+                error = "comptime memory budget exceeded while reading declared input";
+                return false;
+            }
             memoryUsed += content.size();
             std::string_view number = trim(content);
             std::int64_t parsed = 0;
             const auto converted = std::from_chars(number.data(), number.data() + number.size(), parsed);
             if (converted.ec != std::errc{} || converted.ptr != number.data() + number.size())
-            { error = "declared comptime input '" + identity + "' is not a signed integer"; return false; }
+            {
+                error = "declared comptime input '" + identity + "' is not a signed integer";
+                return false;
+            }
             dependencies.push_back({std::string(call.kind), identity, digestText(content)});
             const std::string replacement = std::to_string(parsed);
             resolved.replace(search, callEnd - search, replacement);
             search += replacement.size();
         }
     }
-    if (resolved.find("clock_i64") != std::string::npos ||
-        resolved.find("random_i64") != std::string::npos || resolved.find("ffi") != std::string::npos)
+    if (resolved.find("clock_i64") != std::string::npos || resolved.find("random_i64") != std::string::npos ||
+        resolved.find("ffi") != std::string::npos)
     {
-        error = context.hermetic
-            ? "hermetic comptime forbids clock, randomness, and FFI capabilities"
-            : "non-hermetic clock/random/FFI execution requires an out-of-profile host provider";
+        error = context.hermetic ? "hermetic comptime forbids clock, randomness, and FFI capabilities"
+                                 : "non-hermetic clock/random/FFI execution requires an out-of-profile host provider";
         return false;
     }
     return true;
@@ -503,13 +638,17 @@ std::string reproducibilityDigestOf(const ComptimeResult& result)
         payload.append(dependency.digest).push_back('\n');
     }
     for (const ComptimeEvaluation& evaluation : result.evaluations)
+    {
         payload.append("value:").append(std::to_string(evaluation.value)).push_back('\n');
+    }
     for (const ComptimeAttributeDirective& attribute : result.attributes)
     {
         payload.append(attribute.isDefinition ? "attribute-definition:" : "attribute-use:");
         payload.append(attribute.identity).push_back(':');
         for (const std::string& argument : attribute.constantArguments)
+        {
             payload.append(argument).push_back(',');
+        }
         payload.push_back('\n');
     }
     for (const ComptimeAuthoredDiagnostic& diagnostic : result.authoredDiagnostics)
@@ -517,11 +656,10 @@ std::string reproducibilityDigestOf(const ComptimeResult& result)
         payload.append("diagnostic:").append(diagnostic.code).push_back(':');
         payload.append(diagnostic.message).push_back('\n');
     }
-    const auto bytes = std::span(
-        reinterpret_cast<const std::uint8_t*>(payload.data()), payload.size());
+    const auto bytes = std::span(reinterpret_cast<const std::uint8_t*>(payload.data()), payload.size());
     return basic::sha256Hex(basic::sha256(bytes));
 }
-}
+} // namespace
 
 std::optional<ComptimeCache::Entry> ComptimeCache::find(std::string_view key) const
 {
@@ -542,24 +680,23 @@ std::size_t ComptimeCache::size() const
     return entries_.size();
 }
 
-ComptimeEngine::ComptimeEngine(
-    ComptimeLimits limits,
-    std::shared_ptr<ComptimeCache> cache,
-    ComptimeExecutionContext context) noexcept
+ComptimeEngine::ComptimeEngine(ComptimeLimits limits, std::shared_ptr<ComptimeCache> cache,
+                               ComptimeExecutionContext context) noexcept
     : limits_(limits), cache_(std::move(cache)), context_(std::move(context))
 {
 }
 
 bool ComptimeEngine::cancellationRequested(ComptimeResult& result) const
 {
-    if (!context_.cancellationRequested || !context_.cancellationRequested()) return false;
+    if (!context_.cancellationRequested || !context_.cancellationRequested())
+    {
+        return false;
+    }
     result.error = "comptime evaluation cancelled";
     return true;
 }
 
-bool ComptimeEngine::initializeExecution(
-    std::string_view& source,
-    ComptimeResult& result) const
+bool ComptimeEngine::initializeExecution(std::string_view& source, ComptimeResult& result) const
 {
     if (source.size() > limits_.maximumSourceBytes)
     {
@@ -572,9 +709,11 @@ bool ComptimeEngine::initializeExecution(
         return false;
     }
     result.memoryUsed = source.size();
-    if (cancellationRequested(result)) return false;
-    MacroExpansionResult macros =
-        MacroExpansionEngine(limits_.maximumMacroExpansions).expand(source);
+    if (cancellationRequested(result))
+    {
+        return false;
+    }
+    MacroExpansionResult macros = MacroExpansionEngine(limits_.maximumMacroExpansions).expand(source);
     if (!macros.success)
     {
         result.error = macros.error;
@@ -592,50 +731,83 @@ bool ComptimeEngine::initializeExecution(
     return true;
 }
 
-bool ComptimeEngine::advanceScanState(
-    std::string_view source,
-    std::size_t& cursor,
-    Scan& state,
-    bool& escaped)
+bool ComptimeEngine::advanceScanState(std::string_view source, std::size_t& cursor, Scan& state, bool& escaped)
 {
     const char current = source[cursor];
     const char next = cursor + 1 < source.size() ? source[cursor + 1] : '\0';
     if (state == Scan::LineComment)
     {
-        if (current == '\n') state = Scan::Code;
+        if (current == '\n')
+        {
+            state = Scan::Code;
+        }
         return true;
     }
     if (state == Scan::BlockComment)
     {
-        if (current == '*' && next == '/') { state = Scan::Code; ++cursor; }
+        if (current == '*' && next == '/')
+        {
+            state = Scan::Code;
+            ++cursor;
+        }
         return true;
     }
     if (state == Scan::String || state == Scan::Character)
     {
-        if (escaped) { escaped = false; return true; }
-        if (current == '\\') { escaped = true; return true; }
-        if ((state == Scan::String && current == '"') ||
-            (state == Scan::Character && current == '\''))
+        if (escaped)
+        {
+            escaped = false;
+            return true;
+        }
+        if (current == '\\')
+        {
+            escaped = true;
+            return true;
+        }
+        if ((state == Scan::String && current == '"') || (state == Scan::Character && current == '\''))
+        {
             state = Scan::Code;
+        }
         return true;
     }
-    if (current == '/' && next == '/') { state = Scan::LineComment; ++cursor; return true; }
-    if (current == '/' && next == '*') { state = Scan::BlockComment; ++cursor; return true; }
-    if (current == '"') { state = Scan::String; return true; }
-    if (current == '\'') { state = Scan::Character; return true; }
+    if (current == '/' && next == '/')
+    {
+        state = Scan::LineComment;
+        ++cursor;
+        return true;
+    }
+    if (current == '/' && next == '*')
+    {
+        state = Scan::BlockComment;
+        ++cursor;
+        return true;
+    }
+    if (current == '"')
+    {
+        state = Scan::String;
+        return true;
+    }
+    if (current == '\'')
+    {
+        state = Scan::Character;
+        return true;
+    }
     return false;
 }
 
-bool ComptimeEngine::processCapabilityDirective(
-    std::string_view source,
-    std::size_t& cursor,
-    ComptimeResult& result,
-    bool& matched) const
+bool ComptimeEngine::processCapabilityDirective(std::string_view source, std::size_t& cursor, ComptimeResult& result,
+                                                bool& matched) const
 {
     matched = source.substr(cursor, 11) == "#capability";
-    if (!matched) return true;
+    if (!matched)
+    {
+        return true;
+    }
     std::size_t open = cursor + 11;
-    while (open < source.size() && asciiSpace(source[open])) ++open;
+    while (open < source.size() && asciiSpace(source[open]))
+    {
+        ++open;
+    }
     if (open == source.size() || source[open] != '(')
     {
         result.error = "expected '(' after #capability";
@@ -649,19 +821,16 @@ bool ComptimeEngine::processCapabilityDirective(
     }
     std::vector<std::string> arguments;
     std::string error;
-    if (!parseConstantArguments(
-            source.substr(open + 1, close - open - 1), arguments, error) ||
-        arguments.size() != 2 || arguments[0].size() < 2 || arguments[1].size() < 2 ||
-        arguments[0].front() != '"' || arguments[0].back() != '"' ||
-        arguments[1].front() != '"' || arguments[1].back() != '"')
+    if (!parseConstantArguments(source.substr(open + 1, close - open - 1), arguments, error) || arguments.size() != 2 ||
+        arguments[0].size() < 2 || arguments[1].size() < 2 || arguments[0].front() != '"' ||
+        arguments[0].back() != '"' || arguments[1].front() != '"' || arguments[1].back() != '"')
     {
         result.error = "#capability expects string kind and string identity";
         return false;
     }
     const std::string kind = arguments[0].substr(1, arguments[0].size() - 2);
     const std::string identity = arguments[1].substr(1, arguments[1].size() - 2);
-    if (kind != "file" && kind != "env" && kind != "clock" &&
-        kind != "random" && kind != "ffi")
+    if (kind != "file" && kind != "env" && kind != "clock" && kind != "random" && kind != "ffi")
     {
         result.error = "unknown comptime capability kind '" + kind + "'";
         return false;
@@ -673,52 +842,65 @@ bool ComptimeEngine::processCapabilityDirective(
     }
     result.declaredCapabilities.emplace_back(kind, identity);
     for (std::size_t index = cursor; index <= close; ++index)
+    {
         if (result.source[index] != '\r' && result.source[index] != '\n')
+        {
             result.source[index] = ' ';
+        }
+    }
     cursor = close;
     return true;
 }
 
-bool ComptimeEngine::processAuthoredDiagnosticDirective(
-    std::string_view source,
-    std::size_t& cursor,
-    ComptimeResult& result,
-    bool& matched)
+bool ComptimeEngine::processAuthoredDiagnosticDirective(std::string_view source, std::size_t& cursor,
+                                                        ComptimeResult& result, bool& matched)
 {
     std::string_view diagnosticName;
-    if (source.substr(cursor, 14) == "#compile_error") diagnosticName = "#compile_error";
+    if (source.substr(cursor, 14) == "#compile_error")
+    {
+        diagnosticName = "#compile_error";
+    }
     else if (source.substr(cursor, 16) == "#compile_warning")
+    {
         diagnosticName = "#compile_warning";
+    }
     else if (source.substr(cursor, 13) == "#compile_note")
+    {
         diagnosticName = "#compile_note";
+    }
     matched = !diagnosticName.empty();
-    if (!matched) return true;
+    if (!matched)
+    {
+        return true;
+    }
     ComptimeAuthoredDiagnostic diagnostic;
     std::size_t end = cursor;
     std::string error;
-    if (!parseAuthoredDiagnostic(
-            source, cursor, diagnosticName, result.macroExpansions,
-            diagnostic, end, error))
+    if (!parseAuthoredDiagnostic(source, cursor, diagnosticName, result.macroExpansions, diagnostic, end, error))
     {
         result.error = error + " (diagnostic at byte " + std::to_string(cursor) + ")";
         return false;
     }
     result.authoredDiagnostics.push_back(std::move(diagnostic));
     for (std::size_t index = cursor; index < end; ++index)
+    {
         if (result.source[index] != '\r' && result.source[index] != '\n')
+        {
             result.source[index] = ' ';
+        }
+    }
     cursor = end - 1;
     return true;
 }
 
-bool ComptimeEngine::processAttributeDirective(
-    std::string_view source,
-    std::size_t& cursor,
-    ComptimeResult& result,
-    bool& matched)
+bool ComptimeEngine::processAttributeDirective(std::string_view source, std::size_t& cursor, ComptimeResult& result,
+                                               bool& matched)
 {
     matched = source.substr(cursor, 2) == "#[";
-    if (!matched) return true;
+    if (!matched)
+    {
+        return true;
+    }
     std::size_t close = cursor + 2;
     bool inString = false;
     bool stringEscape = false;
@@ -727,47 +909,63 @@ bool ComptimeEngine::processAttributeDirective(
         const char value = source[close];
         if (inString)
         {
-            if (stringEscape) stringEscape = false;
-            else if (value == '\\') stringEscape = true;
-            else if (value == '"') inString = false;
+            if (stringEscape)
+            {
+                stringEscape = false;
+            }
+            else if (value == '\\')
+            {
+                stringEscape = true;
+            }
+            else if (value == '"')
+            {
+                inString = false;
+            }
             continue;
         }
-        if (value == '"') { inString = true; continue; }
-        if (value == ']') break;
+        if (value == '"')
+        {
+            inString = true;
+            continue;
+        }
+        if (value == ']')
+        {
+            break;
+        }
     }
     if (close == source.size())
     {
-        result.error = "unterminated attribute directive at byte " +
-            std::to_string(cursor);
+        result.error = "unterminated attribute directive at byte " + std::to_string(cursor);
         return false;
     }
     ComptimeAttributeDirective directive;
     std::string error;
     const std::size_t length = close + 1 - cursor;
-    if (!parseAttributeDirective(
-            source.substr(cursor + 2, close - cursor - 2),
-            cursor, length, directive, error))
+    if (!parseAttributeDirective(source.substr(cursor + 2, close - cursor - 2), cursor, length, directive, error))
     {
         result.error = error + " (attribute at byte " + std::to_string(cursor) + ")";
         return false;
     }
     result.attributes.push_back(std::move(directive));
     for (std::size_t index = cursor; index <= close; ++index)
+    {
         if (result.source[index] != '\r' && result.source[index] != '\n')
+        {
             result.source[index] = ' ';
+        }
+    }
     cursor = close;
     return true;
 }
 
-bool ComptimeEngine::locateRunExpression(
-    std::string_view source,
-    std::size_t cursor,
-    std::size_t& open,
-    std::size_t& end,
-    ComptimeResult& result) const
+bool ComptimeEngine::locateRunExpression(std::string_view source, std::size_t cursor, std::size_t& open,
+                                         std::size_t& end, ComptimeResult& result) const
 {
     open = cursor + 4;
-    while (open < source.size() && asciiSpace(source[open])) ++open;
+    while (open < source.size() && asciiSpace(source[open]))
+    {
+        ++open;
+    }
     if (open == source.size() || source[open] != '(')
     {
         result.error = "expected '(' after #run at byte " + std::to_string(cursor);
@@ -777,36 +975,34 @@ bool ComptimeEngine::locateRunExpression(
     unsigned depth = 1;
     for (; close < source.size() && depth != 0; ++close)
     {
-        if (source[close] == '(') ++depth;
-        else if (source[close] == ')') --depth;
+        if (source[close] == '(')
+        {
+            ++depth;
+        }
+        else if (source[close] == ')')
+        {
+            --depth;
+        }
     }
     if (depth != 0)
     {
-        result.error = "unterminated #run expression at byte " +
-            std::to_string(cursor);
+        result.error = "unterminated #run expression at byte " + std::to_string(cursor);
         return false;
     }
     end = close;
     return true;
 }
 
-bool ComptimeEngine::resolveRunExpression(
-    std::string_view source,
-    std::string_view expression,
-    std::size_t cursor,
-    std::string& resolvedExpression,
-    std::string& dependencyDigest,
-    ComptimeResult& result) const
+bool ComptimeEngine::resolveRunExpression(std::string_view source, std::string_view expression, std::size_t cursor,
+                                          std::string& resolvedExpression, std::string& dependencyDigest,
+                                          ComptimeResult& result) const
 {
     std::vector<ComptimeDependency> externalDependencies;
     std::string capabilityError;
-    if (!resolveCapabilityCalls(
-            expression, result.declaredCapabilities, context_, resolvedExpression,
-            externalDependencies, result.memoryUsed, limits_.maximumMemoryBytes,
-            capabilityError))
+    if (!resolveCapabilityCalls(expression, result.declaredCapabilities, context_, resolvedExpression,
+                                externalDependencies, result.memoryUsed, limits_.maximumMemoryBytes, capabilityError))
     {
-        result.error = capabilityError + " (directive at byte " +
-            std::to_string(cursor) + ")";
+        result.error = capabilityError + " (directive at byte " + std::to_string(cursor) + ")";
         return false;
     }
     std::string cacheMaterial = resolvedExpression;
@@ -820,24 +1016,19 @@ bool ComptimeEngine::resolveRunExpression(
         cacheMaterial += "\nsource=" + digestText(source);
     }
     for (const ComptimeDependency& dependency : externalDependencies)
-        cacheMaterial += "\n" + dependency.kind + ":" +
-            dependency.identity + "=" + dependency.digest;
+    {
+        cacheMaterial += "\n" + dependency.kind + ":" + dependency.identity + "=" + dependency.digest;
+    }
     dependencyDigest = comptimeCacheKey(cacheMaterial);
-    result.dependencies.push_back({
-        "source-expression", "#run@" + std::to_string(cursor), dependencyDigest});
-    result.dependencies.insert(
-        result.dependencies.end(), externalDependencies.begin(), externalDependencies.end());
+    result.dependencies.push_back({"source-expression", "#run@" + std::to_string(cursor), dependencyDigest});
+    result.dependencies.insert(result.dependencies.end(), externalDependencies.begin(), externalDependencies.end());
     return true;
 }
 
-bool ComptimeEngine::evaluateRunExpression(
-    std::string_view source,
-    const std::string& resolvedExpression,
-    const std::string& dependencyDigest,
-    std::size_t cursor,
-    std::optional<std::int64_t>& value,
-    bool& cacheHit,
-    ComptimeResult& result) const
+bool ComptimeEngine::evaluateRunExpression(std::string_view source, const std::string& resolvedExpression,
+                                           const std::string& dependencyDigest, std::size_t cursor,
+                                           std::optional<std::int64_t>& value, bool& cacheHit,
+                                           ComptimeResult& result) const
 {
     std::string error;
     // Function results are not cached until cache entries also account for parse memory.
@@ -847,8 +1038,7 @@ bool ComptimeEngine::evaluateRunExpression(
             cached.has_value() && cached->maximumObservedNesting.has_value() &&
             *cached->maximumObservedNesting <= limits_.maximumNesting)
         {
-            if (cached->executedSteps > limits_.maximumSteps -
-                std::min(result.executedSteps, limits_.maximumSteps))
+            if (cached->executedSteps > limits_.maximumSteps - std::min(result.executedSteps, limits_.maximumSteps))
             {
                 result.error = "comptime step budget exceeded";
                 return false;
@@ -862,62 +1052,57 @@ bool ComptimeEngine::evaluateRunExpression(
     if (!value.has_value())
     {
         const std::size_t stepsBefore = result.executedSteps;
-        IntegerExpression evaluator(
-            resolvedExpression, limits_.maximumSteps, limits_.maximumNesting,
-            result.executedSteps, context_.cancellationRequested);
+        IntegerExpression evaluator(resolvedExpression, limits_.maximumSteps, limits_.maximumNesting,
+                                    result.executedSteps, context_.cancellationRequested);
         value = evaluator.evaluate(error);
         if (!value.has_value() && containsFunctionCall(resolvedExpression) &&
             error == "comptime sandbox forbids identifiers, calls, FFI, and host access")
         {
             error.clear();
-            value = internal::evaluateComptimeFunction(
-                source, resolvedExpression, cursor, limits_, result.executedSteps,
-                result.memoryUsed, context_.cancellationRequested, error);
+            value =
+                internal::evaluateComptimeFunction(source, resolvedExpression, cursor, limits_, result.executedSteps,
+                                                   result.memoryUsed, context_.cancellationRequested, error);
         }
         ++result.cacheMisses;
         if (value.has_value() && cache_ && !containsFunctionCall(resolvedExpression))
-            cache_->store(
-                dependencyDigest, {*value, result.executedSteps - stepsBefore,
-                                   evaluator.maximumObservedNesting()});
+        {
+            cache_->store(dependencyDigest,
+                          {*value, result.executedSteps - stepsBefore, evaluator.maximumObservedNesting()});
+        }
     }
-    if (value.has_value()) return true;
+    if (value.has_value())
+    {
+        return true;
+    }
     result.error = error + " (directive at byte " + std::to_string(cursor) + ")";
     return false;
 }
 
-bool ComptimeEngine::commitRunEvaluation(
-    std::size_t cursor,
-    std::size_t end,
-    const std::string& dependencyDigest,
-    std::int64_t value,
-    bool cacheHit,
-    ComptimeResult& result)
+bool ComptimeEngine::commitRunEvaluation(std::size_t cursor, std::size_t end, const std::string& dependencyDigest,
+                                         std::int64_t value, bool cacheHit, ComptimeResult& result)
 {
     const std::string replacement = std::to_string(value);
     const std::size_t length = end - cursor;
     if (replacement.size() > length)
     {
-        result.error = "#run result does not fit its source span at byte " +
-            std::to_string(cursor);
+        result.error = "#run result does not fit its source span at byte " + std::to_string(cursor);
         return false;
     }
     std::string padded = replacement;
     padded.append(length - replacement.size(), ' ');
     result.source.replace(cursor, length, padded);
-    result.evaluations.push_back({
-        cursor, length, value, dependencyDigest, cacheHit});
+    result.evaluations.push_back({cursor, length, value, dependencyDigest, cacheHit});
     return true;
 }
 
-bool ComptimeEngine::processRunDirective(
-    std::string_view source,
-    std::size_t& cursor,
-    ComptimeResult& result,
-    bool& matched) const
+bool ComptimeEngine::processRunDirective(std::string_view source, std::size_t& cursor, ComptimeResult& result,
+                                         bool& matched) const
 {
-    matched = source.substr(cursor, 4) == "#run" &&
-        (cursor == 0 || !identifierByte(source[cursor - 1]));
-    if (!matched) return true;
+    matched = source.substr(cursor, 4) == "#run" && (cursor == 0 || !identifierByte(source[cursor - 1]));
+    if (!matched)
+    {
+        return true;
+    }
     if (result.evaluations.size() >= limits_.maximumDirectives)
     {
         result.error = "comptime directive limit exceeded";
@@ -925,21 +1110,27 @@ bool ComptimeEngine::processRunDirective(
     }
     std::size_t open = 0;
     std::size_t end = 0;
-    if (!locateRunExpression(source, cursor, open, end, result)) return false;
+    if (!locateRunExpression(source, cursor, open, end, result))
+    {
+        return false;
+    }
     const std::string_view expression = source.substr(open + 1, end - open - 2);
     std::string resolvedExpression;
     std::string dependencyDigest;
-    if (!resolveRunExpression(
-            source, expression, cursor, resolvedExpression, dependencyDigest, result))
+    if (!resolveRunExpression(source, expression, cursor, resolvedExpression, dependencyDigest, result))
+    {
         return false;
+    }
     std::optional<std::int64_t> value;
     bool cacheHit = false;
-    if (!evaluateRunExpression(
-            source, resolvedExpression, dependencyDigest, cursor, value, cacheHit, result))
+    if (!evaluateRunExpression(source, resolvedExpression, dependencyDigest, cursor, value, cacheHit, result))
+    {
         return false;
-    if (!commitRunEvaluation(
-            cursor, end, dependencyDigest, *value, cacheHit, result))
+    }
+    if (!commitRunEvaluation(cursor, end, dependencyDigest, *value, cacheHit, result))
+    {
         return false;
+    }
     cursor = end - 1;
     return true;
 }
@@ -958,13 +1149,21 @@ ComptimeResult ComptimeEngine::execute(std::string_view source) const
         return cancelled;
     };
     if (!initializeExecution(source, result))
+    {
         return result.error == "comptime evaluation cancelled" ? cancelledResult() : result;
+    }
     Scan state = Scan::Code;
     bool escaped = false;
     for (std::size_t cursor = 0; cursor < source.size(); ++cursor)
     {
-        if (cancellationRequested(result)) return cancelledResult();
-        if (advanceScanState(source, cursor, state, escaped)) continue;
+        if (cancellationRequested(result))
+        {
+            return cancelledResult();
+        }
+        if (advanceScanState(source, cursor, state, escaped))
+        {
+            continue;
+        }
         if (startsWord(source, cursor, "comptime"))
         {
             result.source.replace(cursor, 8, 8, ' ');
@@ -972,24 +1171,46 @@ ComptimeResult ComptimeEngine::execute(std::string_view source) const
             continue;
         }
         bool matched = false;
-        if (!processCapabilityDirective(source, cursor, result, matched)) return result;
-        if (matched) continue;
-        if (!processAuthoredDiagnosticDirective(source, cursor, result, matched))
+        if (!processCapabilityDirective(source, cursor, result, matched))
+        {
             return result;
-        if (matched) continue;
-        if (!processAttributeDirective(source, cursor, result, matched)) return result;
-        if (matched) continue;
+        }
+        if (matched)
+        {
+            continue;
+        }
+        if (!processAuthoredDiagnosticDirective(source, cursor, result, matched))
+        {
+            return result;
+        }
+        if (matched)
+        {
+            continue;
+        }
+        if (!processAttributeDirective(source, cursor, result, matched))
+        {
+            return result;
+        }
+        if (matched)
+        {
+            continue;
+        }
         if (!processRunDirective(source, cursor, result, matched))
         {
             if (result.error == "comptime evaluation cancelled" ||
                 result.error.starts_with("comptime evaluation cancelled (directive at byte "))
+            {
                 return cancelledResult();
+            }
             return result;
         }
     }
-    if (cancellationRequested(result)) return cancelledResult();
+    if (cancellationRequested(result))
+    {
+        return cancelledResult();
+    }
     result.success = true;
     result.reproducibilityDigest = reproducibilityDigestOf(result);
     return result;
 }
-}
+} // namespace nativesharp::frontend

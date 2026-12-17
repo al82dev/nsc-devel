@@ -24,8 +24,9 @@ struct SemanticIndex final
         std::vector<std::size_t> symbols;
         std::vector<std::size_t> references;
     };
+
     std::unordered_map<std::string, FileEntries> files;
     std::unordered_map<std::string, std::vector<std::size_t>> overloads;
     std::vector<std::vector<std::size_t>> referencesBySymbol;
 };
-}
+} // namespace nativesharp::language_service

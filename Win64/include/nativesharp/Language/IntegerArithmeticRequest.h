@@ -18,4 +18,4 @@ struct IntegerArithmeticRequest final
     OverflowPolicy policy = OverflowPolicy::Checked;
     NumericEvaluationDomain domain = NumericEvaluationDomain::Runtime;
 };
-}
+} // namespace nativesharp::language

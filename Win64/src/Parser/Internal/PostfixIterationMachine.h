@@ -21,16 +21,14 @@ namespace scheduler_test_hooks
 extern thread_local std::size_t activeDepth;
 extern thread_local std::size_t maximumDepth;
 extern thread_local std::size_t unfinishedResults;
-}
+} // namespace scheduler_test_hooks
 #endif
 
 class Parser::PostfixIterationMachine final : public Parser::ExpressionContinuation
 {
 public:
-    explicit PostfixIterationMachine(
-        Parser& parser,
-        bool resumable = false,
-        ContinuationRequestKind rootKind = ContinuationRequestKind::Expression) noexcept;
+    explicit PostfixIterationMachine(Parser& parser, bool resumable = false,
+                                     ContinuationRequestKind rootKind = ContinuationRequestKind::Expression) noexcept;
     ast::AstNode* parse();
     ast::AstNode* parseUnary();
     ast::AstNode* parseBinary();
@@ -39,22 +37,52 @@ public:
 
 private:
     static constexpr std::size_t noSlot = std::numeric_limits<std::size_t>::max();
-    enum class WorkKind : std::uint8_t {
-        Expression, ExpressionTail, Unary, FinishUnary, FinishBinary,
-        FinishAssignment, FinishConditionalTrue, FinishConditionalFalse,
-        FinishTypeRelation, FinishRangeEnd, FinishRangeStep,
-        Postfix, Primary, Loop, Comprehension, FinishComprehensionBuilder,
-        Grouping, Collection, FinishNameOf,
-        FinishOverflowPolicy, ContinueInterpolation, Call, Index, With,
-        NewArguments, PlacementNew, ArrayNew, ArrayInitializer
+    enum class WorkKind : std::uint8_t
+    {
+        Expression,
+        ExpressionTail,
+        Unary,
+        FinishUnary,
+        FinishBinary,
+        FinishAssignment,
+        FinishConditionalTrue,
+        FinishConditionalFalse,
+        FinishTypeRelation,
+        FinishRangeEnd,
+        FinishRangeStep,
+        Postfix,
+        Primary,
+        Loop,
+        Comprehension,
+        FinishComprehensionBuilder,
+        Grouping,
+        Collection,
+        FinishNameOf,
+        FinishOverflowPolicy,
+        ContinueInterpolation,
+        Call,
+        Index,
+        With,
+        NewArguments,
+        PlacementNew,
+        ArrayNew,
+        ArrayInitializer
     };
     ast::AstNode* parseRoot(WorkKind rootKind, std::uint8_t precedence);
     void initializeRoot(WorkKind rootKind, std::uint8_t precedence);
-    struct Result final { ast::AstNode* value = nullptr; bool ready = false; };
-    struct Work final {
+
+    struct Result final
+    {
+        ast::AstNode* value = nullptr;
+        bool ready = false;
+    };
+
+    struct Work final
+    {
         Work() = default;
-        Work(WorkKind workKind, std::size_t result, std::size_t child = noSlot,
-            ast::AstNode* current = nullptr, ast::AstNode* prior = nullptr) noexcept
+
+        Work(WorkKind workKind, std::size_t result, std::size_t child = noSlot, ast::AstNode* current = nullptr,
+             ast::AstNode* prior = nullptr) noexcept
             : kind(workKind), resultSlot(result), childSlot(child), node(current), first(prior)
         {
         }
@@ -81,8 +109,11 @@ private:
         std::size_t beginIndex = 0;
         std::string label;
     };
+
     void execute(Work work);
-    struct InterpolationFrame final {
+
+    struct InterpolationFrame final
+    {
         std::optional<lexer::Token> token;
         std::vector<language::InterpolationPart> parts;
         std::size_t partIndex = 0;
@@ -171,4 +202,4 @@ private:
     std::size_t outstandingResults_ = 0;
 #endif
 };
-}
+} // namespace nativesharp::parser

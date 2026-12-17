@@ -9,14 +9,28 @@
 #include <utility>
 #include <vector>
 
-namespace nativesharp::ast { class AstNode; }
+namespace nativesharp::ast
+{
+class AstNode;
+}
 
 namespace nativesharp::frontend
 {
 // Experimental abstract facts only. This domain is not yet connected to
 // expression analysis and cannot be used to accept or reject a program.
-enum class ArrayReferenceLife { Alive, Dead, MaybeDead };
-enum class ArrayReferenceRead { Alive, Dead, MaybeDead, Unknown };
+enum class ArrayReferenceLife
+{
+    Alive,
+    Dead,
+    MaybeDead
+};
+enum class ArrayReferenceRead
+{
+    Alive,
+    Dead,
+    MaybeDead,
+    Unknown
+};
 // EN: Lifetime of the objects an array element use may name, from the life events alone (see
 //     ArrayReferenceFlowState::assessUse). NoLifeEvent: no tracked object the element may name had
 //     its life ended or put in doubt. Dead: the element definitely names one object that was
@@ -27,11 +41,24 @@ enum class ArrayReferenceRead { Alive, Dead, MaybeDead, Unknown };
 //     pueda nombrar termino ni puso en duda su vida. Dead: el elemento nombra con certeza un objeto
 //     destruido con certeza. Unproven: algun objeto que puede nombrar se destruyo, quiza se
 //     destruyo, o su dueno se transfirio sin resultado demostrado.
-enum class ArrayReferenceUseLife { NoLifeEvent, Dead, Unproven };
+enum class ArrayReferenceUseLife
+{
+    NoLifeEvent,
+    Dead,
+    Unproven
+};
 
 // Observational provenance only. Completeness is never implied by an event list:
 // implicit cleanup, exceptional edges and unmodelled expressions still need proof.
-enum class ArrayReferenceTraceKind { Construction, Call, Write, Destruction, Branch };
+enum class ArrayReferenceTraceKind
+{
+    Construction,
+    Call,
+    Write,
+    Destruction,
+    Branch
+};
+
 struct ArrayReferenceTraceEvent final
 {
     ArrayReferenceTraceKind kind = ArrayReferenceTraceKind::Call;
@@ -42,6 +69,7 @@ struct ArrayReferenceTraceEvent final
     std::optional<std::int64_t> index;
     bool operator==(const ArrayReferenceTraceEvent&) const = default;
 };
+
 struct ArrayReferencePathEvidence final
 {
     std::vector<ArrayReferenceTraceEvent> events;
@@ -69,13 +97,16 @@ struct ArrayReferenceEventLog final
 {
     const void* site = nullptr;
     std::vector<std::pair<const void*, std::size_t>> life;
+
     struct Store final
     {
         const void* site = nullptr;
         ArrayReferenceSlot slot;
         std::size_t object = 0;
     };
+
     std::vector<Store> stores;
+
     void clear()
     {
         site = nullptr;
@@ -95,14 +126,25 @@ struct ArrayReferenceFlowState final
     static constexpr std::size_t kFieldArrayBase = static_cast<std::size_t>(-1) / 2;
 
     ArrayReferenceEventLog* eventLog = nullptr;
+
     void noteLifeEvent(std::size_t id)
     {
-        if (eventLog != nullptr && !stopped) eventLog->life.emplace_back(eventLog->site, id);
+        if (eventLog != nullptr && !stopped)
+        {
+            eventLog->life.emplace_back(eventLog->site, id);
+        }
     }
+
     void noteStores(ArrayReferenceSlot slot, const IdSet& values)
     {
-        if (eventLog == nullptr || stopped) return;
-        for (const std::size_t id : values) eventLog->stores.push_back({eventLog->site, slot, id});
+        if (eventLog == nullptr || stopped)
+        {
+            return;
+        }
+        for (const std::size_t id : values)
+        {
+            eventLog->stores.push_back({eventLog->site, slot, id});
+        }
     }
 
     bool unknown = false;
@@ -165,20 +207,27 @@ struct ArrayReferenceFlowState final
 
     [[nodiscard]] std::optional<std::size_t> arrayForLocal(std::size_t local) const
     {
-        if (arrays.contains(local)) return local;
+        if (arrays.contains(local))
+        {
+            return local;
+        }
         const auto found = arrayAliases.find(local);
-        if (found == arrayAliases.end() || !arrays.contains(found->second)) return std::nullopt;
+        if (found == arrayAliases.end() || !arrays.contains(found->second))
+        {
+            return std::nullopt;
+        }
         return found->second;
     }
 
-    void noteTrace(ArrayReferenceTraceKind kind, const ast::AstNode* syntax,
-                   std::optional<bool> branch = std::nullopt,
-                   const ast::AstNode* source = nullptr,
-                   const ast::AstNode* destination = nullptr,
+    void noteTrace(ArrayReferenceTraceKind kind, const ast::AstNode* syntax, std::optional<bool> branch = std::nullopt,
+                   const ast::AstNode* source = nullptr, const ast::AstNode* destination = nullptr,
                    std::optional<std::int64_t> index = std::nullopt)
     {
         constexpr std::size_t limit = 256;
-        if (traceUnknown) return;
+        if (traceUnknown)
+        {
+            return;
+        }
         if (syntax == nullptr || traceEvents.size() >= limit)
         {
             traceEvents.clear();
@@ -199,7 +248,10 @@ struct ArrayReferenceFlowState final
         {
             // EN: The same id now names an older and a newer dynamic object.
             // ES: El mismo id nombra ahora un objeto dinamico anterior y uno nuevo.
-            if (lifeEnded.erase(object) != 0) lifeMaybeEnded.insert(object);
+            if (lifeEnded.erase(object) != 0)
+            {
+                lifeMaybeEnded.insert(object);
+            }
             unknown = true;
             objects[object] = ArrayReferenceLife::MaybeDead;
             owners[owner].insert(object);
@@ -221,7 +273,10 @@ struct ArrayReferenceFlowState final
         }
         owners[to] = std::move(found->second);
         owners.erase(found);
-        if (maybeAbsentOwners.erase(from) != 0) maybeAbsentOwners.insert(to);
+        if (maybeAbsentOwners.erase(from) != 0)
+        {
+            maybeAbsentOwners.insert(to);
+        }
     }
 
     void cleanup(std::size_t owner)
@@ -240,9 +295,18 @@ struct ArrayReferenceFlowState final
         for (const std::size_t id : found->second)
         {
             objects[id] = definite ? ArrayReferenceLife::Dead : ArrayReferenceLife::MaybeDead;
-            if (definite) unknownObjects.erase(id);
-            if (definite && !lifeMaybeEnded.contains(id)) lifeEnded.insert(id);
-            else lifeMaybeEnded.insert(id);
+            if (definite)
+            {
+                unknownObjects.erase(id);
+            }
+            if (definite && !lifeMaybeEnded.contains(id))
+            {
+                lifeEnded.insert(id);
+            }
+            else
+            {
+                lifeMaybeEnded.insert(id);
+            }
             noteLifeEvent(id);
         }
         owners.erase(found);
@@ -269,8 +333,14 @@ struct ArrayReferenceFlowState final
         }
         for (const std::size_t id : found->second)
         {
-            if (objects[id] != ArrayReferenceLife::Dead) objects[id] = ArrayReferenceLife::MaybeDead;
-            if (!lifeEnded.contains(id)) lifeMaybeEnded.insert(id);
+            if (objects[id] != ArrayReferenceLife::Dead)
+            {
+                objects[id] = ArrayReferenceLife::MaybeDead;
+            }
+            if (!lifeEnded.contains(id))
+            {
+                lifeMaybeEnded.insert(id);
+            }
             noteLifeEvent(id);
         }
         owners.erase(found);
@@ -287,10 +357,22 @@ struct ArrayReferenceFlowState final
         {
             slots[slot] = values;
             maybeAbsentSlots.erase(slot);
-            if (requiresLateValidation) lateValidationSlots.insert(slot);
-            else lateValidationSlots.erase(slot);
-            if (potentialIndex) potentialIndexSlots.insert(slot);
-            else potentialIndexSlots.erase(slot);
+            if (requiresLateValidation)
+            {
+                lateValidationSlots.insert(slot);
+            }
+            else
+            {
+                lateValidationSlots.erase(slot);
+            }
+            if (potentialIndex)
+            {
+                potentialIndexSlots.insert(slot);
+            }
+            else
+            {
+                potentialIndexSlots.erase(slot);
+            }
         }
         else
         {
@@ -307,7 +389,10 @@ struct ArrayReferenceFlowState final
         noteStores(slot, values);
         const bool absent = !slots.contains(slot);
         slots[slot].insert(values.begin(), values.end());
-        if (absent || !slot.index.has_value()) maybeAbsentSlots.insert(slot);
+        if (absent || !slot.index.has_value())
+        {
+            maybeAbsentSlots.insert(slot);
+        }
     }
 
     void markUnknown()
@@ -319,7 +404,10 @@ struct ArrayReferenceFlowState final
         for (auto& [id, life] : objects)
         {
             (void)id;
-            if (life != ArrayReferenceLife::Dead) life = ArrayReferenceLife::MaybeDead;
+            if (life != ArrayReferenceLife::Dead)
+            {
+                life = ArrayReferenceLife::MaybeDead;
+            }
         }
     }
 
@@ -328,34 +416,53 @@ struct ArrayReferenceFlowState final
         // Without a proof covering every element, a dynamic index can name an
         // untracked slot and cannot establish the lifetime of its contents.
         if (!slot.index.has_value() || unknown || unknownArrays.contains(slot.array))
+        {
             return ArrayReferenceRead::Unknown;
+        }
         for (const ArrayReferenceSlot& candidate : maybeAbsentSlots)
+        {
             if (candidate.array == slot.array &&
-                (!candidate.index.has_value() || !slot.index.has_value() ||
-                 candidate.index == slot.index)) return ArrayReferenceRead::Unknown;
+                (!candidate.index.has_value() || !slot.index.has_value() || candidate.index == slot.index))
+            {
+                return ArrayReferenceRead::Unknown;
+            }
+        }
         IdSet values;
         for (const auto& [candidate, ids] : slots)
         {
             if (candidate.array != slot.array ||
-                (candidate.index.has_value() && slot.index.has_value() &&
-                 candidate.index != slot.index)) continue;
+                (candidate.index.has_value() && slot.index.has_value() && candidate.index != slot.index))
+            {
+                continue;
+            }
             values.insert(ids.begin(), ids.end());
         }
-        if (values.empty()) return ArrayReferenceRead::Unknown;
+        if (values.empty())
+        {
+            return ArrayReferenceRead::Unknown;
+        }
         bool alive = false;
         bool dead = false;
         bool maybeDead = false;
         for (const std::size_t id : values)
         {
             const auto found = objects.find(id);
-            if (found == objects.end()) return ArrayReferenceRead::Unknown;
-            if (found->second != ArrayReferenceLife::Dead && unknownObjects.contains(id))
+            if (found == objects.end())
+            {
                 return ArrayReferenceRead::Unknown;
+            }
+            if (found->second != ArrayReferenceLife::Dead && unknownObjects.contains(id))
+            {
+                return ArrayReferenceRead::Unknown;
+            }
             alive = alive || found->second == ArrayReferenceLife::Alive;
             dead = dead || found->second == ArrayReferenceLife::Dead;
             maybeDead = maybeDead || found->second == ArrayReferenceLife::MaybeDead;
         }
-        if (maybeDead || (alive && dead)) return ArrayReferenceRead::MaybeDead;
+        if (maybeDead || (alive && dead))
+        {
+            return ArrayReferenceRead::MaybeDead;
+        }
         return dead ? ArrayReferenceRead::Dead : ArrayReferenceRead::Alive;
     }
 
@@ -375,7 +482,10 @@ struct ArrayReferenceFlowState final
         }
         const IdSet ids = source->second;
         owners.erase(source);
-        if (maybeAbsentOwners.erase(from) != 0) maybeAbsentOwners.insert(to);
+        if (maybeAbsentOwners.erase(from) != 0)
+        {
+            maybeAbsentOwners.insert(to);
+        }
         owners[to].insert(ids.begin(), ids.end());
         adopted[to].insert(ids.begin(), ids.end());
     }
@@ -387,13 +497,25 @@ struct ArrayReferenceFlowState final
     void releaseAdopted(std::size_t owner)
     {
         const auto found = adopted.find(owner);
-        if (found == adopted.end()) return;
+        if (found == adopted.end())
+        {
+            return;
+        }
         for (const std::size_t id : found->second)
         {
-            if (objects[id] != ArrayReferenceLife::Dead) objects[id] = ArrayReferenceLife::MaybeDead;
-            if (!lifeEnded.contains(id)) lifeMaybeEnded.insert(id);
+            if (objects[id] != ArrayReferenceLife::Dead)
+            {
+                objects[id] = ArrayReferenceLife::MaybeDead;
+            }
+            if (!lifeEnded.contains(id))
+            {
+                lifeMaybeEnded.insert(id);
+            }
             noteLifeEvent(id);
-            if (const auto set = owners.find(owner); set != owners.end()) set->second.erase(id);
+            if (const auto set = owners.find(owner); set != owners.end())
+            {
+                set->second.erase(id);
+            }
         }
         adopted.erase(found);
     }
@@ -420,8 +542,14 @@ struct ArrayReferenceFlowState final
         IdSet candidates;
         for (const auto& [candidate, ids] : slots)
         {
-            if (candidate.array != slot.array) continue;
-            if (candidate.index.has_value() && slot.index.has_value() && candidate.index != slot.index) continue;
+            if (candidate.array != slot.array)
+            {
+                continue;
+            }
+            if (candidate.index.has_value() && slot.index.has_value() && candidate.index != slot.index)
+            {
+                continue;
+            }
             candidates.insert(ids.begin(), ids.end());
         }
         if (unknownArrays.contains(slot.array) || escapedArrays.contains(slot.array))
@@ -430,7 +558,10 @@ struct ArrayReferenceFlowState final
             //     routeExposed; exposedObjects also holds published and moved objects.
             // ES: Los pseudoarreglos de campo solo reciben guardados prestados, que la frontera de llamada
             //     registra en routeExposed; exposedObjects tambien guarda objetos publicados y movidos.
-            if (slot.array < kFieldArrayBase) candidates.insert(exposedObjects.begin(), exposedObjects.end());
+            if (slot.array < kFieldArrayBase)
+            {
+                candidates.insert(exposedObjects.begin(), exposedObjects.end());
+            }
             candidates.insert(routeExposed.begin(), routeExposed.end());
         }
         return candidates;
@@ -444,79 +575,127 @@ struct ArrayReferenceFlowState final
     [[nodiscard]] bool mustWritten(ArrayReferenceSlot slot) const
     {
         if (!slot.index.has_value() || !slots.contains(slot) || unknownArrays.contains(slot.array) ||
-            escapedArrays.contains(slot.array)) return false;
+            escapedArrays.contains(slot.array))
+        {
+            return false;
+        }
         for (const ArrayReferenceSlot& absent : maybeAbsentSlots)
-            if (absent.array == slot.array && (!absent.index.has_value() || absent.index == slot.index)) return false;
+        {
+            if (absent.array == slot.array && (!absent.index.has_value() || absent.index == slot.index))
+            {
+                return false;
+            }
+        }
         for (const auto& [candidate, ids] : slots)
-            if (candidate.array == slot.array && !candidate.index.has_value() && !ids.empty()) return false;
+        {
+            if (candidate.array == slot.array && !candidate.index.has_value() && !ids.empty())
+            {
+                return false;
+            }
+        }
         return true;
     }
 
     [[nodiscard]] ArrayReferenceUseLife assessUse(ArrayReferenceSlot slot) const
     {
-        if (stopped) return ArrayReferenceUseLife::NoLifeEvent;
+        if (stopped)
+        {
+            return ArrayReferenceUseLife::NoLifeEvent;
+        }
         IdSet candidates;
         bool exact = slot.index.has_value() && (slot.array >= kFieldArrayBase || !unknown) &&
-            !unknownArrays.contains(slot.array) &&
-            !escapedArrays.contains(slot.array) && !lateValidationSlots.contains(slot) &&
-            !potentialIndexSlots.contains(slot);
+                     !unknownArrays.contains(slot.array) && !escapedArrays.contains(slot.array) &&
+                     !lateValidationSlots.contains(slot) && !potentialIndexSlots.contains(slot);
         for (const auto& [candidate, ids] : slots)
         {
-            if (candidate.array != slot.array) continue;
-            const bool same = candidate.index.has_value() && slot.index.has_value() &&
-                candidate.index == slot.index;
-            if (!same && candidate.index.has_value() && slot.index.has_value()) continue;
-            if (!same && !ids.empty()) exact = false;
+            if (candidate.array != slot.array)
+            {
+                continue;
+            }
+            const bool same = candidate.index.has_value() && slot.index.has_value() && candidate.index == slot.index;
+            if (!same && candidate.index.has_value() && slot.index.has_value())
+            {
+                continue;
+            }
+            if (!same && !ids.empty())
+            {
+                exact = false;
+            }
             candidates.insert(ids.begin(), ids.end());
         }
         for (const ArrayReferenceSlot& absent : maybeAbsentSlots)
-            if (absent.array == slot.array) exact = false;
+        {
+            if (absent.array == slot.array)
+            {
+                exact = false;
+            }
+        }
         if (unknownArrays.contains(slot.array) || escapedArrays.contains(slot.array))
         {
             // EN: Field pseudo arrays only receive borrowed stores, which the call boundary records in
             //     routeExposed; exposedObjects also holds published and moved objects.
             // ES: Los pseudoarreglos de campo solo reciben guardados prestados, que la frontera de llamada
             //     registra en routeExposed; exposedObjects tambien guarda objetos publicados y movidos.
-            if (slot.array < kFieldArrayBase) candidates.insert(exposedObjects.begin(), exposedObjects.end());
+            if (slot.array < kFieldArrayBase)
+            {
+                candidates.insert(exposedObjects.begin(), exposedObjects.end());
+            }
             candidates.insert(routeExposed.begin(), routeExposed.end());
         }
         bool event = false;
         for (const std::size_t id : candidates)
+        {
             event = event || lifeEnded.contains(id) || lifeMaybeEnded.contains(id);
-        if (!event) return ArrayReferenceUseLife::NoLifeEvent;
+        }
+        if (!event)
+        {
+            return ArrayReferenceUseLife::NoLifeEvent;
+        }
         if (exact && candidates.size() == 1 && lifeEnded.contains(*candidates.begin()))
+        {
             return ArrayReferenceUseLife::Dead;
+        }
         return ArrayReferenceUseLife::Unproven;
     }
 
     [[nodiscard]] bool hasDeadPathWitness(ArrayReferenceSlot slot) const
     {
-        if (read(slot) != ArrayReferenceRead::MaybeDead || escapedArrays.contains(slot.array)) return false;
+        if (read(slot) != ArrayReferenceRead::MaybeDead || escapedArrays.contains(slot.array))
+        {
+            return false;
+        }
         const auto witness = deadPathWitnesses.find(slot);
         const auto contents = slots.find(slot);
-        return witness != deadPathWitnesses.end() && contents != slots.end() &&
-            contents->second.size() == 1 && contents->second.contains(witness->second);
+        return witness != deadPathWitnesses.end() && contents != slots.end() && contents->second.size() == 1 &&
+               contents->second.contains(witness->second);
     }
 
-    [[nodiscard]] static ArrayReferenceFlowState join(
-        const ArrayReferenceFlowState& left, const ArrayReferenceFlowState& right)
+    [[nodiscard]] static ArrayReferenceFlowState join(const ArrayReferenceFlowState& left,
+                                                      const ArrayReferenceFlowState& right)
     {
         ArrayReferenceFlowState result = left;
         for (auto it = result.arrayAliases.begin(); it != result.arrayAliases.end();)
         {
             const auto other = right.arrayAliases.find(it->first);
             if (other == right.arrayAliases.end() || other->second != it->second)
+            {
                 it = result.arrayAliases.erase(it);
-            else ++it;
+            }
+            else
+            {
+                ++it;
+            }
         }
         result.deadPathWitnesses.clear();
         result.deadPathEvidence.clear();
         for (const auto& [slot, ids] : left.slots)
         {
             const auto other = right.slots.find(slot);
-            if (!slot.index.has_value() || ids.size() != 1 || other == right.slots.end() ||
-                other->second != ids || left.escapedArrays.contains(slot.array) ||
-                right.escapedArrays.contains(slot.array)) continue;
+            if (!slot.index.has_value() || ids.size() != 1 || other == right.slots.end() || other->second != ids ||
+                left.escapedArrays.contains(slot.array) || right.escapedArrays.contains(slot.array))
+            {
+                continue;
+            }
             const auto leftRead = left.read(slot);
             const auto rightRead = right.read(slot);
             if ((leftRead == ArrayReferenceRead::Dead && rightRead == ArrayReferenceRead::Alive) ||
@@ -529,16 +708,20 @@ struct ArrayReferenceFlowState final
                 const auto& live = leftRead == ArrayReferenceRead::Dead ? right : left;
                 std::size_t prefix = 0;
                 while (prefix < dead.traceEvents.size() && prefix < live.traceEvents.size() &&
-                    dead.traceEvents[prefix] == live.traceEvents[prefix]) ++prefix;
+                       dead.traceEvents[prefix] == live.traceEvents[prefix])
+                {
+                    ++prefix;
+                }
                 if (!dead.traceUnknown && !live.traceUnknown && prefix < dead.traceEvents.size() &&
                     prefix < live.traceEvents.size())
                 {
                     const auto& a = dead.traceEvents[prefix];
                     const auto& b = live.traceEvents[prefix];
-                    if (a.kind == ArrayReferenceTraceKind::Branch && b.kind == a.kind &&
-                        a.syntax == b.syntax && a.branch.has_value() && b.branch.has_value() &&
-                        a.branch != b.branch)
+                    if (a.kind == ArrayReferenceTraceKind::Branch && b.kind == a.kind && a.syntax == b.syntax &&
+                        a.branch.has_value() && b.branch.has_value() && a.branch != b.branch)
+                    {
                         result.deadPathEvidence.emplace(slot, ArrayReferencePathEvidence{dead.traceEvents, false});
+                    }
                 }
             }
         }
@@ -567,17 +750,29 @@ struct ArrayReferenceFlowState final
             for (const std::size_t id : left.lifeEnded)
             {
                 if (right.lifeEnded.contains(id) && !result.lifeMaybeEnded.contains(id))
+                {
                     result.lifeEnded.insert(id);
-                else result.lifeMaybeEnded.insert(id);
+                }
+                else
+                {
+                    result.lifeMaybeEnded.insert(id);
+                }
             }
             for (const std::size_t id : right.lifeEnded)
-                if (!result.lifeEnded.contains(id)) result.lifeMaybeEnded.insert(id);
+            {
+                if (!result.lifeEnded.contains(id))
+                {
+                    result.lifeMaybeEnded.insert(id);
+                }
+            }
         }
-        for (const auto& [owner, ids] : right.adopted) result.adopted[owner].insert(ids.begin(), ids.end());
+        for (const auto& [owner, ids] : right.adopted)
+        {
+            result.adopted[owner].insert(ids.begin(), ids.end());
+        }
         result.unknown = left.unknown || right.unknown;
         result.publicationUnknown = left.publicationUnknown || right.publicationUnknown;
-        result.publicationCoverageUnknown =
-            left.publicationCoverageUnknown || right.publicationCoverageUnknown;
+        result.publicationCoverageUnknown = left.publicationCoverageUnknown || right.publicationCoverageUnknown;
         result.arrays.insert(right.arrays.begin(), right.arrays.end());
         result.escapedArrays.insert(right.escapedArrays.begin(), right.escapedArrays.end());
         result.unknownArrays.insert(right.unknownArrays.begin(), right.unknownArrays.end());
@@ -587,28 +782,63 @@ struct ArrayReferenceFlowState final
         for (const auto& [id, life] : right.objects)
         {
             const auto found = result.objects.find(id);
-            if (found == result.objects.end()) result.objects[id] = ArrayReferenceLife::MaybeDead;
-            else if (found->second != life) found->second = ArrayReferenceLife::MaybeDead;
+            if (found == result.objects.end())
+            {
+                result.objects[id] = ArrayReferenceLife::MaybeDead;
+            }
+            else if (found->second != life)
+            {
+                found->second = ArrayReferenceLife::MaybeDead;
+            }
         }
         for (auto& [id, life] : result.objects)
-            if (!right.objects.contains(id)) life = ArrayReferenceLife::MaybeDead;
+        {
+            if (!right.objects.contains(id))
+            {
+                life = ArrayReferenceLife::MaybeDead;
+            }
+        }
         result.maybeAbsentOwners.insert(right.maybeAbsentOwners.begin(), right.maybeAbsentOwners.end());
         for (const auto& [owner, ids] : left.owners)
-            if (!right.owners.contains(owner)) result.maybeAbsentOwners.insert(owner);
+        {
+            if (!right.owners.contains(owner))
+            {
+                result.maybeAbsentOwners.insert(owner);
+            }
+        }
         for (const auto& [owner, ids] : right.owners)
-            if (!left.owners.contains(owner)) result.maybeAbsentOwners.insert(owner);
+        {
+            if (!left.owners.contains(owner))
+            {
+                result.maybeAbsentOwners.insert(owner);
+            }
+        }
         result.maybeAbsentSlots.insert(right.maybeAbsentSlots.begin(), right.maybeAbsentSlots.end());
         result.lateValidationSlots.insert(right.lateValidationSlots.begin(), right.lateValidationSlots.end());
         result.potentialIndexSlots.insert(right.potentialIndexSlots.begin(), right.potentialIndexSlots.end());
         for (const auto& [slot, ids] : left.slots)
-            if (!right.slots.contains(slot)) result.maybeAbsentSlots.insert(slot);
+        {
+            if (!right.slots.contains(slot))
+            {
+                result.maybeAbsentSlots.insert(slot);
+            }
+        }
         for (const auto& [slot, ids] : right.slots)
-            if (!left.slots.contains(slot)) result.maybeAbsentSlots.insert(slot);
+        {
+            if (!left.slots.contains(slot))
+            {
+                result.maybeAbsentSlots.insert(slot);
+            }
+        }
         for (const auto& [owner, ids] : right.owners)
+        {
             result.owners[owner].insert(ids.begin(), ids.end());
+        }
         for (const auto& [slot, ids] : right.slots)
+        {
             result.slots[slot].insert(ids.begin(), ids.end());
+        }
         return result;
     }
 };
-}
+} // namespace nativesharp::frontend

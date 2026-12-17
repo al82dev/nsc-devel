@@ -6,4 +6,4 @@ enum class NativeSanitizerKind
 {
     Address
 };
-}
+} // namespace nativesharp::llvm_backend

@@ -47,4 +47,4 @@ struct NamespaceStateDeclaration final
     bool isConst = false;
     bool isPrecompiled = false;
 };
-}
+} // namespace nativesharp::frontend

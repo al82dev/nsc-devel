@@ -15,4 +15,4 @@ struct IndexedCall final
     std::vector<TextRange> argumentRanges;
     std::vector<std::size_t> argumentParameterOrdinals;
 };
-}
+} // namespace nativesharp::language_service

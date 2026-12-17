@@ -80,4 +80,4 @@ struct MethodMoveBinding final
     // aggregates are zeroed so every nested owning slot becomes empty as well.
     bool clearSourceStorage = false;
 };
-}
+} // namespace nativesharp::frontend

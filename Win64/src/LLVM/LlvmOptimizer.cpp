@@ -27,21 +27,19 @@
 #endif
 
 #if !defined(_WIN32)
-#  include <fcntl.h>
-#  include <sys/types.h>
-#  include <unistd.h>
+#include <fcntl.h>
+#include <sys/types.h>
+#include <unistd.h>
 #endif
 
 namespace nativesharp::llvm_backend
 {
-bool llvmVerifyEachPassRequired(
-    LlvmOptimizationLevel level, bool detailedPassDiagnostics) noexcept
+bool llvmVerifyEachPassRequired(LlvmOptimizationLevel level, bool detailedPassDiagnostics) noexcept
 {
     return level != LlvmOptimizationLevel::O0 && detailedPassDiagnostics;
 }
 
-AutomaticInliningConfiguration llvmAutomaticInliningConfiguration(
-    LlvmOptimizationLevel level) noexcept
+AutomaticInliningConfiguration llvmAutomaticInliningConfiguration(LlvmOptimizationLevel level) noexcept
 {
     switch (level)
     {
@@ -168,7 +166,10 @@ std::string captureFilePath()
 {
     std::error_code failure;
     const std::filesystem::path directory = std::filesystem::temp_directory_path(failure);
-    if (failure) return {};
+    if (failure)
+    {
+        return {};
+    }
     static std::atomic<unsigned long long> counter{0};
     std::ostringstream name;
     name << "nsc-llvm-opt-" << currentProcessId() << '-' << counter.fetch_add(1) << ".log";
@@ -184,7 +185,10 @@ std::string moduleString(const char* text)
 #if defined(_WIN32)
 void beginLlvmProcessTrace(bool emitProcessTrace)
 {
-    if (!emitProcessTrace) return;
+    if (!emitProcessTrace)
+    {
+        return;
+    }
     std::fwrite(kLlvmProcessTraceBegin.data(), 1, kLlvmProcessTraceBegin.size(), stderr);
     std::fputc('\n', stderr);
     std::fflush(stderr);
@@ -192,43 +196,46 @@ void beginLlvmProcessTrace(bool emitProcessTrace)
 
 void finishLlvmProcessTrace(llvm_api::LLVMModuleRef module, bool emitProcessTrace)
 {
-    if (!emitProcessTrace) return;
+    if (!emitProcessTrace)
+    {
+        return;
+    }
     // La sonda tiene que escribirla LLVM, no nsc. Un tipo identificado evita confundirla con
     // cualquier `i32` legitimo que aparezca en el registro de pases.
-    llvm_api::LLVMDumpType(llvm_api::LLVMStructCreateNamed(
-        llvm_api::LLVMGetModuleContext(module), std::string(kLlvmStandardErrorProbe).c_str()));
+    llvm_api::LLVMDumpType(llvm_api::LLVMStructCreateNamed(llvm_api::LLVMGetModuleContext(module),
+                                                           std::string(kLlvmStandardErrorProbe).c_str()));
     std::fwrite(kLlvmProcessTraceEnd.data(), 1, kLlvmProcessTraceEnd.size(), stderr);
     std::fputc('\n', stderr);
     std::fflush(stderr);
 }
 #endif
 
-llvm_api::LLVMErrorRef runOptimizationPassPipeline(
-    llvm_api::LLVMModuleRef module,
-    llvm_api::LLVMTargetMachineRef targetMachine,
-    llvm_api::LLVMPassBuilderOptionsRef options,
-    std::string_view pipeline,
-    bool emitProcessTrace,
-    LlvmOptimizationObservation* observation)
+llvm_api::LLVMErrorRef runOptimizationPassPipeline(llvm_api::LLVMModuleRef module,
+                                                   llvm_api::LLVMTargetMachineRef targetMachine,
+                                                   llvm_api::LLVMPassBuilderOptionsRef options,
+                                                   std::string_view pipeline, bool emitProcessTrace,
+                                                   LlvmOptimizationObservation* observation)
 {
 #if defined(_WIN32)
     (void)observation;
-    llvm_api::LLVMErrorRef error = llvm_api::LLVMRunPasses(
-        module, std::string(pipeline).c_str(), targetMachine, options);
+    llvm_api::LLVMErrorRef error =
+        llvm_api::LLVMRunPasses(module, std::string(pipeline).c_str(), targetMachine, options);
     finishLlvmProcessTrace(module, emitProcessTrace);
     return error;
 #else
     (void)emitProcessTrace;
     if (observation == nullptr)
-        return llvm_api::LLVMRunPasses(
-            module, std::string(pipeline).c_str(), targetMachine, options);
+    {
+        return llvm_api::LLVMRunPasses(module, std::string(pipeline).c_str(), targetMachine, options);
+    }
     // El fichero vive lo que dura la llamada y se borra siempre. No es un artifact: es el
     // unico sitio por el que LLVM sabe hablar. Nada de `std::tmpnam`, que MSVC marca como
     // deprecado y que ademas no dice donde escribe.
     const std::string capturePath = captureFilePath();
     if (capturePath.empty())
-        return llvm_api::LLVMRunPasses(
-            module, std::string(pipeline).c_str(), targetMachine, options);
+    {
+        return llvm_api::LLVMRunPasses(module, std::string(pipeline).c_str(), targetMachine, options);
+    }
     StandardErrorCapture capture(capturePath);
     // COMPROBAR LA CAPTURA CON UNA MARCA PROPIA, antes de que LLVM diga nada.
     //
@@ -241,14 +248,14 @@ llvm_api::LLVMErrorRef runOptimizationPassPipeline(
         std::fputs(std::string(kLlvmCaptureProbe).c_str(), stderr);
         std::fflush(stderr);
     }
-    llvm_api::LLVMErrorRef error = llvm_api::LLVMRunPasses(
-        module, std::string(pipeline).c_str(), targetMachine, options);
+    llvm_api::LLVMErrorRef error =
+        llvm_api::LLVMRunPasses(module, std::string(pipeline).c_str(), targetMachine, options);
     // Y AHORA QUE ESCRIBA LLVM, todavia dentro de la ventana. Se usa un nombre imposible
     // de confundir con el IR normal; buscar `i32` daba falsos positivos.
     if (capture.active())
     {
-        llvm_api::LLVMDumpType(llvm_api::LLVMStructCreateNamed(
-            llvm_api::LLVMGetModuleContext(module), std::string(kLlvmStandardErrorProbe).c_str()));
+        llvm_api::LLVMDumpType(llvm_api::LLVMStructCreateNamed(llvm_api::LLVMGetModuleContext(module),
+                                                               std::string(kLlvmStandardErrorProbe).c_str()));
         std::fflush(stderr);
     }
     // Se restaura ANTES de leer: leer con el descriptor todavia desviado dejaria cualquier
@@ -257,11 +264,16 @@ llvm_api::LLVMErrorRef runOptimizationPassPipeline(
     std::string captured = capture.text();
     const std::size_t probe = captured.find(kLlvmCaptureProbe);
     observation->captureVerified = probe != std::string::npos;
-    if (observation->captureVerified) captured.erase(probe, kLlvmCaptureProbe.size());
+    if (observation->captureVerified)
+    {
+        captured.erase(probe, kLlvmCaptureProbe.size());
+    }
     const std::size_t emitted = captured.find(kLlvmStandardErrorProbe);
     observation->llvmStandardErrorCaptured = emitted != std::string::npos;
     if (observation->llvmStandardErrorCaptured)
+    {
         captured.erase(emitted, kLlvmStandardErrorProbe.size());
+    }
     observation->capturedBytes = captured.size();
     observeLlvmPassLog(captured, *observation);
     capture.remove();
@@ -269,15 +281,12 @@ llvm_api::LLVMErrorRef runOptimizationPassPipeline(
 #endif
 }
 
-llvm_api::LLVMPassBuilderOptionsRef createOptimizationPassOptions(
-    LlvmOptimizationLevel level,
-    bool detailedPassDiagnostics,
-    LlvmOptimizationObservation* observation,
-    llvm_api::LLVMModuleRef module,
-    std::string_view pipeline,
-    bool& emitProcessTrace,
-    std::string& pipelineText,
-    std::string& error)
+llvm_api::LLVMPassBuilderOptionsRef createOptimizationPassOptions(LlvmOptimizationLevel level,
+                                                                  bool detailedPassDiagnostics,
+                                                                  LlvmOptimizationObservation* observation,
+                                                                  llvm_api::LLVMModuleRef module,
+                                                                  std::string_view pipeline, bool& emitProcessTrace,
+                                                                  std::string& pipelineText, std::string& error)
 {
     llvm_api::LLVMPassBuilderOptionsRef options = llvm_api::LLVMCreatePassBuilderOptions();
     if (options == nullptr)
@@ -290,8 +299,8 @@ llvm_api::LLVMPassBuilderOptionsRef createOptimizationPassOptions(
     // improving the release boundary: any invalid result is still rejected before emission. The
     // optimized pipelines retain verify-each when detailed pass diagnostics were explicitly
     // requested, because then naming the failing pass is valuable evidence.
-    llvm_api::LLVMPassBuilderOptionsSetVerifyEach(
-        options, llvmVerifyEachPassRequired(level, detailedPassDiagnostics) ? 1 : 0);
+    llvm_api::LLVMPassBuilderOptionsSetVerifyEach(options,
+                                                  llvmVerifyEachPassRequired(level, detailedPassDiagnostics) ? 1 : 0);
     // En Windows sólo se enciende dentro del hijo cuya stderr fue fijada por CreateProcess. Hacerlo
     // en el proceso padre produciria un registro que nadie puede capturar: LLVM-C.dll lleva su
     // propio CRT. En POSIX se conserva la captura temporal dentro del proceso.
@@ -302,7 +311,10 @@ llvm_api::LLVMPassBuilderOptionsRef createOptimizationPassOptions(
     emitProcessTrace = false;
     const bool enableDebugLogging = observation != nullptr && detailedPassDiagnostics;
 #endif
-    if (enableDebugLogging) llvm_api::LLVMPassBuilderOptionsSetDebugLogging(options, 1);
+    if (enableDebugLogging)
+    {
+        llvm_api::LLVMPassBuilderOptionsSetDebugLogging(options, 1);
+    }
     pipelineText = std::string(pipeline);
     if (observation != nullptr)
     {
@@ -316,74 +328,68 @@ llvm_api::LLVMPassBuilderOptionsRef createOptimizationPassOptions(
     return options;
 }
 
-void finishOptimizationTiming(
-    std::chrono::steady_clock::time_point started,
-    LlvmOptimizationLevel level,
-    LlvmOptimizationObservation* observation)
+void finishOptimizationTiming(std::chrono::steady_clock::time_point started, LlvmOptimizationLevel level,
+                              LlvmOptimizationObservation* observation)
 {
     const auto elapsed = std::chrono::steady_clock::now() - started;
     if (observation != nullptr)
     {
         observation->seconds = std::chrono::duration<double>(elapsed).count();
-        observation->timeBudgetExceeded =
-            observation->seconds > kLlvmOptimizationTimeBudgetSeconds;
+        observation->timeBudgetExceeded = observation->seconds > kLlvmOptimizationTimeBudgetSeconds;
     }
-    observeActiveLlvmOptimizationBudget(
-        level, std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed));
+    observeActiveLlvmOptimizationBudget(level, std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed));
 }
 
-bool consumeOptimizationError(
-    llvm_api::LLVMErrorRef llvmError,
-    LlvmOptimizationObservation* observation,
-    std::string& error)
+bool consumeOptimizationError(llvm_api::LLVMErrorRef llvmError, LlvmOptimizationObservation* observation,
+                              std::string& error)
 {
-    if (llvmError == nullptr) return true;
+    if (llvmError == nullptr)
+    {
+        return true;
+    }
     char* message = llvm_api::LLVMGetErrorMessage(llvmError);
     if (message != nullptr)
     {
         error.assign(message);
         llvm_api::LLVMDisposeErrorMessage(message);
     }
-    else error = "LLVMRunPasses failed without a diagnostic";
+    else
+    {
+        error = "LLVMRunPasses failed without a diagnostic";
+    }
     // El cierre del Gate 1 pide que un fallo del optimizador identifique LLVM, el pipeline, la
     // funcion/unidad y el ultimo pass observado. Sin observacion se dice lo que se sabe.
-    if (observation != nullptr) error += " [" + observation->report() + "]";
+    if (observation != nullptr)
+    {
+        error += " [" + observation->report() + "]";
+    }
     return false;
 }
-}
+} // namespace
 
-bool LlvmOptimizer::optimize(
-    LlvmModule& module,
-    const LlvmTargetMachine& targetMachine,
-    LlvmOptimizationLevel level,
-    std::string& error) const
+bool LlvmOptimizer::optimize(LlvmModule& module, const LlvmTargetMachine& targetMachine, LlvmOptimizationLevel level,
+                             std::string& error) const
 {
     return optimize(module, targetMachine, level, nullptr, error);
 }
 
-bool LlvmOptimizer::optimize(
-    LlvmModule& module,
-    const LlvmTargetMachine& targetMachine,
-    LlvmOptimizationLevel level,
-    LlvmOptimizationObservation* observation,
-    std::string& error) const
+bool LlvmOptimizer::optimize(LlvmModule& module, const LlvmTargetMachine& targetMachine, LlvmOptimizationLevel level,
+                             LlvmOptimizationObservation* observation, std::string& error) const
 {
     return optimizeImpl(module, targetMachine, level, observation, true, true, error);
 }
 
-bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
-    LlvmModule& module,
-    std::span<const std::string> preservedSymbols,
-    std::string& error) const
+bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(LlvmModule& module,
+                                                          std::span<const std::string> preservedSymbols,
+                                                          std::string& error) const
 {
     return internalizeAndPruneBeforeOptimization(module, preservedSymbols, {}, error);
 }
 
-bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
-    LlvmModule& module,
-    std::span<const std::string> preservedSymbols,
-    std::span<const std::string> sharedVagueSymbols,
-    std::string& error) const
+bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(LlvmModule& module,
+                                                          std::span<const std::string> preservedSymbols,
+                                                          std::span<const std::string> sharedVagueSymbols,
+                                                          std::string& error) const
 {
     error.clear();
     if (module.module_ == nullptr)
@@ -398,33 +404,49 @@ bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
         std::unordered_set<std::string_view> preserved;
         preserved.reserve(preservedSymbols.size());
         for (const std::string& symbol : preservedSymbols)
+        {
             preserved.insert(symbol);
+        }
 
         std::unordered_set<const llvm::GlobalValue*> pinned;
         const auto collectReferencedGlobals = [&](const llvm::Constant* root)
         {
             std::vector<const llvm::Constant*> work;
             std::unordered_set<const llvm::Constant*> visited;
-            if (root != nullptr) work.push_back(root);
+            if (root != nullptr)
+            {
+                work.push_back(root);
+            }
             while (!work.empty())
             {
                 const llvm::Constant* current = work.back();
                 work.pop_back();
-                if (current == nullptr || !visited.insert(current).second) continue;
+                if (current == nullptr || !visited.insert(current).second)
+                {
+                    continue;
+                }
                 if (const auto* gv = llvm::dyn_cast<llvm::GlobalValue>(current))
+                {
                     pinned.insert(gv);
+                }
                 for (const llvm::Use& operand : current->operands())
+                {
                     if (const auto* child = llvm::dyn_cast<llvm::Constant>(operand.get()))
+                    {
                         work.push_back(child);
+                    }
+                }
             }
         };
-        for (const char* specialName :
-             {"llvm.global_ctors", "llvm.global_dtors", "llvm.used", "llvm.compiler.used"})
+        for (const char* specialName : {"llvm.global_ctors", "llvm.global_dtors", "llvm.used", "llvm.compiler.used"})
         {
             if (const llvm::GlobalVariable* special = llvmModule->getNamedGlobal(specialName))
             {
                 pinned.insert(special);
-                if (special->hasInitializer()) collectReferencedGlobals(special->getInitializer());
+                if (special->hasInitializer())
+                {
+                    collectReferencedGlobals(special->getInitializer());
+                }
             }
         }
         // COFF COMDAT / WEAK_EXTERNAL preservation: never internalize a weak alias (such as MSVC's
@@ -436,55 +458,80 @@ bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
         for (const llvm::GlobalAlias& alias : llvmModule->aliases())
         {
             const llvm::GlobalObject* base = alias.getAliaseeObject();
-            const bool baseKeepsComdat = base != nullptr && base->hasComdat() &&
+            const bool baseKeepsComdat =
+                base != nullptr && base->hasComdat() &&
                 (base->hasLocalLinkage() || pinned.contains(base) ||
                  preserved.contains(std::string_view(base->getName().data(), base->getName().size())) ||
-                 preserved.contains(std::string_view(base->getComdat()->getName().data(),
-                                                     base->getComdat()->getName().size())));
+                 preserved.contains(
+                     std::string_view(base->getComdat()->getName().data(), base->getComdat()->getName().size())));
             if (alias.hasWeakLinkage() || baseKeepsComdat ||
                 preserved.contains(std::string_view(alias.getName().data(), alias.getName().size())))
             {
                 pinned.insert(&alias);
-                if (base != nullptr) pinned.insert(base);
+                if (base != nullptr)
+                {
+                    pinned.insert(base);
+                }
             }
         }
 
         // AB0 S7 (T113): the linkonce_odr definitions that another block defines too (criterion in the header).
         std::unordered_set<std::string_view> shared;
         shared.reserve(sharedVagueSymbols.size());
-        for (const std::string& symbol : sharedVagueSymbols) shared.insert(symbol);
+        for (const std::string& symbol : sharedVagueSymbols)
+        {
+            shared.insert(symbol);
+        }
         const auto keepsSharedComdat = [&](const llvm::GlobalValue& gv) -> bool
         {
             const auto* obj = llvm::dyn_cast<llvm::GlobalObject>(&gv);
-            if (obj == nullptr || obj->isDeclaration() || !obj->hasLinkOnceODRLinkage()) return false;
+            if (obj == nullptr || obj->isDeclaration() || !obj->hasLinkOnceODRLinkage())
+            {
+                return false;
+            }
             const llvm::Comdat* comdat = obj->getComdat();
-            if (comdat == nullptr || comdat->getName() != obj->getName()) return false;
+            if (comdat == nullptr || comdat->getName() != obj->getName())
+            {
+                return false;
+            }
             return shared.contains(std::string_view(obj->getName().data(), obj->getName().size()));
         };
         const auto shouldInternalize = [&](const llvm::GlobalValue& gv) -> bool
         {
             if (gv.isDeclaration() || gv.hasLocalLinkage() || gv.hasAppendingLinkage() ||
-                gv.hasAvailableExternallyLinkage() || gv.hasDLLImportStorageClass() ||
-                gv.hasDLLExportStorageClass())
+                gv.hasAvailableExternallyLinkage() || gv.hasDLLImportStorageClass() || gv.hasDLLExportStorageClass())
+            {
                 return false;
+            }
             const llvm::StringRef name = gv.getName();
-            if (name.starts_with("llvm.")) return false;
+            if (name.starts_with("llvm."))
+            {
+                return false;
+            }
             const std::string_view nameView(name.data(), name.size());
-            if (preserved.contains(nameView) || pinned.contains(&gv)) return false;
+            if (preserved.contains(nameView) || pinned.contains(&gv))
+            {
+                return false;
+            }
             if (keepsSharedComdat(gv))
             {
                 basic::PhaseCounters::add("cpp.inline.linkonce-shared-kept");
                 return false;
             }
             // AB0 S7 (T113): a linkonce_odr definition made internal here: a duplicate if another block has it too.
-            if (gv.hasLinkOnceODRLinkage()) basic::PhaseCounters::add("cpp.inline.linkonce-internalized");
+            if (gv.hasLinkOnceODRLinkage())
+            {
+                basic::PhaseCounters::add("cpp.inline.linkonce-internalized");
+            }
             if (const auto* obj = llvm::dyn_cast<llvm::GlobalObject>(&gv))
             {
                 if (const llvm::Comdat* comdat = obj->getComdat())
                 {
                     const llvm::StringRef comdatName = comdat->getName();
                     if (preserved.contains(std::string_view(comdatName.data(), comdatName.size())))
+                    {
                         return false;
+                    }
                 }
             }
             return true;
@@ -492,21 +539,30 @@ bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
 
         for (llvm::Function& function : *llvmModule)
         {
-            if (!shouldInternalize(function)) continue;
+            if (!shouldInternalize(function))
+            {
+                continue;
+            }
             function.setComdat(nullptr);
             function.setVisibility(llvm::GlobalValue::DefaultVisibility);
             function.setLinkage(llvm::GlobalValue::InternalLinkage);
         }
         for (llvm::GlobalVariable& global : llvmModule->globals())
         {
-            if (!shouldInternalize(global)) continue;
+            if (!shouldInternalize(global))
+            {
+                continue;
+            }
             global.setComdat(nullptr);
             global.setVisibility(llvm::GlobalValue::DefaultVisibility);
             global.setLinkage(llvm::GlobalValue::InternalLinkage);
         }
         for (llvm::GlobalAlias& alias : llvmModule->aliases())
         {
-            if (!shouldInternalize(alias)) continue;
+            if (!shouldInternalize(alias))
+            {
+                continue;
+            }
             alias.setVisibility(llvm::GlobalValue::DefaultVisibility);
             alias.setLinkage(llvm::GlobalValue::InternalLinkage);
         }
@@ -522,11 +578,8 @@ bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
         error = "LLVMCreatePassBuilderOptions failed before pre-optimization pruning";
         return false;
     }
-    llvm_api::LLVMErrorRef llvmError = llvm_api::LLVMRunPasses(
-        static_cast<llvm_api::LLVMModuleRef>(module.module_),
-        "globaldce,strip-dead-prototypes",
-        nullptr,
-        options);
+    llvm_api::LLVMErrorRef llvmError = llvm_api::LLVMRunPasses(static_cast<llvm_api::LLVMModuleRef>(module.module_),
+                                                               "globaldce,strip-dead-prototypes", nullptr, options);
     llvm_api::LLVMDisposePassBuilderOptions(options);
     if (llvmError != nullptr)
     {
@@ -545,38 +598,26 @@ bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
     return true;
 }
 
-bool LlvmOptimizer::optimizePrepared(
-    LlvmModule& module,
-    const LlvmTargetMachine& targetMachine,
-    LlvmOptimizationLevel level,
-    bool mandatoryInliningRequired,
-    LlvmOptimizationObservation* observation,
-    std::string& error) const
+bool LlvmOptimizer::optimizePrepared(LlvmModule& module, const LlvmTargetMachine& targetMachine,
+                                     LlvmOptimizationLevel level, bool mandatoryInliningRequired,
+                                     LlvmOptimizationObservation* observation, std::string& error) const
 {
-    return optimizeImpl(module, targetMachine, level, observation, false,
-        mandatoryInliningRequired, error);
+    return optimizeImpl(module, targetMachine, level, observation, false, mandatoryInliningRequired, error);
 }
 
-bool LlvmOptimizer::optimizeImpl(
-    LlvmModule& module,
-    const LlvmTargetMachine& targetMachine,
-    LlvmOptimizationLevel level,
-    LlvmOptimizationObservation* observation,
-    bool prepareModule,
-    bool mandatoryInliningRequired,
-    std::string& error) const
+bool LlvmOptimizer::optimizeImpl(LlvmModule& module, const LlvmTargetMachine& targetMachine,
+                                 LlvmOptimizationLevel level, LlvmOptimizationObservation* observation,
+                                 bool prepareModule, bool mandatoryInliningRequired, std::string& error) const
 {
     error.clear();
     if (observation != nullptr)
     {
         *observation = LlvmOptimizationObservation{};
         observation->level = level;
-        llvm_api::LLVMGetVersion(
-            &observation->llvmMajor, &observation->llvmMinor, &observation->llvmPatch);
+        llvm_api::LLVMGetVersion(&observation->llvmMajor, &observation->llvmMinor, &observation->llvmPatch);
     }
 
-    const AutomaticInliningConfiguration automaticInlining =
-        llvmAutomaticInliningConfiguration(level);
+    const AutomaticInliningConfiguration automaticInlining = llvmAutomaticInliningConfiguration(level);
     const std::string_view pipeline = automaticInlining.pipeline;
     if (pipeline.empty())
     {
@@ -589,14 +630,15 @@ bool LlvmOptimizer::optimizeImpl(
         return false;
     }
 
-    if (!prepareOptimizationModule(
-            module, targetMachine, prepareModule, observation, error)) return false;
+    if (!prepareOptimizationModule(module, targetMachine, prepareModule, observation, error))
+    {
+        return false;
+    }
 
     llvm_api::LLVMModuleRef moduleRef = static_cast<llvm_api::LLVMModuleRef>(module.module_);
     llvm_api::LLVMTargetMachineRef targetMachineRef =
         static_cast<llvm_api::LLVMTargetMachineRef>(targetMachine.targetMachine_);
-    const bool preparedO0FastPath = !prepareModule &&
-        level == LlvmOptimizationLevel::O0 && !mandatoryInliningRequired;
+    const bool preparedO0FastPath = !prepareModule && level == LlvmOptimizationLevel::O0 && !mandatoryInliningRequired;
     if (preparedO0FastPath)
     {
         // The lowerer already verified this module and target configuration only attaches the
@@ -616,9 +658,11 @@ bool LlvmOptimizer::optimizeImpl(
     bool emitProcessTrace = false;
     std::string pipelineText;
     llvm_api::LLVMPassBuilderOptionsRef options = createOptimizationPassOptions(
-        level, detailedPassDiagnostics, observation, moduleRef,
-        pipeline, emitProcessTrace, pipelineText, error);
-    if (options == nullptr) return false;
+        level, detailedPassDiagnostics, observation, moduleRef, pipeline, emitProcessTrace, pipelineText, error);
+    if (options == nullptr)
+    {
+        return false;
+    }
 
 #if defined(_WIN32)
     beginLlvmProcessTrace(emitProcessTrace);
@@ -626,34 +670,42 @@ bool LlvmOptimizer::optimizeImpl(
 
     const auto started = std::chrono::steady_clock::now();
 
-    llvm_api::LLVMErrorRef llvmError = runOptimizationPassPipeline(
-        moduleRef, targetMachineRef, options, pipelineText,
-        emitProcessTrace, observation);
+    llvm_api::LLVMErrorRef llvmError =
+        runOptimizationPassPipeline(moduleRef, targetMachineRef, options, pipelineText, emitProcessTrace, observation);
     finishOptimizationTiming(started, level, observation);
     llvm_api::LLVMDisposePassBuilderOptions(options);
-    if (!consumeOptimizationError(llvmError, observation, error)) return false;
+    if (!consumeOptimizationError(llvmError, observation, error))
+    {
+        return false;
+    }
     return verifyOptimizedModule(module, observation, error);
 }
 
-bool LlvmOptimizer::prepareOptimizationModule(
-    LlvmModule& module,
-    const LlvmTargetMachine& targetMachine,
-    bool prepareModule,
-    LlvmOptimizationObservation* observation,
-    std::string& error) const
+bool LlvmOptimizer::prepareOptimizationModule(LlvmModule& module, const LlvmTargetMachine& targetMachine,
+                                              bool prepareModule, LlvmOptimizationObservation* observation,
+                                              std::string& error) const
 {
     if (!prepareModule)
     {
-        if (observation != nullptr) observation->verifiedBefore = true;
+        if (observation != nullptr)
+        {
+            observation->verifiedBefore = true;
+        }
         return true;
     }
     std::string verificationError;
     const bool verifiedBefore = module.verify(verificationError);
-    if (observation != nullptr) observation->verifiedBefore = verifiedBefore;
+    if (observation != nullptr)
+    {
+        observation->verifiedBefore = verifiedBefore;
+    }
     if (!verifiedBefore)
     {
         error = "refusing to optimize an invalid LLVM module: " + verificationError;
-        if (observation != nullptr) error += " [" + observation->report() + "]";
+        if (observation != nullptr)
+        {
+            error += " [" + observation->report() + "]";
+        }
         return false;
     }
     std::string configurationError;
@@ -665,17 +717,24 @@ bool LlvmOptimizer::prepareOptimizationModule(
     return true;
 }
 
-bool LlvmOptimizer::verifyOptimizedModule(
-    LlvmModule& module,
-    LlvmOptimizationObservation* observation,
-    std::string& error) const
+bool LlvmOptimizer::verifyOptimizedModule(LlvmModule& module, LlvmOptimizationObservation* observation,
+                                          std::string& error) const
 {
     std::string verificationError;
     const bool verifiedAfter = module.verify(verificationError);
-    if (observation != nullptr) observation->verifiedAfter = verifiedAfter;
-    if (verifiedAfter) return true;
+    if (observation != nullptr)
+    {
+        observation->verifiedAfter = verifiedAfter;
+    }
+    if (verifiedAfter)
+    {
+        return true;
+    }
     error = "LLVM optimization produced an invalid module: " + verificationError;
-    if (observation != nullptr) error += " [" + observation->report() + "]";
+    if (observation != nullptr)
+    {
+        error += " [" + observation->report() + "]";
+    }
     return false;
 }
-}
+} // namespace nativesharp::llvm_backend

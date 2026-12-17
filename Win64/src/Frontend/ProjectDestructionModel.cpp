@@ -20,31 +20,25 @@ std::string sanitizeSymbol(std::string_view value)
     return compilation::symbolFragmentForIdentityKey(value);
 }
 
-void initializeClassDestructionPlan(
-    const ProjectNameLookup& nameLookup,
-    std::size_t typeOrdinal,
-    ClassDestructionPlan& plan)
+void initializeClassDestructionPlan(const ProjectNameLookup& nameLookup, std::size_t typeOrdinal,
+                                    ClassDestructionPlan& plan)
 {
     plan.typeOrdinal = typeOrdinal;
-    plan.destructionEntryName = "__nsc_destroy_" +
-        sanitizeSymbol(nameLookup.namedTypes()[typeOrdinal].identity.key());
-    plan.objectDestructionEntryName = "__nsc_destroy_object_" +
-        sanitizeSymbol(nameLookup.namedTypes()[typeOrdinal].identity.key());
+    plan.destructionEntryName = "__nsc_destroy_" + sanitizeSymbol(nameLookup.namedTypes()[typeOrdinal].identity.key());
+    plan.objectDestructionEntryName =
+        "__nsc_destroy_object_" + sanitizeSymbol(nameLookup.namedTypes()[typeOrdinal].identity.key());
     const compilation::TypeIdentity& identity = nameLookup.namedTypes()[typeOrdinal].identity;
     const language::CrossModuleLifetimeContract crossModule =
-        language::makeCrossModuleLifetimeContract(
-            identity.moduleName(), identity.key(), "nativesharp.default",
-            language::ModuleUnloadPolicy::RejectWhileObjectsLive);
+        language::makeCrossModuleLifetimeContract(identity.moduleName(), identity.key(), "nativesharp.default",
+                                                  language::ModuleUnloadPolicy::RejectWhileObjectsLive);
     plan.crossModuleCreateEntryName = crossModule.createThunk;
     plan.crossModuleDestroyEntryName = crossModule.destroyThunk;
     plan.crossModuleDeallocateEntryName = crossModule.deallocateThunk;
     plan.crossModuleLifetimeAbiMajor = crossModule.abiMajor;
 }
 
-std::size_t collectDestructorMembers(
-    const ProjectMemberModel& memberModel,
-    std::size_t typeOrdinal,
-    ClassDestructionPlan& plan)
+std::size_t collectDestructorMembers(const ProjectMemberModel& memberModel, std::size_t typeOrdinal,
+                                     ClassDestructionPlan& plan)
 {
     std::size_t destructorCount = 0;
     for (const std::size_t memberOrdinal : memberModel.membersOfType(typeOrdinal))
@@ -66,13 +60,11 @@ std::size_t collectDestructorMembers(
     }
     return destructorCount;
 }
-}
+} // namespace
 
-bool ProjectDestructionModel::build(
-    const ProjectNameLookup& nameLookup,
-    const ProjectMemberModel& memberModel,
-    const ProjectInheritanceModel& inheritanceModel,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectDestructionModel::build(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                                    const ProjectInheritanceModel& inheritanceModel,
+                                    diagnostics::DiagnosticEngine& diagnostics)
 {
     if (built_ || nameLookup_ != nullptr || memberModel_ != nullptr || inheritanceModel_ != nullptr)
     {
@@ -123,9 +115,7 @@ bool ProjectDestructionModel::isBuilt() const noexcept
     return built_;
 }
 
-bool ProjectDestructionModel::buildClass(
-    std::size_t typeOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectDestructionModel::buildClass(std::size_t typeOrdinal, diagnostics::DiagnosticEngine& diagnostics)
 {
     if (nameLookup_ == nullptr || memberModel_ == nullptr || inheritanceModel_ == nullptr ||
         typeOrdinal >= planByType_.size())
@@ -145,21 +135,21 @@ bool ProjectDestructionModel::buildClass(
     // ES: Una clase de una unidad de API restaurada con entrada en el snapshot toma de ella su plan
     //     (plan 3.10).
     bool installedBuilt = false;
-    if (installSnapshotPlan(typeOrdinal, diagnostics, installedBuilt)) return installedBuilt;
+    if (installSnapshotPlan(typeOrdinal, diagnostics, installedBuilt))
+    {
+        return installedBuilt;
+    }
 
     ClassDestructionPlan plan;
     initializeClassDestructionPlan(*nameLookup_, typeOrdinal, plan);
-    const std::size_t destructorCount =
-        collectDestructorMembers(*memberModel_, typeOrdinal, plan);
+    const std::size_t destructorCount = collectDestructorMembers(*memberModel_, typeOrdinal, plan);
 
     if (destructorCount > 1)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::DuplicateSymbol,
-            diagnostics::DiagnosticSeverity::Error,
-            nameLookup_->namedTypes()[typeOrdinal].range,
-            "class '" + nameLookup_->namedTypes()[typeOrdinal].identity.key() +
-                "' declares more than one destructor");
+        diagnostics.report(diagnostics::DiagnosticId::DuplicateSymbol, diagnostics::DiagnosticSeverity::Error,
+                           nameLookup_->namedTypes()[typeOrdinal].range,
+                           "class '" + nameLookup_->namedTypes()[typeOrdinal].identity.key() +
+                               "' declares more than one destructor");
         buildingType_[typeOrdinal] = false;
         return false;
     }
@@ -183,10 +173,9 @@ bool ProjectDestructionModel::buildClass(
             buildingType_[typeOrdinal] = false;
             return false;
         }
-        plan.destructorMemberOrdinals.insert(
-            plan.destructorMemberOrdinals.end(),
-            basePlan->destructorMemberOrdinals.begin(),
-            basePlan->destructorMemberOrdinals.end());
+        plan.destructorMemberOrdinals.insert(plan.destructorMemberOrdinals.end(),
+                                             basePlan->destructorMemberOrdinals.begin(),
+                                             basePlan->destructorMemberOrdinals.end());
     }
 
     planByType_[typeOrdinal] = plans_.size();
@@ -194,4 +183,4 @@ bool ProjectDestructionModel::buildClass(
     buildingType_[typeOrdinal] = false;
     return true;
 }
-}
+} // namespace nativesharp::frontend

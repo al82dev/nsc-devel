@@ -12,4 +12,4 @@ class TokenDumper final
 public:
     void dump(std::span<const Token> tokens, std::ostream& output) const;
 };
-}
+} // namespace nativesharp::lexer

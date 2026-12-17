@@ -22,7 +22,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 enum class ProjectOopMirNonlocalExitKind
@@ -35,4 +34,4 @@ enum class ProjectOopMirNonlocalExitKind
     Panic,
     CleanupContinuation
 };
-}
+} // namespace nativesharp::frontend

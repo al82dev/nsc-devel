@@ -19,7 +19,7 @@ namespace nativesharp::mir
 {
 class MirArena;
 class MirModule;
-}
+} // namespace nativesharp::mir
 
 namespace nativesharp::ssa
 {
@@ -31,10 +31,7 @@ namespace nativesharp::passes
 class OptimizationModule final
 {
 public:
-    OptimizationModule(
-        const ssa::SsaModule* sourceSsa,
-        mir::MirModule* module,
-        mir::MirArena* arena) noexcept;
+    OptimizationModule(const ssa::SsaModule* sourceSsa, mir::MirModule* module, mir::MirArena* arena) noexcept;
 
     const ssa::SsaModule* sourceSsa() const noexcept;
     mir::MirModule* module() const noexcept;
@@ -69,4 +66,4 @@ private:
     std::size_t cfgBuildCount_ = 0;
     std::size_t dominanceBuildCount_ = 0;
 };
-}
+} // namespace nativesharp::passes

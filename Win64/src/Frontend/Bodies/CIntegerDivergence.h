@@ -18,7 +18,10 @@ namespace nativesharp::frontend::method_body_detail
 inline std::string cDivergenceTypeName(std::string_view typeKey)
 {
     constexpr std::string_view prefix = "builtin:";
-    if (typeKey.starts_with(prefix)) typeKey.remove_prefix(prefix.size());
+    if (typeKey.starts_with(prefix))
+    {
+        typeKey.remove_prefix(prefix.size());
+    }
     return std::string(typeKey);
 }
 
@@ -27,7 +30,7 @@ inline std::string cDivergenceTypeName(std::string_view typeKey)
 inline bool cPromotedNarrowInteger(std::string_view typeKey)
 {
     return typeKey == "builtin:byte" || typeKey == "builtin:sbyte" || typeKey == "builtin:short" ||
-        typeKey == "builtin:ushort";
+           typeKey == "builtin:ushort";
 }
 
 // EN: Message for `-` or `~` on a narrow C operand.
@@ -35,20 +38,22 @@ inline bool cPromotedNarrowInteger(std::string_view typeKey)
 inline std::string cUnaryDivergenceMessage(char operation, std::string_view typeKey)
 {
     const std::string type = cDivergenceTypeName(typeKey);
-    return std::string("unary '") + operation + "' on a C value of type '" + type +
-        "' keeps the NativeSharp type '" + type + "'; C promotes the operand to 'int', so the result can differ "
-        "from C: write '" + operation + "(int)' before the operand to get the C result";
+    return std::string("unary '") + operation + "' on a C value of type '" + type + "' keeps the NativeSharp type '" +
+           type +
+           "'; C promotes the operand to 'int', so the result can differ "
+           "from C: write '" +
+           operation + "(int)' before the operand to get the C result";
 }
 
 // EN: `int` with `unsigned int` (either order) that NativeSharp widens to `long`; C converts the `int` operand to
 //     `unsigned int`. A constant that NativeSharp already adapts to `uint` gives no `long` and no divergence.
 // ES: `int` con `unsigned int` (en cualquier orden) que NativeSharp amplia a `long`; C convierte el operando `int`
 //     a `unsigned int`. Una constante que NativeSharp ya adapta a `uint` no da `long` ni divergencia.
-inline bool cIntUintWidensToLong(
-    std::string_view left, std::string_view right, const std::optional<std::string>& common)
+inline bool cIntUintWidensToLong(std::string_view left, std::string_view right,
+                                 const std::optional<std::string>& common)
 {
-    const bool mixed = (left == "builtin:int" && right == "builtin:uint") ||
-        (left == "builtin:uint" && right == "builtin:int");
+    const bool mixed =
+        (left == "builtin:int" && right == "builtin:uint") || (left == "builtin:uint" && right == "builtin:int");
     return mixed && common.has_value() && *common == "builtin:long";
 }
 
@@ -57,8 +62,8 @@ inline bool cIntUintWidensToLong(
 inline std::string cIntUintDivergenceMessage(bool comparison, bool leftIsInt)
 {
     return std::string(comparison ? "comparison" : "operation") +
-        " of 'int' with 'uint' and a C operand follows NativeSharp: both operands widen to 'long'; C converts the "
-        "'int' operand to 'unsigned int', so the result can differ from C: write '(uint)' before the " +
-        (leftIsInt ? "left" : "right") + " operand to get the C result";
+           " of 'int' with 'uint' and a C operand follows NativeSharp: both operands widen to 'long'; C converts the "
+           "'int' operand to 'unsigned int', so the result can differ from C: write '(uint)' before the " +
+           (leftIsInt ? "left" : "right") + " operand to get the C result";
 }
-}
+} // namespace nativesharp::frontend::method_body_detail

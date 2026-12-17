@@ -90,10 +90,18 @@ public:
     //     de los niveles intermedios de punteros.
     std::uint8_t pointerLevelQualifiers() const noexcept;
     void setPointerLevelQualifiers(std::uint8_t value) noexcept;
+
     // C3-02: the N of a C `_BitInt(N)` narrower than this carrier, from a C typedef (0 otherwise). / El N de un
     //     `_BitInt(N)` C mas estrecho que este portador, de un typedef C (0 si no).
-    std::uint8_t cppBitIntWidth() const noexcept { return cppBitIntWidth_; }
-    void setCppBitIntWidth(std::uint8_t value) noexcept { cppBitIntWidth_ = value; }
+    std::uint8_t cppBitIntWidth() const noexcept
+    {
+        return cppBitIntWidth_;
+    }
+
+    void setCppBitIntWidth(std::uint8_t value) noexcept
+    {
+        cppBitIntWidth_ = value;
+    }
 
     void addTypeArgument(TypeSyntax* typeArgument);
     const std::vector<TypeSyntax*>& typeArguments() const noexcept;
@@ -213,8 +221,7 @@ private:
     std::vector<std::string> tupleElementNames_;
     bool isFunction_ = false;
     FunctionTypeCarrierSyntaxKind functionCarrier_ = FunctionTypeCarrierSyntaxKind::Pointer;
-    FunctionCallingConventionSyntaxKind functionCallingConvention_ =
-        FunctionCallingConventionSyntaxKind::NativeSharp;
+    FunctionCallingConventionSyntaxKind functionCallingConvention_ = FunctionCallingConventionSyntaxKind::NativeSharp;
     TypeSyntax* functionReturnType_ = nullptr;
     TypeSyntax* functionErrorType_ = nullptr;
     bool functionIsVariadic_ = false;
@@ -230,4 +237,4 @@ private:
     std::optional<std::size_t> originProjectOrdinal_;
     std::optional<std::string> originNamespace_;
 };
-}
+} // namespace nativesharp::ast

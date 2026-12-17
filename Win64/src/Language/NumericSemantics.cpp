@@ -33,8 +33,14 @@ int compareDecimalWide(const DecimalWide& left, const DecimalWide& right) noexce
 {
     for (std::size_t index = left.limbs.size(); index-- > 0;)
     {
-        if (left.limbs[index] < right.limbs[index]) return -1;
-        if (left.limbs[index] > right.limbs[index]) return 1;
+        if (left.limbs[index] < right.limbs[index])
+        {
+            return -1;
+        }
+        if (left.limbs[index] > right.limbs[index])
+        {
+            return 1;
+        }
     }
     return 0;
 }
@@ -74,8 +80,8 @@ DecimalWide multiplyDecimalWide(const DecimalWide& left, const DecimalWide& righ
         DecimalCoefficient carry = 0;
         for (std::size_t j = 0; j + i < result.limbs.size(); ++j)
         {
-            const DecimalCoefficient product = DecimalCoefficient{left.limbs[i]} * right.limbs[j] +
-                result.limbs[i + j] + carry;
+            const DecimalCoefficient product =
+                DecimalCoefficient{left.limbs[i]} * right.limbs[j] + result.limbs[i + j] + carry;
             result.limbs[i + j] = static_cast<std::uint64_t>(product);
             carry = product >> 64U;
         }
@@ -87,12 +93,14 @@ DecimalWide scaleDecimalWide(DecimalWide value, unsigned exponent) noexcept
 {
     const DecimalWide ten = decimalWide(10U);
     for (unsigned index = 0; index < exponent; ++index)
+    {
         value = multiplyDecimalWide(value, ten);
+    }
     return value;
 }
 
-void divideDecimalWide(const DecimalWide& numerator, const DecimalWide& divisor,
-                       DecimalWide& quotient, DecimalWide& remainder) noexcept
+void divideDecimalWide(const DecimalWide& numerator, const DecimalWide& divisor, DecimalWide& quotient,
+                       DecimalWide& remainder) noexcept
 {
     for (std::size_t bit = numerator.limbs.size() * 64U; bit-- > 0;)
     {
@@ -117,9 +125,7 @@ DecimalCoefficient decimalCoefficient(Decimal128Bits value) noexcept
     return (upper << 64U) | value.low;
 }
 
-Decimal128Bits replaceDecimalCoefficient(
-    Decimal128Bits value,
-    DecimalCoefficient coefficient) noexcept
+Decimal128Bits replaceDecimalCoefficient(Decimal128Bits value, DecimalCoefficient coefficient) noexcept
 {
     value.low = static_cast<std::uint64_t>(coefficient);
     const std::uint64_t coefficientHigh = static_cast<std::uint64_t>(coefficient >> 64U);
@@ -130,28 +136,22 @@ Decimal128Bits replaceDecimalCoefficient(
 
 std::uint64_t unsignedMaximum(unsigned bits) noexcept
 {
-    return bits == 64 ? std::numeric_limits<std::uint64_t>::max() :
-        (std::uint64_t{1} << bits) - 1U;
+    return bits == 64 ? std::numeric_limits<std::uint64_t>::max() : (std::uint64_t{1} << bits) - 1U;
 }
 
 std::int64_t signedMinimum(unsigned bits) noexcept
 {
-    return bits == 64 ? std::numeric_limits<std::int64_t>::min() :
-        -(std::int64_t{1} << (bits - 1U));
+    return bits == 64 ? std::numeric_limits<std::int64_t>::min() : -(std::int64_t{1} << (bits - 1U));
 }
 
 std::int64_t signedMaximum(unsigned bits) noexcept
 {
-    return bits == 64 ? std::numeric_limits<std::int64_t>::max() :
-        (std::int64_t{1} << (bits - 1U)) - 1;
+    return bits == 64 ? std::numeric_limits<std::int64_t>::max() : (std::int64_t{1} << (bits - 1U)) - 1;
 }
-}
+} // namespace
 
-std::optional<Decimal128Bits> makeDecimal128Bits(
-    std::uint64_t coefficientLow,
-    std::uint32_t coefficientHigh,
-    unsigned scale,
-    bool negative) noexcept
+std::optional<Decimal128Bits> makeDecimal128Bits(std::uint64_t coefficientLow, std::uint32_t coefficientHigh,
+                                                 unsigned scale, bool negative) noexcept
 {
     if (scale > DecimalMaximumScale)
     {
@@ -171,8 +171,7 @@ std::optional<Decimal128Bits> makeDecimal128Bits(
 
 bool decimal128BitsAreValid(Decimal128Bits value) noexcept
 {
-    return (value.high & DecimalReservedMask) == 0 &&
-        decimalScale(value) <= DecimalMaximumScale;
+    return (value.high & DecimalReservedMask) == 0 && decimalScale(value) <= DecimalMaximumScale;
 }
 
 std::uint32_t decimalCoefficientHigh(Decimal128Bits value) noexcept
@@ -220,9 +219,8 @@ bool decimal128ValuesEqual(Decimal128Bits left, Decimal128Bits right) noexcept
 {
     const auto normalizedLeft = normalizeDecimal128Bits(left);
     const auto normalizedRight = normalizeDecimal128Bits(right);
-    return normalizedLeft.has_value() && normalizedRight.has_value() &&
-        normalizedLeft->low == normalizedRight->low &&
-        normalizedLeft->high == normalizedRight->high;
+    return normalizedLeft.has_value() && normalizedRight.has_value() && normalizedLeft->low == normalizedRight->low &&
+           normalizedLeft->high == normalizedRight->high;
 }
 
 std::optional<std::uint64_t> decimal128StableHash(Decimal128Bits value) noexcept
@@ -246,19 +244,18 @@ std::optional<std::uint64_t> decimal128StableHash(Decimal128Bits value) noexcept
 
 namespace
 {
-bool scanDecimalCoefficientText(
-    std::string_view spelling,
-    std::size_t& cursor,
-    std::string& digits,
-    int& fractionalDigits,
-    std::string& error)
+bool scanDecimalCoefficientText(std::string_view spelling, std::size_t& cursor, std::string& digits,
+                                int& fractionalDigits, std::string& error)
 {
     bool sawDigit = false;
     bool sawDot = false;
     for (; cursor < spelling.size(); ++cursor)
     {
         const char value = spelling[cursor];
-        if (value == '_') continue;
+        if (value == '_')
+        {
+            continue;
+        }
         if (value == '.')
         {
             if (sawDot)
@@ -269,7 +266,10 @@ bool scanDecimalCoefficientText(
             sawDot = true;
             continue;
         }
-        if (value == 'e' || value == 'E' || value == 'm' || value == 'M') break;
+        if (value == 'e' || value == 'E' || value == 'm' || value == 'M')
+        {
+            break;
+        }
         if (value < '0' || value > '9')
         {
             error = "decimal literal has an invalid digit";
@@ -277,21 +277,25 @@ bool scanDecimalCoefficientText(
         }
         digits.push_back(value);
         sawDigit = true;
-        if (sawDot) ++fractionalDigits;
+        if (sawDot)
+        {
+            ++fractionalDigits;
+        }
     }
-    if (sawDigit) return true;
+    if (sawDigit)
+    {
+        return true;
+    }
     error = "decimal literal requires at least one digit";
     return false;
 }
 
-bool scanDecimalExponent(
-    std::string_view spelling,
-    std::size_t& cursor,
-    int& exponent,
-    std::string& error)
+bool scanDecimalExponent(std::string_view spelling, std::size_t& cursor, int& exponent, std::string& error)
 {
     if (cursor >= spelling.size() || (spelling[cursor] != 'e' && spelling[cursor] != 'E'))
+    {
         return true;
+    }
     ++cursor;
     bool exponentNegative = false;
     if (cursor < spelling.size() && (spelling[cursor] == '-' || spelling[cursor] == '+'))
@@ -308,8 +312,14 @@ bool scanDecimalExponent(
     for (; cursor < spelling.size(); ++cursor)
     {
         const char value = spelling[cursor];
-        if (value == 'm' || value == 'M') break;
-        if (value == '_') continue;
+        if (value == 'm' || value == 'M')
+        {
+            break;
+        }
+        if (value == '_')
+        {
+            continue;
+        }
         if (value < '0' || value > '9')
         {
             error = "decimal exponent has an invalid digit";
@@ -328,16 +338,20 @@ bool scanDecimalExponent(
         error = "decimal exponent requires digits";
         return false;
     }
-    if (exponentNegative) exponent = -exponent;
+    if (exponentNegative)
+    {
+        exponent = -exponent;
+    }
     return true;
 }
 
-std::optional<DecimalCoefficient> parseDecimalCoefficient(
-    std::string& digits,
-    std::string& error)
+std::optional<DecimalCoefficient> parseDecimalCoefficient(std::string& digits, std::string& error)
 {
     const std::size_t first = digits.find_first_not_of('0');
-    if (first == std::string::npos) return DecimalCoefficient{0};
+    if (first == std::string::npos)
+    {
+        return DecimalCoefficient{0};
+    }
     digits = digits.substr(first);
     DecimalCoefficient coefficient = 0;
     for (const char value : digits)
@@ -352,10 +366,7 @@ std::optional<DecimalCoefficient> parseDecimalCoefficient(
     return coefficient;
 }
 
-bool applyDecimalLiteralScale(
-    DecimalCoefficient& coefficient,
-    int& scale,
-    std::string& error)
+bool applyDecimalLiteralScale(DecimalCoefficient& coefficient, int& scale, std::string& error)
 {
     if (scale < 0)
     {
@@ -370,15 +381,16 @@ bool applyDecimalLiteralScale(
         }
         scale = 0;
     }
-    if (scale <= static_cast<int>(DecimalMaximumScale)) return true;
+    if (scale <= static_cast<int>(DecimalMaximumScale))
+    {
+        return true;
+    }
     error = "decimal scale exceeds 28";
     return false;
 }
-}
+} // namespace
 
-std::optional<DecimalLiteralValue> parseDecimalLiteral(
-    std::string_view spelling,
-    std::string& error) noexcept
+std::optional<DecimalLiteralValue> parseDecimalLiteral(std::string_view spelling, std::string& error) noexcept
 {
     error.clear();
     if (spelling.empty())
@@ -396,15 +408,29 @@ std::optional<DecimalLiteralValue> parseDecimalLiteral(
     std::string digits;
     int fractionalDigits = 0;
     if (!scanDecimalCoefficientText(spelling, cursor, digits, fractionalDigits, error))
+    {
         return std::nullopt;
+    }
     int exponent = 0;
-    if (!scanDecimalExponent(spelling, cursor, exponent, error)) return std::nullopt;
-    if (cursor < spelling.size() && (spelling[cursor] == 'm' || spelling[cursor] == 'M')) ++cursor;
+    if (!scanDecimalExponent(spelling, cursor, exponent, error))
+    {
+        return std::nullopt;
+    }
+    if (cursor < spelling.size() && (spelling[cursor] == 'm' || spelling[cursor] == 'M'))
+    {
+        ++cursor;
+    }
     if (cursor != spelling.size())
-    { error = "decimal literal has trailing characters"; return std::nullopt; }
+    {
+        error = "decimal literal has trailing characters";
+        return std::nullopt;
+    }
 
     const auto parsedCoefficient = parseDecimalCoefficient(digits, error);
-    if (!parsedCoefficient.has_value()) return std::nullopt;
+    if (!parsedCoefficient.has_value())
+    {
+        return std::nullopt;
+    }
     if (*parsedCoefficient == 0)
     {
         // NSC-NEW-003: a zero keeps its written scale, as DecimalLiteralValue promises for every
@@ -417,7 +443,10 @@ std::optional<DecimalLiteralValue> parseDecimalLiteral(
     }
     DecimalCoefficient coefficient = *parsedCoefficient;
     int scale = fractionalDigits - exponent;
-    if (!applyDecimalLiteralScale(coefficient, scale, error)) return std::nullopt;
+    if (!applyDecimalLiteralScale(coefficient, scale, error))
+    {
+        return std::nullopt;
+    }
 
     DecimalLiteralValue result;
     result.coefficientLow = static_cast<std::uint64_t>(coefficient);
@@ -427,11 +456,9 @@ std::optional<DecimalLiteralValue> parseDecimalLiteral(
     return result;
 }
 
-std::optional<Decimal128Bits> evaluateDecimalArithmetic(
-    const Decimal128Bits& left,
-    const Decimal128Bits& right,
-    DecimalArithmeticOperation operation,
-    std::string& error) noexcept
+std::optional<Decimal128Bits> evaluateDecimalArithmetic(const Decimal128Bits& left, const Decimal128Bits& right,
+                                                        DecimalArithmeticOperation operation,
+                                                        std::string& error) noexcept
 {
     error.clear();
     const DecimalCoefficient leftCoefficient = decimalCoefficient(left);
@@ -442,16 +469,21 @@ std::optional<Decimal128Bits> evaluateDecimalArithmetic(
     const bool rightNegative = decimalIsNegative(right);
 
     if (leftScale > DecimalMaximumScale || rightScale > DecimalMaximumScale)
-    { error = "decimal scale exceeds 28"; return std::nullopt; }
+    {
+        error = "decimal scale exceeds 28";
+        return std::nullopt;
+    }
     if ((operation == DecimalArithmeticOperation::Divide || operation == DecimalArithmeticOperation::Remainder) &&
         rightCoefficient == 0)
-    { error = "decimal division by zero"; return std::nullopt; }
+    {
+        error = "decimal division by zero";
+        return std::nullopt;
+    }
 
     DecimalWide resultCoefficient;
     unsigned resultScale = 0;
     bool resultNegative = false;
-    if (operation == DecimalArithmeticOperation::Add ||
-        operation == DecimalArithmeticOperation::Subtract ||
+    if (operation == DecimalArithmeticOperation::Add || operation == DecimalArithmeticOperation::Subtract ||
         operation == DecimalArithmeticOperation::Remainder)
     {
         const unsigned maxScale = std::max(leftScale, rightScale);
@@ -492,31 +524,37 @@ std::optional<Decimal128Bits> evaluateDecimalArithmetic(
     }
     else
     {
-        unsigned targetScale =
-            std::max(leftScale, rightScale) + (leftScale > rightScale ? 1U : 0U);
+        unsigned targetScale = std::max(leftScale, rightScale) + (leftScale > rightScale ? 1U : 0U);
         if (targetScale > DecimalMaximumScale)
+        {
             targetScale = DecimalMaximumScale;
+        }
         const unsigned exponent = targetScale + rightScale - leftScale;
         const DecimalWide numerator = scaleDecimalWide(decimalWide(leftCoefficient), exponent);
         const DecimalWide divisor = decimalWide(rightCoefficient);
         DecimalWide remainder;
         divideDecimalWide(numerator, divisor, resultCoefficient, remainder);
         if (compareDecimalWide(addDecimalWide(remainder, remainder), divisor) >= 0)
+        {
             resultCoefficient = addDecimalWide(resultCoefficient, decimalWide(1U));
+        }
         resultScale = targetScale;
         resultNegative = leftNegative != rightNegative;
     }
 
     if (resultScale > DecimalMaximumScale)
-    { error = "decimal scale exceeds 28"; return std::nullopt; }
+    {
+        error = "decimal scale exceeds 28";
+        return std::nullopt;
+    }
     if (resultCoefficient.limbs[1] > 0xffffffffULL || resultCoefficient.limbs[2] != 0 ||
         resultCoefficient.limbs[3] != 0 || resultCoefficient.limbs[4] != 0)
-    { error = "decimal coefficient exceeds 96 bits"; return std::nullopt; }
-    return makeDecimal128Bits(
-        resultCoefficient.limbs[0],
-        static_cast<std::uint32_t>(resultCoefficient.limbs[1]),
-        resultScale,
-        resultNegative);
+    {
+        error = "decimal coefficient exceeds 96 bits";
+        return std::nullopt;
+    }
+    return makeDecimal128Bits(resultCoefficient.limbs[0], static_cast<std::uint32_t>(resultCoefficient.limbs[1]),
+                              resultScale, resultNegative);
 }
 
 std::string decimalToStringText(const Decimal128Bits& value) noexcept
@@ -542,7 +580,10 @@ std::string decimalToStringText(const Decimal128Bits& value) noexcept
     }
 
     std::string result;
-    if (negative) result.push_back('-');
+    if (negative)
+    {
+        result.push_back('-');
+    }
     if (scale == 0)
     {
         result += digits;
@@ -564,34 +605,53 @@ std::string decimalToStringText(const Decimal128Bits& value) noexcept
 
 bool literalFits(std::uint64_t magnitude, bool negative, IntegerType type) noexcept
 {
-    if (type.bits == 0 || type.bits > 64) return false;
-    if (!type.isSigned) return !negative && magnitude <= unsignedMaximum(type.bits);
+    if (type.bits == 0 || type.bits > 64)
+    {
+        return false;
+    }
+    if (!type.isSigned)
+    {
+        return !negative && magnitude <= unsignedMaximum(type.bits);
+    }
     const std::uint64_t positive = static_cast<std::uint64_t>(signedMaximum(type.bits));
     return negative ? magnitude <= positive + 1U : magnitude <= positive;
 }
 
-std::optional<std::uint64_t> parseIntegerLiteralMagnitude(
-    std::string_view spelling,
-    std::string& error)
+std::optional<std::uint64_t> parseIntegerLiteralMagnitude(std::string_view spelling, std::string& error)
 {
     error.clear();
     std::string clean;
     clean.reserve(spelling.size());
-    for (char value : spelling) if (value != '_') clean.push_back(value);
+    for (char value : spelling)
+    {
+        if (value != '_')
+        {
+            clean.push_back(value);
+        }
+    }
     int base = 10;
     std::size_t prefix = 0;
-    if (clean.starts_with("0x") || clean.starts_with("0X")) { base = 16; prefix = 2; }
-    else if (clean.starts_with("0b") || clean.starts_with("0B")) { base = 2; prefix = 2; }
+    if (clean.starts_with("0x") || clean.starts_with("0X"))
+    {
+        base = 16;
+        prefix = 2;
+    }
+    else if (clean.starts_with("0b") || clean.starts_with("0B"))
+    {
+        base = 2;
+        prefix = 2;
+    }
     std::uint64_t result = 0;
     const auto parsed = std::from_chars(clean.data() + prefix, clean.data() + clean.size(), result, base);
     if (parsed.ec != std::errc{} || parsed.ptr != clean.data() + clean.size())
-    { error = "invalid or overflowing integer literal"; return std::nullopt; }
+    {
+        error = "invalid or overflowing integer literal";
+        return std::nullopt;
+    }
     return result;
 }
 
-std::optional<UntypedIntegerLiteral> parseUntypedIntegerLiteral(
-    std::string_view spelling,
-    std::string& error)
+std::optional<UntypedIntegerLiteral> parseUntypedIntegerLiteral(std::string_view spelling, std::string& error)
 {
     error.clear();
     if (spelling.empty() || spelling.front() == '+' || spelling.front() == '-')
@@ -600,18 +660,18 @@ std::optional<UntypedIntegerLiteral> parseUntypedIntegerLiteral(
         return std::nullopt;
     }
 
-    struct SuffixEntry final { std::string_view text; IntegerLiteralSuffix suffix; };
+    struct SuffixEntry final
+    {
+        std::string_view text;
+        IntegerLiteralSuffix suffix;
+    };
+
     static constexpr std::array suffixes = {
-        SuffixEntry{"isize", IntegerLiteralSuffix::ISize},
-        SuffixEntry{"usize", IntegerLiteralSuffix::USize},
-        SuffixEntry{"i16", IntegerLiteralSuffix::I16},
-        SuffixEntry{"i32", IntegerLiteralSuffix::I32},
-        SuffixEntry{"i64", IntegerLiteralSuffix::I64},
-        SuffixEntry{"u16", IntegerLiteralSuffix::U16},
-        SuffixEntry{"u32", IntegerLiteralSuffix::U32},
-        SuffixEntry{"u64", IntegerLiteralSuffix::U64},
-        SuffixEntry{"i8", IntegerLiteralSuffix::I8},
-        SuffixEntry{"u8", IntegerLiteralSuffix::U8}};
+        SuffixEntry{"isize", IntegerLiteralSuffix::ISize}, SuffixEntry{"usize", IntegerLiteralSuffix::USize},
+        SuffixEntry{"i16", IntegerLiteralSuffix::I16},     SuffixEntry{"i32", IntegerLiteralSuffix::I32},
+        SuffixEntry{"i64", IntegerLiteralSuffix::I64},     SuffixEntry{"u16", IntegerLiteralSuffix::U16},
+        SuffixEntry{"u32", IntegerLiteralSuffix::U32},     SuffixEntry{"u64", IntegerLiteralSuffix::U64},
+        SuffixEntry{"i8", IntegerLiteralSuffix::I8},       SuffixEntry{"u8", IntegerLiteralSuffix::U8}};
 
     IntegerLiteralSuffix suffix = IntegerLiteralSuffix::None;
     for (const SuffixEntry& candidate : suffixes)
@@ -627,11 +687,20 @@ std::optional<UntypedIntegerLiteral> parseUntypedIntegerLiteral(
     IntegerLiteralBase base = IntegerLiteralBase::Decimal;
     std::size_t prefix = 0;
     if (spelling.starts_with("0x") || spelling.starts_with("0X"))
-    { base = IntegerLiteralBase::Hexadecimal; prefix = 2; }
+    {
+        base = IntegerLiteralBase::Hexadecimal;
+        prefix = 2;
+    }
     else if (spelling.starts_with("0b") || spelling.starts_with("0B"))
-    { base = IntegerLiteralBase::Binary; prefix = 2; }
+    {
+        base = IntegerLiteralBase::Binary;
+        prefix = 2;
+    }
     else if (spelling.starts_with("0o") || spelling.starts_with("0O"))
-    { base = IntegerLiteralBase::Octal; prefix = 2; }
+    {
+        base = IntegerLiteralBase::Octal;
+        prefix = 2;
+    }
     if (spelling.size() == prefix || spelling[prefix] == '_' || spelling.back() == '_')
     {
         error = "integer literal separators must appear between digits";
@@ -659,9 +728,8 @@ std::optional<UntypedIntegerLiteral> parseUntypedIntegerLiteral(
     }
 
     std::uint64_t magnitude = 0;
-    const auto parsed = std::from_chars(
-        digits.data(), digits.data() + digits.size(), magnitude,
-        static_cast<int>(base));
+    const auto parsed =
+        std::from_chars(digits.data(), digits.data() + digits.size(), magnitude, static_cast<int>(base));
     if (parsed.ec != std::errc{} || parsed.ptr != digits.data() + digits.size())
     {
         error = "invalid digit or magnitude overflow in integer literal";
@@ -670,28 +738,35 @@ std::optional<UntypedIntegerLiteral> parseUntypedIntegerLiteral(
     return UntypedIntegerLiteral{magnitude, base, suffix};
 }
 
-std::optional<ResolvedIntegerLiteral> resolveIntegerLiteral(
-    const UntypedIntegerLiteral& literal,
-    bool negative,
-    std::optional<IntegerType> contextualType,
-    std::string& error) noexcept
+std::optional<ResolvedIntegerLiteral> resolveIntegerLiteral(const UntypedIntegerLiteral& literal, bool negative,
+                                                            std::optional<IntegerType> contextualType,
+                                                            std::string& error) noexcept
 {
     error.clear();
     const auto suffixType = [&]() -> std::optional<IntegerType>
     {
         switch (literal.suffix)
         {
-            case IntegerLiteralSuffix::None: return std::nullopt;
-            case IntegerLiteralSuffix::I8: return IntegerType{8, true};
-            case IntegerLiteralSuffix::I16: return IntegerType{16, true};
-            case IntegerLiteralSuffix::I32: return IntegerType{32, true};
-            case IntegerLiteralSuffix::I64:
-            case IntegerLiteralSuffix::ISize: return IntegerType{64, true};
-            case IntegerLiteralSuffix::U8: return IntegerType{8, false};
-            case IntegerLiteralSuffix::U16: return IntegerType{16, false};
-            case IntegerLiteralSuffix::U32: return IntegerType{32, false};
-            case IntegerLiteralSuffix::U64:
-            case IntegerLiteralSuffix::USize: return IntegerType{64, false};
+        case IntegerLiteralSuffix::None:
+            return std::nullopt;
+        case IntegerLiteralSuffix::I8:
+            return IntegerType{8, true};
+        case IntegerLiteralSuffix::I16:
+            return IntegerType{16, true};
+        case IntegerLiteralSuffix::I32:
+            return IntegerType{32, true};
+        case IntegerLiteralSuffix::I64:
+        case IntegerLiteralSuffix::ISize:
+            return IntegerType{64, true};
+        case IntegerLiteralSuffix::U8:
+            return IntegerType{8, false};
+        case IntegerLiteralSuffix::U16:
+            return IntegerType{16, false};
+        case IntegerLiteralSuffix::U32:
+            return IntegerType{32, false};
+        case IntegerLiteralSuffix::U64:
+        case IntegerLiteralSuffix::USize:
+            return IntegerType{64, false};
         }
         return std::nullopt;
     }();
@@ -704,11 +779,27 @@ std::optional<ResolvedIntegerLiteral> resolveIntegerLiteral(
 
     IntegerType selected;
     bool usedContext = false;
-    if (suffixType.has_value()) selected = *suffixType;
-    else if (contextualType.has_value()) { selected = *contextualType; usedContext = true; }
-    else if (literalFits(literal.magnitude, negative, {32, true})) selected = {32, true};
-    else if (literalFits(literal.magnitude, negative, {64, true})) selected = {64, true};
-    else selected = {64, false};
+    if (suffixType.has_value())
+    {
+        selected = *suffixType;
+    }
+    else if (contextualType.has_value())
+    {
+        selected = *contextualType;
+        usedContext = true;
+    }
+    else if (literalFits(literal.magnitude, negative, {32, true}))
+    {
+        selected = {32, true};
+    }
+    else if (literalFits(literal.magnitude, negative, {64, true}))
+    {
+        selected = {64, true};
+    }
+    else
+    {
+        selected = {64, false};
+    }
 
     if (!literalFits(literal.magnitude, negative, selected))
     {
@@ -718,117 +809,139 @@ std::optional<ResolvedIntegerLiteral> resolveIntegerLiteral(
     return ResolvedIntegerLiteral{literal.magnitude, negative, selected, usedContext};
 }
 
-std::optional<std::int64_t> addInteger(
-    std::int64_t left,
-    std::int64_t right,
-    IntegerType type,
-    OverflowPolicy policy) noexcept
+std::optional<std::int64_t> addInteger(std::int64_t left, std::int64_t right, IntegerType type,
+                                       OverflowPolicy policy) noexcept
 {
-    if (!type.isSigned || type.bits == 0 || type.bits > 64) return std::nullopt;
+    if (!type.isSigned || type.bits == 0 || type.bits > 64)
+    {
+        return std::nullopt;
+    }
     const std::int64_t minimum = signedMinimum(type.bits);
     const std::int64_t maximum = signedMaximum(type.bits);
-    const bool overflow = (right > 0 && left > maximum - right) ||
-        (right < 0 && left < minimum - right);
-    if (!overflow) return left + right;
-    if (policy == OverflowPolicy::Checked) return std::nullopt;
-    if (policy == OverflowPolicy::Saturating) return right > 0 ? maximum : minimum;
+    const bool overflow = (right > 0 && left > maximum - right) || (right < 0 && left < minimum - right);
+    if (!overflow)
+    {
+        return left + right;
+    }
+    if (policy == OverflowPolicy::Checked)
+    {
+        return std::nullopt;
+    }
+    if (policy == OverflowPolicy::Saturating)
+    {
+        return right > 0 ? maximum : minimum;
+    }
     const std::uint64_t mask = unsignedMaximum(type.bits);
     const std::uint64_t raw = (static_cast<std::uint64_t>(left) + static_cast<std::uint64_t>(right)) & mask;
-    if (type.bits == 64) return static_cast<std::int64_t>(raw);
+    if (type.bits == 64)
+    {
+        return static_cast<std::int64_t>(raw);
+    }
     const std::uint64_t sign = std::uint64_t{1} << (type.bits - 1U);
     return static_cast<std::int64_t>((raw ^ sign) - sign);
 }
 
 namespace
 {
-__int128 integerOperandValue(
-    std::uint64_t bits,
-    IntegerType type,
-    std::uint64_t mask) noexcept
+__int128 integerOperandValue(std::uint64_t bits, IntegerType type, std::uint64_t mask) noexcept
 {
     bits &= mask;
-    if (!type.isSigned) return static_cast<__int128>(bits);
+    if (!type.isSigned)
+    {
+        return static_cast<__int128>(bits);
+    }
     const std::uint64_t sign = std::uint64_t{1} << (type.bits - 1U);
-    if ((bits & sign) == 0) return static_cast<__int128>(bits);
+    if ((bits & sign) == 0)
+    {
+        return static_cast<__int128>(bits);
+    }
     return static_cast<__int128>(bits) - (static_cast<__int128>(1) << type.bits);
 }
 
-bool evaluateRequestedIntegerOperation(
-    const IntegerArithmeticRequest& request,
-    __int128 left,
-    __int128 right,
-    __int128 minimum,
-    __int128 maximum,
-    std::uint64_t mask,
-    __int128& wide,
-    bool& forcedOverflow,
-    std::string& error)
+bool evaluateRequestedIntegerOperation(const IntegerArithmeticRequest& request, __int128 left, __int128 right,
+                                       __int128 minimum, __int128 maximum, std::uint64_t mask, __int128& wide,
+                                       bool& forcedOverflow, std::string& error)
 {
     switch (request.operation)
     {
-        case IntegerArithmeticOperation::Add: wide = left + right; break;
-        case IntegerArithmeticOperation::Subtract: wide = left - right; break;
-        case IntegerArithmeticOperation::Multiply:
-            if (!request.type.isSigned)
+    case IntegerArithmeticOperation::Add:
+        wide = left + right;
+        break;
+    case IntegerArithmeticOperation::Subtract:
+        wide = left - right;
+        break;
+    case IntegerArithmeticOperation::Multiply:
+        if (!request.type.isSigned)
+        {
+            const unsigned __int128 product =
+                static_cast<unsigned __int128>(left) * static_cast<unsigned __int128>(right);
+            const unsigned __int128 signedWideMaximum = ~static_cast<unsigned __int128>(0) >> 1U;
+            if (product > signedWideMaximum)
             {
-                const unsigned __int128 product =
-                    static_cast<unsigned __int128>(left) * static_cast<unsigned __int128>(right);
-                const unsigned __int128 signedWideMaximum = ~static_cast<unsigned __int128>(0) >> 1U;
-                if (product > signedWideMaximum)
-                {
-                    wide = static_cast<std::uint64_t>(product);
-                    forcedOverflow = true;
-                }
-                else wide = static_cast<__int128>(product);
+                wide = static_cast<std::uint64_t>(product);
+                forcedOverflow = true;
             }
-            else wide = left * right;
-            break;
-        case IntegerArithmeticOperation::Divide:
-            if (right == 0)
+            else
             {
-                error = "integer division by zero";
+                wide = static_cast<__int128>(product);
+            }
+        }
+        else
+        {
+            wide = left * right;
+        }
+        break;
+    case IntegerArithmeticOperation::Divide:
+        if (right == 0)
+        {
+            error = "integer division by zero";
+            return false;
+        }
+        if (request.type.isSigned && left == minimum && right == -1)
+        {
+            wide = maximum + 1;
+            forcedOverflow = true;
+        }
+        else if (request.type.isSigned)
+        {
+            wide = static_cast<std::int64_t>(left) / static_cast<std::int64_t>(right);
+        }
+        else
+        {
+            wide = static_cast<std::uint64_t>(left) / static_cast<std::uint64_t>(right);
+        }
+        break;
+    case IntegerArithmeticOperation::ShiftLeft:
+    case IntegerArithmeticOperation::ShiftRight:
+    {
+        std::uint64_t shift = request.rightBits;
+        if (shift >= request.type.bits)
+        {
+            forcedOverflow = true;
+            if (request.policy == OverflowPolicy::Checked)
+            {
+                error = "integer shift count is outside the operand width";
                 return false;
             }
-            if (request.type.isSigned && left == minimum && right == -1)
-            {
-                wide = maximum + 1;
-                forcedOverflow = true;
-            }
-            else if (request.type.isSigned)
-                wide = static_cast<std::int64_t>(left) / static_cast<std::int64_t>(right);
-            else
-                wide = static_cast<std::uint64_t>(left) / static_cast<std::uint64_t>(right);
-            break;
-        case IntegerArithmeticOperation::ShiftLeft:
-        case IntegerArithmeticOperation::ShiftRight:
-        {
-            std::uint64_t shift = request.rightBits;
-            if (shift >= request.type.bits)
-            {
-                forcedOverflow = true;
-                if (request.policy == OverflowPolicy::Checked)
-                {
-                    error = "integer shift count is outside the operand width";
-                    return false;
-                }
-                shift %= request.type.bits;
-            }
-            if (request.operation == IntegerArithmeticOperation::ShiftLeft)
-                wide = left * (static_cast<__int128>(1) << shift);
-            else
-                wide = request.type.isSigned
-                    ? left >> shift
-                    : static_cast<__int128>((request.leftBits & mask) >> shift);
-            break;
+            shift %= request.type.bits;
         }
+        if (request.operation == IntegerArithmeticOperation::ShiftLeft)
+        {
+            wide = left * (static_cast<__int128>(1) << shift);
+        }
+        else
+        {
+            wide = request.type.isSigned ? left >> shift : static_cast<__int128>((request.leftBits & mask) >> shift);
+        }
+        break;
+    }
     }
     return true;
 }
-}
+} // namespace
 
-std::optional<IntegerArithmeticResult> evaluateIntegerArithmetic(
-    const IntegerArithmeticRequest& request,
-    std::string& error) noexcept
+std::optional<IntegerArithmeticResult> evaluateIntegerArithmetic(const IntegerArithmeticRequest& request,
+                                                                 std::string& error) noexcept
 {
     error.clear();
     if (request.type.bits == 0 || request.type.bits > 64)
@@ -840,20 +953,18 @@ std::optional<IntegerArithmeticResult> evaluateIntegerArithmetic(
     const std::uint64_t mask = unsignedMaximum(request.type.bits);
     const __int128 left = integerOperandValue(request.leftBits, request.type, mask);
     const __int128 right = integerOperandValue(request.rightBits, request.type, mask);
-    const __int128 minimum = request.type.isSigned
-        ? -(static_cast<__int128>(1) << (request.type.bits - 1U))
-        : 0;
-    const __int128 maximum = request.type.isSigned
-        ? (static_cast<__int128>(1) << (request.type.bits - 1U)) - 1
-        : request.type.bits == 64
-            ? static_cast<__int128>(std::numeric_limits<std::uint64_t>::max())
-            : (static_cast<__int128>(1) << request.type.bits) - 1;
+    const __int128 minimum = request.type.isSigned ? -(static_cast<__int128>(1) << (request.type.bits - 1U)) : 0;
+    const __int128 maximum = request.type.isSigned ? (static_cast<__int128>(1) << (request.type.bits - 1U)) - 1
+                             : request.type.bits == 64
+                                 ? static_cast<__int128>(std::numeric_limits<std::uint64_t>::max())
+                                 : (static_cast<__int128>(1) << request.type.bits) - 1;
 
     __int128 wide = 0;
     bool forcedOverflow = false;
-    if (!evaluateRequestedIntegerOperation(
-            request, left, right, minimum, maximum, mask, wide, forcedOverflow, error))
+    if (!evaluateRequestedIntegerOperation(request, left, right, minimum, maximum, mask, wide, forcedOverflow, error))
+    {
         return std::nullopt;
+    }
 
     const bool overflow = forcedOverflow || wide < minimum || wide > maximum;
     if (overflow && request.policy == OverflowPolicy::Checked)
@@ -863,21 +974,23 @@ std::optional<IntegerArithmeticResult> evaluateIntegerArithmetic(
     }
 
     if (overflow && request.policy == OverflowPolicy::Saturating)
+    {
         wide = wide < minimum ? minimum : maximum;
+    }
     const std::uint64_t bits = static_cast<std::uint64_t>(wide) & mask;
-    return IntegerArithmeticResult{
-        bits,
-        overflow,
-        overflow && request.policy == OverflowPolicy::Unchecked};
+    return IntegerArithmeticResult{bits, overflow, overflow && request.policy == OverflowPolicy::Unchecked};
 }
 
-std::int64_t integerResultAsSigned(
-    const IntegerArithmeticResult& result,
-    IntegerType type) noexcept
+std::int64_t integerResultAsSigned(const IntegerArithmeticResult& result, IntegerType type) noexcept
 {
     if (!type.isSigned || type.bits == 0 || type.bits > 64)
+    {
         return static_cast<std::int64_t>(result.bits);
-    if (type.bits == 64) return static_cast<std::int64_t>(result.bits);
+    }
+    if (type.bits == 64)
+    {
+        return static_cast<std::int64_t>(result.bits);
+    }
     const std::uint64_t mask = unsignedMaximum(type.bits);
     const std::uint64_t sign = std::uint64_t{1} << (type.bits - 1U);
     const std::uint64_t bits = result.bits & mask;
@@ -887,64 +1000,82 @@ std::int64_t integerResultAsSigned(
 bool implicitNumericConversionIsLossless(NumericType source, NumericType target) noexcept
 {
     if (source.kind == NumericKind::Floating || target.kind == NumericKind::Floating)
+    {
         return source.kind == target.kind && target.bits >= source.bits;
-    if (source.isSigned == target.isSigned) return target.bits >= source.bits;
-    if (!source.isSigned && target.isSigned) return target.bits > source.bits;
+    }
+    if (source.isSigned == target.isSigned)
+    {
+        return target.bits >= source.bits;
+    }
+    if (!source.isSigned && target.isSigned)
+    {
+        return target.bits > source.bits;
+    }
     return false;
 }
 
-NumericConversionDecision classifyNumericConversion(
-    NumericType source,
-    NumericType target,
-    std::optional<NumericConstant> constant,
-    NumericConversionUse use) noexcept
+NumericConversionDecision classifyNumericConversion(NumericType source, NumericType target,
+                                                    std::optional<NumericConstant> constant,
+                                                    NumericConversionUse use) noexcept
 {
-    if (source.bits == 0 || target.bits == 0 ||
-        source.bits > 64 || target.bits > 64)
+    if (source.bits == 0 || target.bits == 0 || source.bits > 64 || target.bits > 64)
+    {
         return {};
+    }
 
-    if (source.kind == target.kind && source.bits == target.bits &&
-        source.isSigned == target.isSigned && use != NumericConversionUse::EnumUnderlying)
+    if (source.kind == target.kind && source.bits == target.bits && source.isSigned == target.isSigned &&
+        use != NumericConversionUse::EnumUnderlying)
+    {
         return {NumericConversionKind::Identity, 0, true, true, false};
+    }
 
     const bool sourceInteger = source.kind == NumericKind::Integer || source.kind == NumericKind::Enum;
     const bool targetInteger = target.kind == NumericKind::Integer || target.kind == NumericKind::Enum;
-    if (use == NumericConversionUse::EnumUnderlying ||
-        source.kind == NumericKind::Enum || target.kind == NumericKind::Enum)
+    if (use == NumericConversionUse::EnumUnderlying || source.kind == NumericKind::Enum ||
+        target.kind == NumericKind::Enum)
     {
-        if (!sourceInteger || !targetInteger) return {};
+        if (!sourceInteger || !targetInteger)
+        {
+            return {};
+        }
         return {NumericConversionKind::ExplicitEnumUnderlying, 4, false, false, true};
     }
 
     if (constant.has_value() && !constant->floating)
     {
-        if (target.kind == NumericKind::Integer && literalFits(
-                constant->magnitude, constant->negative,
-                IntegerType{target.bits, target.isSigned}))
+        if (target.kind == NumericKind::Integer &&
+            literalFits(constant->magnitude, constant->negative, IntegerType{target.bits, target.isSigned}))
+        {
             return {NumericConversionKind::ImplicitConstant, 1, true, true, false};
+        }
         if (target.kind == NumericKind::Floating)
         {
             const unsigned precision = target.bits <= 32 ? 24U : 53U;
             const std::uint64_t exactLimit = std::uint64_t{1} << precision;
             if (constant->magnitude <= exactLimit)
+            {
                 return {NumericConversionKind::ImplicitConstant, 1, true, true, false};
+            }
         }
     }
 
     if (sourceInteger && targetInteger)
     {
         if (implicitNumericConversionIsLossless(source, target))
+        {
             return {NumericConversionKind::ImplicitLossless, 1, true, true, false};
+        }
         const bool signChange = source.isSigned != target.isSigned;
-        return {signChange ? NumericConversionKind::ExplicitSignChange
-                           : NumericConversionKind::ExplicitNarrowing,
-            3, false, false, true};
+        return {signChange ? NumericConversionKind::ExplicitSignChange : NumericConversionKind::ExplicitNarrowing, 3,
+                false, false, true};
     }
 
     if (source.kind == NumericKind::Floating && target.kind == NumericKind::Floating)
     {
         if (target.bits >= source.bits)
+        {
             return {NumericConversionKind::ImplicitLossless, 1, true, true, false};
+        }
         return {NumericConversionKind::ExplicitNarrowing, 3, false, false, false};
     }
 
@@ -953,11 +1084,15 @@ NumericConversionDecision classifyNumericConversion(
         const unsigned precision = target.bits <= 32 ? 24U : 53U;
         const unsigned required = source.isSigned ? source.bits - 1U : source.bits;
         if (required <= precision)
+        {
             return {NumericConversionKind::ImplicitLossless, 1, true, true, false};
+        }
         return {NumericConversionKind::ExplicitFloatInteger, 3, false, false, false};
     }
     if (source.kind == NumericKind::Floating && targetInteger)
+    {
         return {NumericConversionKind::ExplicitFloatInteger, 3, false, false, true};
+    }
     return {};
 }
 
@@ -966,27 +1101,31 @@ FloatingPointContract floatingPointContract(FloatingPointMode mode) noexcept
     // Windows x64 strict mode fixes nearest-even, preserves denormals, forbids contraction and
     // reassociation, and therefore shares the compiler's IEEE constant-evaluation result.
     if (mode == FloatingPointMode::Strict)
+    {
         return {true, true, false, false, true, true, true};
+    }
     // Precise retains observable NaN/zero/payload/denormal behavior but explicitly allows FMA;
     // a contracted runtime result may therefore differ in the final bit from an uncontracted
     // constant expression even though reassociation remains forbidden.
     if (mode == FloatingPointMode::Precise)
+    {
         return {true, true, true, false, true, true, false};
+    }
     return {false, false, true, true, false, true, false};
 }
 
-bool strongNumericHasRuntimeWrapper() noexcept { return false; }
+bool strongNumericHasRuntimeWrapper() noexcept
+{
+    return false;
+}
 
-bool strongNumericImplicitlyConverts(
-    const StrongNumericType& source,
-    const StrongNumericType& target) noexcept
+bool strongNumericImplicitlyConverts(const StrongNumericType& source, const StrongNumericType& target) noexcept
 {
     return source.identity == target.identity;
 }
 
-std::optional<StrongNumericPlan> buildStrongNumericPlan(
-    const StrongNumericDefinition& definition,
-    std::string& error) noexcept
+std::optional<StrongNumericPlan> buildStrongNumericPlan(const StrongNumericDefinition& definition,
+                                                        std::string& error) noexcept
 {
     error.clear();
     if (definition.identity.empty())
@@ -1028,21 +1167,17 @@ std::optional<StrongNumericPlan> buildStrongNumericPlan(
     return result;
 }
 
-bool strongNumericOperatorAllowed(
-    const StrongNumericPlan& left,
-    const StrongNumericPlan& right,
-    StrongNumericOperator operation) noexcept
+bool strongNumericOperatorAllowed(const StrongNumericPlan& left, const StrongNumericPlan& right,
+                                  StrongNumericOperator operation) noexcept
 {
-    if (left.type.identity != right.type.identity ||
-        left.constGenericArity != right.constGenericArity)
+    if (left.type.identity != right.type.identity || left.constGenericArity != right.constGenericArity)
+    {
         return false;
+    }
     return std::ranges::find(left.operators, operation) != left.operators.end();
 }
 
-std::optional<ConstantPointer> ConstantMemory::allocate(
-    std::size_t size,
-    std::size_t alignment,
-    std::string& error)
+std::optional<ConstantPointer> ConstantMemory::allocate(std::size_t size, std::size_t alignment, std::string& error)
 {
     error.clear();
     if (size == 0 || alignment == 0 || (alignment & (alignment - 1U)) != 0)
@@ -1055,14 +1190,11 @@ std::optional<ConstantPointer> ConstantMemory::allocate(
     return ConstantPointer{identity, 0};
 }
 
-std::optional<ConstantPointer> ConstantMemory::offset(
-    ConstantPointer pointer,
-    std::ptrdiff_t delta,
-    std::string& error) const
+std::optional<ConstantPointer> ConstantMemory::offset(ConstantPointer pointer, std::ptrdiff_t delta,
+                                                      std::string& error) const
 {
     error.clear();
-    const auto allocation = std::ranges::find(
-        allocations_, pointer.allocation, &ConstantAllocation::identity);
+    const auto allocation = std::ranges::find(allocations_, pointer.allocation, &ConstantAllocation::identity);
     if (allocation == allocations_.end() || !allocation->live)
     {
         error = "constant pointer has no live provenance";
@@ -1092,21 +1224,16 @@ std::optional<ConstantPointer> ConstantMemory::offset(
     return ConstantPointer{pointer.allocation, pointer.offset + forward};
 }
 
-bool ConstantMemory::validateDereference(
-    ConstantPointer pointer,
-    std::size_t width,
-    std::string& error) const
+bool ConstantMemory::validateDereference(ConstantPointer pointer, std::size_t width, std::string& error) const
 {
     error.clear();
-    const auto allocation = std::ranges::find(
-        allocations_, pointer.allocation, &ConstantAllocation::identity);
+    const auto allocation = std::ranges::find(allocations_, pointer.allocation, &ConstantAllocation::identity);
     if (allocation == allocations_.end() || !allocation->live)
     {
         error = "constant dereference has no live provenance";
         return false;
     }
-    if (width == 0 || pointer.offset > allocation->size ||
-        width > allocation->size - pointer.offset)
+    if (width == 0 || pointer.offset > allocation->size || width > allocation->size - pointer.offset)
     {
         error = "constant dereference is outside its allocation";
         return false;
@@ -1117,8 +1244,7 @@ bool ConstantMemory::validateDereference(
 bool ConstantMemory::deallocate(std::uint64_t identity, std::string& error)
 {
     error.clear();
-    const auto allocation = std::ranges::find(
-        allocations_, identity, &ConstantAllocation::identity);
+    const auto allocation = std::ranges::find(allocations_, identity, &ConstantAllocation::identity);
     if (allocation == allocations_.end() || !allocation->live)
     {
         error = "constant allocation is unknown or already dead";
@@ -1128,11 +1254,8 @@ bool ConstantMemory::deallocate(std::uint64_t identity, std::string& error)
     return true;
 }
 
-bool activateConstantUnionMember(
-    ConstantUnionState& state,
-    std::string_view member,
-    std::size_t memberSize,
-    std::string& error)
+bool activateConstantUnionMember(ConstantUnionState& state, std::string_view member, std::size_t memberSize,
+                                 std::string& error)
 {
     error.clear();
     if (member.empty() || memberSize == 0 || memberSize > state.storageSize)
@@ -1144,10 +1267,7 @@ bool activateConstantUnionMember(
     return true;
 }
 
-bool readConstantUnionMember(
-    const ConstantUnionState& state,
-    std::string_view member,
-    std::string& error) noexcept
+bool readConstantUnionMember(const ConstantUnionState& state, std::string_view member, std::string& error) noexcept
 {
     error.clear();
     if (state.activeMember != member)
@@ -1158,9 +1278,8 @@ bool readConstantUnionMember(
     return true;
 }
 
-std::optional<IntegerArithmeticResult> evaluateConstantIntegerArithmetic(
-    IntegerArithmeticRequest request,
-    std::string& error) noexcept
+std::optional<IntegerArithmeticResult> evaluateConstantIntegerArithmetic(IntegerArithmeticRequest request,
+                                                                         std::string& error) noexcept
 {
     request.domain = NumericEvaluationDomain::Constant;
     auto result = evaluateIntegerArithmetic(request, error);
@@ -1172,15 +1291,11 @@ std::optional<IntegerArithmeticResult> evaluateConstantIntegerArithmetic(
     return result;
 }
 
-std::optional<IntegerArithmeticResult> executeConstantIntegerLoop(
-    std::uint64_t seedBits,
-    std::uint64_t operandBits,
-    std::size_t iterations,
-    std::size_t iterationBudget,
-    IntegerArithmeticOperation operation,
-    IntegerType type,
-    OverflowPolicy policy,
-    std::string& error) noexcept
+std::optional<IntegerArithmeticResult> executeConstantIntegerLoop(std::uint64_t seedBits, std::uint64_t operandBits,
+                                                                  std::size_t iterations, std::size_t iterationBudget,
+                                                                  IntegerArithmeticOperation operation,
+                                                                  IntegerType type, OverflowPolicy policy,
+                                                                  std::string& error) noexcept
 {
     error.clear();
     if (iterations > iterationBudget)
@@ -1191,10 +1306,14 @@ std::optional<IntegerArithmeticResult> executeConstantIntegerLoop(
     IntegerArithmeticResult current{seedBits, false, false};
     for (std::size_t iteration = 0; iteration < iterations; ++iteration)
     {
-        const auto next = evaluateConstantIntegerArithmetic(
-            IntegerArithmeticRequest{operation, current.bits, operandBits, type,
-                policy, NumericEvaluationDomain::Constant}, error);
-        if (!next.has_value()) return std::nullopt;
+        const auto next =
+            evaluateConstantIntegerArithmetic(IntegerArithmeticRequest{operation, current.bits, operandBits, type,
+                                                                       policy, NumericEvaluationDomain::Constant},
+                                              error);
+        if (!next.has_value())
+        {
+            return std::nullopt;
+        }
         current = *next;
     }
     return current;
@@ -1215,12 +1334,13 @@ bool integerSemanticsSelfCheck() noexcept
             const auto wrapping = addInteger(left, right, type, OverflowPolicy::Wrapping);
             const auto unchecked = addInteger(left, right, type, OverflowPolicy::Unchecked);
             const auto saturating = addInteger(left, right, type, OverflowPolicy::Saturating);
-            if (checked.has_value() == overflow ||
-                (checked.has_value() && *checked != wide) ||
-                wrapping != wrapped || unchecked != wrapped || saturating != saturated)
+            if (checked.has_value() == overflow || (checked.has_value() && *checked != wide) || wrapping != wrapped ||
+                unchecked != wrapped || saturating != saturated)
+            {
                 return false;
+            }
         }
     }
     return true;
 }
-}
+} // namespace nativesharp::language

@@ -8,11 +8,9 @@
 
 namespace nativesharp::frontend
 {
-void ProjectVirtualDispatchModelDumper::dump(
-    const ProjectVirtualDispatchModel& model,
-    const ProjectMemberModel& members,
-    const ProjectNameLookup& names,
-    std::ostream& output) const
+void ProjectVirtualDispatchModelDumper::dump(const ProjectVirtualDispatchModel& model,
+                                             const ProjectMemberModel& members, const ProjectNameLookup& names,
+                                             std::ostream& output) const
 {
     output << "project-virtual-dispatch\n";
     for (const ClassVirtualTable& table : model.classTables())
@@ -23,8 +21,7 @@ void ProjectVirtualDispatchModelDumper::dump(
         }
         output << "  class=" << names.namedTypes()[table.typeOrdinal].identity.key()
                << " abstract=" << (table.isAbstract ? "true" : "false")
-               << " sealed=" << (table.isSealed ? "true" : "false")
-               << " slots=" << table.slotMemberOrdinals.size()
+               << " sealed=" << (table.isSealed ? "true" : "false") << " slots=" << table.slotMemberOrdinals.size()
                << " base=";
         if (table.baseTypeOrdinal.has_value() && *table.baseTypeOrdinal < names.namedTypes().size())
         {
@@ -41,9 +38,8 @@ void ProjectVirtualDispatchModelDumper::dump(
             output << "    slot[" << slot << "]=";
             if (memberOrdinal < members.members().size())
             {
-                output << members.members()[memberOrdinal].signatureKey
-                       << " member=" << memberOrdinal
-                       << " abstract=" << (slot < table.slotAbstract.size() && table.slotAbstract[slot] ? "true" : "false");
+                output << members.members()[memberOrdinal].signatureKey << " member=" << memberOrdinal << " abstract="
+                       << (slot < table.slotAbstract.size() && table.slotAbstract[slot] ? "true" : "false");
             }
             else
             {
@@ -56,8 +52,7 @@ void ProjectVirtualDispatchModelDumper::dump(
     output << "  virtual-methods=" << model.virtualMethods().size() << '\n';
     for (const VirtualMethodInfo& info : model.virtualMethods())
     {
-        output << "    member=" << info.memberOrdinal
-               << " slot=" << info.slotOrdinal
+        output << "    member=" << info.memberOrdinal << " slot=" << info.slotOrdinal
                << " root=" << info.rootVirtualMemberOrdinal;
         if (info.overriddenMemberOrdinal.has_value())
         {
@@ -66,4 +61,4 @@ void ProjectVirtualDispatchModelDumper::dump(
         output << '\n';
     }
 }
-}
+} // namespace nativesharp::frontend

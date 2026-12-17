@@ -19,15 +19,12 @@ using Writer = frontend::internal::CachePayloadWriter;
 
 std::string hexDigest(std::string_view bytes)
 {
-    const std::span<const std::uint8_t> view{
-        reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()};
+    const std::span<const std::uint8_t> view{reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()};
     return basic::sha256Hex(basic::sha256(view));
 }
 
-std::string encodeWithRelease(
-    const compilation::PrecompiledProductSidecar& sidecar,
-    std::span<const std::uint8_t> metadataBytes,
-    std::string_view releaseVersion)
+std::string encodeWithRelease(const compilation::PrecompiledProductSidecar& sidecar,
+                              std::span<const std::uint8_t> metadataBytes, std::string_view releaseVersion)
 {
     std::string bytes;
     Writer::string(bytes, "nsc-precompiled-product-sidecar");
@@ -53,7 +50,7 @@ compilation::PrecompiledProductSidecar sampleSidecar()
     sidecar.publicTemplateSyntax = "template-syntax";
     return sidecar;
 }
-}
+} // namespace
 
 int main()
 {
@@ -65,42 +62,39 @@ int main()
     const compilation::PrecompiledProductSidecar withoutSnapshot = sampleSidecar();
     const std::string encodedEmpty = Codec::encode(withoutSnapshot, metadata);
     tests.expect(encodedEmpty == encodeWithRelease(withoutSnapshot, metadata, kCompilerReleaseVersion),
-        "sidecar without snapshot uses the single canonical format keyed by compiler release version");
+                 "sidecar without snapshot uses the single canonical format keyed by compiler release version");
 
     compilation::PrecompiledProductSidecar decodedEmpty;
     decodedEmpty.publicApiSnapshot = "stale";
     std::string error;
     tests.expect(Codec::decode(encodedEmpty, metadata, decodedEmpty, error),
-        "sidecar without snapshot decodes: " + error);
+                 "sidecar without snapshot decodes: " + error);
     tests.expect(decodedEmpty.publicApiSnapshot.empty(), "sidecar without snapshot decodes empty snapshot");
     tests.expect(decodedEmpty.publicApiSyntax == withoutSnapshot.publicApiSyntax &&
-        decodedEmpty.publicTemplateSource == withoutSnapshot.publicTemplateSource,
-        "sidecar without snapshot keeps its four products");
+                     decodedEmpty.publicTemplateSource == withoutSnapshot.publicTemplateSource,
+                 "sidecar without snapshot keeps its four products");
 
     compilation::PrecompiledProductSidecar withSnapshot = sampleSidecar();
     withSnapshot.publicApiSnapshot = std::string("snapshot\0payload", 16);
     const std::string encoded = Codec::encode(withSnapshot, metadata);
     tests.expect(encoded == encodeWithRelease(withSnapshot, metadata, kCompilerReleaseVersion),
-        "sidecar with snapshot uses the same single canonical format");
+                 "sidecar with snapshot uses the same single canonical format");
     compilation::PrecompiledProductSidecar decoded;
     tests.expect(Codec::decode(encoded, metadata, decoded, error), "sidecar with snapshot decodes: " + error);
-    tests.expect(decoded.publicApiSnapshot == withSnapshot.publicApiSnapshot,
-        "sidecar returns its snapshot");
+    tests.expect(decoded.publicApiSnapshot == withSnapshot.publicApiSnapshot, "sidecar returns its snapshot");
     tests.expect(decoded.publicApiSource == withSnapshot.publicApiSource &&
-        decoded.publicTemplateSyntax == withSnapshot.publicTemplateSyntax,
-        "sidecar keeps its four products");
+                     decoded.publicTemplateSyntax == withSnapshot.publicTemplateSyntax,
+                 "sidecar keeps its four products");
 
     std::string tampered = encoded;
     tampered[tampered.size() / 2] = static_cast<char>(tampered[tampered.size() / 2] ^ 0x5a);
     compilation::PrecompiledProductSidecar rejected;
-    tests.expect(!Codec::decode(tampered, metadata, rejected, error),
-        "a modified sidecar is rejected");
-    tests.expect(!Codec::decode(encoded, otherMetadata, rejected, error),
-        "a sidecar of another NSMETA is rejected");
+    tests.expect(!Codec::decode(tampered, metadata, rejected, error), "a modified sidecar is rejected");
+    tests.expect(!Codec::decode(encoded, otherMetadata, rejected, error), "a sidecar of another NSMETA is rejected");
     tests.expect(!Codec::decode(encoded.substr(0, encoded.size() - 1), metadata, rejected, error),
-        "a truncated sidecar is rejected");
+                 "a truncated sidecar is rejected");
     const std::string wrongRelease = encodeWithRelease(withSnapshot, metadata, "0.0.0-other");
     tests.expect(!Codec::decode(wrongRelease, metadata, rejected, error),
-        "a sidecar of another compiler release is rejected");
+                 "a sidecar of another compiler release is rejected");
     return tests.result();
 }

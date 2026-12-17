@@ -9,4 +9,4 @@ struct TupleElement final
     std::string typeKey;
     std::string name;
 };
-}
+} // namespace nativesharp::language

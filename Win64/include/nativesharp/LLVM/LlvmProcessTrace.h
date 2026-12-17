@@ -19,14 +19,11 @@ struct LlvmTraceChildResult final
 // Agrega `childArgument` a la linea de comandos actual, espera al hijo y recoge stderr. La
 // funcion no interpreta el registro de LLVM; sólo establece la frontera de proceso que permite
 // capturarlo de forma correcta.
-bool runCurrentExecutableWithCapturedStandardError(
-    std::string_view childArgument,
-    LlvmTraceChildResult& result);
+bool runCurrentExecutableWithCapturedStandardError(std::string_view childArgument, LlvmTraceChildResult& result);
 
 // El padre agrega este argumento privado. El hijo lo retira antes de llamar a Driver y enciende
 // la escritura delimitada del registro de pases.
-inline constexpr std::string_view kLlvmTraceWorkerArgument =
-    "--nsc-internal-llvm-trace-worker";
+inline constexpr std::string_view kLlvmTraceWorkerArgument = "--nsc-internal-llvm-trace-worker";
 
 // O0 keeps structural optimization observations but does not pay for a second process and LLVM's
 // verbose pass log. Optimized pipelines retain the full last-pass capture used on failures.
@@ -34,4 +31,4 @@ bool llvmProcessTraceRequired(std::span<const std::string_view> arguments) noexc
 
 void setLlvmProcessTraceActive(bool active) noexcept;
 bool llvmProcessTraceActive() noexcept;
-}
+} // namespace nativesharp::llvm_backend

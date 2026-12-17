@@ -54,10 +54,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool commandAvailable(std::string_view command)
@@ -72,23 +71,30 @@ bool commandAvailable(std::string_view command)
 // Same fallback order as every other Stage 52/53/54/55 real-execution test file in this repo.
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
-bool runUnderWine(
-    const std::string& wine,
-    const std::filesystem::path& exePath,
-    const std::filesystem::path& logPath,
-    int& exitCode,
-    bool& crashed)
+bool runUnderWine(const std::string& wine, const std::filesystem::path& exePath, const std::filesystem::path& logPath,
+                  int& exitCode, bool& crashed)
 {
-    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >" + logPath.string() + " 2>&1";
     const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -98,8 +104,7 @@ bool runUnderWine(
     std::ostringstream logText;
     logText << logStream.rdbuf();
     const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
+    crashed = log.find("page fault") != std::string::npos || log.find("Unhandled exception") != std::string::npos;
     return true;
 }
 
@@ -148,28 +153,34 @@ class Program
     std::string error;
     const bool ok = mir.compileProjectOopMir(directory / "ProcessCore.nsproj", error);
     tests.expect(ok && error.empty(), "Process core-operation fixture reaches OOP MIR");
-    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (!ok || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(), "Process core-operation fixture lowers to LLVM");
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "Process core-operation fixture LLVM verifies clean");
 
     const std::string llvm = module->text();
     tests.expect(llvm.find("call i64 @__nativesharp_process_get_current_process_id") != std::string::npos,
-        "GetCurrentProcessIdRaw() lowers to a direct call to __nativesharp_process_get_current_process_id");
+                 "GetCurrentProcessIdRaw() lowers to a direct call to __nativesharp_process_get_current_process_id");
     tests.expect(llvm.find("call i64 @__nativesharp_process_get_working_set_size") != std::string::npos,
-        "GetWorkingSetSizeRaw() lowers to a direct call to __nativesharp_process_get_working_set_size");
+                 "GetWorkingSetSizeRaw() lowers to a direct call to __nativesharp_process_get_working_set_size");
     tests.expect(llvm.find("call i64 @__nativesharp_process_get_kernel_time") != std::string::npos,
-        "GetKernelTimeRaw() lowers to a direct call to __nativesharp_process_get_kernel_time");
+                 "GetKernelTimeRaw() lowers to a direct call to __nativesharp_process_get_kernel_time");
     tests.expect(llvm.find("call i64 @__nativesharp_process_get_user_time") != std::string::npos,
-        "GetUserTimeRaw() lowers to a direct call to __nativesharp_process_get_user_time");
+                 "GetUserTimeRaw() lowers to a direct call to __nativesharp_process_get_user_time");
     tests.expect(llvm.find("call i64 @__nativesharp_process_get_priority_class") != std::string::npos,
-        "GetPriorityClassRaw() lowers to a direct call to __nativesharp_process_get_priority_class");
+                 "GetPriorityClassRaw() lowers to a direct call to __nativesharp_process_get_priority_class");
     tests.expect(llvm.find("call void @__nativesharp_process_set_priority_class") != std::string::npos,
-        "SetPriorityClassRaw(int) lowers to a direct call to __nativesharp_process_set_priority_class");
+                 "SetPriorityClassRaw(int) lowers to a direct call to __nativesharp_process_set_priority_class");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -182,26 +193,35 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     const std::filesystem::path project =
         std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage55_1/Stage55_1Process.nsproj";
     tests.expect(std::filesystem::exists(project),
-        "packaged Stage 55.1 Process example project exists in the source tree");
-    if (!std::filesystem::exists(project)) return;
+                 "packaged Stage 55.1 Process example project exists in the source tree");
+    if (!std::filesystem::exists(project))
+    {
+        return;
+    }
 
     std::string error;
     ProjectCompilation bodies;
     tests.expect(bodies.compileProjectMethodBodies(project, error),
-        "packaged Stage 55.1 example passes method-body ownership analysis");
+                 "packaged Stage 55.1 example passes method-body ownership analysis");
     tests.expect(error.empty(), "packaged Stage 55.1 method-body analysis has no loader error");
 
     error.clear();
     ProjectCompilation mir;
     tests.expect(mir.compileProjectOopMir(project, error), "packaged Stage 55.1 example lowers to OOP MIR");
     tests.expect(error.empty(), "packaged Stage 55.1 MIR lowering has no loader/lowering error");
-    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
     tests.expect(module != nullptr && lowerer.error().empty(),
-        "packaged Stage 55.1 example lowers to LLVM (Process/TimeSpan)");
-    if (module == nullptr) return;
+                 "packaged Stage 55.1 example lowers to LLVM (Process/TimeSpan)");
+    if (module == nullptr)
+    {
+        return;
+    }
     std::string verifyError;
     tests.expect(module->verify(verifyError), "packaged Stage 55.1 example LLVM verifies clean");
 
@@ -209,13 +229,16 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(
         nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError);
     tests.expect(target != nullptr && targetError.empty(), "Stage 55.1 example obtains Windows x64 target machine");
-    if (target == nullptr) return;
+    if (target == nullptr)
+    {
+        return;
+    }
     tests.expect(target->configureModuleForTarget(*module, targetError),
-        "Stage 55.1 example applies Windows x64 data layout");
+                 "Stage 55.1 example applies Windows x64 data layout");
 
     const auto object = root / "nativesharp_stage55_1_example.obj";
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Stage 55.1 example emits Windows x64 COFF");
+                 "Stage 55.1 example emits Windows x64 COFF");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), "Stage 55.1 example object passes structural COFF verification");
     tests.expect(verifier.info().machine == 0x8664, "Stage 55.1 example object machine is AMD64 / 0x8664");
@@ -223,13 +246,13 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     const auto exePath = root / "Stage55_1Process.exe";
     const std::string projectText = project.string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode driverResult = driver.run(args, out, err);
-    tests.expect(driverResult == ExitCode::Success, "Stage 55.1 example: Driver emits a real Windows x64 PE executable");
+    tests.expect(driverResult == ExitCode::Success,
+                 "Stage 55.1 example: Driver emits a real Windows x64 PE executable");
     tests.expect(err.str().empty(), "Stage 55.1 example: no Driver diagnostics (" + err.str() + ")");
     tests.expect(std::filesystem::is_regular_file(exePath), "Stage 55.1 example: .exe file exists on disk");
 
@@ -237,7 +260,7 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     if (wine.empty())
     {
         tests.expect(true, "Wine not available in this environment -- Stage 55.1 real-execution check "
-            "skipped, all structural checks above still ran");
+                           "skipped, all structural checks above still ran");
         return;
     }
     int exitCode = 0;
@@ -246,12 +269,12 @@ void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
     tests.expect(ran, "Wine could be invoked on the Stage 55.1 Process executable");
     tests.expect(!crashed, "Stage 55.1 Process executable does not crash under real execution");
     tests.expect(exitCode == 0,
-        "Stage 55.1 Process executable returns exit code 0 (every CurrentProcessId/WorkingSetSize/"
-        "KernelTime/UserTime/PriorityClass runtime check in Main.ns passed; a nonzero code "
-        "identifies exactly which check failed -- see examples/project_stage55_1/Main.ns for the "
-        "numbering)");
+                 "Stage 55.1 Process executable returns exit code 0 (every CurrentProcessId/WorkingSetSize/"
+                 "KernelTime/UserTime/PriorityClass runtime check in Main.ns passed; a nonzero code "
+                 "identifies exactly which check failed -- see examples/project_stage55_1/Main.ns for the "
+                 "numbering)");
 }
-}
+} // namespace
 
 int main()
 {

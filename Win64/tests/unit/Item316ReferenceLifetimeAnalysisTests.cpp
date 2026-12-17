@@ -21,10 +21,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -38,31 +35,26 @@ nativesharp::ExitCode runDriver(
 void writeProject(const std::filesystem::path& root, std::string_view source)
 {
     writeFile(root / "ReferenceLifetime.nsproj",
-        "<Project><PropertyGroup><Name>ReferenceLifetimeItem316</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>ReferenceLifetimeItem316</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", source);
 }
 
-void expectReject(
-    nativesharp::tests::TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view diagnostic)
+void expectReject(nativesharp::tests::TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                  std::string_view source, std::string_view diagnostic)
 {
     const auto caseRoot = root / std::string(name);
     writeProject(caseRoot, source);
     const std::string project = (caseRoot / "ReferenceLifetime.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     tests.expect(runDriver(arguments, output, error) != nativesharp::ExitCode::Success,
-        std::string(name) + " lifetime violation is rejected");
+                 std::string(name) + " lifetime violation is rejected");
     tests.expect(error.find(diagnostic) != std::string::npos,
-        std::string(name) + " reports the reference lifetime boundary (" + error + ")");
+                 std::string(name) + " reports the reference lifetime boundary (" + error + ")");
 }
-}
+} // namespace
 
 int main()
 {
@@ -112,26 +104,24 @@ public class Program
     const std::string project = (validRoot / "ReferenceLifetime.nsproj").string();
     std::string output;
     std::string error;
-    const std::array<std::string_view, 3> bodyArguments = {
-        "--dump-project-method-bodies", project, "-O0"};
+    const std::array<std::string_view, 3> bodyArguments = {"--dump-project-method-bodies", project, "-O0"};
     const bool bodies = runDriver(bodyArguments, output, error) == ExitCode::Success;
     tests.expect(bodies, "nested reference regions pass semantic analysis (" + error + ")");
     if (bodies)
     {
         tests.expect(output.find("name=methodAlias") != std::string::npos &&
-                output.find("escape-origin=external") != std::string::npos,
-            "caller storage retains an external origin");
+                         output.find("escape-origin=external") != std::string::npos,
+                     "caller storage retains an external origin");
         tests.expect(output.find("name=localAlias") != std::string::npos &&
-                output.find("escape-origin=frame-local") != std::string::npos,
-            "local storage retains a frame-local origin");
-        tests.expect(output.find("max-scope=") != std::string::npos &&
-                output.find("alias-scope=") != std::string::npos,
-            "the method-body dump exposes maximum and actual lifetime regions");
+                         output.find("escape-origin=frame-local") != std::string::npos,
+                     "local storage retains a frame-local origin");
+        tests.expect(output.find("max-scope=") != std::string::npos && output.find("alias-scope=") != std::string::npos,
+                     "the method-body dump exposes maximum and actual lifetime regions");
     }
 
     const std::string executable = (validRoot / "ReferenceLifetime.exe").string();
-    const std::array<std::string_view, 5> executableArguments = {
-        "-O0", "--emit-project-oop-exe", project, "-o", executable};
+    const std::array<std::string_view, 5> executableArguments = {"-O0", "--emit-project-oop-exe", project, "-o",
+                                                                 executable};
     output.clear();
     error.clear();
     const bool emitted = runDriver(executableArguments, output, error) == ExitCode::Success;
@@ -140,7 +130,7 @@ public class Program
     {
         const std::string command = "\"" + executable + "\"";
         tests.expect(std::system(command.c_str()) == 0,
-            "nested aliases remain valid only while their source regions are live");
+                     "nested aliases remain valid only while their source regions are live");
     }
 
     expectReject(tests, root, "nested_local_return", R"NS(
@@ -156,7 +146,8 @@ public class Program
     }
     public static int Main() { return 0; }
 }
-)NS", "cannot expose storage owned by the current stack frame");
+)NS",
+                 "cannot expose storage owned by the current stack frame");
 
     expectReject(tests, root, "struct_ref_indexer", R"NS(
 public struct Cell
@@ -173,7 +164,8 @@ public class Program
     }
     public static int Main() { return 0; }
 }
-)NS", "cannot expose storage owned by the current stack frame");
+)NS",
+                 "cannot expose storage owned by the current stack frame");
 
     expectReject(tests, root, "vla_reference", R"NS(
 public class Program
@@ -186,7 +178,8 @@ public class Program
     }
     public static int Main() { return 0; }
 }
-)NS", "cannot expose storage owned by the current stack frame");
+)NS",
+                 "cannot expose storage owned by the current stack frame");
 
     return tests.resultKeeping(root);
 }

@@ -13,4 +13,4 @@ inline bool directCFunctionAddress(const frontend::ProjectOopMirFunction* functi
 {
     return function != nullptr && function->body == nullptr && (function->isImportedC || function->isCppExternal);
 }
-}
+} // namespace nativesharp::llvm_backend

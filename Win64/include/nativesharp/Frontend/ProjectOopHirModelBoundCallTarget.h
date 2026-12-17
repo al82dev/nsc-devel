@@ -11,4 +11,4 @@ struct ProjectOopHirModel::BoundCallTarget final
     std::string_view receiverTypeKey;
     bool interfaceDispatch = false;
 };
-}
+} // namespace nativesharp::frontend

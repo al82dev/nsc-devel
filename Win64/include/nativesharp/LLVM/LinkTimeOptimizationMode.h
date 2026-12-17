@@ -12,4 +12,4 @@ enum class LinkTimeOptimizationMode
 };
 
 std::string_view linkTimeOptimizationModeName(LinkTimeOptimizationMode mode) noexcept;
-}
+} // namespace nativesharp::llvm_backend

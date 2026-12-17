@@ -77,4 +77,4 @@ struct MethodAggregateInitializerBinding final
     std::string cppElementTypeKey;
     std::vector<CppBracedInitElementBinding> cppElements;
 };
-}
+} // namespace nativesharp::frontend

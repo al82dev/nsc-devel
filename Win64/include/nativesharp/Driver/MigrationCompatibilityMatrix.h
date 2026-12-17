@@ -21,11 +21,9 @@ struct MigrationCompatibilityMatrix final
     std::vector<MigrationCompatibilityEntry> changes;
 };
 
-MigrationCompatibilityMatrix buildMigrationCompatibilityMatrix(
-    const interop::LibraryApiDiffReport& report,
-    std::string oldMetadataAbiFingerprint,
-    std::string newMetadataAbiFingerprint);
+MigrationCompatibilityMatrix buildMigrationCompatibilityMatrix(const interop::LibraryApiDiffReport& report,
+                                                               std::string oldMetadataAbiFingerprint,
+                                                               std::string newMetadataAbiFingerprint);
 
-std::string renderMigrationCompatibilityMatrix(
-    const MigrationCompatibilityMatrix& matrix);
-}
+std::string renderMigrationCompatibilityMatrix(const MigrationCompatibilityMatrix& matrix);
+} // namespace nativesharp::driver

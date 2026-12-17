@@ -20,4 +20,4 @@ struct ClassDestructionPlan final
     std::string crossModuleDeallocateEntryName;
     std::uint16_t crossModuleLifetimeAbiMajor = 0;
 };
-}
+} // namespace nativesharp::frontend

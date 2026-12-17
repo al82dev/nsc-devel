@@ -19,4 +19,4 @@ private:
 
     std::string error_;
 };
-}
+} // namespace nativesharp::dominance

@@ -140,50 +140,37 @@
 
 namespace nativesharp::driver
 {
-ExitCode Driver::run(
-    std::span<const std::string_view> arguments,
-    std::ostream& output,
-    std::ostream& error) const
+ExitCode Driver::run(std::span<const std::string_view> arguments, std::ostream& output, std::ostream& error) const
 {
     return runWithManifest(arguments, output, error, nullptr);
 }
 
-ExitCode Driver::runWithManifest(
-    std::span<const std::string_view> arguments,
-    std::ostream& output,
-    std::ostream& error,
-    compilation::CompilationInputManifest* preparedInputManifest) const
+ExitCode Driver::runWithManifest(std::span<const std::string_view> arguments, std::ostream& output, std::ostream& error,
+                                 compilation::CompilationInputManifest* preparedInputManifest) const
 {
-    CompilerConsoleArguments consoleArguments =
-        parseCompilerConsoleArguments(arguments, activeCompilerLanguage());
+    CompilerConsoleArguments consoleArguments = parseCompilerConsoleArguments(arguments, activeCompilerLanguage());
     CompilerLanguageScope languageScope(consoleArguments.language);
     if (!consoleArguments.error.empty())
     {
-        error << "nsc: " << compilerText("error: ", "error: ")
-              << consoleArguments.error << '\n';
+        error << "nsc: " << compilerText("error: ", "error: ") << consoleArguments.error << '\n';
         return ExitCode::CommandLineError;
     }
     arguments = std::span<const std::string_view>(consoleArguments.arguments);
     if (!arguments.empty() && isProjectCommand(arguments.front()))
     {
-        return runProjectCommand(
-            arguments,
-            output,
-            error,
-            [this](std::span<const std::string_view> nested,
-                   std::ostream& nestedOutput,
-                   std::ostream& nestedError,
-                   compilation::CompilationInputManifest* nestedManifest) {
-                return runWithManifest(
-                    nested, nestedOutput, nestedError, nestedManifest);
-            });
+        return runProjectCommand(arguments, output, error,
+                                 [this](std::span<const std::string_view> nested, std::ostream& nestedOutput,
+                                        std::ostream& nestedError,
+                                        compilation::CompilationInputManifest* nestedManifest)
+                                 {
+                                     return runWithManifest(nested, nestedOutput, nestedError, nestedManifest);
+                                 });
     }
-    return runCompilerSession(
-        *this, arguments, output, error, preparedInputManifest);
+    return runCompilerSession(*this, arguments, output, error, preparedInputManifest);
 }
 
-ExitCode Driver::printCodeGeneration(
-    llvm_backend::LlvmOptimizationLevel optimizationLevel, std::ostream &output, std::ostream &error)
+ExitCode Driver::printCodeGeneration(llvm_backend::LlvmOptimizationLevel optimizationLevel, std::ostream& output,
+                                     std::ostream& error)
 {
     std::string targetError;
     std::unique_ptr<llvm_backend::LlvmTargetMachine> targetMachine =
@@ -202,23 +189,20 @@ ExitCode Driver::printCodeGeneration(
     return ExitCode::Success;
 }
 
-void Driver::printLlvmPipeline(llvm_backend::LlvmOptimizationLevel optimizationLevel, std::ostream &output)
+void Driver::printLlvmPipeline(llvm_backend::LlvmOptimizationLevel optimizationLevel, std::ostream& output)
 {
     output << "optimization-level: " << llvm_backend::llvmOptimizationLevelName(optimizationLevel) << '\n'
            << "pass-pipeline: " << llvm_backend::llvmOptimizationPipelineName(optimizationLevel) << '\n'
            << "target-aware: yes\n"
            << "verify-each: "
-           << (llvm_backend::llvmVerifyEachPassRequired(
-                   optimizationLevel, llvm_backend::llvmProcessTraceActive())
+           << (llvm_backend::llvmVerifyEachPassRequired(optimizationLevel, llvm_backend::llvmProcessTraceActive())
                    ? "yes"
                    : "no")
            << '\n';
 }
 
-bool prepareCodeGenerationModule(
-    std::string_view inputPath,
-    std::unique_ptr<llvm_backend::LlvmModule>& llvmModule,
-    std::ostream& error, llvm_backend::LlvmOptimizationLevel optimizationLevel)
+bool prepareCodeGenerationModule(std::string_view inputPath, std::unique_ptr<llvm_backend::LlvmModule>& llvmModule,
+                                 std::ostream& error, llvm_backend::LlvmOptimizationLevel optimizationLevel)
 {
     // EN: Freeze C-05: a source file compiles as its implicit project; the 1.x pipeline is
     //     no longer reached from the driver.
@@ -227,11 +211,9 @@ bool prepareCodeGenerationModule(
     return lowerSourceFileModule(inputPath, false, llvmModule, error, optimizationLevel);
 }
 
-bool optimizeCodeGenerationModule(
-    llvm_backend::LlvmModule& llvmModule,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    std::unique_ptr<llvm_backend::LlvmTargetMachine>& targetMachine,
-    std::ostream& error)
+bool optimizeCodeGenerationModule(llvm_backend::LlvmModule& llvmModule,
+                                  llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                  std::unique_ptr<llvm_backend::LlvmTargetMachine>& targetMachine, std::ostream& error)
 {
     std::string targetError;
     targetMachine = llvm_backend::LlvmTargetMachine::createWindowsX64(optimizationLevel, targetError);
@@ -263,14 +245,10 @@ bool optimizeCodeGenerationModule(
     return true;
 }
 
-bool emitCodeGenerationArtifact(
-    std::string_view action,
-    std::string_view outputPath,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    llvm_backend::LlvmModule& llvmModule,
-    llvm_backend::LlvmTargetMachine& targetMachine,
-    std::ostream& output,
-    std::ostream& error)
+bool emitCodeGenerationArtifact(std::string_view action, std::string_view outputPath,
+                                llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                llvm_backend::LlvmModule& llvmModule, llvm_backend::LlvmTargetMachine& targetMachine,
+                                std::ostream& output, std::ostream& error)
 {
     const llvm_backend::LlvmCodeGenFileType fileType = action == "--emit-obj"
                                                            ? llvm_backend::LlvmCodeGenFileType::Object
@@ -315,12 +293,9 @@ bool emitCodeGenerationArtifact(
     return true;
 }
 
-ExitCode Driver::runCodeGeneration(std::string_view action,
-    std::string_view inputPath,
-    std::string_view outputPath,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    std::ostream &output,
-    std::ostream &error)
+ExitCode Driver::runCodeGeneration(std::string_view action, std::string_view inputPath, std::string_view outputPath,
+                                   llvm_backend::LlvmOptimizationLevel optimizationLevel, std::ostream& output,
+                                   std::ostream& error)
 {
     if (outputPath.empty())
     {
@@ -330,25 +305,24 @@ ExitCode Driver::runCodeGeneration(std::string_view action,
 
     std::unique_ptr<llvm_backend::LlvmModule> llvmModule;
     if (!prepareCodeGenerationModule(inputPath, llvmModule, error, optimizationLevel))
+    {
         return ExitCode::CompilationError;
+    }
 
     std::unique_ptr<llvm_backend::LlvmTargetMachine> targetMachine;
     if (!optimizeCodeGenerationModule(*llvmModule, optimizationLevel, targetMachine, error))
+    {
         return ExitCode::CompilationError;
+    }
 
-    if (!emitCodeGenerationArtifact(
-            action,
-            outputPath,
-            optimizationLevel,
-            *llvmModule,
-            *targetMachine,
-            output,
-            error))
+    if (!emitCodeGenerationArtifact(action, outputPath, optimizationLevel, *llvmModule, *targetMachine, output, error))
+    {
         return ExitCode::CompilationError;
+    }
     return ExitCode::Success;
 }
 
-ExitCode Driver::printLinker(std::ostream &output, std::ostream &error)
+ExitCode Driver::printLinker(std::ostream& output, std::ostream& error)
 {
     std::string linkerError;
     std::unique_ptr<linker::LldLinker> linker = linker::LldLinker::discover(linkerError);
@@ -369,7 +343,7 @@ ExitCode Driver::printLinker(std::ostream &output, std::ostream &error)
     return ExitCode::Success;
 }
 
-ExitCode Driver::dumpRuntimeLlvm(std::ostream &output, std::ostream &error)
+ExitCode Driver::dumpRuntimeLlvm(std::ostream& output, std::ostream& error)
 {
     runtime::WindowsRuntimeBuilder builder;
     std::string runtimeError;
@@ -384,12 +358,10 @@ ExitCode Driver::dumpRuntimeLlvm(std::ostream &output, std::ostream &error)
     return ExitCode::Success;
 }
 
-ExitCode Driver::runExecutableGeneration(std::string_view inputPath,
-    std::string_view outputPath,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    linker::WindowsExecutableSubsystem subsystem,
-    std::ostream &output,
-    std::ostream &error)
+ExitCode Driver::runExecutableGeneration(std::string_view inputPath, std::string_view outputPath,
+                                         llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                         linker::WindowsExecutableSubsystem subsystem, std::ostream& output,
+                                         std::ostream& error)
 {
     if (outputPath.empty())
     {
@@ -414,12 +386,12 @@ ExitCode Driver::runExecutableGeneration(std::string_view inputPath,
         llvm_backend::LinkTimeOptimizationMode::None, false, subsystem, {}, {}, output, error);
 }
 
-void Driver::printVersion(std::ostream &output)
+void Driver::printVersion(std::ostream& output)
 {
     printCompilerBanner(output);
 }
 
-void Driver::printCompilerIdentity(std::ostream &output)
+void Driver::printCompilerIdentity(std::ostream& output)
 {
     output << "NSCOMPILER 1\n"
            << "compiler_version=" << kCompilerVersion << '\n'
@@ -428,7 +400,7 @@ void Driver::printCompilerIdentity(std::ostream &output)
            << "build=" << kCompilerBuildId << '\n';
 }
 
-void Driver::printTarget(std::ostream &output)
+void Driver::printTarget(std::ostream& output)
 {
     const target::TargetInfo targetInfo = target::TargetInfo::WindowsX64();
     output << "architecture: " << targetInfo.architectureName() << '\n'

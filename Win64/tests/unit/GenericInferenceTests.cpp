@@ -24,40 +24,32 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-            "</ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                  "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-bool hasDiagnostic(
-    const ProjectCompilation& compilation,
-    nativesharp::diagnostics::DiagnosticId id,
-    std::string_view text)
+bool hasDiagnostic(const ProjectCompilation& compilation, nativesharp::diagnostics::DiagnosticId id,
+                   std::string_view text)
 {
-    return std::ranges::any_of(
-        compilation.diagnostics().diagnostics(),
-        [&](const auto& diagnostic)
-        {
-            return diagnostic.id() == id && diagnostic.message().find(text) != std::string::npos;
-        });
+    return std::ranges::any_of(compilation.diagnostics().diagnostics(),
+                               [&](const auto& diagnostic)
+                               {
+                                   return diagnostic.id() == id && diagnostic.message().find(text) != std::string::npos;
+                               });
 }
-}
+} // namespace
 
 int main()
 {
     using nativesharp::diagnostics::DiagnosticId;
 
     TestContext tests;
-    const auto root =
-        std::filesystem::temp_directory_path() / "nativesharp_generic_inference_tests";
+    const auto root = std::filesystem::temp_directory_path() / "nativesharp_generic_inference_tests";
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
 
@@ -120,68 +112,80 @@ public class Program
 )NS");
         ProjectCompilation compilation;
         std::string error;
-        const bool ok = compilation.compileProjectOopMir(
-            directory / "GenericInferencePositive.nsproj", error);
+        const bool ok = compilation.compileProjectOopMir(directory / "GenericInferencePositive.nsproj", error);
         if (!ok)
         {
             for (const auto& diagnostic : compilation.diagnostics().diagnostics())
+            {
                 std::cerr << diagnostic.message() << '\n';
+            }
         }
         tests.expect(ok && error.empty(),
-            "local generic inference reaches concrete OOP MIR for literals, locals, arrays, nested generics, named/default arguments, nested calls, and ref arguments");
+                     "local generic inference reaches concrete OOP MIR for literals, locals, arrays, nested generics, "
+                     "named/default arguments, nested calls, and ref arguments");
         tests.expect(compilation.genericModel() != nullptr,
-            "inferred calls expose the ordinary monomorphization model");
+                     "inferred calls expose the ordinary monomorphization model");
         if (compilation.genericModel() != nullptr)
         {
             const auto specializations = compilation.genericModel()->specializations();
-            tests.expect(std::ranges::any_of(specializations, [](const auto& item)
-            {
-                return item.specializationKey.find("Identity``1<int>") != std::string::npos;
-            }), "int inference materializes Identity<int>");
-            tests.expect(std::ranges::any_of(specializations, [](const auto& item)
-            {
-                return item.specializationKey.find("Identity``1<long>") != std::string::npos;
-            }), "literal suffix inference materializes Identity<long>");
-            tests.expect(std::ranges::any_of(specializations, [](const auto& item)
-            {
-                return item.specializationKey.find("First``1<int>") != std::string::npos;
-            }), "T[] unification strips the array shape and infers int");
-            tests.expect(std::ranges::any_of(specializations, [](const auto& item)
-            {
-                return item.specializationKey.find("Unbox``1<int>") != std::string::npos;
-            }), "nested Box<T> unification infers its inner argument");
-            tests.expect(std::ranges::count_if(specializations, [](const auto& item)
-            {
-                return item.specializationKey.find("Identity``1<int>") != std::string::npos;
-            }) == 1, "repeated and nested inferred calls reuse one canonical specialization");
+            tests.expect(std::ranges::any_of(specializations,
+                                             [](const auto& item)
+                                             {
+                                                 return item.specializationKey.find("Identity``1<int>") !=
+                                                        std::string::npos;
+                                             }),
+                         "int inference materializes Identity<int>");
+            tests.expect(std::ranges::any_of(specializations,
+                                             [](const auto& item)
+                                             {
+                                                 return item.specializationKey.find("Identity``1<long>") !=
+                                                        std::string::npos;
+                                             }),
+                         "literal suffix inference materializes Identity<long>");
+            tests.expect(std::ranges::any_of(specializations,
+                                             [](const auto& item)
+                                             {
+                                                 return item.specializationKey.find("First``1<int>") !=
+                                                        std::string::npos;
+                                             }),
+                         "T[] unification strips the array shape and infers int");
+            tests.expect(std::ranges::any_of(specializations,
+                                             [](const auto& item)
+                                             {
+                                                 return item.specializationKey.find("Unbox``1<int>") !=
+                                                        std::string::npos;
+                                             }),
+                         "nested Box<T> unification infers its inner argument");
+            tests.expect(std::ranges::count_if(specializations,
+                                               [](const auto& item)
+                                               {
+                                                   return item.specializationKey.find("Identity``1<int>") !=
+                                                          std::string::npos;
+                                               }) == 1,
+                         "repeated and nested inferred calls reuse one canonical specialization");
         }
     }
 
-    const auto expectReject = [&](std::string_view name, std::string_view source,
-                                  std::string_view message)
+    const auto expectReject = [&](std::string_view name, std::string_view source, std::string_view message)
     {
         const auto directory = root / std::string(name);
         writeProject(directory, name, source);
         ProjectCompilation compilation;
         std::string error;
-        tests.expect(
-            !compilation.compileProjectGenerics(
-                directory / (std::string(name) + ".nsproj"), error),
-            std::string(name) + " is rejected during local generic inference");
+        tests.expect(!compilation.compileProjectGenerics(directory / (std::string(name) + ".nsproj"), error),
+                     std::string(name) + " is rejected during local generic inference");
         tests.expect(hasDiagnostic(compilation, DiagnosticId::InvalidCall, message),
-            std::string(name) + " reports why explicit type arguments are required");
+                     std::string(name) + " reports why explicit type arguments are required");
     };
 
-    expectReject(
-        "ConflictingRepeatedParameter",
-        "class Program { static T Same<T>(T left, T right) { return left; } "
-        "static int Run() { return Same(1, 2L); } }",
-        "cannot be inferred");
-    expectReject(
-        "NoExpectedType",
-        "class Program { static T Make<T>() { return default(T); } "
-        "static void Run() { var value = Make(); } }",
-        "cannot be inferred");
+    expectReject("ConflictingRepeatedParameter",
+                 "class Program { static T Same<T>(T left, T right) { return left; } "
+                 "static int Run() { return Same(1, 2L); } }",
+                 "cannot be inferred");
+    expectReject("NoExpectedType",
+                 "class Program { static T Make<T>() { return default(T); } "
+                 "static void Run() { var value = Make(); } }",
+                 "cannot be inferred");
 
     std::filesystem::remove_all(root, ignored);
     return tests.result();

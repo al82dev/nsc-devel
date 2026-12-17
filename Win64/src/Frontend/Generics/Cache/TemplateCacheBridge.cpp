@@ -49,15 +49,18 @@
 #include "../Support/ConstGenericArguments.h"
 #include "../Support/GenericPatterns.h"
 #include "TemplateCatalogCodec.h"
+
 namespace nativesharp::frontend
 {
 using internal::appendOwner;
+using internal::CachePayloadReader;
 using internal::computeTemplateSourceFingerprint;
 using internal::constArgumentExpression;
 using internal::constGenericParameterTypeKey;
 using internal::decodeConstGenericArgument;
 using internal::deserializeAstNodeTree;
 using internal::enclosingTypeSpellings;
+using internal::EnumConstResolver;
 using internal::genericArityAccepts;
 using internal::genericAritySpelling;
 using internal::genericTemplateAccessibility;
@@ -67,6 +70,7 @@ using internal::isGenericTypeTemplateNode;
 using internal::isNamedTypeDeclaration;
 using internal::isStructuralGenericSurface;
 using internal::methodSpecializationFamilyKey;
+using internal::MirCacheRecord;
 using internal::normalizeConstExpressionArgument;
 using internal::qualifiedName;
 using internal::receiverSourceSpelling;
@@ -74,17 +78,14 @@ using internal::restoreCatalogEntry;
 using internal::serializeAstNodeTree;
 using internal::serializeCatalogEntry;
 using internal::serializeMirCacheRecord;
+using internal::SpecializationWaveTimer;
 using internal::splitDotted;
 using internal::stableHashSuffix;
 using internal::templateCacheKey;
 using internal::templateSourceSpelling;
 using internal::trailingPackIndex;
 using internal::valueParameterCount;
-using internal::CachePayloadReader;
-using internal::EnumConstResolver;
-using internal::MirCacheRecord;
-using internal::SpecializationWaveTimer;
-#if 0 // INSTRUMENTATION CODE
+#if 0  // INSTRUMENTATION CODE
 using internal::genericNodeDetail;
 using internal::genericTypeDetail;
 using internal::genericUnitDetail;
@@ -94,22 +95,27 @@ using internal::GenericWorkProgress;
 // link the walked syntax node and push the TemplateState (skipping the record construction). The
 // walk still finds the node + parent (the parse already built them); the metadata + dependency
 // scan result are restored.
-bool ProjectGenericModel::tryRestoreTemplateRecord(
-    ProjectSyntaxUnit& unit,
-    ast::AstNode* node,
-    ast::AstNode* parent,
-    std::string_view currentNamespace,
-    std::string_view ownerName)
+bool ProjectGenericModel::tryRestoreTemplateRecord(ProjectSyntaxUnit& unit, ast::AstNode* node, ast::AstNode* parent,
+                                                   std::string_view currentNamespace, std::string_view ownerName)
 {
-    if (!templateCache_.enabled()) return false;
+    if (!templateCache_.enabled())
+    {
+        return false;
+    }
     const std::string fingerprint = computeTemplateSourceFingerprint(unit, node);
     const std::string key = templateCacheKey(fingerprint);
     std::string payload;
     bool hit = false;
     std::string error;
-    if (!templateCache_.restore(key, payload, hit, error) || !hit) return false;
+    if (!templateCache_.restore(key, payload, hit, error) || !hit)
+    {
+        return false;
+    }
     GenericTemplateRecord record;
-    if (!internal::deserializeTemplateRecord(payload, record)) return false;
+    if (!internal::deserializeTemplateRecord(payload, record))
+    {
+        return false;
+    }
 
     // The payload owns reusable metadata, but these fields belong to the current syntax graph.
     // Rebind them exactly as the cold collector does before publishing the restored state.
@@ -124,8 +130,7 @@ bool ProjectGenericModel::tryRestoreTemplateRecord(
     record.parameterSyntaxes = node->genericParameterSyntaxes();
     record.constraints = node->genericConstraints();
     record.extensionSyntaxes.clear();
-    if (const auto extensions = traitImplExtensions_.find(node);
-        extensions != traitImplExtensions_.end())
+    if (const auto extensions = traitImplExtensions_.find(node); extensions != traitImplExtensions_.end())
     {
         record.extensionSyntaxes = extensions->second;
     }
@@ -142,9 +147,8 @@ bool ProjectGenericModel::tryRestoreTemplateRecord(
         record.kind = genericTypeTemplateKind(node);
         record.accessibility = genericTemplateAccessibility(node, false);
         record.qualifiedTypeName = appendOwner(record.ownerName, record.name);
-        record.canonicalKey = record.moduleName + "::" +
-            qualifiedName(record.namespaceName, record.qualifiedTypeName) +
-            "`" + genericAritySpelling(record);
+        record.canonicalKey = record.moduleName + "::" + qualifiedName(record.namespaceName, record.qualifiedTypeName) +
+                              "`" + genericAritySpelling(record);
         record.specializationFamilyKey.clear();
         record.isControlledSpecialization = false;
         record.isControlledSpecializationFamily = false;
@@ -152,18 +156,14 @@ bool ProjectGenericModel::tryRestoreTemplateRecord(
     else if (isGenericMethodTemplateNode(node))
     {
         record.kind = GenericTemplateKind::Method;
-        record.accessibility = genericTemplateAccessibility(
-            node, node->kind() == ast::AstNodeKind::MethodDeclaration);
+        record.accessibility = genericTemplateAccessibility(node, node->kind() == ast::AstNodeKind::MethodDeclaration);
         record.qualifiedTypeName = record.ownerName;
-        const std::string callableScope = record.ownerName.empty()
-            ? record.namespaceName
-            : qualifiedName(record.namespaceName, record.ownerName);
-        record.canonicalKey = record.moduleName + "::" +
-            (callableScope.empty() ? std::string{} : callableScope + ".") +
-            record.name + "``" + genericAritySpelling(record);
+        const std::string callableScope =
+            record.ownerName.empty() ? record.namespaceName : qualifiedName(record.namespaceName, record.ownerName);
+        record.canonicalKey = record.moduleName + "::" + (callableScope.empty() ? std::string{} : callableScope + ".") +
+                              record.name + "``" + genericAritySpelling(record);
         record.specializationFamilyKey = methodSpecializationFamilyKey(record, node);
-        record.isControlledSpecialization =
-            node->auxiliaryText() == "controlled-specialization";
+        record.isControlledSpecialization = node->auxiliaryText() == "controlled-specialization";
         record.isControlledSpecializationFamily = false;
     }
     else
@@ -173,8 +173,7 @@ bool ProjectGenericModel::tryRestoreTemplateRecord(
     record.sourceFingerprint = fingerprint;
     record.c1CacheKey = key;
     telemetry_.noteTemplate(static_cast<std::size_t>(record.kind));
-    templateStates_.push_back(
-        TemplateState{std::move(record), &unit, node, parent, templateStates_.size(), {}});
+    templateStates_.push_back(TemplateState{std::move(record), &unit, node, parent, templateStates_.size(), {}});
     return true;
 }
 
@@ -182,7 +181,10 @@ bool ProjectGenericModel::tryRestoreTemplateRecord(
 // payload). The AST subtree restore is a later layer; this stores the record skeleton.
 void ProjectGenericModel::storeTemplateRecords()
 {
-    if (!templateCache_.enabled()) return;
+    if (!templateCache_.enabled())
+    {
+        return;
+    }
     for (const TemplateState& state : templateStates_)
     {
         const std::string payload = serializeCatalogEntry(state.record);
@@ -193,16 +195,16 @@ void ProjectGenericModel::storeTemplateRecords()
 
 // NSC305-C04. Stores a MIR cache record under the implementation fingerprint key (the C5 stable
 // partition key). No-op when the cache is disabled.
-void ProjectGenericModel::storeMirCacheRecord(
-    std::string_view mangledName,
-    std::string_view genericSpecializationKey,
-    std::string_view returnTypeKey,
-    std::string_view errorTypeKey,
-    const std::vector<std::string>& parameterTypeKeys,
-    std::string_view interfaceFingerprint,
-    std::string_view implementationFingerprint)
+void ProjectGenericModel::storeMirCacheRecord(std::string_view mangledName, std::string_view genericSpecializationKey,
+                                              std::string_view returnTypeKey, std::string_view errorTypeKey,
+                                              const std::vector<std::string>& parameterTypeKeys,
+                                              std::string_view interfaceFingerprint,
+                                              std::string_view implementationFingerprint)
 {
-    if (!templateCache_.enabled()) return;
+    if (!templateCache_.enabled())
+    {
+        return;
+    }
     MirCacheRecord record;
     record.key.mangledName = std::string(mangledName);
     record.key.genericSpecializationKey = std::string(genericSpecializationKey);
@@ -218,27 +220,27 @@ void ProjectGenericModel::storeMirCacheRecord(
 
 // NSC305-C04. Restores a MIR cache record by implementation fingerprint. Returns false on miss or
 // disabled cache.
-bool ProjectGenericModel::restoreMirCacheRecord(
-    std::string_view implementationFingerprint,
-    std::string& mangledName,
-    std::string& genericSpecializationKey,
-    std::string& returnTypeKey,
-    std::string& errorTypeKey,
-    std::vector<std::string>& parameterTypeKeys,
-    std::string& interfaceFingerprint)
+bool ProjectGenericModel::restoreMirCacheRecord(std::string_view implementationFingerprint, std::string& mangledName,
+                                                std::string& genericSpecializationKey, std::string& returnTypeKey,
+                                                std::string& errorTypeKey, std::vector<std::string>& parameterTypeKeys,
+                                                std::string& interfaceFingerprint)
 {
-    if (!templateCache_.enabled()) return false;
+    if (!templateCache_.enabled())
+    {
+        return false;
+    }
     std::string payload;
     bool hit = false;
     std::string error;
-    if (!templateCache_.restore(
-            std::string(implementationFingerprint), payload, hit, error) ||
-        !hit)
+    if (!templateCache_.restore(std::string(implementationFingerprint), payload, hit, error) || !hit)
     {
         return false;
     }
     MirCacheRecord record;
-    if (!internal::restoreMirCacheRecord(payload, record)) return false;
+    if (!internal::restoreMirCacheRecord(payload, record))
+    {
+        return false;
+    }
     mangledName = std::move(record.key.mangledName);
     genericSpecializationKey = std::move(record.key.genericSpecializationKey);
     returnTypeKey = std::move(record.key.returnTypeKey);
@@ -253,7 +255,10 @@ bool ProjectGenericModel::restoreMirCacheRecord(
 // a later layer; this validates the persisted snapshot.
 void ProjectGenericModel::restoreTemplateRecords()
 {
-    if (!templateCache_.enabled()) return;
+    if (!templateCache_.enabled())
+    {
+        return;
+    }
     for (const TemplateState& state : templateStates_)
     {
         std::string payload;
@@ -270,4 +275,4 @@ void ProjectGenericModel::restoreTemplateRecords()
         }
     }
 }
-}
+} // namespace nativesharp::frontend

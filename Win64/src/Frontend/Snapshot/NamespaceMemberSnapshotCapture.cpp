@@ -4,11 +4,8 @@
 
 namespace nativesharp::frontend
 {
-bool captureNamespaceMemberSnapshot(
-    const ProjectCompilation& reference,
-    const PrecompiledSnapshotUnit& capture,
-    std::string& payload,
-    std::string& error)
+bool captureNamespaceMemberSnapshot(const ProjectCompilation& reference, const PrecompiledSnapshotUnit& capture,
+                                    std::string& payload, std::string& error)
 {
     const ProjectNamespaceFunctionModel* const functions = reference.namespaceFunctionModel();
     if (functions == nullptr || !reference.diagnostics().diagnostics().empty())
@@ -18,4 +15,4 @@ bool captureNamespaceMemberSnapshot(
     }
     return functions->writePrecompiledSnapshotNamespaceMembers(capture.index, payload, error);
 }
-}
+} // namespace nativesharp::frontend

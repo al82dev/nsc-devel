@@ -36,19 +36,30 @@ void ProjectObjectLayoutModel::setPrecompiledSnapshotCaptureFile(FileId fileId) 
 
 void ProjectObjectLayoutModel::recordLayoutNeed(bool isClass, std::size_t typeOrdinal)
 {
-    if (!layoutNeedFrames_.empty()) layoutNeedFrames_.back().second.emplace_back(isClass, typeOrdinal);
+    if (!layoutNeedFrames_.empty())
+    {
+        layoutNeedFrames_.back().second.emplace_back(isClass, typeOrdinal);
+    }
 }
 
 void ProjectObjectLayoutModel::beginLayoutNeeds(std::size_t typeOrdinal)
 {
-    if (snapshotCaptureFile_.has_value()) layoutNeedFrames_.emplace_back(typeOrdinal, LayoutNeeds{});
+    if (snapshotCaptureFile_.has_value())
+    {
+        layoutNeedFrames_.emplace_back(typeOrdinal, LayoutNeeds{});
+    }
 }
 
 void ProjectObjectLayoutModel::endLayoutNeeds(std::size_t typeOrdinal)
 {
-    if (layoutNeedFrames_.empty() || layoutNeedFrames_.back().first != typeOrdinal) return;
+    if (layoutNeedFrames_.empty() || layoutNeedFrames_.back().first != typeOrdinal)
+    {
+        return;
+    }
     if (typePartsInFile(nameLookup_->namedTypes()[typeOrdinal], *snapshotCaptureFile_))
+    {
         capturedLayoutNeeds_.insert_or_assign(typeOrdinal, std::move(layoutNeedFrames_.back().second));
+    }
     layoutNeedFrames_.pop_back();
 }
 
@@ -72,20 +83,26 @@ void ProjectObjectLayoutModel::readSnapshotLayouts()
     for (const PrecompiledSnapshotUnit& snapshot : precompiledSnapshots_)
     {
         const std::string* const payload = precompiledSnapshotSection(snapshot, kLayoutSection);
-        if (payload == nullptr) continue;
+        if (payload == nullptr)
+        {
+            continue;
+        }
         PrecompiledSnapshotReader reader(*payload, snapshot.index);
         const std::uint64_t structCount = reader.u64();
         for (std::uint64_t entry = 0; entry < structCount && !reader.failed(); ++entry)
+        {
             readSnapshotStructLayout(reader);
+        }
         const std::uint64_t classCount = reader.u64();
         for (std::uint64_t entry = 0; entry < classCount && !reader.failed(); ++entry)
+        {
             readSnapshotClassLayout(reader);
+        }
     }
 }
 
-bool ProjectObjectLayoutModel::readSnapshotFields(
-    PrecompiledSnapshotReader& reader,
-    std::vector<ObjectFieldLayout>& fields)
+bool ProjectObjectLayoutModel::readSnapshotFields(PrecompiledSnapshotReader& reader,
+                                                  std::vector<ObjectFieldLayout>& fields)
 {
     bool resolved = true;
     const std::uint32_t count = reader.u32();
@@ -134,7 +151,9 @@ bool ProjectObjectLayoutModel::readSnapshotStructLayout(PrecompiledSnapshotReade
     resolved = readSnapshotNeeds(reader, entry.layoutNeeds) && resolved;
     if (!resolved || !typeOrdinal.has_value() || reader.failed() ||
         snapshotOwningType(nameLookup_->namedTypes()[*typeOrdinal], precompiledSnapshots_) == nullptr)
+    {
         return false;
+    }
     layout.typeOrdinal = *typeOrdinal;
     layout.typeKey = "type:" + nameLookup_->namedTypes()[*typeOrdinal].identity.key();
     snapshotStructLayouts_.insert_or_assign(*typeOrdinal, std::move(entry));
@@ -156,7 +175,9 @@ bool ProjectObjectLayoutModel::readSnapshotClassLayout(PrecompiledSnapshotReader
     resolved = readSnapshotNeeds(reader, entry.layoutNeeds) && resolved;
     if (!resolved || !typeOrdinal.has_value() || reader.failed() ||
         snapshotOwningType(nameLookup_->namedTypes()[*typeOrdinal], precompiledSnapshots_) == nullptr)
+    {
         return false;
+    }
     layout.typeOrdinal = *typeOrdinal;
     layout.typeKey = "type:" + nameLookup_->namedTypes()[*typeOrdinal].identity.key();
     layout.baseTypeOrdinal = inheritanceModel_->baseTypeOrdinal(*typeOrdinal);
@@ -170,28 +191,33 @@ bool ProjectObjectLayoutModel::readSnapshotClassLayout(PrecompiledSnapshotReader
 // ES: Pide, en orden, cada layout que pidió el cálculo del productor para `typeOrdinal`: los ya
 //     construidos regresan de inmediato y los demás se construyen (o instalan) ahora, igual que lo
 //     habría hecho el cálculo. False si alguno falla.
-bool ProjectObjectLayoutModel::replaySnapshotNeeds(
-    std::size_t typeOrdinal,
-    const LayoutNeeds& needs,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectObjectLayoutModel::replaySnapshotNeeds(std::size_t typeOrdinal, const LayoutNeeds& needs,
+                                                   diagnostics::DiagnosticEngine& diagnostics)
 {
     const SourceRange range = nameLookup_->namedTypes()[typeOrdinal].range;
     bool built = true;
     for (const std::pair<bool, std::size_t>& need : needs)
     {
-        if (need.first) built = buildClassLayout(need.second, diagnostics) && built;
-        else built = layoutNamedType(need.second, diagnostics, range).has_value() && built;
+        if (need.first)
+        {
+            built = buildClassLayout(need.second, diagnostics) && built;
+        }
+        else
+        {
+            built = layoutNamedType(need.second, diagnostics, range).has_value() && built;
+        }
     }
     return built;
 }
 
-bool ProjectObjectLayoutModel::installSnapshotStructLayout(
-    std::size_t typeOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics,
-    bool& built)
+bool ProjectObjectLayoutModel::installSnapshotStructLayout(std::size_t typeOrdinal,
+                                                           diagnostics::DiagnosticEngine& diagnostics, bool& built)
 {
     const auto found = snapshotStructLayouts_.find(typeOrdinal);
-    if (found == snapshotStructLayouts_.end()) return false;
+    if (found == snapshotStructLayouts_.end())
+    {
+        return false;
+    }
     StructLayoutSnapshotEntry entry = std::move(found->second);
     snapshotStructLayouts_.erase(found);
     namedLayoutStates_[typeOrdinal] = NamedLayoutState::Visiting;
@@ -209,27 +235,29 @@ bool ProjectObjectLayoutModel::installSnapshotStructLayout(
     return true;
 }
 
-bool ProjectObjectLayoutModel::installSnapshotClassLayout(
-    std::size_t typeOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics,
-    bool& built)
+bool ProjectObjectLayoutModel::installSnapshotClassLayout(std::size_t typeOrdinal,
+                                                          diagnostics::DiagnosticEngine& diagnostics, bool& built)
 {
     const auto found = snapshotClassLayouts_.find(typeOrdinal);
-    if (found == snapshotClassLayouts_.end()) return false;
+    if (found == snapshotClassLayouts_.end())
+    {
+        return false;
+    }
     ClassLayoutSnapshotEntry entry = std::move(found->second);
     snapshotClassLayouts_.erase(found);
     built = replaySnapshotNeeds(typeOrdinal, entry.layoutNeeds, diagnostics);
-    if (!built) return true;
+    if (!built)
+    {
+        return true;
+    }
     classLayoutIndexByType_[typeOrdinal] = classLayouts_.size();
     classLayouts_.push_back(std::move(entry.layout));
     ++installedSnapshotClasses_;
     return true;
 }
 
-void ProjectObjectLayoutModel::writeSnapshotFields(
-    PrecompiledSnapshotWriter& writer,
-    const std::vector<ObjectFieldLayout>& fields,
-    bool& written) const
+void ProjectObjectLayoutModel::writeSnapshotFields(PrecompiledSnapshotWriter& writer,
+                                                   const std::vector<ObjectFieldLayout>& fields, bool& written) const
 {
     writer.u32(static_cast<std::uint32_t>(fields.size()));
     for (const ObjectFieldLayout& field : fields)
@@ -244,10 +272,8 @@ void ProjectObjectLayoutModel::writeSnapshotFields(
     }
 }
 
-void ProjectObjectLayoutModel::writeSnapshotNeeds(
-    PrecompiledSnapshotWriter& writer,
-    const LayoutNeeds& needs,
-    bool& written) const
+void ProjectObjectLayoutModel::writeSnapshotNeeds(PrecompiledSnapshotWriter& writer, const LayoutNeeds& needs,
+                                                  bool& written) const
 {
     writer.u32(static_cast<std::uint32_t>(needs.size()));
     for (const std::pair<bool, std::size_t>& need : needs)
@@ -273,7 +299,10 @@ bool ProjectObjectLayoutModel::writePrecompiledSnapshotLayouts(std::string& payl
     for (const StructValueLayout& layout : structLayouts_)
     {
         const auto needs = capturedLayoutNeeds_.find(layout.typeOrdinal);
-        if (needs == capturedLayoutNeeds_.end()) continue;
+        if (needs == capturedLayoutNeeds_.end())
+        {
+            continue;
+        }
         writeTypeReference(structs, *nameLookup_, layout.typeOrdinal, written);
         structs.u64(layout.size);
         structs.u64(layout.alignment);
@@ -287,12 +316,17 @@ bool ProjectObjectLayoutModel::writePrecompiledSnapshotLayouts(std::string& payl
     for (const ClassObjectLayout& layout : classLayouts_)
     {
         const auto needs = capturedLayoutNeeds_.find(layout.typeOrdinal);
-        if (needs == capturedLayoutNeeds_.end()) continue;
+        if (needs == capturedLayoutNeeds_.end())
+        {
+            continue;
+        }
         written = written && layout.baseTypeOrdinal == inheritanceModel_->baseTypeOrdinal(layout.typeOrdinal);
         writeTypeReference(classes, *nameLookup_, layout.typeOrdinal, written);
         for (const std::uint64_t value : {layout.size, layout.alignment, layout.headerSize, layout.baseSubobjectSize,
-                 layout.referenceSize, layout.referenceAlignment})
+                                          layout.referenceSize, layout.referenceAlignment})
+        {
             classes.u64(value);
+        }
         writeSnapshotFields(classes, layout.fields, written);
         writeSnapshotNeeds(classes, needs->second, written);
         ++classCount;
@@ -309,4 +343,4 @@ bool ProjectObjectLayoutModel::writePrecompiledSnapshotLayouts(std::string& payl
     payload = structHeader.take() + structs.take() + classHeader.take() + classes.take();
     return true;
 }
-}
+} // namespace nativesharp::frontend

@@ -36,13 +36,8 @@
 
 namespace nativesharp::language_service
 {
-std::optional<TextPosition> utf16PositionForOffset(
-    std::string_view utf8,
-    std::size_t byteOffset) noexcept;
-std::optional<std::size_t> byteOffsetForUtf16Position(
-    std::string_view utf8,
-    TextPosition position) noexcept;
-std::optional<LanguageDiagnostic> makeLanguageDiagnostic(
-    const diagnostics::Diagnostic& diagnostic,
-    const source::SourceManager& sourceManager);
-}
+std::optional<TextPosition> utf16PositionForOffset(std::string_view utf8, std::size_t byteOffset) noexcept;
+std::optional<std::size_t> byteOffsetForUtf16Position(std::string_view utf8, TextPosition position) noexcept;
+std::optional<LanguageDiagnostic> makeLanguageDiagnostic(const diagnostics::Diagnostic& diagnostic,
+                                                         const source::SourceManager& sourceManager);
+} // namespace nativesharp::language_service

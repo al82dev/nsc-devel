@@ -171,19 +171,18 @@ inline void writeFile(const std::filesystem::path& path, std::string_view text)
 //     references, given as `name` of a sibling folder) and returns its path.
 // ES: Escribe `<directory>/<name>.nsproj` (una biblioteca con un archivo fuente y las referencias de
 //     biblioteca dadas, como `name` de una carpeta hermana) y regresa su ruta.
-inline std::filesystem::path writeLibraryProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source,
-    const std::vector<std::string>& references)
+inline std::filesystem::path writeLibraryProject(const std::filesystem::path& directory, std::string_view name,
+                                                 std::string_view source, const std::vector<std::string>& references)
 {
     std::string items = "<Compile Include=\"Main.ns\" />";
     for (const std::string& reference : references)
+    {
         items += "<LibraryReference Include=\"../" + reference + "/" + reference + ".lib\" />";
+    }
     writeFile(directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><OutputType>Library</OutputType></PropertyGroup><ItemGroup>" + items +
-        "</ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name><OutputType>Library</OutputType></PropertyGroup><ItemGroup>" + items +
+                  "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return directory / (std::string(name) + ".nsproj");
 }
@@ -221,9 +220,12 @@ inline std::optional<std::filesystem::path> buildFixture(const std::filesystem::
     std::string fixtureOutput;
     const bool emitted = emitLibrary(base, baseOutput) && emitLibrary(fixture, fixtureOutput);
     output = baseOutput + fixtureOutput;
-    if (!emitted) return std::nullopt;
-    return writeLibraryProject(
-        root / "FixtureConsumer", "FixtureConsumer", kConsumerSource, {"FixtureBase", "Fixture"});
+    if (!emitted)
+    {
+        return std::nullopt;
+    }
+    return writeLibraryProject(root / "FixtureConsumer", "FixtureConsumer", kConsumerSource,
+                               {"FixtureBase", "Fixture"});
 }
 
 // EN: The dump of every model the driver can print, keyed by model name.
@@ -262,20 +264,24 @@ inline ModelDumps dumpModels(const frontend::ProjectCompilation& compilation)
 //     The `--time` snapshot report lines are appended to `report`.
 // ES: Carga, prepara y compila `project` hasta MIR con snapshots encendidos o apagados; vacío si
 //     falla. Las líneas del reporte de snapshots de `--time` se agregan a `report`.
-inline std::optional<ModelDumps> compileAndDump(
-    const std::filesystem::path& project,
-    bool useSnapshots,
-    std::vector<std::string>& report,
-    std::string& error)
+inline std::optional<ModelDumps> compileAndDump(const std::filesystem::path& project, bool useSnapshots,
+                                                std::vector<std::string>& report, std::string& error)
 {
     compilation::ProjectLoadOptions options;
     options.usePrecompiledSnapshots = useSnapshots;
     const compilation::ProjectGraphLoader loader(1, {}, options);
     std::optional<compilation::ProjectGraph> graph = loader.load(project, error);
-    if (!graph.has_value()) return std::nullopt;
+    if (!graph.has_value())
+    {
+        return std::nullopt;
+    }
     frontend::ProjectCompilation compilation;
     compilation.setProjectLoadOptions(options);
-    compilation.setReportSink([&report](std::string_view line) { report.emplace_back(line); });
+    compilation.setReportSink(
+        [&report](std::string_view line)
+        {
+            report.emplace_back(line);
+        });
     if (!compilation::preparePrecompiledProject(std::move(*graph), options, compilation, error) ||
         !compilation.compileProjectOopMir(project, error))
     {
@@ -296,9 +302,14 @@ inline std::string firstDifference(const std::string& left, const std::string& r
     {
         const bool hasLeft = static_cast<bool>(std::getline(leftLines, leftLine));
         const bool hasRight = static_cast<bool>(std::getline(rightLines, rightLine));
-        if (!hasLeft && !hasRight) return "no difference";
+        if (!hasLeft && !hasRight)
+        {
+            return "no difference";
+        }
         if (!hasLeft || !hasRight || leftLine != rightLine)
+        {
             return "line " + std::to_string(line) + ": off='" + leftLine + "' on='" + rightLine + "'";
+        }
     }
 }
 
@@ -308,8 +319,11 @@ inline bool reportContains(const std::vector<std::string>& report, std::string_v
 {
     for (const std::string& line : report)
     {
-        if (line.find(text) != std::string::npos) return true;
+        if (line.find(text) != std::string::npos)
+        {
+            return true;
+        }
     }
     return false;
 }
-}
+} // namespace nativesharp::tests::snapshot

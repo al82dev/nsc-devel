@@ -8,4 +8,4 @@ enum class FfiUnwindSyntaxKind
     Forbidden,
     Abort
 };
-}
+} // namespace nativesharp::ast

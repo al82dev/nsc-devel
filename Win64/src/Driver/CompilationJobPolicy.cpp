@@ -13,10 +13,9 @@ std::size_t normalizedHardwareThreads(std::size_t value) noexcept
 {
     return value == 0 ? 1 : value;
 }
-}
+} // namespace
 
-CompilationJobPolicy::CompilationJobPolicy() noexcept
-    : CompilationJobPolicy(std::thread::hardware_concurrency())
+CompilationJobPolicy::CompilationJobPolicy() noexcept : CompilationJobPolicy(std::thread::hardware_concurrency())
 {
 }
 
@@ -57,13 +56,11 @@ std::size_t CompilationJobPolicy::reservedCores() const noexcept
 
 std::size_t CompilationJobPolicy::effectiveJobs() const noexcept
 {
-    const std::size_t available =
-        hardwareThreads_ > reservedCores_ ? hardwareThreads_ - reservedCores_ : 1;
+    const std::size_t available = hardwareThreads_ > reservedCores_ ? hardwareThreads_ - reservedCores_ : 1;
     return requestedJobs_ == 0 ? available : std::min(requestedJobs_, available);
 }
 
-CompilationJobPolicyScope::CompilationJobPolicyScope(
-    const CompilationJobPolicy& policy) noexcept
+CompilationJobPolicyScope::CompilationJobPolicyScope(const CompilationJobPolicy& policy) noexcept
     : previous_(activePolicy)
 {
     activePolicy = &policy;
@@ -78,4 +75,4 @@ const CompilationJobPolicy* activeCompilationJobPolicy() noexcept
 {
     return activePolicy;
 }
-}
+} // namespace nativesharp::driver

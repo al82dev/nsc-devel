@@ -10,8 +10,7 @@ namespace
 thread_local LlvmOptimizationBudgetTracker* activeBudgetTracker = nullptr;
 }
 
-LlvmOptimizationBudgetTracker::LlvmOptimizationBudgetTracker(
-    std::uint64_t budgetMilliseconds) noexcept
+LlvmOptimizationBudgetTracker::LlvmOptimizationBudgetTracker(std::uint64_t budgetMilliseconds) noexcept
     : budgetMilliseconds_(budgetMilliseconds)
 {
 }
@@ -21,10 +20,12 @@ void LlvmOptimizationBudgetTracker::setBudgetMilliseconds(std::uint64_t value) n
     budgetMilliseconds_ = value;
 }
 
-void LlvmOptimizationBudgetTracker::observe(
-    LlvmOptimizationLevel level, std::chrono::nanoseconds elapsed) noexcept
+void LlvmOptimizationBudgetTracker::observe(LlvmOptimizationLevel level, std::chrono::nanoseconds elapsed) noexcept
 {
-    if (level != LlvmOptimizationLevel::O2 || elapsed.count() <= 0) return;
+    if (level != LlvmOptimizationLevel::O2 || elapsed.count() <= 0)
+    {
+        return;
+    }
     ++invocations_;
     const auto remaining = std::chrono::nanoseconds::max() - elapsed_;
     elapsed_ = elapsed > remaining ? std::chrono::nanoseconds::max() : elapsed_ + elapsed;
@@ -54,15 +55,12 @@ std::string LlvmOptimizationBudgetTracker::report() const
 {
     std::ostringstream text;
     text << "optimization-budget level=O2 budget_ms=" << budgetMilliseconds_
-         << " elapsed_us="
-         << std::chrono::duration_cast<std::chrono::microseconds>(elapsed_).count()
-         << " invocations=" << invocations_
-         << " status=" << (exceeded() ? "exceeded" : "within");
+         << " elapsed_us=" << std::chrono::duration_cast<std::chrono::microseconds>(elapsed_).count()
+         << " invocations=" << invocations_ << " status=" << (exceeded() ? "exceeded" : "within");
     return text.str();
 }
 
-LlvmOptimizationBudgetScope::LlvmOptimizationBudgetScope(
-    LlvmOptimizationBudgetTracker& tracker) noexcept
+LlvmOptimizationBudgetScope::LlvmOptimizationBudgetScope(LlvmOptimizationBudgetTracker& tracker) noexcept
     : previous_(activeBudgetTracker)
 {
     activeBudgetTracker = &tracker;
@@ -73,10 +71,12 @@ LlvmOptimizationBudgetScope::~LlvmOptimizationBudgetScope()
     activeBudgetTracker = previous_;
 }
 
-void observeActiveLlvmOptimizationBudget(
-    LlvmOptimizationLevel level, std::chrono::nanoseconds elapsed) noexcept
+void observeActiveLlvmOptimizationBudget(LlvmOptimizationLevel level, std::chrono::nanoseconds elapsed) noexcept
 {
-    if (activeBudgetTracker != nullptr) activeBudgetTracker->observe(level, elapsed);
+    if (activeBudgetTracker != nullptr)
+    {
+        activeBudgetTracker->observe(level, elapsed);
+    }
 }
 
 // El registro de LLVM tiene la forma «Running pass: <Pase> on <Unidad>» (a veces con un sufijo
@@ -90,9 +90,12 @@ void observeLlvmPassLog(std::string_view log, LlvmOptimizationObservation& obser
     {
         const std::size_t begin = position + kMarker.size();
         const std::size_t end = log.find('\n', begin);
-        std::string_view entry = log.substr(
-            begin, end == std::string_view::npos ? std::string_view::npos : end - begin);
-        while (!entry.empty() && (entry.back() == '\r' || entry.back() == ' ')) entry.remove_suffix(1);
+        std::string_view entry =
+            log.substr(begin, end == std::string_view::npos ? std::string_view::npos : end - begin);
+        while (!entry.empty() && (entry.back() == '\r' || entry.back() == ' '))
+        {
+            entry.remove_suffix(1);
+        }
 
         std::string_view pass = entry;
         std::string_view unit;
@@ -106,12 +109,14 @@ void observeLlvmPassLog(std::string_view log, LlvmOptimizationObservation& obser
         observation.lastObservedUnit.assign(unit);
         ++observation.observedPassCount;
         const std::size_t seen = ++repeats[std::string(entry)];
-        if (seen > observation.maxRepeatedPass) observation.maxRepeatedPass = seen;
+        if (seen > observation.maxRepeatedPass)
+        {
+            observation.maxRepeatedPass = seen;
+        }
 
         position = end == std::string_view::npos ? std::string_view::npos : log.find(kMarker, end);
     }
-    observation.convergenceSuspected =
-        observation.maxRepeatedPass > kLlvmRepeatedPassSuspicion;
+    observation.convergenceSuspected = observation.maxRepeatedPass > kLlvmRepeatedPassSuspicion;
 }
 
 LlvmProcessTraceLog splitLlvmProcessTrace(std::string_view standardError)
@@ -138,8 +143,7 @@ LlvmProcessTraceLog splitLlvmProcessTrace(std::string_view standardError)
         }
         const std::size_t end = standardError.find(kLlvmProcessTraceEnd, contentBegin);
         const std::string_view frame = standardError.substr(
-            contentBegin,
-            end == std::string_view::npos ? std::string_view::npos : end - contentBegin);
+            contentBegin, end == std::string_view::npos ? std::string_view::npos : end - contentBegin);
 
         // Quitar la linea completa de la sonda. Buscar sólo el token y borrar esos bytes dejaria
         // `%"" = type opaque` dentro del registro, que no es una linea de pase pero tampoco es un
@@ -155,8 +159,7 @@ LlvmProcessTraceLog splitLlvmProcessTrace(std::string_view standardError)
             }
             result.llvmStandardErrorCaptured = true;
             const std::size_t lineBeginCandidate = frame.rfind('\n', probe);
-            const std::size_t lineBegin =
-                lineBeginCandidate == std::string_view::npos ? 0 : lineBeginCandidate + 1;
+            const std::size_t lineBegin = lineBeginCandidate == std::string_view::npos ? 0 : lineBeginCandidate + 1;
             result.passLog.append(frame.substr(frameCursor, lineBegin - frameCursor));
             const std::size_t lineEnd = frame.find('\n', probe);
             frameCursor = lineEnd == std::string_view::npos ? frame.size() : lineEnd + 1;
@@ -168,8 +171,7 @@ LlvmProcessTraceLog splitLlvmProcessTrace(std::string_view standardError)
             break;
         }
         cursor = end + kLlvmProcessTraceEnd.size();
-        while (cursor < standardError.size() &&
-               (standardError[cursor] == '\r' || standardError[cursor] == '\n'))
+        while (cursor < standardError.size() && (standardError[cursor] == '\r' || standardError[cursor] == '\n'))
         {
             ++cursor;
         }
@@ -185,8 +187,14 @@ std::string LlvmOptimizationObservation::report() const
     text << "LLVM " << llvmMajor << '.' << llvmMinor << '.' << llvmPatch;
     text << "; pipeline '" << pipeline << "'";
     text << "; nivel del TargetMachine " << llvmOptimizationLevelName(level);
-    if (!moduleTriple.empty()) text << "; triple del modulo '" << moduleTriple << "'";
-    if (!moduleDataLayout.empty()) text << "; data layout '" << moduleDataLayout << "'";
+    if (!moduleTriple.empty())
+    {
+        text << "; triple del modulo '" << moduleTriple << "'";
+    }
+    if (!moduleDataLayout.empty())
+    {
+        text << "; data layout '" << moduleDataLayout << "'";
+    }
     text << "; el modulo " << (verifiedBefore ? "verificaba" : "NO verificaba") << " antes";
     text << " y " << (verifiedAfter ? "verifica" : "NO verifica") << " despues";
 
@@ -198,8 +206,7 @@ std::string LlvmOptimizationObservation::report() const
     }
     if (!lastObservedPass.empty())
     {
-        text << "; ultimo pass observado '" << lastObservedPass << "' de "
-             << observedPassCount << " observados";
+        text << "; ultimo pass observado '" << lastObservedPass << "' de " << observedPassCount << " observados";
     }
     else
     {
@@ -239,8 +246,8 @@ std::string LlvmOptimizationObservation::report() const
     }
     if (convergenceSuspected)
     {
-        text << "; SE SOSPECHA FALTA DE CONVERGENCIA: un mismo par (pass, unidad) se repitio "
-             << maxRepeatedPass << " veces";
+        text << "; SE SOSPECHA FALTA DE CONVERGENCIA: un mismo par (pass, unidad) se repitio " << maxRepeatedPass
+             << " veces";
     }
     if (timeBudgetExceeded)
     {
@@ -248,4 +255,4 @@ std::string LlvmOptimizationObservation::report() const
     }
     return text.str();
 }
-}
+} // namespace nativesharp::llvm_backend

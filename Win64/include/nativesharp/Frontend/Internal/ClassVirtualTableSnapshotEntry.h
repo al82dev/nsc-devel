@@ -19,4 +19,4 @@ struct ClassVirtualTableSnapshotEntry final
     std::vector<bool> slotAbstract;
     std::vector<VirtualMethodInfo> methods;
 };
-}
+} // namespace nativesharp::frontend

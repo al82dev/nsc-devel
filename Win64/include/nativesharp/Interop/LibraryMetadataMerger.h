@@ -13,9 +13,6 @@ namespace nativesharp::interop
 class LibraryMetadataMerger final
 {
 public:
-    bool merge(
-        std::span<const LibraryMetadata> fragments,
-        LibraryMetadata& merged,
-        std::string& error) const;
+    bool merge(std::span<const LibraryMetadata> fragments, LibraryMetadata& merged, std::string& error) const;
 };
-}
+} // namespace nativesharp::interop

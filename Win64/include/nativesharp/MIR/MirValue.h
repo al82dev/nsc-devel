@@ -21,4 +21,4 @@ private:
     std::uint32_t id_;
     sema::Type* type_;
 };
-}
+} // namespace nativesharp::mir

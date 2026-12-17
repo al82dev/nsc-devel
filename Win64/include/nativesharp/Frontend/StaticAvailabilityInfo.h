@@ -32,4 +32,4 @@ struct StaticAvailabilityInfo final
     std::string target;
     std::string architecture;
 };
-}
+} // namespace nativesharp::frontend

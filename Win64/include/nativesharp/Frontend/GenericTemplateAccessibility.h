@@ -9,4 +9,4 @@ enum class GenericTemplateAccessibility
     Internal,
     Public
 };
-}
+} // namespace nativesharp::frontend

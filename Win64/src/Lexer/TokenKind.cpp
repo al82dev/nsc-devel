@@ -8,7 +8,9 @@ std::string_view tokenKindNamePart1(TokenKind kind) noexcept
 {
     switch (kind)
     {
-#define NS_TOKEN_CASE(name) case TokenKind::name: return #name
+#define NS_TOKEN_CASE(name)                                                                                            \
+    case TokenKind::name:                                                                                              \
+        return #name
         NS_TOKEN_CASE(EndOfFile);
         NS_TOKEN_CASE(Invalid);
         NS_TOKEN_CASE(Identifier);
@@ -50,7 +52,8 @@ std::string_view tokenKindNamePart1(TokenKind kind) noexcept
         NS_TOKEN_CASE(KwPrivate);
         NS_TOKEN_CASE(KwIf);
 #undef NS_TOKEN_CASE
-        default: break;
+    default:
+        break;
     }
 
     return {};
@@ -60,7 +63,9 @@ std::string_view tokenKindNamePart2(TokenKind kind) noexcept
 {
     switch (kind)
     {
-#define NS_TOKEN_CASE(name) case TokenKind::name: return #name
+#define NS_TOKEN_CASE(name)                                                                                            \
+    case TokenKind::name:                                                                                              \
+        return #name
         NS_TOKEN_CASE(KwElse);
         NS_TOKEN_CASE(KwWhile);
         NS_TOKEN_CASE(KwDo);
@@ -102,7 +107,8 @@ std::string_view tokenKindNamePart2(TokenKind kind) noexcept
         NS_TOKEN_CASE(KwOverride);
         NS_TOKEN_CASE(KwAbstract);
 #undef NS_TOKEN_CASE
-        default: break;
+    default:
+        break;
     }
 
     return {};
@@ -112,7 +118,9 @@ std::string_view tokenKindNamePart3(TokenKind kind) noexcept
 {
     switch (kind)
     {
-#define NS_TOKEN_CASE(name) case TokenKind::name: return #name
+#define NS_TOKEN_CASE(name)                                                                                            \
+    case TokenKind::name:                                                                                              \
+        return #name
         NS_TOKEN_CASE(KwSealed);
         NS_TOKEN_CASE(KwGet);
         NS_TOKEN_CASE(KwSet);
@@ -154,7 +162,8 @@ std::string_view tokenKindNamePart3(TokenKind kind) noexcept
         NS_TOKEN_CASE(EqualEqual);
         NS_TOKEN_CASE(BangEqual);
 #undef NS_TOKEN_CASE
-        default: break;
+    default:
+        break;
     }
 
     return {};
@@ -164,7 +173,9 @@ std::string_view tokenKindNamePart4(TokenKind kind) noexcept
 {
     switch (kind)
     {
-#define NS_TOKEN_CASE(name) case TokenKind::name: return #name
+#define NS_TOKEN_CASE(name)                                                                                            \
+    case TokenKind::name:                                                                                              \
+        return #name
         NS_TOKEN_CASE(Less);
         NS_TOKEN_CASE(LessEqual);
         NS_TOKEN_CASE(Greater);
@@ -198,13 +209,14 @@ std::string_view tokenKindNamePart4(TokenKind kind) noexcept
         NS_TOKEN_CASE(DotDotEqual);
         NS_TOKEN_CASE(Utf8StringLiteral);
 #undef NS_TOKEN_CASE
-        default: break;
+    default:
+        break;
     }
 
     return {};
 }
 
-}
+} // namespace
 
 std::string_view tokenKindName(TokenKind kind) noexcept
 {
@@ -247,9 +259,8 @@ bool isOwnershipQualifierKeyword(TokenKind kind) noexcept
 
 bool isAssignmentOperator(TokenKind kind) noexcept
 {
-    return kind == TokenKind::Equal ||
-        (kind >= TokenKind::PlusEqual && kind <= TokenKind::GreaterGreaterEqual) ||
-        kind == TokenKind::QuestionQuestionEqual;
+    return kind == TokenKind::Equal || (kind >= TokenKind::PlusEqual && kind <= TokenKind::GreaterGreaterEqual) ||
+           kind == TokenKind::QuestionQuestionEqual;
 }
 
 // IDs 79/81. La correspondencia `+=` -> `+` vive AQUI, junto a isAssignmentOperator, y no en el
@@ -260,17 +271,28 @@ TokenKind compoundAssignmentBaseOperator(TokenKind kind) noexcept
 {
     switch (kind)
     {
-        case TokenKind::PlusEqual: return TokenKind::Plus;
-        case TokenKind::MinusEqual: return TokenKind::Minus;
-        case TokenKind::StarEqual: return TokenKind::Star;
-        case TokenKind::SlashEqual: return TokenKind::Slash;
-        case TokenKind::PercentEqual: return TokenKind::Percent;
-        case TokenKind::AmpEqual: return TokenKind::Amp;
-        case TokenKind::PipeEqual: return TokenKind::Pipe;
-        case TokenKind::CaretEqual: return TokenKind::Caret;
-        case TokenKind::LessLessEqual: return TokenKind::LessLess;
-        case TokenKind::GreaterGreaterEqual: return TokenKind::GreaterGreater;
-        default: return TokenKind::Invalid;
+    case TokenKind::PlusEqual:
+        return TokenKind::Plus;
+    case TokenKind::MinusEqual:
+        return TokenKind::Minus;
+    case TokenKind::StarEqual:
+        return TokenKind::Star;
+    case TokenKind::SlashEqual:
+        return TokenKind::Slash;
+    case TokenKind::PercentEqual:
+        return TokenKind::Percent;
+    case TokenKind::AmpEqual:
+        return TokenKind::Amp;
+    case TokenKind::PipeEqual:
+        return TokenKind::Pipe;
+    case TokenKind::CaretEqual:
+        return TokenKind::Caret;
+    case TokenKind::LessLessEqual:
+        return TokenKind::LessLess;
+    case TokenKind::GreaterGreaterEqual:
+        return TokenKind::GreaterGreater;
+    default:
+        return TokenKind::Invalid;
     }
 }
-}
+} // namespace nativesharp::lexer

@@ -14,22 +14,18 @@
 namespace nativesharp::frontend
 {
 
-
-
 class ProjectTypeConversion final
 {
 public:
-    static ProjectImplicitConversion classifyImplicit(
-        std::string_view sourceTypeKey,
-        std::string_view targetTypeKey,
-        std::optional<ProjectIntegerConstant> integerConstant = std::nullopt,
-        bool targetIsClassReference = false);
+    static ProjectImplicitConversion
+    classifyImplicit(std::string_view sourceTypeKey, std::string_view targetTypeKey,
+                     std::optional<ProjectIntegerConstant> integerConstant = std::nullopt,
+                     bool targetIsClassReference = false);
 
-    static std::optional<std::string> commonNumericType(
-        std::string_view leftTypeKey,
-        std::string_view rightTypeKey,
-        std::optional<ProjectIntegerConstant> leftIntegerConstant = std::nullopt,
-        std::optional<ProjectIntegerConstant> rightIntegerConstant = std::nullopt);
+    static std::optional<std::string>
+    commonNumericType(std::string_view leftTypeKey, std::string_view rightTypeKey,
+                      std::optional<ProjectIntegerConstant> leftIntegerConstant = std::nullopt,
+                      std::optional<ProjectIntegerConstant> rightIntegerConstant = std::nullopt);
 
     static bool isNumeric(std::string_view typeKey) noexcept;
     static bool isIntegral(std::string_view typeKey) noexcept;
@@ -48,4 +44,4 @@ public:
 };
 
 const char* projectConversionKindName(ProjectConversionKind kind) noexcept;
-}
+} // namespace nativesharp::frontend

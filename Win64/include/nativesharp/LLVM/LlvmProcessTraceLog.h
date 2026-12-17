@@ -18,4 +18,4 @@ struct LlvmProcessTraceLog final
     std::string passLog;
     std::string diagnostics;
 };
-}
+} // namespace nativesharp::llvm_backend

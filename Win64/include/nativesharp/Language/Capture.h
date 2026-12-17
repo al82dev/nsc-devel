@@ -15,4 +15,4 @@ struct Capture final
     CaptureMode mode = CaptureMode::Copy;
     bool sourceOutlivesClosure = true;
 };
-}
+} // namespace nativesharp::language

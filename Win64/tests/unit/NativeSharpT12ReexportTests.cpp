@@ -22,25 +22,18 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view output,
-    std::string_view source,
-    std::string_view references = {})
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view output,
+                  std::string_view source, std::string_view references = {})
 {
-    writeFile(directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) + "</Name><OutputType>" +
-        std::string(output) + "</OutputType></PropertyGroup><ItemGroup>"
-        "<Compile Include=\"**/*.ns\" />" + std::string(references) +
-        "</ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"), "<Project><PropertyGroup><Name>" + std::string(name) +
+                                                               "</Name><OutputType>" + std::string(output) +
+                                                               "</OutputType></PropertyGroup><ItemGroup>"
+                                                               "<Compile Include=\"**/*.ns\" />" +
+                                                               std::string(references) + "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -50,19 +43,17 @@ nativesharp::ExitCode runDriver(
     error = err.str();
     return result;
 }
-}
+} // namespace
 
 int main()
 {
     using nativesharp::ExitCode;
     nativesharp::tests::TestContext tests;
-    tests.expect(
-        nativesharp::language::reexportedIdentity("Core::Api.Original", "Facade.Value") ==
-            "Core::Api.Original",
-        "a facade spelling preserves the original canonical identity");
+    tests.expect(nativesharp::language::reexportedIdentity("Core::Api.Original", "Facade.Value") ==
+                     "Core::Api.Original",
+                 "a facade spelling preserves the original canonical identity");
 
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t12_f04_reexports";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t12_f04_reexports";
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
     const std::string runtime =
@@ -83,62 +74,66 @@ namespace Core.Api
     writeProject(facadeA, "FacadeA", "Library", R"NS(
 export import symbol Core.Api.Original as Value;
 public class MarkerA { }
-)NS", coreReference);
+)NS",
+                 coreReference);
     const std::filesystem::path facadeB = root / "FacadeB";
     writeProject(facadeB, "FacadeB", "Library", R"NS(
 export import symbol Core.Api.Original as Value;
 public class MarkerB { }
-)NS", coreReference);
+)NS",
+                 coreReference);
     const std::filesystem::path facadeC = root / "FacadeC";
     writeProject(facadeC, "FacadeC", "Library", R"NS(
 export import symbol Core.Api.Other as Value;
 public class MarkerC { }
-)NS", coreReference);
+)NS",
+                 coreReference);
 
     const std::string refA = "<ProjectReference Include=\"../FacadeA/FacadeA.nsproj\" />";
     const std::filesystem::path app = root / "App";
     writeProject(app, "App", "Exe", R"NS(
 public class Program { public static int Main() { return Value.Read(); } }
-)NS", refA);
+)NS",
+                 refA);
     const std::string appProject = (app / "App.nsproj").string();
     const std::string appExe = (app / "App.exe").string();
-    const std::array<std::string_view, 5> emit = {
-        "--emit-project-oop-exe", appProject, "-O0", "-o", appExe};
+    const std::array<std::string_view, 5> emit = {"--emit-project-oop-exe", appProject, "-O0", "-o", appExe};
     std::string output;
     std::string error;
     const bool compiled = runDriver(emit, output, error) == ExitCode::Success;
-    tests.expect(compiled, "facade alias compiles at O0 through the production lookup (" +
-            error + output + ")");
+    tests.expect(compiled, "facade alias compiles at O0 through the production lookup (" + error + output + ")");
     if (compiled)
+    {
         tests.expect(std::system(("\"" + appExe + "\"").c_str()) == 42,
-            "facade alias reaches the original implementation without a duplicate symbol");
+                     "facade alias reaches the original implementation without a duplicate symbol");
+    }
 
     const std::filesystem::path diamond = root / "Diamond";
     writeProject(diamond, "Diamond", "Exe", R"NS(
 public class Program { public static int Main() { return Value.Read(); } }
-)NS", "<ProjectReference Include=\"../FacadeA/FacadeA.nsproj\" />"
-       "<ProjectReference Include=\"../FacadeB/FacadeB.nsproj\" />");
+)NS",
+                 "<ProjectReference Include=\"../FacadeA/FacadeA.nsproj\" />"
+                 "<ProjectReference Include=\"../FacadeB/FacadeB.nsproj\" />");
     const std::string diamondProject = (diamond / "Diamond.nsproj").string();
-    const std::array<std::string_view, 3> diamondCheck = {
-        "--check-project-oop-hir", diamondProject, "-O0"};
+    const std::array<std::string_view, 3> diamondCheck = {"--check-project-oop-hir", diamondProject, "-O0"};
     output.clear();
     error.clear();
     tests.expect(runDriver(diamondCheck, output, error) == ExitCode::Success,
-        "diamond facades to the same identity deduplicate deterministically (" + error + output + ")");
+                 "diamond facades to the same identity deduplicate deterministically (" + error + output + ")");
 
     const std::filesystem::path conflict = root / "Conflict";
     writeProject(conflict, "Conflict", "Exe", R"NS(
 public class Program { public static int Main() { Value item; return 0; } }
-)NS", "<ProjectReference Include=\"../FacadeA/FacadeA.nsproj\" />"
-       "<ProjectReference Include=\"../FacadeC/FacadeC.nsproj\" />");
+)NS",
+                 "<ProjectReference Include=\"../FacadeA/FacadeA.nsproj\" />"
+                 "<ProjectReference Include=\"../FacadeC/FacadeC.nsproj\" />");
     const std::string conflictProject = (conflict / "Conflict.nsproj").string();
-    const std::array<std::string_view, 3> conflictCheck = {
-        "--check-project-oop-hir", conflictProject, "-O0"};
+    const std::array<std::string_view, 3> conflictCheck = {"--check-project-oop-hir", conflictProject, "-O0"};
     output.clear();
     error.clear();
     tests.expect(runDriver(conflictCheck, output, error) != ExitCode::Success &&
-            (error + output).find("ambiguous") != std::string::npos,
-        "facades that publish one name for different identities are rejected (" + error + output + ")");
+                     (error + output).find("ambiguous") != std::string::npos,
+                 "facades that publish one name for different identities are rejected (" + error + output + ")");
 
     return tests.resultKeeping(root);
 }

@@ -10,4 +10,4 @@ struct SourceLibraryReferenceReplacement final
     std::filesystem::path metadataPath;
     std::filesystem::path sourceProjectFile;
 };
-}
+} // namespace nativesharp::compilation

@@ -18,4 +18,4 @@ struct ClassLayoutSnapshotEntry final
     ClassObjectLayout layout;
     std::vector<std::pair<bool, std::size_t>> layoutNeeds;
 };
-}
+} // namespace nativesharp::frontend

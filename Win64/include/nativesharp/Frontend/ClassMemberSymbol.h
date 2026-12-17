@@ -269,8 +269,9 @@ struct ClassMemberSymbol final
     bool isCppAnonymousCarrier = false;
     std::optional<std::size_t> promotedSourceMemberOrdinal;
     std::vector<std::size_t> anonymousCarrierMemberOrdinals;
-    std::uint8_t declaredPointerLevelQualifiers = 0; // C1-02: intermediate pointer level qualifiers (Language/PointerLevelQualifiers.h).
-    bool cppDeleted = false; // X1-03: a C++ `= delete` method. / Un metodo C++ `= delete`.
+    std::uint8_t declaredPointerLevelQualifiers =
+        0;                          // C1-02: intermediate pointer level qualifiers (Language/PointerLevelQualifiers.h).
+    bool cppDeleted = false;        // X1-03: a C++ `= delete` method. / Un metodo C++ `= delete`.
     bool cppRvalueReceiver = false; // X1-05: an `&&` method. / Un metodo `&&`.
     // X2-05: a C++ factory function seen as a constructor of its result type; `new T(...)` never selects it.
     //     / Una funcion fabrica C++ vista como constructor de su tipo resultado; `new T(...)` nunca la elige.
@@ -287,4 +288,4 @@ struct ClassMemberSymbol final
     std::vector<bool> genericParamSubstituted;
     bool genericSignatureCollision = false;
 };
-}
+} // namespace nativesharp::frontend

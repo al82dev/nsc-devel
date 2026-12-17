@@ -24,4 +24,4 @@ private:
     std::string_view bytes_;
     std::size_t position_ = 0;
 };
-}
+} // namespace nativesharp::frontend::internal

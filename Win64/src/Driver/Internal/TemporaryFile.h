@@ -6,11 +6,11 @@ namespace nativesharp::driver
 {
 class TemporaryFile final
 {
-  public:
+public:
     explicit TemporaryFile(std::filesystem::path path);
     ~TemporaryFile();
 
-  private:
+private:
     std::filesystem::path path_;
 };
 } // namespace nativesharp::driver

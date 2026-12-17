@@ -4,10 +4,9 @@
 
 namespace nativesharp::driver
 {
-MigrationCompatibilityMatrix buildMigrationCompatibilityMatrix(
-    const interop::LibraryApiDiffReport& report,
-    std::string oldMetadataAbiFingerprint,
-    std::string newMetadataAbiFingerprint)
+MigrationCompatibilityMatrix buildMigrationCompatibilityMatrix(const interop::LibraryApiDiffReport& report,
+                                                               std::string oldMetadataAbiFingerprint,
+                                                               std::string newMetadataAbiFingerprint)
 {
     MigrationCompatibilityMatrix matrix;
     matrix.oldSourceFingerprint = report.oldSourceFingerprint;
@@ -27,28 +26,27 @@ MigrationCompatibilityMatrix buildMigrationCompatibilityMatrix(
         entry.detail = change.detail;
         switch (change.impact)
         {
-            case interop::LibraryApiChangeImpact::Additive:
-                entry.sourceClassification = "source-compatible";
-                entry.abiClassification = "abi-neutral";
-                break;
-            case interop::LibraryApiChangeImpact::SourceBreaking:
-                entry.sourceClassification = "source-breaking";
-                entry.abiClassification = "abi-neutral";
-                entry.requiresConsumerRebuild = true;
-                break;
-            case interop::LibraryApiChangeImpact::AbiBreaking:
-                entry.sourceClassification = "source-compatible";
-                entry.abiClassification = "abi-breaking";
-                entry.requiresConsumerRebuild = true;
-                break;
+        case interop::LibraryApiChangeImpact::Additive:
+            entry.sourceClassification = "source-compatible";
+            entry.abiClassification = "abi-neutral";
+            break;
+        case interop::LibraryApiChangeImpact::SourceBreaking:
+            entry.sourceClassification = "source-breaking";
+            entry.abiClassification = "abi-neutral";
+            entry.requiresConsumerRebuild = true;
+            break;
+        case interop::LibraryApiChangeImpact::AbiBreaking:
+            entry.sourceClassification = "source-compatible";
+            entry.abiClassification = "abi-breaking";
+            entry.requiresConsumerRebuild = true;
+            break;
         }
         matrix.changes.push_back(std::move(entry));
     }
     return matrix;
 }
 
-std::string renderMigrationCompatibilityMatrix(
-    const MigrationCompatibilityMatrix& matrix)
+std::string renderMigrationCompatibilityMatrix(const MigrationCompatibilityMatrix& matrix)
 {
     std::ostringstream output;
     output << "NSMIGRATION-MATRIX 1\n"
@@ -63,13 +61,11 @@ std::string renderMigrationCompatibilityMatrix(
            << "changes=" << matrix.changes.size() << '\n';
     for (const MigrationCompatibilityEntry& change : matrix.changes)
     {
-        output << "change domain=" << change.domain
-               << " identity=" << change.identity
-               << " source=" << change.sourceClassification
-               << " abi=" << change.abiClassification
-               << " consumer-rebuild=" << (change.requiresConsumerRebuild ? "yes" : "no")
-               << " detail=" << change.detail << '\n';
+        output << "change domain=" << change.domain << " identity=" << change.identity
+               << " source=" << change.sourceClassification << " abi=" << change.abiClassification
+               << " consumer-rebuild=" << (change.requiresConsumerRebuild ? "yes" : "no") << " detail=" << change.detail
+               << '\n';
     }
     return output.str();
 }
-}
+} // namespace nativesharp::driver

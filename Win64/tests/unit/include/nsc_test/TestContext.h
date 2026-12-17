@@ -35,4 +35,4 @@ public:
 private:
     std::vector<std::string> failures_;
 };
-}
+} // namespace nsc::test

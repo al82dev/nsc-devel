@@ -9,4 +9,4 @@ enum class LanguageDisposition
     Deferred,
     Rejected
 };
-}
+} // namespace nativesharp::language

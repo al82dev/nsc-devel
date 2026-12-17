@@ -20,4 +20,4 @@ public:
     static void int64Vector(std::string& out, const std::vector<std::int64_t>& values);
     static void u32Vector(std::string& out, const std::vector<std::uint32_t>& values);
 };
-}
+} // namespace nativesharp::frontend::internal

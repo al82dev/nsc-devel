@@ -12,4 +12,4 @@ struct ConstGenericValue final
     std::string typeKey;
     std::string normalizedValue;
 };
-}
+} // namespace nativesharp::language

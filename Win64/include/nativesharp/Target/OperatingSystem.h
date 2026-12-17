@@ -6,4 +6,4 @@ enum class OperatingSystem
 {
     Windows
 };
-}
+} // namespace nativesharp::target

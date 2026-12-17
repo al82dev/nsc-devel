@@ -31,4 +31,4 @@ constexpr const char* codeUnitIrReuseName(CodeUnitIrReuse reuse) noexcept
     }
     return "off";
 }
-}
+} // namespace nativesharp::llvm_backend

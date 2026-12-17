@@ -25,11 +25,8 @@ class PrecompiledSnapshotReader;
 class ProjectDestructionModel final
 {
 public:
-    bool build(
-        const ProjectNameLookup& nameLookup,
-        const ProjectMemberModel& memberModel,
-        const ProjectInheritanceModel& inheritanceModel,
-        diagnostics::DiagnosticEngine& diagnostics);
+    bool build(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+               const ProjectInheritanceModel& inheritanceModel, diagnostics::DiagnosticEngine& diagnostics);
 
     std::span<const ClassDestructionPlan> plans() const noexcept;
     const ClassDestructionPlan* planForType(std::size_t typeOrdinal) const noexcept;
@@ -49,15 +46,10 @@ public:
     bool writePrecompiledSnapshotDestruction(std::string& payload, std::string& error) const;
 
 private:
-    bool buildClass(
-        std::size_t typeOrdinal,
-        diagnostics::DiagnosticEngine& diagnostics);
+    bool buildClass(std::size_t typeOrdinal, diagnostics::DiagnosticEngine& diagnostics);
     void readSnapshotDestruction();
     bool readSnapshotPlan(PrecompiledSnapshotReader& reader);
-    bool installSnapshotPlan(
-        std::size_t typeOrdinal,
-        diagnostics::DiagnosticEngine& diagnostics,
-        bool& built);
+    bool installSnapshotPlan(std::size_t typeOrdinal, diagnostics::DiagnosticEngine& diagnostics, bool& built);
 
     const ProjectNameLookup* nameLookup_ = nullptr;
     const ProjectMemberModel* memberModel_ = nullptr;
@@ -71,4 +63,4 @@ private:
     std::optional<FileId> snapshotCaptureFile_;
     bool built_ = false;
 };
-}
+} // namespace nativesharp::frontend

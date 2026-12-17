@@ -10,4 +10,4 @@ struct ProjectMethodBodyModel::UsingFrame final
     std::optional<UsingAnalysisState> state;
     std::optional<OwnershipFlowSnapshot> restoreAfterExit;
 };
-}
+} // namespace nativesharp::frontend

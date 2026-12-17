@@ -17,4 +17,4 @@ struct OperatorTraitContract final
     std::string_view langItem;
     std::string_view methodName;
 };
-}
+} // namespace nativesharp::language

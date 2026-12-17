@@ -23,47 +23,36 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view source)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup>"
-            "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name><OutputType>StaticLibrary</OutputType></PropertyGroup>"
+                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
 }
 
 bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view text)
 {
-    return std::ranges::any_of(
-        compilation.diagnostics().diagnostics(),
-        [text](const auto& diagnostic)
-        {
-            return diagnostic.message().find(text) != std::string::npos;
-        });
+    return std::ranges::any_of(compilation.diagnostics().diagnostics(),
+                               [text](const auto& diagnostic)
+                               {
+                                   return diagnostic.message().find(text) != std::string::npos;
+                               });
 }
 
-void expectInvalid(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view caseName,
-    std::string_view source,
-    std::string_view diagnostic)
+void expectInvalid(TestContext& tests, const std::filesystem::path& root, std::string_view caseName,
+                   std::string_view source, std::string_view diagnostic)
 {
     const std::filesystem::path directory = root / std::string(caseName);
     writeProject(directory, caseName, source);
 
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / (std::string(caseName) + ".nsproj"), error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / (std::string(caseName) + ".nsproj"), error);
     tests.expect(!ok, std::string(caseName) + " is rejected by Stage 50.6 ownership control-flow analysis");
-    tests.expect(
-        hasDiagnosticText(compilation, diagnostic),
-        std::string(caseName) + " reports the expected Stage 50.6 control-flow diagnostic");
+    tests.expect(hasDiagnosticText(compilation, diagnostic),
+                 std::string(caseName) + " reports the expected Stage 50.6 control-flow diagnostic");
 }
 
 std::string prefix()
@@ -221,23 +210,23 @@ void testTerminatingPaths(TestContext& tests, const std::filesystem::path& root)
 
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / "Stage50_6Positive.nsproj", error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / "Stage50_6Positive.nsproj", error);
     tests.expect(ok, "Stage 50.6 accepts ownership-safe terminating control-flow paths");
     tests.expect(error.empty(), "Stage 50.6 positive control-flow project has no loader/internal error");
     tests.expect(compilation.methodBodyModel() != nullptr,
-        "Stage 50.6 retains the method-body ownership model after path-sensitive analysis");
+                 "Stage 50.6 retains the method-body ownership model after path-sensitive analysis");
     if (!ok || compilation.methodBodyModel() == nullptr)
     {
         return;
     }
 
     const auto exits = compilation.methodBodyModel()->structuredExits();
-    tests.expect(std::ranges::count_if(exits, [](const auto& exit)
-        {
-            return exit.kind == MethodStructuredExitKind::Return;
-        }) >= 10,
-        "Stage 50.6 positive suite preserves structured return exits while pruning them from joins");
+    tests.expect(std::ranges::count_if(exits,
+                                       [](const auto& exit)
+                                       {
+                                           return exit.kind == MethodStructuredExitKind::Return;
+                                       }) >= 10,
+                 "Stage 50.6 positive suite preserves structured return exits while pruning them from joins");
 }
 
 void testIfJoins(TestContext& tests, const std::filesystem::path& root)
@@ -255,7 +244,8 @@ class Case
         return owner.Read();
     }
 }
-)NS", "possibly moved after a control-flow join");
+)NS",
+                  "possibly moved after a control-flow join");
 
     expectInvalid(tests, root, "IfDefinitelyMoved", prefix() + R"NS(
 class Case
@@ -274,7 +264,8 @@ class Case
         return owner.Read();
     }
 }
-)NS", "use of moved-from RAII local 'owner'");
+)NS",
+                  "use of moved-from RAII local 'owner'");
 
     expectInvalid(tests, root, "OwnedParameterMaybeMoved", prefix() + R"NS(
 class Case
@@ -288,7 +279,8 @@ class Case
         return owner.Read();
     }
 }
-)NS", "possibly moved after a control-flow join");
+)NS",
+                  "possibly moved after a control-flow join");
 
     expectInvalid(tests, root, "BorrowAfterMaybeMove", prefix() + R"NS(
 class Case
@@ -304,7 +296,8 @@ class Case
         return view.Read();
     }
 }
-)NS", "possibly moved after a control-flow join");
+)NS",
+                  "possibly moved after a control-flow join");
 
     expectInvalid(tests, root, "CatchSeesMaybeMovedOwner", prefix() + R"NS(
 class Case
@@ -323,8 +316,8 @@ class Case
         }
     }
 }
-)NS", "possibly moved after a control-flow join");
-
+)NS",
+                  "possibly moved after a control-flow join");
 
     expectInvalid(tests, root, "OverwriteOwnerWhileBorrowed", prefix() + R"NS(
 class Case
@@ -338,7 +331,8 @@ class Case
         return view.Read();
     }
 }
-)NS", "cannot overwrite owner 'owner' while a borrowed local is alive");
+)NS",
+                  "cannot overwrite owner 'owner' while a borrowed local is alive");
 }
 
 void testLoopJoins(TestContext& tests, const std::filesystem::path& root)
@@ -357,7 +351,8 @@ class Case
         return owner.Read();
     }
 }
-)NS", "possibly moved after a control-flow join");
+)NS",
+                  "possibly moved after a control-flow join");
 
     expectInvalid(tests, root, "WhileContinueBackEdge", prefix() + R"NS(
 class Case
@@ -372,7 +367,8 @@ class Case
         }
     }
 }
-)NS", "may remain moved across a while-loop back-edge");
+)NS",
+                  "may remain moved across a while-loop back-edge");
 
     expectInvalid(tests, root, "ForBreakMaybeMoved", prefix() + R"NS(
 class Case
@@ -388,7 +384,8 @@ class Case
         return owner.Read();
     }
 }
-)NS", "possibly moved after a control-flow join");
+)NS",
+                  "possibly moved after a control-flow join");
 
     expectInvalid(tests, root, "ForContinueBackEdge", prefix() + R"NS(
 class Case
@@ -403,15 +400,15 @@ class Case
         }
     }
 }
-)NS", "may remain moved across a for-loop back-edge");
+)NS",
+                  "may remain moved across a for-loop back-edge");
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::temp_directory_path() / "nativesharp_stage50_6_control_flow";
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / "nativesharp_stage50_6_control_flow";
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
     std::filesystem::create_directories(root);

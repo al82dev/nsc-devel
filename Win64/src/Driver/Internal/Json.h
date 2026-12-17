@@ -16,9 +16,9 @@ struct Json final
 
     std::string numberText;
 
-    const Object *object() const;
-    const Array *array() const;
-    const std::string *string() const;
-    const bool *boolean() const;
+    const Object* object() const;
+    const Array* array() const;
+    const std::string* string() const;
+    const bool* boolean() const;
 };
 } // namespace nativesharp::driver

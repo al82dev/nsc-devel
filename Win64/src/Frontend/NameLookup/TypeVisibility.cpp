@@ -34,9 +34,7 @@ namespace nativesharp::frontend
 // exporta `Item`, y `class Outer { public struct Item }` no exporta nada, porque el contenedor no
 // sale. Sin esta cadena, un `public` interior habria colado al anidado por encima de su
 // contenedor internal.
-bool ProjectNameLookup::typeIsVisibleTo(
-    std::size_t accessingProjectOrdinal,
-    std::size_t typeOrdinal) const
+bool ProjectNameLookup::typeIsVisibleTo(std::size_t accessingProjectOrdinal, std::size_t typeOrdinal) const
 {
     // NSC-LIMIT-009, segunda vuelta. `protected` TAMBIEN CRUZA -- o mejor dicho, tiene derecho a
     // que se le pregunte. Un anidado protegido de un contenedor public es alcanzable desde una
@@ -57,20 +55,18 @@ bool ProjectNameLookup::typeIsVisibleTo(
         const NamedTypeDeclaration& type = namedTypes_[*current];
         const bool nested = type.containingTypeOrdinal.has_value();
         bool crosses = type.accessibility == NamedTypeAccessibility::Public ||
-            (nested && type.accessibility == NamedTypeAccessibility::Protected);
+                       (nested && type.accessibility == NamedTypeAccessibility::Protected);
         if (!nested && type.projectOrdinal < packageByProject_.size() &&
             accessingProjectOrdinal < packageByProject_.size())
         {
             // Package names were lower-cased once per project in initializeModules.
             if (type.accessibility == NamedTypeAccessibility::Package &&
-                foldedPackageByProject_[type.projectOrdinal] ==
-                    foldedPackageByProject_[accessingProjectOrdinal])
+                foldedPackageByProject_[type.projectOrdinal] == foldedPackageByProject_[accessingProjectOrdinal])
             {
                 crosses = true;
             }
             if (type.accessibility == NamedTypeAccessibility::Internal &&
-                type.projectOrdinal < friendsByProject_.size() &&
-                accessingProjectOrdinal < modules_.size())
+                type.projectOrdinal < friendsByProject_.size() && accessingProjectOrdinal < modules_.size())
             {
                 // Module and friend names were lower-cased once per project in initializeModules;
                 // the set holds exactly the folded friend names any_of compared against.
@@ -87,18 +83,21 @@ bool ProjectNameLookup::typeIsVisibleTo(
     return true;
 }
 
-bool ProjectNameLookup::typeIsVisibleFromProject(
-    std::size_t accessingProjectOrdinal,
-    std::size_t typeOrdinal) const
+bool ProjectNameLookup::typeIsVisibleFromProject(std::size_t accessingProjectOrdinal, std::size_t typeOrdinal) const
 {
-    if (typeOrdinal >= namedTypes_.size()) return false;
-    if (namedTypes_[typeOrdinal].projectOrdinal == accessingProjectOrdinal) return true;
+    if (typeOrdinal >= namedTypes_.size())
+    {
+        return false;
+    }
+    if (namedTypes_[typeOrdinal].projectOrdinal == accessingProjectOrdinal)
+    {
+        return true;
+    }
     return typeIsVisibleTo(accessingProjectOrdinal, typeOrdinal);
 }
 
-bool ProjectNameLookup::nestedTypeIsVisibleFrom(
-    std::size_t typeOrdinal,
-    std::span<const std::size_t> enclosingTypeOrdinals) const noexcept
+bool ProjectNameLookup::nestedTypeIsVisibleFrom(std::size_t typeOrdinal,
+                                                std::span<const std::size_t> enclosingTypeOrdinals) const noexcept
 {
     // Se recorre la cadena de contenedores hacia fuera. Basta con que UNO de ellos declare el
     // eslabon como `private` y no este entre los contenedores lexicos del sitio de uso para que
@@ -109,10 +108,12 @@ bool ProjectNameLookup::nestedTypeIsVisibleFrom(
     {
         const NamedTypeDeclaration& type = namedTypes_[*current];
         const std::optional<std::size_t> container = type.containingTypeOrdinal;
-        if (!container.has_value()) return true;
+        if (!container.has_value())
+        {
+            return true;
+        }
         if (type.accessibility == NamedTypeAccessibility::Private &&
-            std::ranges::find(enclosingTypeOrdinals, *container) ==
-                enclosingTypeOrdinals.end())
+            std::ranges::find(enclosingTypeOrdinals, *container) == enclosingTypeOrdinals.end())
         {
             return false;
         }
@@ -127,9 +128,8 @@ bool ProjectNameLookup::nestedTypeIsVisibleFrom(
     return true;
 }
 
-std::optional<std::size_t> ProjectNameLookup::findTypeInModule(
-    std::size_t moduleOrdinal,
-    const std::string& dottedName) const
+std::optional<std::size_t> ProjectNameLookup::findTypeInModule(std::size_t moduleOrdinal,
+                                                               const std::string& dottedName) const
 {
     if (moduleOrdinal >= typesByModule_.size())
     {
@@ -148,22 +148,22 @@ std::optional<std::size_t> ProjectNameLookup::findTypeInModule(
     if (moduleOrdinal < reexportedTypesByModule_.size())
     {
         const auto facade = reexportedTypesByModule_[moduleOrdinal].find(dottedName);
-        if (facade != reexportedTypesByModule_[moduleOrdinal].end()) return facade->second;
+        if (facade != reexportedTypesByModule_[moduleOrdinal].end())
+        {
+            return facade->second;
+        }
     }
     return std::nullopt;
 }
 
-bool ProjectNameLookup::nestedTypeIsVisible(
-    std::size_t typeOrdinal,
-    const LookupEnvironment& environment) const
+bool ProjectNameLookup::nestedTypeIsVisible(std::size_t typeOrdinal, const LookupEnvironment& environment) const
 {
     return nestedTypeIsVisibleFrom(typeOrdinal, environment.enclosingTypeOrdinals);
 }
 
-std::vector<std::size_t> ProjectNameLookup::findExactTypeCandidates(
-    std::size_t projectOrdinal,
-    const std::string& fullyQualifiedName,
-    bool currentModuleFirst) const
+std::vector<std::size_t> ProjectNameLookup::findExactTypeCandidates(std::size_t projectOrdinal,
+                                                                    const std::string& fullyQualifiedName,
+                                                                    bool currentModuleFirst) const
 {
     if (projectOrdinal >= typesByModule_.size())
     {
@@ -184,15 +184,16 @@ std::vector<std::size_t> ProjectNameLookup::findExactTypeCandidates(
     for (const std::size_t visibleOrdinal : modules_[projectOrdinal]->visibleProjectOrdinals())
     {
         const auto iterator = typesByModule_[visibleOrdinal].find(fullyQualifiedName);
-        if (iterator != typesByModule_[visibleOrdinal].end() &&
-            typeIsVisibleTo(projectOrdinal, iterator->second))
+        if (iterator != typesByModule_[visibleOrdinal].end() && typeIsVisibleTo(projectOrdinal, iterator->second))
         {
             const auto canonical = canonicalCppTypeOrdinal(iterator->second);
             if (std::find(candidates.begin(), candidates.end(), canonical) == candidates.end())
+            {
                 candidates.push_back(canonical);
+            }
         }
     }
     return candidates;
 }
 
-}
+} // namespace nativesharp::frontend

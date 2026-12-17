@@ -9,4 +9,4 @@ struct ForeachStatementFrameState final
     std::unique_ptr<ProjectOopHirNode> node;
     const ast::AstNode* chosenCandidate = nullptr;
 };
-}
+} // namespace nativesharp::frontend::internal

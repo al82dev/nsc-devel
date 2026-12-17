@@ -8,4 +8,4 @@ enum class LanguageDiagnosticSeverity
     Warning,
     Error
 };
-}
+} // namespace nativesharp::language_service

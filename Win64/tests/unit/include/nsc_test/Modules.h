@@ -19,4 +19,4 @@ void registerSourceUnitTests(TestRegistry& registry);
 void registerTransitionalLegacyUnitTests(TestRegistry& registry);
 void registerArgumentLegacyUnitTests(TestRegistry& registry);
 bool handleArgumentLegacyChild(int argumentCount, char** arguments, int& result);
-}
+} // namespace nsc::test

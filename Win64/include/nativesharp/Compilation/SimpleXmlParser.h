@@ -37,4 +37,4 @@ private:
     std::size_t offset_ = 0;
     std::string* error_ = nullptr;
 };
-}
+} // namespace nativesharp::compilation

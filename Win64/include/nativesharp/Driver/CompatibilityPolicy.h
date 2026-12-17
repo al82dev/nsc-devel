@@ -11,15 +11,13 @@ inline constexpr unsigned kCompatibilityMatrixFormatVersion = 1;
 
 std::string currentCompatibilityPolicy();
 
-bool writeCompatibilityPolicy(const std::filesystem::path &destination, std::string &error);
+bool writeCompatibilityPolicy(const std::filesystem::path& destination, std::string& error);
 
-bool verifyCompatibilityPolicy(const std::filesystem::path &source, std::string &error);
+bool verifyCompatibilityPolicy(const std::filesystem::path& source, std::string& error);
 
-bool verifyInstalledCompatibilityCapabilities(
-    const std::filesystem::path &source,
-    std::string &error);
+bool verifyInstalledCompatibilityCapabilities(const std::filesystem::path& source, std::string& error);
 
-bool checkCompilerCompatibility(std::string_view requiredVersion, std::string &explanation, std::string &error);
+bool checkCompilerCompatibility(std::string_view requiredVersion, std::string& explanation, std::string& error);
 
 std::string currentCompatibilityMatrix();
 bool writeCompatibilityMatrix(const std::filesystem::path& destination, std::string& error);

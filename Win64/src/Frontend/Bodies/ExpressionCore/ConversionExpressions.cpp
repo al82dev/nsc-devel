@@ -4,7 +4,6 @@
 #include "../Support/IntegralConstantArithmetic.h"
 #include "../Support/OwnershipFlowSnapshotQueries.h"
 
-
 #include "../MethodBodyInternals.h"
 #include "../../Internal/Stage37ConstantValue.h"
 
@@ -56,147 +55,120 @@ using method_body_detail::Stage37ConstantValue;
 using method_body_detail::writeMethodBodyTrace;
 
 ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressionKindAssignmentExpression(
-    const ast::AstNode* expression,
-    [[maybe_unused]] std::size_t methodMemberOrdinal,
-    [[maybe_unused]] std::size_t scopeOrdinal,
-    [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics,
-    [[maybe_unused]] bool allowMethodGroup,
-    [[maybe_unused]] bool allowEvent,
-    [[maybe_unused]] bool allowMove,
+    const ast::AstNode* expression, [[maybe_unused]] std::size_t methodMemberOrdinal,
+    [[maybe_unused]] std::size_t scopeOrdinal, [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics,
+    [[maybe_unused]] bool allowMethodGroup, [[maybe_unused]] bool allowEvent, [[maybe_unused]] bool allowMove,
     [[maybe_unused]] bool allowConstructorPropertyWrite)
 {
     ExpressionResult result;
     switch (expression->kind())
     {
-        case ast::AstNodeKind::AssignmentExpression:
-            result = analyzeAssignment(expression, methodMemberOrdinal, scopeOrdinal, diagnostics);
-            break;
-        default:
-            break;
+    case ast::AstNodeKind::AssignmentExpression:
+        result = analyzeAssignment(expression, methodMemberOrdinal, scopeOrdinal, diagnostics);
+        break;
+    default:
+        break;
     }
     return result;
 }
 
 ProjectMethodBodyModel::ExpressionResult
 ProjectMethodBodyModel::analyzeExpressionKindTypeTestExpressionOrSafeCastExpression(
-    const ast::AstNode* expression,
-    [[maybe_unused]] std::size_t methodMemberOrdinal,
-    [[maybe_unused]] std::size_t scopeOrdinal,
-    [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics,
-    [[maybe_unused]] bool allowMethodGroup,
-    [[maybe_unused]] bool allowEvent,
-    [[maybe_unused]] bool allowMove,
+    const ast::AstNode* expression, [[maybe_unused]] std::size_t methodMemberOrdinal,
+    [[maybe_unused]] std::size_t scopeOrdinal, [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics,
+    [[maybe_unused]] bool allowMethodGroup, [[maybe_unused]] bool allowEvent, [[maybe_unused]] bool allowMove,
     [[maybe_unused]] bool allowConstructorPropertyWrite)
 {
     ExpressionResult result;
     switch (expression->kind())
     {
-        case ast::AstNodeKind::TypeTestExpression:
-        case ast::AstNodeKind::SafeCastExpression:
+    case ast::AstNodeKind::TypeTestExpression:
+    case ast::AstNodeKind::SafeCastExpression:
+    {
+        const ExpressionResult operand =
+            analyzeExpression(expression->first(), methodMemberOrdinal, scopeOrdinal, diagnostics);
+        if (memberModel_ == nullptr || nameLookup_ == nullptr)
         {
-            const ExpressionResult operand = analyzeExpression(
-                expression->first(), methodMemberOrdinal, scopeOrdinal, diagnostics);
-            if (memberModel_ == nullptr || nameLookup_ == nullptr)
-            {
-                break;
-            }
-            const std::string targetTypeKey =
-                memberModel_->canonicalTypeKey(expression->typeSyntax(), *nameLookup_);
-            // C++ pointer type tests use the C++ object's RTTI, never the
-            // NativeSharp class descriptor. Other is/as rules remain unchanged.
-            if (expression->kind() == ast::AstNodeKind::TypeTestExpression && operand.valid &&
-                operand.typeKey.starts_with("type:") && operand.typeKey.ends_with('*') &&
-                operand.typeKey.find('*') == operand.typeKey.size() - 1 &&
-                targetTypeKey.starts_with("type:") && targetTypeKey.ends_with('*') &&
-                targetTypeKey.find('*') == targetTypeKey.size() - 1)
-            {
-                const auto sourceOrdinal = nameLookup_->typeOrdinalForIdentity(
-                    std::string_view(operand.typeKey).substr(5, operand.typeKey.size() - 6));
-                const auto targetOrdinal = nameLookup_->typeOrdinalForIdentity(
-                    std::string_view(targetTypeKey).substr(5, targetTypeKey.size() - 6));
-                const auto* source = sourceOrdinal ? nameLookup_->cppImportedType(*sourceOrdinal) : nullptr;
-                const auto* target = targetOrdinal ? nameLookup_->cppImportedType(*targetOrdinal) : nullptr;
-                if (source && target && source->origin == CppImportedTypeOrigin::CppRecord &&
-                    target->origin == CppImportedTypeOrigin::CppRecord && source->clangUsr && target->clangUsr)
-                {
-                    result.typeKey = "builtin:bool";
-                    result.valid = true;
-                    runtimeTypeBindings_.push_back(MethodRuntimeTypeBinding{
-                        MethodRuntimeTypeOperationKind::TypeTest, expression, methodMemberOrdinal, scopeOrdinal,
-                        operand.typeKey, targetTypeKey, *targetOrdinal, false});
-                    break;
-                }
-            }
-            const std::optional<std::size_t> targetType =
-                referenceTypeOrdinalForTypeKey(targetTypeKey);
-            const bool sourceIsReference = operand.typeKey == "builtin:null" ||
-                isReferenceTypeKey(operand.typeKey);
-            if (!operand.valid || isErrorType(targetTypeKey))
-            {
-                break;
-            }
-            if (!targetType.has_value())
-            {
-                diagnostics.report(
-                    diagnostics::DiagnosticId::InvalidConversion,
-                    diagnostics::DiagnosticSeverity::Error,
-                    expression->range(),
-                    std::string(expression->kind() == ast::AstNodeKind::TypeTestExpression ? "is" : "as") +
-                        " target must be a class or interface reference type");
-                break;
-            }
-            if (!sourceIsReference || !canRuntimeReferenceConvert(operand.typeKey, targetTypeKey))
-            {
-                diagnostics.report(
-                    diagnostics::DiagnosticId::InvalidConversion,
-                    diagnostics::DiagnosticSeverity::Error,
-                    expression->range(),
-                    "no runtime reference conversion exists from '" + operand.typeKey +
-                        "' to '" + targetTypeKey + "'");
-                break;
-            }
-
-            result.typeKey = expression->kind() == ast::AstNodeKind::TypeTestExpression
-                ? "builtin:bool"
-                : targetTypeKey;
-            result.valid = true;
-            if (expression->kind() == ast::AstNodeKind::SafeCastExpression)
-            {
-                result.objectLifetimeOwnership = operand.objectLifetimeOwnership;
-                result.storageOwnership = operand.storageOwnership;
-                if (operand.readonlyBorrowedObject)
-                {
-                    result.readonlyBorrowedObject = true;
-                    result.readonlyReceiver = true;
-                    result.ownership = sema::OwnershipKind::Borrowed;
-                }
-            }
-            runtimeTypeBindings_.push_back(MethodRuntimeTypeBinding{
-                expression->kind() == ast::AstNodeKind::TypeTestExpression
-                    ? MethodRuntimeTypeOperationKind::TypeTest
-                    : MethodRuntimeTypeOperationKind::SafeCast,
-                expression,
-                methodMemberOrdinal,
-                scopeOrdinal,
-                operand.typeKey,
-                targetTypeKey,
-                *targetType,
-                interfaceModel_ != nullptr && interfaceModel_->isInterface(*targetType)});
             break;
         }
-        default:
+        const std::string targetTypeKey = memberModel_->canonicalTypeKey(expression->typeSyntax(), *nameLookup_);
+        // C++ pointer type tests use the C++ object's RTTI, never the
+        // NativeSharp class descriptor. Other is/as rules remain unchanged.
+        if (expression->kind() == ast::AstNodeKind::TypeTestExpression && operand.valid &&
+            operand.typeKey.starts_with("type:") && operand.typeKey.ends_with('*') &&
+            operand.typeKey.find('*') == operand.typeKey.size() - 1 && targetTypeKey.starts_with("type:") &&
+            targetTypeKey.ends_with('*') && targetTypeKey.find('*') == targetTypeKey.size() - 1)
+        {
+            const auto sourceOrdinal = nameLookup_->typeOrdinalForIdentity(
+                std::string_view(operand.typeKey).substr(5, operand.typeKey.size() - 6));
+            const auto targetOrdinal = nameLookup_->typeOrdinalForIdentity(
+                std::string_view(targetTypeKey).substr(5, targetTypeKey.size() - 6));
+            const auto* source = sourceOrdinal ? nameLookup_->cppImportedType(*sourceOrdinal) : nullptr;
+            const auto* target = targetOrdinal ? nameLookup_->cppImportedType(*targetOrdinal) : nullptr;
+            if (source && target && source->origin == CppImportedTypeOrigin::CppRecord &&
+                target->origin == CppImportedTypeOrigin::CppRecord && source->clangUsr && target->clangUsr)
+            {
+                result.typeKey = "builtin:bool";
+                result.valid = true;
+                runtimeTypeBindings_.push_back(
+                    MethodRuntimeTypeBinding{MethodRuntimeTypeOperationKind::TypeTest, expression, methodMemberOrdinal,
+                                             scopeOrdinal, operand.typeKey, targetTypeKey, *targetOrdinal, false});
+                break;
+            }
+        }
+        const std::optional<std::size_t> targetType = referenceTypeOrdinalForTypeKey(targetTypeKey);
+        const bool sourceIsReference = operand.typeKey == "builtin:null" || isReferenceTypeKey(operand.typeKey);
+        if (!operand.valid || isErrorType(targetTypeKey))
+        {
             break;
+        }
+        if (!targetType.has_value())
+        {
+            diagnostics.report(diagnostics::DiagnosticId::InvalidConversion, diagnostics::DiagnosticSeverity::Error,
+                               expression->range(),
+                               std::string(expression->kind() == ast::AstNodeKind::TypeTestExpression ? "is" : "as") +
+                                   " target must be a class or interface reference type");
+            break;
+        }
+        if (!sourceIsReference || !canRuntimeReferenceConvert(operand.typeKey, targetTypeKey))
+        {
+            diagnostics.report(diagnostics::DiagnosticId::InvalidConversion, diagnostics::DiagnosticSeverity::Error,
+                               expression->range(),
+                               "no runtime reference conversion exists from '" + operand.typeKey + "' to '" +
+                                   targetTypeKey + "'");
+            break;
+        }
+
+        result.typeKey = expression->kind() == ast::AstNodeKind::TypeTestExpression ? "builtin:bool" : targetTypeKey;
+        result.valid = true;
+        if (expression->kind() == ast::AstNodeKind::SafeCastExpression)
+        {
+            result.objectLifetimeOwnership = operand.objectLifetimeOwnership;
+            result.storageOwnership = operand.storageOwnership;
+            if (operand.readonlyBorrowedObject)
+            {
+                result.readonlyBorrowedObject = true;
+                result.readonlyReceiver = true;
+                result.ownership = sema::OwnershipKind::Borrowed;
+            }
+        }
+        runtimeTypeBindings_.push_back(MethodRuntimeTypeBinding{
+            expression->kind() == ast::AstNodeKind::TypeTestExpression ? MethodRuntimeTypeOperationKind::TypeTest
+                                                                       : MethodRuntimeTypeOperationKind::SafeCast,
+            expression, methodMemberOrdinal, scopeOrdinal, operand.typeKey, targetTypeKey, *targetType,
+            interfaceModel_ != nullptr && interfaceModel_->isInterface(*targetType)});
+        break;
+    }
+    default:
+        break;
     }
     return result;
 }
 
-bool ProjectMethodBodyModel::validateNamedCast(
-    ExpressionResult& result,
-    const ExpressionResult& operand,
-    const ast::AstNode* expression,
-    std::string_view namedCast,
-    bool targetPointeeReadonly,
-    [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics) const
+bool ProjectMethodBodyModel::validateNamedCast(ExpressionResult& result, const ExpressionResult& operand,
+                                               const ast::AstNode* expression, std::string_view namedCast,
+                                               bool targetPointeeReadonly,
+                                               [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics) const
 {
     const bool sourcePointer = ProjectTypeConversion::isPointer(operand.typeKey);
     const bool targetPointer = ProjectTypeConversion::isPointer(result.typeKey);
@@ -206,91 +178,84 @@ bool ProjectMethodBodyModel::validateNamedCast(
         // Qualifiers are source-only and ABI-neutral. The
         // base/indirection identity must therefore remain byte-for-byte equal.
         allowed = sourcePointer && targetPointer && operand.typeKey == result.typeKey;
-        if (allowed) result.pointerPointeeReadonly = targetPointeeReadonly;
+        if (allowed)
+        {
+            result.pointerPointeeReadonly = targetPointeeReadonly;
+        }
     }
     else if (namedCast == "reinterpret_cast")
     {
-        const bool sourceAddress =
-            sourcePointer || isPointerSizedIntegralTypeKey(operand.typeKey);
-        const bool targetAddress =
-            targetPointer || isPointerSizedIntegralTypeKey(result.typeKey);
+        const bool sourceAddress = sourcePointer || isPointerSizedIntegralTypeKey(operand.typeKey);
+        const bool targetAddress = targetPointer || isPointerSizedIntegralTypeKey(result.typeKey);
         allowed = sourceAddress && targetAddress &&
-            !(operand.pointerPointeeReadonly && targetPointer && !targetPointeeReadonly);
+                  !(operand.pointerPointeeReadonly && targetPointer && !targetPointeeReadonly);
     }
     else if (namedCast == "static_cast")
     {
-        const bool numeric = ProjectTypeConversion::isNumeric(operand.typeKey) &&
-            ProjectTypeConversion::isNumeric(result.typeKey);
+        const bool numeric =
+            ProjectTypeConversion::isNumeric(operand.typeKey) && ProjectTypeConversion::isNumeric(result.typeKey);
         const bool enumNumeric =
-            (isEnumTypeKey(operand.typeKey) &&
-             ProjectTypeConversion::isIntegral(result.typeKey)) ||
-            (ProjectTypeConversion::isIntegral(operand.typeKey) &&
-             isEnumTypeKey(result.typeKey));
-        const bool voidPointerRecovery = sourcePointer && targetPointer &&
-            (operand.typeKey == "builtin:void*" || result.typeKey == "builtin:void*");
+            (isEnumTypeKey(operand.typeKey) && ProjectTypeConversion::isIntegral(result.typeKey)) ||
+            (ProjectTypeConversion::isIntegral(operand.typeKey) && isEnumTypeKey(result.typeKey));
+        const bool voidPointerRecovery =
+            sourcePointer && targetPointer && (operand.typeKey == "builtin:void*" || result.typeKey == "builtin:void*");
         const ProjectImplicitConversion implicit =
             classifyImplicit(operand.typeKey, result.typeKey, operand.integerConstant);
-        allowed = operand.typeKey == result.typeKey || numeric || enumNumeric ||
-            voidPointerRecovery || implicit.exists();
+        allowed =
+            operand.typeKey == result.typeKey || numeric || enumNumeric || voidPointerRecovery || implicit.exists();
         if (operand.pointerPointeeReadonly && targetPointer && !targetPointeeReadonly)
+        {
             allowed = false;
+        }
     }
-    if (allowed) return true;
-    diagnostics.report(
-        diagnostics::DiagnosticId::InvalidConversion,
-        diagnostics::DiagnosticSeverity::Error,
-        expression->range(),
-        std::string(namedCast) + " cannot convert '" + operand.typeKey +
-            "' to '" + result.typeKey + "' under its restricted contract");
+    if (allowed)
+    {
+        return true;
+    }
+    diagnostics.report(diagnostics::DiagnosticId::InvalidConversion, diagnostics::DiagnosticSeverity::Error,
+                       expression->range(),
+                       std::string(namedCast) + " cannot convert '" + operand.typeKey + "' to '" + result.typeKey +
+                           "' under its restricted contract");
     result.valid = false;
     return false;
 }
 
-bool ProjectMethodBodyModel::applyUserDefinedCast(
-    ExpressionResult& result,
-    const ExpressionResult& operand,
-    const ast::AstNode* expression,
-    const ProjectConversionClassifier& classifier,
-    [[maybe_unused]] std::size_t methodMemberOrdinal,
-    [[maybe_unused]] std::size_t scopeOrdinal,
-    [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectMethodBodyModel::applyUserDefinedCast(ExpressionResult& result, const ExpressionResult& operand,
+                                                  const ast::AstNode* expression,
+                                                  const ProjectConversionClassifier& classifier,
+                                                  [[maybe_unused]] std::size_t methodMemberOrdinal,
+                                                  [[maybe_unused]] std::size_t scopeOrdinal,
+                                                  [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics)
 {
     const ProjectImplicitConversion userConversion =
         classifier.classifyExplicitUserDefined(operand.typeKey, result.typeKey);
     if ((userConversion.kind != ProjectConversionKind::UserDefinedImplicit &&
          userConversion.kind != ProjectConversionKind::UserDefinedExplicit) ||
-        !userConversion.userDefinedMemberOrdinal.has_value()) return false;
+        !userConversion.userDefinedMemberOrdinal.has_value())
+    {
+        return false;
+    }
     if (operand.readonlyBorrowedObject)
     {
-        diagnostics.report(diagnostics::DiagnosticId::InvalidConversion,
-            diagnostics::DiagnosticSeverity::Error, expression->range(),
-            "readonly borrowed object cannot be passed to an unchecked conversion");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidConversion, diagnostics::DiagnosticSeverity::Error,
+                           expression->range(), "readonly borrowed object cannot be passed to an unchecked conversion");
         result.valid = false;
         return true;
     }
     const std::vector<ExpressionResult> arguments = {operand};
     ExpressionResult converted = resolveSyntheticCall(
-        expression,
-        methodMemberOrdinal,
-        scopeOrdinal,
-        userConversion.kind == ProjectConversionKind::UserDefinedImplicit
-            ? "op_Implicit" : "op_Explicit",
-        {*userConversion.userDefinedMemberOrdinal},
-        arguments,
-        nullptr,
-        {},
-        std::nullopt,
-        false,
-        false,
-        diagnostics);
-    if (converted.valid) result = converted;
+        expression, methodMemberOrdinal, scopeOrdinal,
+        userConversion.kind == ProjectConversionKind::UserDefinedImplicit ? "op_Implicit" : "op_Explicit",
+        {*userConversion.userDefinedMemberOrdinal}, arguments, nullptr, {}, std::nullopt, false, false, diagnostics);
+    if (converted.valid)
+    {
+        result = converted;
+    }
     return true;
 }
 
 bool ProjectMethodBodyModel::validateFunctionPointerCast(
-    ExpressionResult& result,
-    const ExpressionResult& operand,
-    const ast::AstNode* expression,
+    ExpressionResult& result, const ExpressionResult& operand, const ast::AstNode* expression,
     [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics) const
 {
     // C1.1 "function-pointer round trip". A delegate type key is neither a class
@@ -320,39 +285,33 @@ bool ProjectMethodBodyModel::validateFunctionPointerCast(
     // 42). It is rejected by name.
     const bool sourceIsExternCFunctionPointer = isExternCDelegateTypeKey(operand.typeKey);
     const bool targetIsExternCFunctionPointer = isExternCDelegateTypeKey(result.typeKey);
-    const bool sourceIsAddressLike = sourceIsExternCFunctionPointer ||
-        isRawPointerTypeKey(operand.typeKey) ||
-        isPointerSizedIntegralTypeKey(operand.typeKey);
-    const bool targetIsAddressLike = targetIsExternCFunctionPointer ||
-        isRawPointerTypeKey(result.typeKey) ||
-        isPointerSizedIntegralTypeKey(result.typeKey);
+    const bool sourceIsAddressLike = sourceIsExternCFunctionPointer || isRawPointerTypeKey(operand.typeKey) ||
+                                     isPointerSizedIntegralTypeKey(operand.typeKey);
+    const bool targetIsAddressLike = targetIsExternCFunctionPointer || isRawPointerTypeKey(result.typeKey) ||
+                                     isPointerSizedIntegralTypeKey(result.typeKey);
     if (sourceIsExternCFunctionPointer || targetIsExternCFunctionPointer)
     {
         if (!sourceIsAddressLike || !targetIsAddressLike)
         {
-            diagnostics.report(
-                diagnostics::DiagnosticId::InvalidConversion,
-                diagnostics::DiagnosticSeverity::Error,
-                expression->range(),
-                "an extern C function pointer converts only to and from another "
-                "extern C function pointer, a raw pointer or nint/nuint; cannot "
-                "convert '" + operand.typeKey + "' to '" + result.typeKey + "'");
+            diagnostics.report(diagnostics::DiagnosticId::InvalidConversion, diagnostics::DiagnosticSeverity::Error,
+                               expression->range(),
+                               "an extern C function pointer converts only to and from another "
+                               "extern C function pointer, a raw pointer or nint/nuint; cannot "
+                               "convert '" +
+                                   operand.typeKey + "' to '" + result.typeKey + "'");
             result.valid = false;
         }
         return true;
     }
     if (isAnyDelegateTypeKey(operand.typeKey) || isAnyDelegateTypeKey(result.typeKey))
     {
-        if (operand.typeKey != result.typeKey &&
-            (sourceIsAddressLike || targetIsAddressLike))
+        if (operand.typeKey != result.typeKey && (sourceIsAddressLike || targetIsAddressLike))
         {
-            diagnostics.report(
-                diagnostics::DiagnosticId::InvalidConversion,
-                diagnostics::DiagnosticSeverity::Error,
-                expression->range(),
-                "an ordinary delegate is a code+receiver cell, not an address; "
-                "declare the type 'extern C delegate' to convert between '" +
-                    operand.typeKey + "' and '" + result.typeKey + "'");
+            diagnostics.report(diagnostics::DiagnosticId::InvalidConversion, diagnostics::DiagnosticSeverity::Error,
+                               expression->range(),
+                               "an ordinary delegate is a code+receiver cell, not an address; "
+                               "declare the type 'extern C delegate' to convert between '" +
+                                   operand.typeKey + "' and '" + result.typeKey + "'");
             result.valid = false;
             return true;
         }
@@ -362,28 +321,30 @@ bool ProjectMethodBodyModel::validateFunctionPointerCast(
 
 bool ProjectMethodBodyModel::isNativeSharpClassReference(std::string_view typeKey) const noexcept
 {
-    if (nameLookup_ == nullptr) return false;
+    if (nameLookup_ == nullptr)
+    {
+        return false;
+    }
     const std::optional<std::size_t> ordinal = referenceTypeOrdinalForTypeKey(typeKey);
     return ordinal.has_value() && *ordinal < nameLookup_->namedTypes().size() &&
-        nameLookup_->namedTypes()[*ordinal].kind == NamedTypeDeclarationKind::Class &&
-        nameLookup_->cppImportedType(*ordinal) == nullptr;
+           nameLookup_->namedTypes()[*ordinal].kind == NamedTypeDeclarationKind::Class &&
+           nameLookup_->cppImportedType(*ordinal) == nullptr;
 }
 
-void ProjectMethodBodyModel::validateReferenceCast(
-    ExpressionResult& result,
-    const ExpressionResult& operand,
-    const ast::AstNode* expression,
-    const ProjectConversionClassifier& classifier,
-    [[maybe_unused]] std::size_t methodMemberOrdinal,
-    [[maybe_unused]] std::size_t scopeOrdinal,
-    [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics)
+void ProjectMethodBodyModel::validateReferenceCast(ExpressionResult& result, const ExpressionResult& operand,
+                                                   const ast::AstNode* expression,
+                                                   const ProjectConversionClassifier& classifier,
+                                                   [[maybe_unused]] std::size_t methodMemberOrdinal,
+                                                   [[maybe_unused]] std::size_t scopeOrdinal,
+                                                   [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics)
 {
-    const bool sourceIsReference =
-        operand.typeKey == "builtin:null" || isReferenceTypeKey(operand.typeKey);
-    const std::optional<std::size_t> targetType =
-        referenceTypeOrdinalForTypeKey(result.typeKey);
+    const bool sourceIsReference = operand.typeKey == "builtin:null" || isReferenceTypeKey(operand.typeKey);
+    const std::optional<std::size_t> targetType = referenceTypeOrdinalForTypeKey(result.typeKey);
     const bool targetIsReference = targetType.has_value();
-    if (!sourceIsReference && !targetIsReference) return;
+    if (!sourceIsReference && !targetIsReference)
+    {
+        return;
+    }
     // EN: X3-04 / X3c. A class that derives from a C++ class converts to a pointer to that C++ class or any public
     //     non-virtual base of it: the object C++ sees, held in the class's hidden fields.
     // ES: X3-04 / X3c. Una clase que deriva de una clase C++ se convierte a un puntero a esa clase C++ o a cualquiera
@@ -393,15 +354,24 @@ void ProjectMethodBodyModel::validateReferenceCast(
     {
         const ProjectImplicitConversion implicit =
             classifier.classifyImplicit(operand.typeKey, result.typeKey, operand.integerConstant);
-        if (implicit.exists() && implicit.kind == ProjectConversionKind::CppPointerUpcast) return;
+        if (implicit.exists() && implicit.kind == ProjectConversionKind::CppPointerUpcast)
+        {
+            return;
+        }
         const auto source = referenceTypeOrdinalForTypeKey(operand.typeKey);
-        const auto target = nameLookup_->typeOrdinalForIdentity(
-            std::string_view(result.typeKey).substr(5, result.typeKey.size() - 6));
+        const auto target =
+            nameLookup_->typeOrdinalForIdentity(std::string_view(result.typeKey).substr(5, result.typeKey.size() - 6));
         if (source && target)
+        {
             for (const std::size_t member : memberModel_->membersOfType(*source))
+            {
                 if (member < memberModel_->members().size() &&
                     memberModel_->members()[member].cppInterfaceTypeOrdinal == target)
+                {
                     return;
+                }
+            }
+        }
     }
     // EN: CV1. A NativeSharp class object and an untyped C pointer convert explicitly into each other: the pointer is
     //     the object's address, as a C API keeps a `void*` context and hands it back to a callback. The conversion
@@ -410,16 +380,14 @@ void ProjectMethodBodyModel::validateReferenceCast(
     //     other storage, and only explicitly; the backend converts both directions as the same address.
     if ((result.typeKey == "builtin:void*" && isNativeSharpClassReference(operand.typeKey)) ||
         (operand.typeKey == "builtin:void*" && isNativeSharpClassReference(result.typeKey)))
+    {
         return;
-    if (!sourceIsReference || !targetIsReference ||
-        !canRuntimeReferenceConvert(operand.typeKey, result.typeKey))
+    }
+    if (!sourceIsReference || !targetIsReference || !canRuntimeReferenceConvert(operand.typeKey, result.typeKey))
     {
         diagnostics.report(
-            diagnostics::DiagnosticId::InvalidConversion,
-            diagnostics::DiagnosticSeverity::Error,
-            expression->range(),
-            "invalid explicit reference conversion from '" + operand.typeKey +
-                "' to '" + result.typeKey + "'");
+            diagnostics::DiagnosticId::InvalidConversion, diagnostics::DiagnosticSeverity::Error, expression->range(),
+            "invalid explicit reference conversion from '" + operand.typeKey + "' to '" + result.typeKey + "'");
         result.valid = false;
         return;
     }
@@ -428,26 +396,15 @@ void ProjectMethodBodyModel::validateReferenceCast(
     if (!implicit.exists() && operand.typeKey != "builtin:null")
     {
         runtimeTypeBindings_.push_back(MethodRuntimeTypeBinding{
-            MethodRuntimeTypeOperationKind::CheckedCast,
-            expression,
-            methodMemberOrdinal,
-            scopeOrdinal,
-            operand.typeKey,
-            result.typeKey,
-            *targetType,
-            interfaceModel_ != nullptr && interfaceModel_->isInterface(*targetType)});
+            MethodRuntimeTypeOperationKind::CheckedCast, expression, methodMemberOrdinal, scopeOrdinal, operand.typeKey,
+            result.typeKey, *targetType, interfaceModel_ != nullptr && interfaceModel_->isInterface(*targetType)});
     }
 }
 
-ProjectMethodBodyModel::ExpressionResult
-ProjectMethodBodyModel::analyzeExpressionKindCastExpression(
-    const ast::AstNode* expression,
-    [[maybe_unused]] std::size_t methodMemberOrdinal,
-    [[maybe_unused]] std::size_t scopeOrdinal,
-    [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics,
-    [[maybe_unused]] bool allowMethodGroup,
-    [[maybe_unused]] bool allowEvent,
-    [[maybe_unused]] bool allowMove,
+ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressionKindCastExpression(
+    const ast::AstNode* expression, [[maybe_unused]] std::size_t methodMemberOrdinal,
+    [[maybe_unused]] std::size_t scopeOrdinal, [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics,
+    [[maybe_unused]] bool allowMethodGroup, [[maybe_unused]] bool allowEvent, [[maybe_unused]] bool allowMove,
     [[maybe_unused]] bool allowConstructorPropertyWrite)
 {
     ExpressionResult result;
@@ -459,46 +416,66 @@ ProjectMethodBodyModel::analyzeExpressionKindCastExpression(
     //     enlaza primero a su tipo de funcion natural, como lo infiere `var`, y el cast explicito reinterpreta ese
     //     puntero como el tipo destino. Antes, el grupo se rechazaba como operando de un cast.
     const std::string castTarget = memberModel_ != nullptr && nameLookup_ != nullptr
-        ? memberModel_->canonicalTypeKey(expression->typeSyntax(), *nameLookup_) : std::string{};
+                                       ? memberModel_->canonicalTypeKey(expression->typeSyntax(), *nameLookup_)
+                                       : std::string{};
     const bool functionCast = isDelegateTypeKey(castTarget);
-    ExpressionResult operand = analyzeExpression(
-        expression->first(), methodMemberOrdinal, scopeOrdinal, diagnostics, functionCast);
+    ExpressionResult operand =
+        analyzeExpression(expression->first(), methodMemberOrdinal, scopeOrdinal, diagnostics, functionCast);
     if (functionCast && operand.methodGroup)
     {
-        const ClassMemberSymbol* candidate = operand.methodCandidates.size() == 1U
-            ? methodSymbol(operand.methodCandidates[0]) : nullptr;
+        const ClassMemberSymbol* candidate =
+            operand.methodCandidates.size() == 1U ? methodSymbol(operand.methodCandidates[0]) : nullptr;
         if (candidate == nullptr || candidate->kind != ClassMemberKind::Method)
         {
             diagnostics.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error,
-                expression->range(), "a function group cast to a function-pointer type needs exactly one overload");
+                               expression->range(),
+                               "a function group cast to a function-pointer type needs exactly one overload");
             return result;
         }
         language::FunctionType signature;
-        if (candidate->hasImplicitThis) signature.parameters.emplace_back("abi:this");
+        if (candidate->hasImplicitThis)
+        {
+            signature.parameters.emplace_back("abi:this");
+        }
         for (const MethodParameterSymbol& parameter : candidate->parameters)
+        {
             signature.parameters.push_back(parameter.typeKey);
+        }
         signature.result = candidate->declaredTypeKey;
         // The pointee qualifiers of the natural `fn*`, as T08-002 copies them for `var`. / Los calificadores.
-        if (candidate->hasImplicitThis) signature.parameterPointeeVolatile.push_back(false);
+        if (candidate->hasImplicitThis)
+        {
+            signature.parameterPointeeVolatile.push_back(false);
+        }
         for (const MethodParameterSymbol& parameter : candidate->parameters)
+        {
             signature.parameterPointeeVolatile.push_back(parameter.pointerPointeeVolatile);
+        }
         signature.resultPointeeVolatile = candidate->declaredPointerPointeeVolatile;
-        if (candidate->hasImplicitThis) signature.parameterPointeeReadonly.push_back(false);
+        if (candidate->hasImplicitThis)
+        {
+            signature.parameterPointeeReadonly.push_back(false);
+        }
         for (const MethodParameterSymbol& parameter : candidate->parameters)
+        {
             signature.parameterPointeeReadonly.push_back(parameter.pointerPointeeReadonly);
+        }
         signature.resultPointeeReadonly = candidate->declaredPointerPointeeReadonly;
         signature.carrier = language::FunctionCarrier::Pointer;
-        signature.callingConvention = candidate->isExternC
-            ? language::CallingConvention::C : language::CallingConvention::NativeSharp;
+        signature.callingConvention =
+            candidate->isExternC ? language::CallingConvention::C : language::CallingConvention::NativeSharp;
         signature.errorType = candidate->declaredErrorTypeKey;
         signature.lifetime = candidate->returnLifetimeName;
         signature.variadic = candidate->isVariadic;
         signature.isUnsafe = candidate->isUnsafe;
         signature.isNoHeap = candidate->isNoHeap;
         operand = bindMethodGroupToDelegate(expression->first(), operand, language::functionTypeIdentity(signature),
-            methodMemberOrdinal, scopeOrdinal, diagnostics);
+                                            methodMemberOrdinal, scopeOrdinal, diagnostics);
     }
-    if (memberModel_ == nullptr || nameLookup_ == nullptr) return result;
+    if (memberModel_ == nullptr || nameLookup_ == nullptr)
+    {
+        return result;
+    }
     result.typeKey = castTarget;
     result.valid = operand.valid && !isErrorType(result.typeKey);
     // EN: C2-06. A `void` expression has no value to convert (a C function or macro that returns nothing); before,
@@ -508,7 +485,8 @@ ProjectMethodBodyModel::analyzeExpressionKindCastExpression(
     if (operand.valid && operand.typeKey == "builtin:void" && result.typeKey != "builtin:void")
     {
         diagnostics.report(diagnostics::DiagnosticId::InvalidConversion, diagnostics::DiagnosticSeverity::Error,
-            expression->range(), "cannot convert a 'void' expression to '" + result.typeKey + "': it has no value");
+                           expression->range(),
+                           "cannot convert a 'void' expression to '" + result.typeKey + "': it has no value");
         result.valid = false;
         return result;
     }
@@ -518,8 +496,7 @@ ProjectMethodBodyModel::analyzeExpressionKindCastExpression(
         expression->typeSyntax() != nullptr && expression->typeSyntax()->isPointeeConst();
     const bool targetPointeeVolatile =
         expression->typeSyntax() != nullptr && expression->typeSyntax()->isPointeeVolatile();
-    const language::PointerContract targetPointerContract =
-        pointerContractFromSyntax(expression->typeSyntax());
+    const language::PointerContract targetPointerContract = pointerContractFromSyntax(expression->typeSyntax());
     result.pointerPointeeReadonly = targetPointeeReadonly;
     result.pointerPointeeVolatile = targetPointeeVolatile;
     // C1-02: an explicit cast states every level. / Un cast explicito declara cada nivel.
@@ -531,79 +508,81 @@ ProjectMethodBodyModel::analyzeExpressionKindCastExpression(
     result.pointerAddressSpace = targetPointerContract.addressSpace;
     result.onePastEndPointer = operand.onePastEndPointer;
     // A void pointer's immediate pointee is the pointer object for a multi-level target.
-    const bool voidToPointerChain = operand.typeKey == "builtin:void*" &&
-        language::pointerDepthOfTypeKey(result.typeKey) > 1;
-    const bool immediateTargetConst = voidToPointerChain
-        ? language::pointerLevelConst(result.pointerLevelQualifiers, 0) : targetPointeeReadonly;
-    const bool immediateTargetVolatile = voidToPointerChain
-        ? language::pointerLevelVolatile(result.pointerLevelQualifiers, 0) : targetPointeeVolatile;
+    const bool voidToPointerChain =
+        operand.typeKey == "builtin:void*" && language::pointerDepthOfTypeKey(result.typeKey) > 1;
+    const bool immediateTargetConst =
+        voidToPointerChain ? language::pointerLevelConst(result.pointerLevelQualifiers, 0) : targetPointeeReadonly;
+    const bool immediateTargetVolatile =
+        voidToPointerChain ? language::pointerLevelVolatile(result.pointerLevelQualifiers, 0) : targetPointeeVolatile;
     if (result.valid && operand.pointerPointeeVolatile &&
         ((ProjectTypeConversion::isPointer(result.typeKey) && !immediateTargetVolatile) ||
          isPointerSizedIntegralTypeKey(result.typeKey)))
     {
-        diagnostics.report(diagnostics::DiagnosticId::InvalidConversion,
-            diagnostics::DiagnosticSeverity::Error, expression->range(),
-            "conversion would discard pointer pointee volatile qualification");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidConversion, diagnostics::DiagnosticSeverity::Error,
+                           expression->range(), "conversion would discard pointer pointee volatile qualification");
         result.valid = false;
         return result;
     }
     const std::string_view namedCast = expression->auxiliaryText().starts_with("cast:")
-        ? std::string_view(expression->auxiliaryText()).substr(5U)
-        : std::string_view{};
+                                           ? std::string_view(expression->auxiliaryText()).substr(5U)
+                                           : std::string_view{};
     if (result.valid && !namedCast.empty() &&
-        !validateNamedCast(
-            result, operand, expression, namedCast, targetPointeeReadonly, diagnostics))
+        !validateNamedCast(result, operand, expression, namedCast, targetPointeeReadonly, diagnostics))
     {
         return result;
     }
     if (result.valid && namedCast.empty() && operand.pointerPointeeReadonly &&
         ProjectTypeConversion::isPointer(result.typeKey) && !immediateTargetConst)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidConversion,
-            diagnostics::DiagnosticSeverity::Error,
-            expression->range(),
-            "a C-style cast cannot discard pointer pointee constness; "
-            "use const_cast<T*> explicitly");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidConversion, diagnostics::DiagnosticSeverity::Error,
+                           expression->range(),
+                           "a C-style cast cannot discard pointer pointee constness; "
+                           "use const_cast<T*> explicitly");
         result.valid = false;
         return result;
     }
-    if (!result.valid || inheritanceModel_ == nullptr) return result;
-    const ProjectConversionClassifier classifier(
-        *inheritanceModel_, interfaceModel_, memberModel_);
-    if (applyUserDefinedCast(
-            result, operand, expression, classifier,
-            methodMemberOrdinal, scopeOrdinal, diagnostics))
+    if (!result.valid || inheritanceModel_ == nullptr)
+    {
+        return result;
+    }
+    const ProjectConversionClassifier classifier(*inheritanceModel_, interfaceModel_, memberModel_);
+    if (applyUserDefinedCast(result, operand, expression, classifier, methodMemberOrdinal, scopeOrdinal, diagnostics))
     {
         return result;
     }
     if (validateFunctionPointerCast(result, operand, expression, diagnostics))
+    {
         return result;
-    validateReferenceCast(
-        result, operand, expression, classifier,
-        methodMemberOrdinal, scopeOrdinal, diagnostics);
+    }
+    validateReferenceCast(result, operand, expression, classifier, methodMemberOrdinal, scopeOrdinal, diagnostics);
     // EN: X2. An imported C/C++ record cast to a builtin value with no user-defined conversion has no meaning (its
     //     bytes are not a number); it reached the backend and failed there ("unsupported Stage 34 LLVM conversion").
-    // ES: X2. Un record C/C++ importado convertido a un valor builtin sin conversion de usuario no tiene sentido; llegaba
+    // ES: X2. Un record C/C++ importado convertido a un valor builtin sin conversion de usuario no tiene sentido;
+    // llegaba
     //     al backend y fallaba alli.
     if (result.valid && operand.typeKey != result.typeKey && result.typeKey.starts_with("builtin:") &&
         !ProjectTypeConversion::isPointer(result.typeKey) && operand.typeKey.starts_with("type:") &&
         !operand.typeKey.ends_with('*'))
+    {
         if (const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(operand.typeKey).substr(5)))
+        {
             if (const auto* imported = nameLookup_->cppImportedType(*ordinal);
                 imported && (imported->origin == CppImportedTypeOrigin::CppRecord ||
                              imported->origin == CppImportedTypeOrigin::CStruct ||
                              imported->origin == CppImportedTypeOrigin::CUnion))
             {
-                diagnostics.report(diagnostics::DiagnosticId::InvalidConversion,
-                    diagnostics::DiagnosticSeverity::Error, expression->range(),
-                    "no conversion from C/C++ type '" + operand.typeKey.substr(5) + "' to '" +
-                        result.typeKey.substr(8) + "'; read one of its fields or call one of its methods");
+                diagnostics.report(diagnostics::DiagnosticId::InvalidConversion, diagnostics::DiagnosticSeverity::Error,
+                                   expression->range(),
+                                   "no conversion from C/C++ type '" + operand.typeKey.substr(5) + "' to '" +
+                                       result.typeKey.substr(8) +
+                                       "'; read one of its fields or call one of its methods");
                 result.valid = false;
                 return result;
             }
-    const NamedTypeDeclaration* targetType = operand.readonlyBorrowedObject
-        ? namedTypeForTypeKey(result.typeKey) : nullptr;
+        }
+    }
+    const NamedTypeDeclaration* targetType =
+        operand.readonlyBorrowedObject ? namedTypeForTypeKey(result.typeKey) : nullptr;
     if (result.valid && operand.readonlyBorrowedObject &&
         (isReferenceTypeKey(result.typeKey) || ProjectTypeConversion::isNativeArray(result.typeKey) ||
          (targetType != nullptr && targetType->kind == NamedTypeDeclarationKind::Struct)))
@@ -614,4 +593,4 @@ ProjectMethodBodyModel::analyzeExpressionKindCastExpression(
     }
     return result;
 }
-}
+} // namespace nativesharp::frontend

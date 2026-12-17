@@ -48,4 +48,4 @@ struct MethodShadowingEvent final
     std::string name;
     SourceRange range;
 };
-}
+} // namespace nativesharp::frontend

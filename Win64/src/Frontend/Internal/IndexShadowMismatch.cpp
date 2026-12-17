@@ -9,10 +9,9 @@ namespace nativesharp::frontend::internal
 // never produce a silently different compilation.
 void reportIndexShadowMismatch(std::string_view function, std::string_view key)
 {
-    std::fprintf(stderr, "nsc: index shadow check failed in %.*s for key '%.*s'\n",
-        static_cast<int>(function.size()), function.data(),
-        static_cast<int>(key.size()), key.data());
+    std::fprintf(stderr, "nsc: index shadow check failed in %.*s for key '%.*s'\n", static_cast<int>(function.size()),
+                 function.data(), static_cast<int>(key.size()), key.data());
     std::fflush(stderr);
     std::abort();
 }
-}
+} // namespace nativesharp::frontend::internal

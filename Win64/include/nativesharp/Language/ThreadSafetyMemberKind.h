@@ -11,4 +11,4 @@ enum class ThreadSafetyMemberKind
     RawPointer,
     DynamicTrait
 };
-}
+} // namespace nativesharp::language

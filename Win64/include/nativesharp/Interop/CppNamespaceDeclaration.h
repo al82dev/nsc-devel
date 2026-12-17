@@ -16,4 +16,4 @@ struct CppNamespaceDeclaration
     std::optional<CppSourcePoint> location;
     std::optional<std::string> clangUsr{};
 };
-}
+} // namespace nativesharp::interop

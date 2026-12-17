@@ -13,4 +13,4 @@ struct DelegateInvokeFrameState final
     std::size_t nextArgument = 0U;
     bool hasOwnedTemporary = false;
 };
-}
+} // namespace nativesharp::frontend::internal

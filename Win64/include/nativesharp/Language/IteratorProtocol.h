@@ -15,4 +15,4 @@ struct IteratorProtocol final
     bool hasCleanup = true;
     bool lendsFromSource = false;
 };
-}
+} // namespace nativesharp::language

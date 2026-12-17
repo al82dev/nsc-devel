@@ -22,7 +22,8 @@ void addBackendEntry(TestRegistry& registry, const char* id, const char* compone
         component,
         "historical O0-safe backend contract",
         {"legacy-parity", "exclusive", "o0-only"},
-        [entry](TestContext& context) {
+        [entry](TestContext& context)
+        {
             if (entry() != 0)
             {
                 context.fail("historical backend contract reported at least one failed assertion");
@@ -30,7 +31,7 @@ void addBackendEntry(TestRegistry& registry, const char* id, const char* compone
         },
     });
 }
-}
+} // namespace
 
 void registerBackendUnitTests(TestRegistry& registry)
 {
@@ -38,4 +39,4 @@ void registerBackendUnitTests(TestRegistry& registry)
 #include "nsc_test/BackendLegacyEntries.def"
 #undef NSC_BACKEND_ENTRY
 }
-}
+} // namespace nsc::test

@@ -11,4 +11,4 @@ enum class PerformanceCorpus
     AsyncFrames,
     PathologicalDiagnostics
 };
-}
+} // namespace nativesharp::language

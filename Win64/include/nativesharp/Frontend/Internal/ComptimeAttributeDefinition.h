@@ -13,4 +13,4 @@ struct ComptimeAttributeDefinition final
     bool repeatable = false;
     ComptimeAttributeRetention retention = ComptimeAttributeRetention::CompileTime;
 };
-}
+} // namespace nativesharp::frontend::internal

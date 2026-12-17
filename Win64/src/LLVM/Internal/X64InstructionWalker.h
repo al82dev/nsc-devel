@@ -40,4 +40,4 @@ private:
 
     void* context_ = nullptr;
 };
-}
+} // namespace nativesharp::llvm_backend

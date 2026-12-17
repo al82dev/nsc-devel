@@ -10,4 +10,4 @@ struct ThreadSafetyFacts final
     bool negativeSendImpl = false;
     bool negativeSyncImpl = false;
 };
-}
+} // namespace nativesharp::language

@@ -77,4 +77,4 @@ struct NamespaceFunctionCallBinding final
     //     tokens; HIR los salta.
     std::vector<std::size_t> cppMacroTokenArguments;
 };
-}
+} // namespace nativesharp::frontend

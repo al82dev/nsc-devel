@@ -20,7 +20,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     std::ofstream file(path, std::ios::binary | std::ios::trunc);
     file << text;
 }
-}
+} // namespace
 
 int main()
 {
@@ -31,16 +31,14 @@ int main()
     using nativesharp::llvm_backend::linkTimeOptimizationModeName;
 
     tests.expect(linkTimeOptimizationModeName(LinkTimeOptimizationMode::None) == "none" &&
-            linkTimeOptimizationModeName(LinkTimeOptimizationMode::Full) == "full",
-        "LTO modes have stable diagnostic identities");
+                     linkTimeOptimizationModeName(LinkTimeOptimizationMode::Full) == "full",
+                 "LTO modes have stable diagnostic identities");
 
-    const std::filesystem::path root =
-        nativesharp::tests::evidenceRoot("nativesharp_item390_lto_tests");
+    const std::filesystem::path root = nativesharp::tests::evidenceRoot("nativesharp_item390_lto_tests");
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
-    writeFile(root / "Lto.nsproj",
-        "<Project><PropertyGroup><Name>Lto</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(root / "Lto.nsproj", "<Project><PropertyGroup><Name>Lto</Name></PropertyGroup>"
+                                   "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Program.ns", R"NS(
 class Program
 {
@@ -57,22 +55,20 @@ class Program
 
     const std::string project = (root / "Lto.nsproj").string();
     const std::string executable = (root / "Lto.exe").string();
-    const std::array<std::string_view, 7> arguments = {
-        "-O2", "-j4", "-flto", "--emit-project-oop-exe", project, "-o", executable};
+    const std::array<std::string_view, 7> arguments = {"-O2",   "-j4", "-flto",   "--emit-project-oop-exe",
+                                                       project, "-o",  executable};
     Driver driver;
     std::ostringstream output;
     std::ostringstream error;
     const ExitCode result = driver.run(arguments, output, error);
-    tests.expect(result == ExitCode::Success,
-        "full LTO project emits successfully: " + error.str());
+    tests.expect(result == ExitCode::Success, "full LTO project emits successfully: " + error.str());
     tests.expect(output.str().find("link-time-optimization: full") != std::string::npos &&
-            output.str().find("code-units: 1") != std::string::npos,
-        "full LTO keeps the complete program in one optimized LLVM module");
+                     output.str().find("code-units: 1") != std::string::npos,
+                 "full LTO keeps the complete program in one optimized LLVM module");
     if (result == ExitCode::Success)
     {
         const std::string command = "\"" + executable + "\"";
-        tests.expect(std::system(command.c_str()) == 42,
-            "full-LTO executable preserves native program behavior");
+        tests.expect(std::system(command.c_str()) == 42, "full-LTO executable preserves native program behavior");
     }
 
     return tests.resultKeeping(root);

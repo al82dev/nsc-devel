@@ -11,4 +11,4 @@ class CfgTraversal final
 public:
     static std::vector<CfgNode*> reversePostOrder(CfgNode* entry);
 };
-}
+} // namespace nativesharp::cfg

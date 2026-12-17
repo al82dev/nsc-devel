@@ -17,8 +17,14 @@ namespace nativesharp::frontend
 //     T19-007: un callable C++ importado que devuelve `const T&` responde igual.
 inline bool isReadonlyReferenceReturn(const ClassMemberSymbol& member)
 {
-    if (!member.isReferenceReturn) return false;
-    if (member.cppReadonlyReferenceReturn) return true;
+    if (!member.isReferenceReturn)
+    {
+        return false;
+    }
+    if (member.cppReadonlyReferenceReturn)
+    {
+        return true;
+    }
     return member.syntax != nullptr && ast::hasReadonlyReferenceMarker(*member.syntax);
 }
-}
+} // namespace nativesharp::frontend

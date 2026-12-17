@@ -14,4 +14,4 @@ struct CachePruneEntry final
     std::filesystem::file_time_type publication;
     std::uintmax_t size = 0;
 };
-}
+} // namespace nativesharp::llvm_backend

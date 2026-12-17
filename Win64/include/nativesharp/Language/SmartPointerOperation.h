@@ -15,4 +15,4 @@ enum class SmartPointerOperation : std::uint8_t
     Reset,
     CrossThread
 };
-}
+} // namespace nativesharp::language

@@ -13,4 +13,4 @@ struct LibraryApiChange final
     std::string identity;
     std::string detail;
 };
-}
+} // namespace nativesharp::interop

@@ -13,6 +13,5 @@ enum class TemplateParseCacheLookupReason
     Unavailable,
 };
 
-const char* templateParseCacheLookupReasonName(
-    TemplateParseCacheLookupReason reason) noexcept;
+const char* templateParseCacheLookupReasonName(TemplateParseCacheLookupReason reason) noexcept;
 } // namespace nativesharp::frontend

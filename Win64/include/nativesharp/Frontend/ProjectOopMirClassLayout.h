@@ -22,7 +22,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 // Debug and other late consumers need the authoritative physical class layout without reaching
@@ -42,4 +41,4 @@ struct ProjectOopMirClassLayout final
     std::uint64_t referenceAlignment = 1;
     std::vector<ObjectFieldLayout> fields;
 };
-}
+} // namespace nativesharp::frontend

@@ -9,7 +9,10 @@ using namespace nativesharp::interop;
 
 int main(int argc, char** argv)
 {
-    if (argc != 3) return 1;
+    if (argc != 3)
+    {
+        return 1;
+    }
     CppSessionOptions options;
     options.language = CppLanguageMode::Cpp;
     options.languageStandard = "c++20";
@@ -36,14 +39,28 @@ int main(int argc, char** argv)
         return 2;
     }
     auto session = std::move(std::get<std::unique_ptr<CppInteropSession>>(opened));
-    if (!session) return 3;
+    if (!session)
+    {
+        return 3;
+    }
     auto records = session->recordsSnapshot();
-    if (!records) return 4;
-    const auto find = [&](std::string_view name) -> const CppRecordDeclaration* {
-        for (const auto& record : *records) if (record.name == name) return &record;
+    if (!records)
+    {
+        return 4;
+    }
+    const auto find = [&](std::string_view name) -> const CppRecordDeclaration*
+    {
+        for (const auto& record : *records)
+        {
+            if (record.name == name)
+            {
+                return &record;
+            }
+        }
         return nullptr;
     };
-    const auto check = [&](std::string_view name, CppRecordValueTraits expected) {
+    const auto check = [&](std::string_view name, CppRecordValueTraits expected)
+    {
         const auto* record = find(name);
         if (!record || !record->valueTraits || *record->valueTraits != expected)
         {
@@ -52,24 +69,40 @@ int main(int argc, char** argv)
         }
         return true;
     };
-    if (!check("Plain", {true, true, true, true, true}) ||
-        !check("UserCtor", {true, true, false, true, false}) ||
+    if (!check("Plain", {true, true, true, true, true}) || !check("UserCtor", {true, true, false, true, false}) ||
         !check("UserCopy", {false, true, false, true, false}) ||
         !check("UserDtor", {false, true, true, false, false}) ||
-        !check("MixedAccess", {true, false, true, true, false})) return 5;
+        !check("MixedAccess", {true, false, true, true, false}))
+    {
+        return 5;
+    }
     const auto* incomplete = find("Incomplete");
-    if (!incomplete || incomplete->complete || incomplete->valueTraits) return 6;
+    if (!incomplete || incomplete->complete || incomplete->valueTraits)
+    {
+        return 6;
+    }
     const auto* volatileMember = find("VolatileMember");
     const auto* nestedVolatile = find("NestedVolatile");
     if (!volatileMember || !volatileMember->valueTraits ||
-        !volatileMember->valueTraits->hasNonLiteralOrVolatileFieldsOrBases ||
-        !nestedVolatile || !nestedVolatile->valueTraits ||
-        !nestedVolatile->valueTraits->hasNonLiteralOrVolatileFieldsOrBases) return 14;
+        !volatileMember->valueTraits->hasNonLiteralOrVolatileFieldsOrBases || !nestedVolatile ||
+        !nestedVolatile->valueTraits || !nestedVolatile->valueTraits->hasNonLiteralOrVolatileFieldsOrBases)
+    {
+        return 14;
+    }
     // Trivially copyable alone does not prove that an accessible copy exists.
     const auto* deletedCopy = find("DeletedCopy");
-    if (!deletedCopy || !deletedCopy->valueTraits || !deletedCopy->valueTraits->triviallyCopyable) return 9;
-    if (!session->close().succeeded) return 7;
-    if (!find("Plain")->valueTraits->triviallyCopyable) return 8;
+    if (!deletedCopy || !deletedCopy->valueTraits || !deletedCopy->valueTraits->triviallyCopyable)
+    {
+        return 9;
+    }
+    if (!session->close().succeeded)
+    {
+        return 7;
+    }
+    if (!find("Plain")->valueTraits->triviallyCopyable)
+    {
+        return 8;
+    }
 
     CppSessionOptions cOptions;
     cOptions.language = CppLanguageMode::C;
@@ -80,12 +113,23 @@ int main(int argc, char** argv)
     cOptions.workingDirectory = argv[2];
     cOptions.input = CppBufferInput{"record-traits.c", "struct CRecord { int x; };"};
     auto cOpened = factory.open(std::move(cOptions), {});
-    if (!std::holds_alternative<std::unique_ptr<CppInteropSession>>(cOpened)) return 10;
+    if (!std::holds_alternative<std::unique_ptr<CppInteropSession>>(cOpened))
+    {
+        return 10;
+    }
     auto cSession = std::move(std::get<std::unique_ptr<CppInteropSession>>(cOpened));
-    if (!cSession) return 11;
+    if (!cSession)
+    {
+        return 11;
+    }
     const auto cRecords = cSession->recordsSnapshot();
-    if (!cRecords || cRecords->size() != 1 || cRecords->front().isCxx ||
-        cRecords->front().valueTraits) return 12;
-    if (!cSession->close().succeeded) return 13;
+    if (!cRecords || cRecords->size() != 1 || cRecords->front().isCxx || cRecords->front().valueTraits)
+    {
+        return 12;
+    }
+    if (!cSession->close().succeeded)
+    {
+        return 13;
+    }
     return 0;
 }

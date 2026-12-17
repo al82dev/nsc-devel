@@ -42,24 +42,30 @@ bool readArtifact(const std::filesystem::path& path, CppBinaryArtifact& artifact
 }
 
 bool resolveArtifact(const CppBinaryArtifact& expected, const std::filesystem::path& directory,
-    std::filesystem::path& resolved, std::string& error)
+                     std::filesystem::path& resolved, std::string& error)
 {
     std::filesystem::path leaf;
-    try { leaf = std::filesystem::path(std::u8string(expected.fileName.begin(), expected.fileName.end())); }
+    try
+    {
+        leaf = std::filesystem::path(std::u8string(expected.fileName.begin(), expected.fileName.end()));
+    }
     catch (const std::exception&)
     {
         error = "invalid UTF-8 in C/C++ binary dependency file name";
         return false;
     }
-    if (expected.fileName.empty() || expected.fileName.find('\0') != std::string::npos ||
-        leaf != leaf.filename() || leaf == "." || leaf == ".." || leaf.has_root_name())
+    if (expected.fileName.empty() || expected.fileName.find('\0') != std::string::npos || leaf != leaf.filename() ||
+        leaf == "." || leaf == ".." || leaf.has_root_name())
     {
         error = "invalid C/C++ binary dependency file name: " + expected.fileName;
         return false;
     }
     const auto path = directory / leaf;
     CppBinaryArtifact actual;
-    if (!readArtifact(path, actual, error)) return false;
+    if (!readArtifact(path, actual, error))
+    {
+        return false;
+    }
     if (actual.size != expected.size || actual.digest != expected.digest)
     {
         error = "C/C++ binary dependency identity mismatch: " + expected.fileName;
@@ -68,22 +74,28 @@ bool resolveArtifact(const CppBinaryArtifact& expected, const std::filesystem::p
     resolved = path;
     return true;
 }
-}
+} // namespace
 
 bool collectCppBinaryDependencies(std::span<const compilation::CppLibraryReference> references,
-    std::vector<CppBinaryDependency>& output, std::string& error)
+                                  std::vector<CppBinaryDependency>& output, std::string& error)
 {
     std::vector<CppBinaryDependency> result;
     std::vector<std::pair<std::filesystem::path, CppBinaryArtifact>> names;
-    const auto registerArtifact = [&](const std::filesystem::path& path, CppBinaryArtifact& artifact) {
-        if (!readArtifact(path, artifact, error)) return false;
+    const auto registerArtifact = [&](const std::filesystem::path& path, CppBinaryArtifact& artifact)
+    {
+        if (!readArtifact(path, artifact, error))
+        {
+            return false;
+        }
         for (const auto& [name, previous] : names)
+        {
             if (sameName(name, path.filename()) &&
                 (previous.size != artifact.size || previous.digest != artifact.digest))
             {
                 error = "C/C++ binary dependencies have conflicting file name: " + artifact.fileName;
                 return false;
             }
+        }
         names.emplace_back(path.filename(), artifact);
         return true;
     };
@@ -91,13 +103,22 @@ bool collectCppBinaryDependencies(std::span<const compilation::CppLibraryReferen
     {
         if (reference.libraryPath.empty())
         {
-            if (reference.runtimePath.empty()) continue;
+            if (reference.runtimePath.empty())
+            {
+                continue;
+            }
             error = "C/C++ runtime dependency has no link library";
             return false;
         }
         CppBinaryDependency dependency;
-        if (!registerArtifact(reference.libraryPath, dependency.library)) return false;
-        if (!reference.runtimePath.empty() && !registerArtifact(reference.runtimePath, dependency.runtime)) return false;
+        if (!registerArtifact(reference.libraryPath, dependency.library))
+        {
+            return false;
+        }
+        if (!reference.runtimePath.empty() && !registerArtifact(reference.runtimePath, dependency.runtime))
+        {
+            return false;
+        }
         result.push_back(std::move(dependency));
     }
     output = std::move(result);
@@ -106,8 +127,8 @@ bool collectCppBinaryDependencies(std::span<const compilation::CppLibraryReferen
 }
 
 bool resolveCppBinaryDependencies(std::span<const CppBinaryDependency> dependencies,
-    const std::filesystem::path& directory, std::vector<ResolvedCppBinaryDependency>& output,
-    std::string& error)
+                                  const std::filesystem::path& directory,
+                                  std::vector<ResolvedCppBinaryDependency>& output, std::string& error)
 {
     std::error_code ec;
     if (!directory.is_absolute() || !std::filesystem::is_directory(directory, ec) || ec)
@@ -120,10 +141,16 @@ bool resolveCppBinaryDependencies(std::span<const CppBinaryDependency> dependenc
     for (const auto& dependency : dependencies)
     {
         ResolvedCppBinaryDependency resolved;
-        if (!resolveArtifact(dependency.library, directory, resolved.libraryPath, error)) return false;
+        if (!resolveArtifact(dependency.library, directory, resolved.libraryPath, error))
+        {
+            return false;
+        }
         if (!dependency.runtime.fileName.empty())
         {
-            if (!resolveArtifact(dependency.runtime, directory, resolved.runtimePath, error)) return false;
+            if (!resolveArtifact(dependency.runtime, directory, resolved.runtimePath, error))
+            {
+                return false;
+            }
         }
         else if (dependency.runtime.size != 0 || dependency.runtime.digest != basic::Sha256Digest{})
         {
@@ -138,10 +165,13 @@ bool resolveCppBinaryDependencies(std::span<const CppBinaryDependency> dependenc
 }
 
 bool collectCppBinaryMetadataDependencies(std::span<const compilation::CppLibraryReference> references,
-    std::vector<LibraryMetadataCppBinaryDependency>& output, std::string& error)
+                                          std::vector<LibraryMetadataCppBinaryDependency>& output, std::string& error)
 {
     std::vector<CppBinaryDependency> dependencies;
-    if (!collectCppBinaryDependencies(references, dependencies, error)) return false;
+    if (!collectCppBinaryDependencies(references, dependencies, error))
+    {
+        return false;
+    }
     std::vector<LibraryMetadataCppBinaryDependency> result;
     result.reserve(dependencies.size());
     for (const auto& dependency : dependencies)
@@ -162,8 +192,8 @@ bool collectCppBinaryMetadataDependencies(std::span<const compilation::CppLibrar
 }
 
 bool resolveCppBinaryMetadataDependencies(std::span<const LibraryMetadataCppBinaryDependency> dependencies,
-    const std::filesystem::path& directory, std::vector<ResolvedCppBinaryDependency>& output,
-    std::string& error)
+                                          const std::filesystem::path& directory,
+                                          std::vector<ResolvedCppBinaryDependency>& output, std::string& error)
 {
     std::vector<CppBinaryDependency> records;
     records.reserve(dependencies.size());
@@ -184,12 +214,17 @@ bool resolveCppBinaryMetadataDependencies(std::span<const LibraryMetadataCppBina
 }
 
 bool collectCppGraphBinaryMetadataDependencies(const compilation::ProjectGraph& graph,
-    std::vector<LibraryMetadataCppBinaryDependency>& output, std::string& error)
+                                               std::vector<LibraryMetadataCppBinaryDependency>& output,
+                                               std::string& error)
 {
     std::vector<compilation::CppLibraryReference> references;
     for (const auto& project : graph.projects())
+    {
         for (const auto& reference : project.cppLibraryReferences())
+        {
             references.push_back(reference);
+        }
+    }
     return collectCppBinaryMetadataDependencies(references, output, error);
 }
-}
+} // namespace nativesharp::interop

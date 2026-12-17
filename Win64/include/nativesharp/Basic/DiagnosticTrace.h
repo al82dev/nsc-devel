@@ -31,7 +31,7 @@ namespace nativesharp::basic
 // load. Nothing here throws.
 class DiagnosticTrace final
 {
-  public:
+public:
     // The channels, as bits of one mask, so that enabled() is a single test.
     enum class Channel : std::uint32_t
     {

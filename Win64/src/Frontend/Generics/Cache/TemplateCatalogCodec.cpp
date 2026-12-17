@@ -29,23 +29,26 @@ namespace nativesharp::frontend::internal
 // tokens, at token boundaries, so arbitrary auxiliary text is preserved unchanged.
 static void normalizeSyntaxMarkers(std::string& text, ast::AstNodeKind kind)
 {
-    const bool traitNode = kind == ast::AstNodeKind::InterfaceDeclaration ||
-        kind == ast::AstNodeKind::ClassDeclaration;
-    const bool extensionNode = kind == ast::AstNodeKind::FunctionDeclaration ||
-        kind == ast::AstNodeKind::MethodDeclaration;
-    if (!traitNode && !extensionNode) return;
+    const bool traitNode = kind == ast::AstNodeKind::InterfaceDeclaration || kind == ast::AstNodeKind::ClassDeclaration;
+    const bool extensionNode =
+        kind == ast::AstNodeKind::FunctionDeclaration || kind == ast::AstNodeKind::MethodDeclaration;
+    if (!traitNode && !extensionNode)
+    {
+        return;
+    }
     std::size_t cursor = 0;
     while ((cursor = text.find("ns", cursor)) != std::string::npos)
     {
-        if (cursor != 0 && text[cursor - 1] != ':' && text[cursor - 1] != ';' &&
-            text[cursor - 1] != '|')
+        if (cursor != 0 && text[cursor - 1] != ':' && text[cursor - 1] != ';' && text[cursor - 1] != '|')
         {
             cursor += 2;
             continue;
         }
         std::size_t digitEnd = cursor + 2;
         while (digitEnd < text.size() && text[digitEnd] >= '0' && text[digitEnd] <= '9')
+        {
             ++digitEnd;
+        }
         if (digitEnd == cursor + 2 || digitEnd == text.size() || text[digitEnd] != '-')
         {
             cursor += 2;
@@ -54,7 +57,7 @@ static void normalizeSyntaxMarkers(std::string& text, ast::AstNodeKind kind)
         const std::size_t tokenStart = digitEnd + 1;
         const std::size_t tokenEnd = text.find_first_of(";|", tokenStart);
         const std::string_view token(text.data() + tokenStart,
-            (tokenEnd == std::string::npos ? text.size() : tokenEnd) - tokenStart);
+                                     (tokenEnd == std::string::npos ? text.size() : tokenEnd) - tokenStart);
         if ((traitNode && (token == "trait" || token == "trait-impl")) ||
             (extensionNode && (token == "extension" || token == "extension-static")))
         {
@@ -70,8 +73,7 @@ static void normalizeSyntaxMarkers(std::string& text, ast::AstNodeKind kind)
 
 // NSC305-C01. SHA-256 of a template's source text (reconstructed from the lexer tokens), the C1
 // cache key input that invalidates on any source change (including the body).
-std::string computeTemplateSourceFingerprint(
-    const ProjectSyntaxUnit& unit, const ast::AstNode* node)
+std::string computeTemplateSourceFingerprint(const ProjectSyntaxUnit& unit, const ast::AstNode* node)
 {
     std::string canonical;
     const std::uint32_t begin = node->range().begin().offset();
@@ -86,8 +88,8 @@ std::string computeTemplateSourceFingerprint(
             canonical.push_back(' ');
         }
     }
-    const std::span<const std::uint8_t> bytes{
-        reinterpret_cast<const std::uint8_t*>(canonical.data()), canonical.size()};
+    const std::span<const std::uint8_t> bytes{reinterpret_cast<const std::uint8_t*>(canonical.data()),
+                                              canonical.size()};
     return basic::sha256Hex(basic::sha256(bytes));
 }
 
@@ -106,17 +108,14 @@ static void writeSourceRange(std::string& out, SourceRange range)
 
 // Reads the exact SourceRange representation emitted by writeSourceRange. Invalid source ranges
 // remain representable because parser nodes can use them as explicit absence sentinels.
-static bool readSourceRange(
-    CachePayloadReader& reader,
-    SourceRange& range,
-    std::optional<FileId> relocatedFileId = std::nullopt)
+static bool readSourceRange(CachePayloadReader& reader, SourceRange& range,
+                            std::optional<FileId> relocatedFileId = std::nullopt)
 {
     std::uint32_t beginFile = 0;
     std::uint32_t beginOffset = 0;
     std::uint32_t endFile = 0;
     std::uint32_t endOffset = 0;
-    if (!reader.u32(beginFile) || !reader.u32(beginOffset) ||
-        !reader.u32(endFile) || !reader.u32(endOffset))
+    if (!reader.u32(beginFile) || !reader.u32(beginOffset) || !reader.u32(endFile) || !reader.u32(endOffset))
     {
         return false;
     }
@@ -131,9 +130,7 @@ static bool readSourceRange(
         beginFileId = *relocatedFileId;
         endFileId = *relocatedFileId;
     }
-    range = SourceRange{
-        SourceLocation{beginFileId, beginOffset},
-        SourceLocation{endFileId, endOffset}};
+    range = SourceRange{SourceLocation{beginFileId, beginOffset}, SourceLocation{endFileId, endOffset}};
     return true;
 }
 
@@ -143,8 +140,7 @@ std::string templateCacheKey(std::string_view sourceFingerprint)
     std::string material{sourceFingerprint};
     material.push_back('|');
     material += templateCacheSchema;
-    const std::span<const std::uint8_t> bytes{
-        reinterpret_cast<const std::uint8_t*>(material.data()), material.size()};
+    const std::span<const std::uint8_t> bytes{reinterpret_cast<const std::uint8_t*>(material.data()), material.size()};
     return basic::sha256Hex(basic::sha256(bytes));
 }
 
@@ -186,18 +182,16 @@ std::string templateCacheKey(std::string_view sourceFingerprint)
     std::uint64_t sourceOrdinal = 0;
     std::uint8_t controlled = 0;
     std::uint8_t controlledFamily = 0;
-    if (!reader.byte(kind) || !reader.byte(accessibility) ||
-        !reader.u64(projectOrdinal) || !reader.u64(sourceOrdinal) ||
-        !reader.string(record.moduleName) || !reader.string(record.namespaceName) ||
-        !reader.string(record.ownerName) || !reader.string(record.name) ||
-        !reader.string(record.qualifiedTypeName) ||
+    if (!reader.byte(kind) || !reader.byte(accessibility) || !reader.u64(projectOrdinal) ||
+        !reader.u64(sourceOrdinal) || !reader.string(record.moduleName) || !reader.string(record.namespaceName) ||
+        !reader.string(record.ownerName) || !reader.string(record.name) || !reader.string(record.qualifiedTypeName) ||
         !reader.stringVector(record.parameters) || !reader.string(record.canonicalKey) ||
-        !reader.string(record.specializationFamilyKey) ||
-        !reader.byte(controlled) || !reader.byte(controlledFamily) ||
-        !reader.stringVector(record.dependencies) ||
-        !reader.stringVector(record.unresolvedDependencies) ||
+        !reader.string(record.specializationFamilyKey) || !reader.byte(controlled) || !reader.byte(controlledFamily) ||
+        !reader.stringVector(record.dependencies) || !reader.stringVector(record.unresolvedDependencies) ||
         !reader.string(record.sourceFingerprint) || !reader.string(record.c1CacheKey))
+    {
         return false;
+    }
     record.kind = static_cast<GenericTemplateKind>(kind);
     record.accessibility = static_cast<GenericTemplateAccessibility>(accessibility);
     record.projectOrdinal = static_cast<std::size_t>(projectOrdinal);
@@ -231,8 +225,9 @@ bool deserializeTemplateRecord(std::string_view bytes, GenericTemplateRecord& re
     internal::CachePayloadWriter::byte(out, type.isPointeeConst() ? 1U : 0U);
     // C1-02: bit 0 is the volatile base; bits 1-6 the intermediate level qualifiers. / El bit 0 es la base
     //     volatile; los bits 1-6 los calificadores de niveles intermedios.
-    internal::CachePayloadWriter::byte(out, static_cast<std::uint8_t>((type.isPointeeVolatile() ? 1U : 0U) |
-        (static_cast<unsigned>(type.pointerLevelQualifiers()) << 1U)));
+    internal::CachePayloadWriter::byte(
+        out, static_cast<std::uint8_t>((type.isPointeeVolatile() ? 1U : 0U) |
+                                       (static_cast<unsigned>(type.pointerLevelQualifiers()) << 1U)));
     internal::CachePayloadWriter::byte(out, type.isTuple() ? 1U : 0U);
     internal::CachePayloadWriter::byte(out, type.isFunction() ? 1U : 0U);
     internal::CachePayloadWriter::byte(out, type.isPackExpansion() ? 1U : 0U);
@@ -247,92 +242,59 @@ bool deserializeTemplateRecord(std::string_view bytes, GenericTemplateRecord& re
     internal::CachePayloadWriter::stringVector(out, type.tupleElementNames());
     internal::CachePayloadWriter::byte(out, type.originProjectOrdinal().has_value() ? 1U : 0U);
     if (type.originProjectOrdinal().has_value())
+    {
         internal::CachePayloadWriter::u64(out, type.originProjectOrdinal().value());
+    }
     internal::CachePayloadWriter::byte(out, type.originNamespace().has_value() ? 1U : 0U);
     if (type.originNamespace().has_value())
+    {
         internal::CachePayloadWriter::string(out, type.originNamespace().value());
+    }
     return out;
 }
 
 // NSC305-C01. Deserializes the scalar/string fields written by serializeTypeSyntaxScalars,
 // including the exact SourceRange and FileId.
-static bool readTypeSyntaxHeader(
-    CachePayloadReader& reader,
-    SourceRange& range,
-    std::uint32_t& tokenKind,
-    std::string& baseName,
-    std::optional<FileId> relocatedFileId = std::nullopt)
+static bool readTypeSyntaxHeader(CachePayloadReader& reader, SourceRange& range, std::uint32_t& tokenKind,
+                                 std::string& baseName, std::optional<FileId> relocatedFileId = std::nullopt)
 {
-    return readSourceRange(reader, range, relocatedFileId) && reader.u32(tokenKind) &&
-        reader.string(baseName);
+    return readSourceRange(reader, range, relocatedFileId) && reader.u32(tokenKind) && reader.string(baseName);
 }
 
-static bool readTypeSyntaxQualifiers(
-    CachePayloadReader& reader,
-    std::uint8_t& ownership,
-    std::uint8_t& reference,
-    std::string& lifetimeName,
-    std::uint8_t& dynamicTrait,
-    std::uint8_t& opaqueResult,
-    std::string& opaqueResultTraitName,
-    std::uint8_t& explicitTrait,
-    std::uint8_t& pointeeConst,
-    std::uint8_t& pointeeVolatile,
-    std::uint8_t& tuple,
-    std::uint8_t& function,
-    std::uint8_t& pack)
+static bool readTypeSyntaxQualifiers(CachePayloadReader& reader, std::uint8_t& ownership, std::uint8_t& reference,
+                                     std::string& lifetimeName, std::uint8_t& dynamicTrait, std::uint8_t& opaqueResult,
+                                     std::string& opaqueResultTraitName, std::uint8_t& explicitTrait,
+                                     std::uint8_t& pointeeConst, std::uint8_t& pointeeVolatile, std::uint8_t& tuple,
+                                     std::uint8_t& function, std::uint8_t& pack)
 {
     return reader.byte(ownership) && reader.byte(reference) && reader.string(lifetimeName) &&
-        reader.byte(dynamicTrait) && reader.byte(opaqueResult) &&
-        reader.string(opaqueResultTraitName) && reader.byte(explicitTrait) &&
-        reader.byte(pointeeConst) && reader.byte(pointeeVolatile) && reader.byte(tuple) && reader.byte(function) &&
-        reader.byte(pack);
+           reader.byte(dynamicTrait) && reader.byte(opaqueResult) && reader.string(opaqueResultTraitName) &&
+           reader.byte(explicitTrait) && reader.byte(pointeeConst) && reader.byte(pointeeVolatile) &&
+           reader.byte(tuple) && reader.byte(function) && reader.byte(pack);
 }
 
-static bool readTypeSyntaxFunction(
-    CachePayloadReader& reader,
-    std::uint8_t& carrier,
-    std::uint8_t& convention,
-    std::uint8_t& variadic,
-    std::uint8_t& unsafe,
-    std::uint8_t& noHeap,
-    std::uint8_t& async,
-    std::uint8_t& nullable,
-    std::string& functionLifetimeName,
-    std::vector<std::string>& tupleNames)
+static bool readTypeSyntaxFunction(CachePayloadReader& reader, std::uint8_t& carrier, std::uint8_t& convention,
+                                   std::uint8_t& variadic, std::uint8_t& unsafe, std::uint8_t& noHeap,
+                                   std::uint8_t& async, std::uint8_t& nullable, std::string& functionLifetimeName,
+                                   std::vector<std::string>& tupleNames)
 {
-    return reader.byte(carrier) && reader.byte(convention) && reader.byte(variadic) &&
-        reader.byte(unsafe) && reader.byte(noHeap) && reader.byte(async) &&
-        reader.byte(nullable) && reader.string(functionLifetimeName) &&
-        reader.stringVector(tupleNames);
+    return reader.byte(carrier) && reader.byte(convention) && reader.byte(variadic) && reader.byte(unsafe) &&
+           reader.byte(noHeap) && reader.byte(async) && reader.byte(nullable) && reader.string(functionLifetimeName) &&
+           reader.stringVector(tupleNames);
 }
 
-static bool readTypeSyntaxOrigin(
-    CachePayloadReader& reader,
-    std::uint8_t& hasProject,
-    std::uint64_t& project,
-    std::uint8_t& hasNamespace,
-    std::string& originNamespace)
+static bool readTypeSyntaxOrigin(CachePayloadReader& reader, std::uint8_t& hasProject, std::uint64_t& project,
+                                 std::uint8_t& hasNamespace, std::string& originNamespace)
 {
-    return reader.byte(hasProject) && (hasProject == 0U || reader.u64(project)) &&
-        reader.byte(hasNamespace) &&
-        (hasNamespace == 0U || reader.string(originNamespace));
+    return reader.byte(hasProject) && (hasProject == 0U || reader.u64(project)) && reader.byte(hasNamespace) &&
+           (hasNamespace == 0U || reader.string(originNamespace));
 }
 
-static void applyTypeSyntaxQualifiers(
-    ast::TypeSyntax& type,
-    std::uint8_t ownership,
-    std::uint8_t reference,
-    std::string lifetimeName,
-    std::uint8_t dynamicTrait,
-    std::uint8_t opaqueResult,
-    std::string opaqueResultTraitName,
-    std::uint8_t explicitTrait,
-    std::uint8_t pointeeConst,
-    std::uint8_t pointeeVolatile,
-    std::uint8_t tuple,
-    std::uint8_t function,
-    std::uint8_t pack)
+static void applyTypeSyntaxQualifiers(ast::TypeSyntax& type, std::uint8_t ownership, std::uint8_t reference,
+                                      std::string lifetimeName, std::uint8_t dynamicTrait, std::uint8_t opaqueResult,
+                                      std::string opaqueResultTraitName, std::uint8_t explicitTrait,
+                                      std::uint8_t pointeeConst, std::uint8_t pointeeVolatile, std::uint8_t tuple,
+                                      std::uint8_t function, std::uint8_t pack)
 {
     type.setOwnershipQualifier(static_cast<ast::OwnershipQualifierSyntaxKind>(ownership));
     type.setReferenceQualifier(static_cast<ast::ReferenceQualifierSyntaxKind>(reference));
@@ -349,20 +311,12 @@ static void applyTypeSyntaxQualifiers(
     type.setPackExpansion(pack != 0U);
 }
 
-static void applyTypeSyntaxFunction(
-    ast::TypeSyntax& type,
-    std::uint8_t carrier,
-    std::uint8_t convention,
-    std::uint8_t variadic,
-    std::uint8_t unsafe,
-    std::uint8_t noHeap,
-    std::uint8_t async,
-    std::uint8_t nullable,
-    std::string functionLifetimeName)
+static void applyTypeSyntaxFunction(ast::TypeSyntax& type, std::uint8_t carrier, std::uint8_t convention,
+                                    std::uint8_t variadic, std::uint8_t unsafe, std::uint8_t noHeap, std::uint8_t async,
+                                    std::uint8_t nullable, std::string functionLifetimeName)
 {
     type.setFunctionCarrier(static_cast<ast::FunctionTypeCarrierSyntaxKind>(carrier));
-    type.setFunctionCallingConvention(
-        static_cast<ast::FunctionCallingConventionSyntaxKind>(convention));
+    type.setFunctionCallingConvention(static_cast<ast::FunctionCallingConventionSyntaxKind>(convention));
     type.setFunctionVariadic(variadic != 0U);
     type.setFunctionUnsafe(unsafe != 0U);
     type.setFunctionNoHeap(noHeap != 0U);
@@ -371,19 +325,20 @@ static void applyTypeSyntaxFunction(
     type.setFunctionLifetimeName(std::move(functionLifetimeName));
 }
 
-static void applyTypeSyntaxOrigin(
-    ast::TypeSyntax& type,
-    std::uint8_t hasProject,
-    std::uint64_t project,
-    std::uint8_t hasNamespace,
-    std::string originNamespace)
+static void applyTypeSyntaxOrigin(ast::TypeSyntax& type, std::uint8_t hasProject, std::uint64_t project,
+                                  std::uint8_t hasNamespace, std::string originNamespace)
 {
-    if (hasProject != 0U) type.setOriginProjectOrdinal(static_cast<std::size_t>(project));
-    if (hasNamespace != 0U) type.setOriginNamespace(std::move(originNamespace));
+    if (hasProject != 0U)
+    {
+        type.setOriginProjectOrdinal(static_cast<std::size_t>(project));
+    }
+    if (hasNamespace != 0U)
+    {
+        type.setOriginNamespace(std::move(originNamespace));
+    }
 }
 
-[[maybe_unused]] static bool deserializeTypeSyntaxScalars(
-    std::string_view bytes, ast::TypeSyntax& type)
+[[maybe_unused]] static bool deserializeTypeSyntaxScalars(std::string_view bytes, ast::TypeSyntax& type)
 {
     CachePayloadReader reader(bytes);
     SourceRange range;
@@ -397,21 +352,23 @@ static void applyTypeSyntaxOrigin(
     std::uint64_t project = 0;
     std::string originNamespace;
     if (!readTypeSyntaxHeader(reader, range, tokenKind, baseName) ||
-        !readTypeSyntaxQualifiers(reader, ownership, reference, lifetimeName, dynamicTrait,
-            opaqueResult, opaqueResultTraitName, explicitTrait, pointeeConst, pointeeVolatile, tuple, function,
-            pack) ||
-        !readTypeSyntaxFunction(reader, carrier, convention, variadic, unsafe, noHeap, async,
-            nullable, functionLifetimeName, tupleNames) ||
+        !readTypeSyntaxQualifiers(reader, ownership, reference, lifetimeName, dynamicTrait, opaqueResult,
+                                  opaqueResultTraitName, explicitTrait, pointeeConst, pointeeVolatile, tuple, function,
+                                  pack) ||
+        !readTypeSyntaxFunction(reader, carrier, convention, variadic, unsafe, noHeap, async, nullable,
+                                functionLifetimeName, tupleNames) ||
         !readTypeSyntaxOrigin(reader, hasProject, project, hasNamespace, originNamespace))
+    {
         return false;
+    }
     type.setRange(range);
     type.setBaseTokenKind(static_cast<lexer::TokenKind>(tokenKind));
     type.setBaseName(std::move(baseName));
-    applyTypeSyntaxQualifiers(type, ownership, reference, std::move(lifetimeName), dynamicTrait,
-        opaqueResult, std::move(opaqueResultTraitName), explicitTrait, pointeeConst, pointeeVolatile, tuple,
-        function, pack);
+    applyTypeSyntaxQualifiers(type, ownership, reference, std::move(lifetimeName), dynamicTrait, opaqueResult,
+                              std::move(opaqueResultTraitName), explicitTrait, pointeeConst, pointeeVolatile, tuple,
+                              function, pack);
     applyTypeSyntaxFunction(type, carrier, convention, variadic, unsafe, noHeap, async, nullable,
-        std::move(functionLifetimeName));
+                            std::move(functionLifetimeName));
     // Tuple element names are restored by the recursive layer alongside the elements.
     (void)tupleNames;
     applyTypeSyntaxOrigin(type, hasProject, project, hasNamespace, std::move(originNamespace));
@@ -432,58 +389,63 @@ static void appendSyntaxTree(std::string& out, const ast::AstNode* node, const a
 }
 
 // NSC305-C01. Recursive deserialization of a complete TypeSyntax tree into `arena`.
-static ast::AstNode* deserializeAstNodeTreeImpl(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    std::optional<FileId> relocatedFileId);
-static ast::TypeSyntax* deserializeTypeSyntaxTree(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    std::optional<FileId> relocatedFileId);
+static ast::AstNode* deserializeAstNodeTreeImpl(ast::AstArena& arena, CachePayloadReader& reader,
+                                                std::optional<FileId> relocatedFileId);
+static ast::TypeSyntax* deserializeTypeSyntaxTree(ast::AstArena& arena, CachePayloadReader& reader,
+                                                  std::optional<FileId> relocatedFileId);
 
-static bool deserializeTypeSyntaxArguments(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    ast::TypeSyntax& type,
-    bool tuple,
-    const std::vector<std::string>& tupleNames,
-    std::optional<FileId> relocatedFileId)
+static bool deserializeTypeSyntaxArguments(ast::AstArena& arena, CachePayloadReader& reader, ast::TypeSyntax& type,
+                                           bool tuple, const std::vector<std::string>& tupleNames,
+                                           std::optional<FileId> relocatedFileId)
 {
     std::uint32_t argumentCount = 0;
-    if (!reader.u32(argumentCount)) return false;
+    if (!reader.u32(argumentCount))
+    {
+        return false;
+    }
     for (std::uint32_t index = 0; index < argumentCount; ++index)
     {
-        ast::TypeSyntax* argument = deserializeTypeSyntaxTree(
-            arena, reader, relocatedFileId);
-        if (argument == nullptr) return false;
+        ast::TypeSyntax* argument = deserializeTypeSyntaxTree(arena, reader, relocatedFileId);
+        if (argument == nullptr)
+        {
+            return false;
+        }
         if (tuple && index < tupleNames.size())
+        {
             type.addTupleElement(argument, tupleNames[index]);
+        }
         else
+        {
             type.addTypeArgument(argument);
+        }
     }
     return true;
 }
 
-static bool deserializeTypeSyntaxFunctionTypes(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    ast::TypeSyntax& type,
-    std::optional<FileId> relocatedFileId)
+static bool deserializeTypeSyntaxFunctionTypes(ast::AstArena& arena, CachePayloadReader& reader, ast::TypeSyntax& type,
+                                               std::optional<FileId> relocatedFileId)
 {
     std::uint8_t hasReturn = 0, hasError = 0;
-    if (!reader.byte(hasReturn) || !reader.byte(hasError)) return false;
+    if (!reader.byte(hasReturn) || !reader.byte(hasError))
+    {
+        return false;
+    }
     if (hasReturn != 0U)
     {
-        ast::TypeSyntax* returnType = deserializeTypeSyntaxTree(
-            arena, reader, relocatedFileId);
-        if (returnType == nullptr) return false;
+        ast::TypeSyntax* returnType = deserializeTypeSyntaxTree(arena, reader, relocatedFileId);
+        if (returnType == nullptr)
+        {
+            return false;
+        }
         type.setFunctionReturnType(returnType);
     }
     if (hasError != 0U)
     {
-        ast::TypeSyntax* errorType = deserializeTypeSyntaxTree(
-            arena, reader, relocatedFileId);
-        if (errorType == nullptr) return false;
+        ast::TypeSyntax* errorType = deserializeTypeSyntaxTree(arena, reader, relocatedFileId);
+        if (errorType == nullptr)
+        {
+            return false;
+        }
         type.setFunctionErrorType(errorType);
     }
     return true;
@@ -491,14 +453,14 @@ static bool deserializeTypeSyntaxFunctionTypes(
 
 // Restores ordered type modifiers, including fixed-array expressions and pointer guarantees. The
 // fields are semantic inputs for later binding and lowering, so none may be reconstructed by guess.
-static bool deserializeTypeSyntaxModifiers(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    ast::TypeSyntax& type,
-    std::optional<FileId> relocatedFileId)
+static bool deserializeTypeSyntaxModifiers(ast::AstArena& arena, CachePayloadReader& reader, ast::TypeSyntax& type,
+                                           std::optional<FileId> relocatedFileId)
 {
     std::uint32_t modifierCount = 0;
-    if (!reader.u32(modifierCount)) return false;
+    if (!reader.u32(modifierCount))
+    {
+        return false;
+    }
     for (std::uint32_t index = 0; index < modifierCount; ++index)
     {
         ast::TypeModifierSyntax modifier;
@@ -510,10 +472,8 @@ static bool deserializeTypeSyntaxModifiers(
         std::uint64_t arrayRank = 0;
         std::uint64_t alignment = 0;
         std::uint32_t addressSpace = 0;
-        if (!reader.byte(kind) ||
-            !readSourceRange(reader, modifier.range, relocatedFileId) ||
-            !reader.u64(arrayRank) || !reader.byte(nullability) ||
-            !reader.byte(provenance) || !reader.u64(alignment) ||
+        if (!reader.byte(kind) || !readSourceRange(reader, modifier.range, relocatedFileId) || !reader.u64(arrayRank) ||
+            !reader.byte(nullability) || !reader.byte(provenance) || !reader.u64(alignment) ||
             !reader.u32(addressSpace) || !reader.byte(importedCRestrict) || !reader.byte(hasArrayCount) ||
             importedCRestrict > 1U)
         {
@@ -521,17 +481,18 @@ static bool deserializeTypeSyntaxModifiers(
         }
         modifier.kind = static_cast<ast::TypeModifierSyntaxKind>(kind);
         modifier.arrayRank = static_cast<std::size_t>(arrayRank);
-        modifier.pointerNullability =
-            static_cast<ast::PointerNullabilitySyntaxKind>(nullability);
+        modifier.pointerNullability = static_cast<ast::PointerNullabilitySyntaxKind>(nullability);
         modifier.pointerHasProvenance = provenance != 0U;
         modifier.pointerKnownAlignment = static_cast<std::size_t>(alignment);
         modifier.pointerAddressSpace = addressSpace;
         modifier.importedCRestrict = importedCRestrict != 0U;
         if (hasArrayCount != 0U)
         {
-            modifier.arrayCount = deserializeAstNodeTreeImpl(
-                arena, reader, relocatedFileId);
-            if (modifier.arrayCount == nullptr) return false;
+            modifier.arrayCount = deserializeAstNodeTreeImpl(arena, reader, relocatedFileId);
+            if (modifier.arrayCount == nullptr)
+            {
+                return false;
+            }
         }
         type.addModifier(modifier);
     }
@@ -540,18 +501,23 @@ static bool deserializeTypeSyntaxModifiers(
 
 // Restores the optional expression carried by a const-generic type argument after all ordinary
 // type children, matching the serialized field order exactly.
-static bool deserializeTypeSyntaxConstExpression(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    ast::TypeSyntax& type,
-    std::optional<FileId> relocatedFileId)
+static bool deserializeTypeSyntaxConstExpression(ast::AstArena& arena, CachePayloadReader& reader,
+                                                 ast::TypeSyntax& type, std::optional<FileId> relocatedFileId)
 {
     std::uint8_t hasConstExpression = 0;
-    if (!reader.byte(hasConstExpression)) return false;
-    if (hasConstExpression == 0U) return true;
-    ast::AstNode* expression = deserializeAstNodeTreeImpl(
-        arena, reader, relocatedFileId);
-    if (expression == nullptr) return false;
+    if (!reader.byte(hasConstExpression))
+    {
+        return false;
+    }
+    if (hasConstExpression == 0U)
+    {
+        return true;
+    }
+    ast::AstNode* expression = deserializeAstNodeTreeImpl(arena, reader, relocatedFileId);
+    if (expression == nullptr)
+    {
+        return false;
+    }
     type.setConstExpression(expression);
     return true;
 }
@@ -563,10 +529,12 @@ static bool deserializeTypeSyntaxConstExpression(
 constexpr std::size_t kMaximumCatalogReadDepth = 4096;
 thread_local std::size_t catalogReadDepth = 0;
 
-template <typename Read>
-auto withCatalogReadDepth(Read read) -> decltype(read())
+template <typename Read> auto withCatalogReadDepth(Read read) -> decltype(read())
 {
-    if (catalogReadDepth >= kMaximumCatalogReadDepth) return nullptr;
+    if (catalogReadDepth >= kMaximumCatalogReadDepth)
+    {
+        return nullptr;
+    }
     ++catalogReadDepth;
     try
     {
@@ -581,32 +549,31 @@ auto withCatalogReadDepth(Read read) -> decltype(read())
     }
 }
 
-static ast::TypeSyntax* deserializeTypeSyntaxTreeBody(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    std::optional<FileId> relocatedFileId);
+static ast::TypeSyntax* deserializeTypeSyntaxTreeBody(ast::AstArena& arena, CachePayloadReader& reader,
+                                                      std::optional<FileId> relocatedFileId);
 
-[[maybe_unused]] static ast::TypeSyntax* deserializeTypeSyntaxTree(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    std::optional<FileId> relocatedFileId)
+[[maybe_unused]] static ast::TypeSyntax* deserializeTypeSyntaxTree(ast::AstArena& arena, CachePayloadReader& reader,
+                                                                   std::optional<FileId> relocatedFileId)
 {
-    return withCatalogReadDepth([&] { return deserializeTypeSyntaxTreeBody(arena, reader, relocatedFileId); });
+    return withCatalogReadDepth(
+        [&]
+        {
+            return deserializeTypeSyntaxTreeBody(arena, reader, relocatedFileId);
+        });
 }
 
-static ast::TypeSyntax* deserializeTypeSyntaxTreeBody(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    std::optional<FileId> relocatedFileId)
+static ast::TypeSyntax* deserializeTypeSyntaxTreeBody(ast::AstArena& arena, CachePayloadReader& reader,
+                                                      std::optional<FileId> relocatedFileId)
 {
     SourceRange range;
     std::uint32_t tokenKind = 0;
     std::string baseName;
     if (!readTypeSyntaxHeader(reader, range, tokenKind, baseName, relocatedFileId))
+    {
         return nullptr;
-    ast::TypeSyntax* type = arena.make<ast::TypeSyntax>(
-        range,
-        static_cast<lexer::TokenKind>(tokenKind), std::move(baseName));
+    }
+    ast::TypeSyntax* type =
+        arena.make<ast::TypeSyntax>(range, static_cast<lexer::TokenKind>(tokenKind), std::move(baseName));
     std::string lifetimeName, opaqueResultTraitName, functionLifetimeName;
     std::uint8_t ownership = 0, reference = 0, dynamicTrait = 0, opaqueResult = 0;
     std::uint8_t explicitTrait = 0, pointeeConst = 0, pointeeVolatile = 0, tuple = 0, function = 0, pack = 0;
@@ -615,25 +582,28 @@ static ast::TypeSyntax* deserializeTypeSyntaxTreeBody(
     std::vector<std::string> tupleNames;
     std::uint64_t project = 0;
     std::string originNamespace;
-    if (!readTypeSyntaxQualifiers(reader, ownership, reference, lifetimeName, dynamicTrait,
-            opaqueResult, opaqueResultTraitName, explicitTrait, pointeeConst, pointeeVolatile, tuple, function,
-            pack) ||
-        !readTypeSyntaxFunction(reader, carrier, convention, variadic, unsafe, noHeap, async,
-            nullable, functionLifetimeName, tupleNames) ||
+    if (!readTypeSyntaxQualifiers(reader, ownership, reference, lifetimeName, dynamicTrait, opaqueResult,
+                                  opaqueResultTraitName, explicitTrait, pointeeConst, pointeeVolatile, tuple, function,
+                                  pack) ||
+        !readTypeSyntaxFunction(reader, carrier, convention, variadic, unsafe, noHeap, async, nullable,
+                                functionLifetimeName, tupleNames) ||
         !readTypeSyntaxOrigin(reader, hasProject, project, hasNamespace, originNamespace))
+    {
         return nullptr;
-    applyTypeSyntaxQualifiers(*type, ownership, reference, std::move(lifetimeName), dynamicTrait,
-        opaqueResult, std::move(opaqueResultTraitName), explicitTrait, pointeeConst, pointeeVolatile, tuple,
-        function, pack);
+    }
+    applyTypeSyntaxQualifiers(*type, ownership, reference, std::move(lifetimeName), dynamicTrait, opaqueResult,
+                              std::move(opaqueResultTraitName), explicitTrait, pointeeConst, pointeeVolatile, tuple,
+                              function, pack);
     applyTypeSyntaxFunction(*type, carrier, convention, variadic, unsafe, noHeap, async, nullable,
-        std::move(functionLifetimeName));
+                            std::move(functionLifetimeName));
     applyTypeSyntaxOrigin(*type, hasProject, project, hasNamespace, std::move(originNamespace));
-    if (!deserializeTypeSyntaxArguments(
-            arena, reader, *type, tuple != 0U, tupleNames, relocatedFileId) ||
+    if (!deserializeTypeSyntaxArguments(arena, reader, *type, tuple != 0U, tupleNames, relocatedFileId) ||
         !deserializeTypeSyntaxFunctionTypes(arena, reader, *type, relocatedFileId) ||
         !deserializeTypeSyntaxModifiers(arena, reader, *type, relocatedFileId) ||
         !deserializeTypeSyntaxConstExpression(arena, reader, *type, relocatedFileId))
+    {
         return nullptr;
+    }
     return type;
 }
 
@@ -651,7 +621,9 @@ static ast::TypeSyntax* deserializeTypeSyntaxTreeBody(
     internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(node.tokenKind()));
     internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(node.modifiers().size()));
     for (const lexer::TokenKind modifier : node.modifiers())
+    {
         internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(modifier));
+    }
     internal::CachePayloadWriter::string(out, node.lifetimeName());
     internal::CachePayloadWriter::byte(out, node.flag() ? 1U : 0U);
     internal::CachePayloadWriter::byte(out, node.isReference() ? 1U : 0U);
@@ -668,21 +640,16 @@ static ast::TypeSyntax* deserializeTypeSyntaxTreeBody(
 }
 
 // NSC305-C01. Inverse of serializeAstNodeScalars (allocates the node into `arena`).
-[[maybe_unused]] ast::AstNode* deserializeAstNodeScalars(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    std::optional<FileId> relocatedFileId)
+[[maybe_unused]] ast::AstNode* deserializeAstNodeScalars(ast::AstArena& arena, CachePayloadReader& reader,
+                                                         std::optional<FileId> relocatedFileId)
 {
     std::uint32_t kind = 0;
     SourceRange range;
-    if (!reader.u32(kind) ||
-        !readSourceRange(reader, range, relocatedFileId))
+    if (!reader.u32(kind) || !readSourceRange(reader, range, relocatedFileId))
     {
         return nullptr;
     }
-    ast::AstNode* node = arena.make<ast::AstNode>(
-        static_cast<ast::AstNodeKind>(kind),
-        range);
+    ast::AstNode* node = arena.make<ast::AstNode>(static_cast<ast::AstNodeKind>(kind), range);
     std::string text;
     std::string auxiliaryText;
     std::string argumentName;
@@ -698,10 +665,11 @@ static ast::TypeSyntax* deserializeTypeSyntaxTreeBody(
     std::uint8_t ffiUnwind = 0;
     std::uint64_t integerValue = 0;
     std::uint64_t floatingBits = 0;
-    if (!reader.string(text) || !reader.string(auxiliaryText) ||
-        !reader.string(argumentName) || !reader.string(allocatorFailureProfile) ||
-        !reader.u32(tokenKind) || !reader.u32(modifierCount))
+    if (!reader.string(text) || !reader.string(auxiliaryText) || !reader.string(argumentName) ||
+        !reader.string(allocatorFailureProfile) || !reader.u32(tokenKind) || !reader.u32(modifierCount))
+    {
         return nullptr;
+    }
     node->setText(std::move(text));
     normalizeSyntaxMarkers(auxiliaryText, node->kind());
     node->setAuxiliaryText(std::move(auxiliaryText));
@@ -711,14 +679,18 @@ static ast::TypeSyntax* deserializeTypeSyntaxTreeBody(
     for (std::uint32_t index = 0; index < modifierCount; ++index)
     {
         std::uint32_t modifier = 0;
-        if (!reader.u32(modifier)) return nullptr;
+        if (!reader.u32(modifier))
+        {
+            return nullptr;
+        }
         node->addModifier(static_cast<lexer::TokenKind>(modifier));
     }
-    if (!reader.string(lifetimeName) ||
-        !reader.byte(flag) || !reader.byte(reference) || !reader.byte(variadic) ||
+    if (!reader.string(lifetimeName) || !reader.byte(flag) || !reader.byte(reference) || !reader.byte(variadic) ||
         !reader.byte(unsafe) || !reader.byte(floatingPointMode) || !reader.byte(ffiUnwind) ||
         !reader.u64(integerValue) || !reader.u64(floatingBits))
+    {
         return nullptr;
+    }
     node->setLifetimeName(std::move(lifetimeName));
     node->setFlag(flag != 0U);
     node->setReference(reference != 0U);
@@ -733,16 +705,10 @@ static ast::TypeSyntax* deserializeTypeSyntaxTreeBody(
     return node;
 }
 
-static bool deserializeGenericParameter(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    ast::GenericParameterSyntax& parameter,
-    std::optional<FileId> relocatedFileId);
-static bool deserializeGenericConstraint(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    ast::GenericConstraintClause& clause,
-    std::optional<FileId> relocatedFileId);
+static bool deserializeGenericParameter(ast::AstArena& arena, CachePayloadReader& reader,
+                                        ast::GenericParameterSyntax& parameter, std::optional<FileId> relocatedFileId);
+static bool deserializeGenericConstraint(ast::AstArena& arena, CachePayloadReader& reader,
+                                         ast::GenericConstraintClause& clause, std::optional<FileId> relocatedFileId);
 
 namespace
 {
@@ -753,12 +719,8 @@ using SyntaxSteps = std::vector<SyntaxTreeWriteStep>;
 //     continues after a subtree before the subtree itself. O(1) amortized.
 // ES: Agenda un paso. El serializador saca primero el paso más reciente, así que quien llama apila el paso que
 //     continúa después de un subárbol antes que el subárbol. O(1) amortizado.
-void pushSyntaxStep(
-    SyntaxSteps& steps,
-    SyntaxStep::Kind kind,
-    const ast::AstNode* node,
-    const ast::TypeSyntax* type = nullptr,
-    std::size_t index = 0)
+void pushSyntaxStep(SyntaxSteps& steps, SyntaxStep::Kind kind, const ast::AstNode* node,
+                    const ast::TypeSyntax* type = nullptr, std::size_t index = 0)
 {
     steps.push_back(SyntaxStep{kind, node, type, index});
 }
@@ -775,8 +737,14 @@ void writeNodeHead(std::string& out, const ast::AstNode& node, SyntaxSteps& step
     internal::CachePayloadWriter::byte(out, typeSyntax != nullptr ? 1U : 0U);
     internal::CachePayloadWriter::byte(out, throwsType != nullptr ? 1U : 0U);
     pushSyntaxStep(steps, SyntaxStep::Kind::NodeTypeList, &node);
-    if (throwsType != nullptr) pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, throwsType);
-    if (typeSyntax != nullptr) pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, typeSyntax);
+    if (throwsType != nullptr)
+    {
+        pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, throwsType);
+    }
+    if (typeSyntax != nullptr)
+    {
+        pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, typeSyntax);
+    }
 }
 
 // EN: The count of the node's extra type syntaxes, then each of them in order (a null entry writes nothing, as
@@ -787,11 +755,13 @@ void writeNodeHead(std::string& out, const ast::AstNode& node, SyntaxSteps& step
 //     then reads exactly the entries that were written.
 // ES: LKF-353: un paso nulo no escribe nada, así que una lista contada cuenta solo sus entradas no nulas; el
 //     lector lee entonces exactamente las entradas escritas.
-template <typename Entry>
-std::uint32_t nonNullCount(const std::vector<Entry*>& entries)
+template <typename Entry> std::uint32_t nonNullCount(const std::vector<Entry*>& entries)
 {
     return static_cast<std::uint32_t>(std::count_if(entries.begin(), entries.end(),
-                                                    [](const Entry* entry) { return entry != nullptr; }));
+                                                    [](const Entry* entry)
+                                                    {
+                                                        return entry != nullptr;
+                                                    }));
 }
 
 void writeNodeTypeList(std::string& out, const ast::AstNode& node, SyntaxSteps& steps)
@@ -800,7 +770,12 @@ void writeNodeTypeList(std::string& out, const ast::AstNode& node, SyntaxSteps& 
     internal::CachePayloadWriter::u32(out, nonNullCount(syntaxes));
     pushSyntaxStep(steps, SyntaxStep::Kind::NodeMetadata, &node);
     for (auto syntax = syntaxes.rbegin(); syntax != syntaxes.rend(); ++syntax)
-        if (*syntax != nullptr) pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, *syntax);
+    {
+        if (*syntax != nullptr)
+        {
+            pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, *syntax);
+        }
+    }
 }
 
 // Serializes declaration metadata that is neither a child node nor a TypeSyntax slot. These lists
@@ -809,9 +784,7 @@ void writeNodeTypeList(std::string& out, const ast::AstNode& node, SyntaxSteps& 
 // ES: Este paso escribe la cantidad de parámetros genéricos; cada parámetro sigue en su propio paso.
 void writeNodeMetadata(std::string& out, const ast::AstNode& node, SyntaxSteps& steps)
 {
-    internal::CachePayloadWriter::u32(
-        out,
-        static_cast<std::uint32_t>(node.genericParameterSyntaxes().size()));
+    internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(node.genericParameterSyntaxes().size()));
     pushSyntaxStep(steps, SyntaxStep::Kind::NodeGenericParameter, &node, nullptr, 0);
 }
 
@@ -821,11 +794,7 @@ void writeNodeMetadata(std::string& out, const ast::AstNode& node, SyntaxSteps& 
 //     last parameter, schedules the lifetime lists.
 // ES: Escribe el parámetro `index` hasta su tipo constante, que se agenda antes del rango del parámetro. Después
 //     del último parámetro agenda las listas de lifetimes.
-void writeNodeGenericParameter(
-    std::string& out,
-    const ast::AstNode& node,
-    std::size_t index,
-    SyntaxSteps& steps)
+void writeNodeGenericParameter(std::string& out, const ast::AstNode& node, std::size_t index, SyntaxSteps& steps)
 {
     const auto& parameters = node.genericParameterSyntaxes();
     if (index >= parameters.size())
@@ -839,16 +808,14 @@ void writeNodeGenericParameter(
     internal::CachePayloadWriter::byte(out, parameter.constantType != nullptr ? 1U : 0U);
     pushSyntaxStep(steps, SyntaxStep::Kind::NodeGenericParameterTail, &node, nullptr, index);
     if (parameter.constantType != nullptr)
+    {
         pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, parameter.constantType);
+    }
 }
 
 // EN: The range that closes generic parameter `index`, then the next parameter.
 // ES: El rango que cierra el parámetro genérico `index` y luego el parámetro siguiente.
-void writeNodeGenericParameterTail(
-    std::string& out,
-    const ast::AstNode& node,
-    std::size_t index,
-    SyntaxSteps& steps)
+void writeNodeGenericParameterTail(std::string& out, const ast::AstNode& node, std::size_t index, SyntaxSteps& steps)
 {
     writeSourceRange(out, node.genericParameterSyntaxes()[index].range);
     pushSyntaxStep(steps, SyntaxStep::Kind::NodeGenericParameter, &node, nullptr, index + 1U);
@@ -859,26 +826,20 @@ void writeNodeGenericParameterTail(
 //     restricciones.
 void writeNodeLifetimes(std::string& out, const ast::AstNode& node, SyntaxSteps& steps)
 {
-    internal::CachePayloadWriter::u32(
-        out,
-        static_cast<std::uint32_t>(node.lifetimeParameters().size()));
+    internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(node.lifetimeParameters().size()));
     for (const ast::LifetimeParameterSyntax& parameter : node.lifetimeParameters())
     {
         internal::CachePayloadWriter::string(out, parameter.name);
         writeSourceRange(out, parameter.range);
     }
-    internal::CachePayloadWriter::u32(
-        out,
-        static_cast<std::uint32_t>(node.lifetimeOutlivesConstraints().size()));
+    internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(node.lifetimeOutlivesConstraints().size()));
     for (const ast::LifetimeOutlivesConstraint& constraint : node.lifetimeOutlivesConstraints())
     {
         internal::CachePayloadWriter::string(out, constraint.longer);
         internal::CachePayloadWriter::string(out, constraint.shorter);
         writeSourceRange(out, constraint.range);
     }
-    internal::CachePayloadWriter::u32(
-        out,
-        static_cast<std::uint32_t>(node.genericConstraints().size()));
+    internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(node.genericConstraints().size()));
     pushSyntaxStep(steps, SyntaxStep::Kind::NodeConstraint, &node, nullptr, 0);
 }
 
@@ -887,11 +848,7 @@ void writeNodeLifetimes(std::string& out, const ast::AstNode& node, SyntaxSteps&
 //     clause, schedules the operand slots of the node.
 // ES: Escribe la cláusula `index` hasta su restricción de igualdad, que se agenda antes de la proyección. Después
 //     de la última cláusula agenda las ranuras de operandos del nodo.
-void writeNodeConstraint(
-    std::string& out,
-    const ast::AstNode& node,
-    std::size_t index,
-    SyntaxSteps& steps)
+void writeNodeConstraint(std::string& out, const ast::AstNode& node, std::size_t index, SyntaxSteps& steps)
 {
     if (index >= node.genericConstraints().size())
     {
@@ -914,58 +871,53 @@ void writeNodeConstraint(
     internal::CachePayloadWriter::byte(out, clause.equalityConstraint != nullptr ? 1U : 0U);
     pushSyntaxStep(steps, SyntaxStep::Kind::NodeConstraintProjection, &node, nullptr, index);
     if (clause.equalityConstraint != nullptr)
+    {
         pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, clause.equalityConstraint);
+    }
 }
 
 // EN: The associated projection of clause `index`, then its type constraints.
 // ES: La proyección asociada de la cláusula `index` y luego sus restricciones de tipo.
-void writeNodeConstraintProjection(
-    std::string& out,
-    const ast::AstNode& node,
-    std::size_t index,
-    SyntaxSteps& steps)
+void writeNodeConstraintProjection(std::string& out, const ast::AstNode& node, std::size_t index, SyntaxSteps& steps)
 {
     const ast::GenericConstraintClause& clause = node.genericConstraints()[index];
     internal::CachePayloadWriter::byte(out, clause.associatedProjection != nullptr ? 1U : 0U);
     pushSyntaxStep(steps, SyntaxStep::Kind::NodeConstraintTypes, &node, nullptr, index);
     if (clause.associatedProjection != nullptr)
+    {
         pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, clause.associatedProjection);
+    }
 }
 
 // EN: The count and the trees of the type constraints of clause `index`, then the clause tail.
 // ES: La cantidad y los árboles de las restricciones de tipo de la cláusula `index` y luego el final de la
 //     cláusula.
-void writeNodeConstraintTypes(
-    std::string& out,
-    const ast::AstNode& node,
-    std::size_t index,
-    SyntaxSteps& steps)
+void writeNodeConstraintTypes(std::string& out, const ast::AstNode& node, std::size_t index, SyntaxSteps& steps)
 {
     const ast::GenericConstraintClause& clause = node.genericConstraints()[index];
     internal::CachePayloadWriter::u32(out, nonNullCount(clause.typeConstraints));
     pushSyntaxStep(steps, SyntaxStep::Kind::NodeConstraintTail, &node, nullptr, index);
-    for (auto constraint = clause.typeConstraints.rbegin();
-         constraint != clause.typeConstraints.rend();
-         ++constraint)
+    for (auto constraint = clause.typeConstraints.rbegin(); constraint != clause.typeConstraints.rend(); ++constraint)
     {
-        if (*constraint != nullptr) pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, *constraint);
+        if (*constraint != nullptr)
+        {
+            pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, *constraint);
+        }
     }
 }
 
 // EN: The range and the substituted argument of clause `index`, then the next clause.
 // ES: El rango y el argumento sustituido de la cláusula `index` y luego la cláusula siguiente.
-void writeNodeConstraintTail(
-    std::string& out,
-    const ast::AstNode& node,
-    std::size_t index,
-    SyntaxSteps& steps)
+void writeNodeConstraintTail(std::string& out, const ast::AstNode& node, std::size_t index, SyntaxSteps& steps)
 {
     const ast::GenericConstraintClause& clause = node.genericConstraints()[index];
     writeSourceRange(out, clause.range);
     internal::CachePayloadWriter::byte(out, clause.substitutedArgument != nullptr ? 1U : 0U);
     pushSyntaxStep(steps, SyntaxStep::Kind::NodeConstraint, &node, nullptr, index + 1U);
     if (clause.substitutedArgument != nullptr)
+    {
         pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, clause.substitutedArgument);
+    }
 }
 
 // EN: The presence flags of the three operand slots, then the present operands in order, then the ordered children.
@@ -980,9 +932,18 @@ void writeNodeOperands(std::string& out, const ast::AstNode& node, SyntaxSteps& 
     internal::CachePayloadWriter::byte(out, second != nullptr ? 1U : 0U);
     internal::CachePayloadWriter::byte(out, third != nullptr ? 1U : 0U);
     pushSyntaxStep(steps, SyntaxStep::Kind::NodeChildren, &node);
-    if (third != nullptr) pushSyntaxStep(steps, SyntaxStep::Kind::Node, third);
-    if (second != nullptr) pushSyntaxStep(steps, SyntaxStep::Kind::Node, second);
-    if (first != nullptr) pushSyntaxStep(steps, SyntaxStep::Kind::Node, first);
+    if (third != nullptr)
+    {
+        pushSyntaxStep(steps, SyntaxStep::Kind::Node, third);
+    }
+    if (second != nullptr)
+    {
+        pushSyntaxStep(steps, SyntaxStep::Kind::Node, second);
+    }
+    if (first != nullptr)
+    {
+        pushSyntaxStep(steps, SyntaxStep::Kind::Node, first);
+    }
 }
 
 // EN: The child count, then every child in order (a null child writes nothing, as before).
@@ -992,7 +953,12 @@ void writeNodeChildren(std::string& out, const ast::AstNode& node, SyntaxSteps& 
     const std::vector<ast::AstNode*>& children = node.children();
     internal::CachePayloadWriter::u32(out, nonNullCount(children));
     for (auto child = children.rbegin(); child != children.rend(); ++child)
-        if (*child != nullptr) pushSyntaxStep(steps, SyntaxStep::Kind::Node, *child);
+    {
+        if (*child != nullptr)
+        {
+            pushSyntaxStep(steps, SyntaxStep::Kind::Node, *child);
+        }
+    }
 }
 
 // EN: Type fields up to the type arguments: the scalars and the argument count, then each argument.
@@ -1004,7 +970,12 @@ void writeTypeHead(std::string& out, const ast::TypeSyntax& type, SyntaxSteps& s
     internal::CachePayloadWriter::u32(out, nonNullCount(arguments));
     pushSyntaxStep(steps, SyntaxStep::Kind::TypeFunction, nullptr, &type);
     for (auto argument = arguments.rbegin(); argument != arguments.rend(); ++argument)
-        if (*argument != nullptr) pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, *argument);
+    {
+        if (*argument != nullptr)
+        {
+            pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, *argument);
+        }
+    }
 }
 
 // EN: The presence flags of the function return and error types, then both trees, then the modifiers.
@@ -1017,17 +988,21 @@ void writeTypeFunction(std::string& out, const ast::TypeSyntax& type, SyntaxStep
     internal::CachePayloadWriter::byte(out, returnType != nullptr ? 1U : 0U);
     internal::CachePayloadWriter::byte(out, errorType != nullptr ? 1U : 0U);
     pushSyntaxStep(steps, SyntaxStep::Kind::TypeModifiers, nullptr, &type);
-    if (errorType != nullptr) pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, errorType);
-    if (returnType != nullptr) pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, returnType);
+    if (errorType != nullptr)
+    {
+        pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, errorType);
+    }
+    if (returnType != nullptr)
+    {
+        pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, returnType);
+    }
 }
 
 // EN: The modifier count, then the first modifier.
 // ES: La cantidad de modificadores y luego el primer modificador.
 void writeTypeModifiers(std::string& out, const ast::TypeSyntax& type, SyntaxSteps& steps)
 {
-    internal::CachePayloadWriter::u32(
-        out,
-        static_cast<std::uint32_t>(type.modifiers().size()));
+    internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(type.modifiers().size()));
     pushSyntaxStep(steps, SyntaxStep::Kind::TypeModifier, nullptr, &type, 0);
 }
 
@@ -1035,11 +1010,7 @@ void writeTypeModifiers(std::string& out, const ast::TypeSyntax& type, SyntaxSte
 //     last modifier, schedules the const-expression slot.
 // ES: Los campos del modificador `index`; su expresión de longitud de arreglo se agenda antes del modificador
 //     siguiente. Después del último modificador agenda la ranura de const-expression.
-void writeTypeModifier(
-    std::string& out,
-    const ast::TypeSyntax& type,
-    std::size_t index,
-    SyntaxSteps& steps)
+void writeTypeModifier(std::string& out, const ast::TypeSyntax& type, std::size_t index, SyntaxSteps& steps)
 {
     if (index >= type.modifiers().size())
     {
@@ -1050,9 +1021,7 @@ void writeTypeModifier(
     internal::CachePayloadWriter::byte(out, static_cast<std::uint8_t>(modifier.kind));
     writeSourceRange(out, modifier.range);
     internal::CachePayloadWriter::u64(out, modifier.arrayRank);
-    internal::CachePayloadWriter::byte(
-        out,
-        static_cast<std::uint8_t>(modifier.pointerNullability));
+    internal::CachePayloadWriter::byte(out, static_cast<std::uint8_t>(modifier.pointerNullability));
     internal::CachePayloadWriter::byte(out, modifier.pointerHasProvenance ? 1U : 0U);
     internal::CachePayloadWriter::u64(out, modifier.pointerKnownAlignment);
     internal::CachePayloadWriter::u32(out, modifier.pointerAddressSpace);
@@ -1060,7 +1029,9 @@ void writeTypeModifier(
     internal::CachePayloadWriter::byte(out, modifier.arrayCount != nullptr ? 1U : 0U);
     pushSyntaxStep(steps, SyntaxStep::Kind::TypeModifier, nullptr, &type, index + 1U);
     if (modifier.arrayCount != nullptr)
+    {
         pushSyntaxStep(steps, SyntaxStep::Kind::Node, modifier.arrayCount);
+    }
 }
 
 // EN: The const-expression carrier of a type: its presence flag and its tree.
@@ -1069,7 +1040,9 @@ void writeTypeEnd(std::string& out, const ast::TypeSyntax& type, SyntaxSteps& st
 {
     internal::CachePayloadWriter::byte(out, type.constExpression() != nullptr ? 1U : 0U);
     if (type.constExpression() != nullptr)
+    {
         pushSyntaxStep(steps, SyntaxStep::Kind::Node, type.constExpression());
+    }
 }
 
 // EN: Writes the fields of one step and schedules what follows it. A Node or Type step with a null subject writes
@@ -1080,26 +1053,40 @@ void writeSyntaxStep(std::string& out, const SyntaxStep& step, SyntaxSteps& step
 {
     if (step.kind == SyntaxStep::Kind::Type)
     {
-        if (step.type != nullptr) writeTypeHead(out, *step.type, steps);
+        if (step.type != nullptr)
+        {
+            writeTypeHead(out, *step.type, steps);
+        }
         return;
     }
     if (step.kind == SyntaxStep::Kind::Node)
     {
-        if (step.node != nullptr) writeNodeHead(out, *step.node, steps);
+        if (step.node != nullptr)
+        {
+            writeNodeHead(out, *step.node, steps);
+        }
         return;
     }
     switch (step.kind)
     {
-    case SyntaxStep::Kind::NodeTypeList: writeNodeTypeList(out, *step.node, steps); return;
-    case SyntaxStep::Kind::NodeMetadata: writeNodeMetadata(out, *step.node, steps); return;
+    case SyntaxStep::Kind::NodeTypeList:
+        writeNodeTypeList(out, *step.node, steps);
+        return;
+    case SyntaxStep::Kind::NodeMetadata:
+        writeNodeMetadata(out, *step.node, steps);
+        return;
     case SyntaxStep::Kind::NodeGenericParameter:
         writeNodeGenericParameter(out, *step.node, step.index, steps);
         return;
     case SyntaxStep::Kind::NodeGenericParameterTail:
         writeNodeGenericParameterTail(out, *step.node, step.index, steps);
         return;
-    case SyntaxStep::Kind::NodeLifetimes: writeNodeLifetimes(out, *step.node, steps); return;
-    case SyntaxStep::Kind::NodeConstraint: writeNodeConstraint(out, *step.node, step.index, steps); return;
+    case SyntaxStep::Kind::NodeLifetimes:
+        writeNodeLifetimes(out, *step.node, steps);
+        return;
+    case SyntaxStep::Kind::NodeConstraint:
+        writeNodeConstraint(out, *step.node, step.index, steps);
+        return;
     case SyntaxStep::Kind::NodeConstraintProjection:
         writeNodeConstraintProjection(out, *step.node, step.index, steps);
         return;
@@ -1109,16 +1096,29 @@ void writeSyntaxStep(std::string& out, const SyntaxStep& step, SyntaxSteps& step
     case SyntaxStep::Kind::NodeConstraintTail:
         writeNodeConstraintTail(out, *step.node, step.index, steps);
         return;
-    case SyntaxStep::Kind::NodeOperands: writeNodeOperands(out, *step.node, steps); return;
-    case SyntaxStep::Kind::NodeChildren: writeNodeChildren(out, *step.node, steps); return;
-    case SyntaxStep::Kind::TypeFunction: writeTypeFunction(out, *step.type, steps); return;
-    case SyntaxStep::Kind::TypeModifiers: writeTypeModifiers(out, *step.type, steps); return;
-    case SyntaxStep::Kind::TypeModifier: writeTypeModifier(out, *step.type, step.index, steps); return;
-    case SyntaxStep::Kind::TypeEnd: writeTypeEnd(out, *step.type, steps); return;
-    default: return;
+    case SyntaxStep::Kind::NodeOperands:
+        writeNodeOperands(out, *step.node, steps);
+        return;
+    case SyntaxStep::Kind::NodeChildren:
+        writeNodeChildren(out, *step.node, steps);
+        return;
+    case SyntaxStep::Kind::TypeFunction:
+        writeTypeFunction(out, *step.type, steps);
+        return;
+    case SyntaxStep::Kind::TypeModifiers:
+        writeTypeModifiers(out, *step.type, steps);
+        return;
+    case SyntaxStep::Kind::TypeModifier:
+        writeTypeModifier(out, *step.type, step.index, steps);
+        return;
+    case SyntaxStep::Kind::TypeEnd:
+        writeTypeEnd(out, *step.type, steps);
+        return;
+    default:
+        return;
     }
 }
-}
+} // namespace
 
 // EN: Appends the serialization of the tree rooted at `node`, or at `type` when `node` is null, to `out`.
 //     The format is the one the recursive serializer wrote: a node is its scalars, its declared and
@@ -1143,9 +1143,13 @@ static void appendSyntaxTree(std::string& out, const ast::AstNode* node, const a
 {
     SyntaxSteps steps;
     if (node != nullptr)
+    {
         pushSyntaxStep(steps, SyntaxStep::Kind::Node, node);
+    }
     else if (type != nullptr)
+    {
         pushSyntaxStep(steps, SyntaxStep::Kind::Type, nullptr, type);
+    }
     while (!steps.empty())
     {
         const SyntaxStep step = steps.back();
@@ -1155,38 +1159,42 @@ static void appendSyntaxTree(std::string& out, const ast::AstNode* node, const a
 }
 
 // Restores generic and lifetime metadata in the same deterministic order used by the parser.
-static bool deserializeAstNodeDeclarationMetadata(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    ast::AstNode& node,
-    std::optional<FileId> relocatedFileId)
+static bool deserializeAstNodeDeclarationMetadata(ast::AstArena& arena, CachePayloadReader& reader, ast::AstNode& node,
+                                                  std::optional<FileId> relocatedFileId)
 {
     std::uint32_t genericParameterCount = 0;
-    if (!reader.u32(genericParameterCount)) return false;
+    if (!reader.u32(genericParameterCount))
+    {
+        return false;
+    }
     for (std::uint32_t index = 0; index < genericParameterCount; ++index)
     {
         ast::GenericParameterSyntax parameter;
-        if (!deserializeGenericParameter(
-                arena, reader, parameter, relocatedFileId))
+        if (!deserializeGenericParameter(arena, reader, parameter, relocatedFileId))
         {
             return false;
         }
         node.addGenericParameter(std::move(parameter));
     }
     std::uint32_t lifetimeParameterCount = 0;
-    if (!reader.u32(lifetimeParameterCount)) return false;
+    if (!reader.u32(lifetimeParameterCount))
+    {
+        return false;
+    }
     for (std::uint32_t index = 0; index < lifetimeParameterCount; ++index)
     {
         ast::LifetimeParameterSyntax parameter;
-        if (!reader.string(parameter.name) ||
-            !readSourceRange(reader, parameter.range, relocatedFileId))
+        if (!reader.string(parameter.name) || !readSourceRange(reader, parameter.range, relocatedFileId))
         {
             return false;
         }
         node.addLifetimeParameter(std::move(parameter));
     }
     std::uint32_t outlivesCount = 0;
-    if (!reader.u32(outlivesCount)) return false;
+    if (!reader.u32(outlivesCount))
+    {
+        return false;
+    }
     for (std::uint32_t index = 0; index < outlivesCount; ++index)
     {
         ast::LifetimeOutlivesConstraint constraint;
@@ -1198,12 +1206,14 @@ static bool deserializeAstNodeDeclarationMetadata(
         node.addLifetimeOutlivesConstraint(std::move(constraint));
     }
     std::uint32_t genericConstraintCount = 0;
-    if (!reader.u32(genericConstraintCount)) return false;
+    if (!reader.u32(genericConstraintCount))
+    {
+        return false;
+    }
     for (std::uint32_t index = 0; index < genericConstraintCount; ++index)
     {
         ast::GenericConstraintClause constraint;
-        if (!deserializeGenericConstraint(
-                arena, reader, constraint, relocatedFileId))
+        if (!deserializeGenericConstraint(arena, reader, constraint, relocatedFileId))
         {
             return false;
         }
@@ -1224,143 +1234,167 @@ static bool deserializeAstNodeDeclarationMetadata(
 }
 
 // NSC305-C01. Inverse of serializeAstNodeTree (allocates the tree into `arena`).
-static ast::AstNode* deserializeAstNodeTreeBody(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    std::optional<FileId> relocatedFileId);
+static ast::AstNode* deserializeAstNodeTreeBody(ast::AstArena& arena, CachePayloadReader& reader,
+                                                std::optional<FileId> relocatedFileId);
 
 // LKF-354: every nested node read goes through the depth bound.
 // LKF-354: toda lectura de nodo anidado pasa por el límite de profundidad.
-static ast::AstNode* deserializeAstNodeTreeImpl(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    std::optional<FileId> relocatedFileId)
+static ast::AstNode* deserializeAstNodeTreeImpl(ast::AstArena& arena, CachePayloadReader& reader,
+                                                std::optional<FileId> relocatedFileId)
 {
-    return withCatalogReadDepth([&] { return deserializeAstNodeTreeBody(arena, reader, relocatedFileId); });
+    return withCatalogReadDepth(
+        [&]
+        {
+            return deserializeAstNodeTreeBody(arena, reader, relocatedFileId);
+        });
 }
 
-static ast::AstNode* deserializeAstNodeTreeBody(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    std::optional<FileId> relocatedFileId)
+static ast::AstNode* deserializeAstNodeTreeBody(ast::AstArena& arena, CachePayloadReader& reader,
+                                                std::optional<FileId> relocatedFileId)
 {
-    ast::AstNode* node = deserializeAstNodeScalars(
-        arena, reader, relocatedFileId);
-    if (node == nullptr) return nullptr;
+    ast::AstNode* node = deserializeAstNodeScalars(arena, reader, relocatedFileId);
+    if (node == nullptr)
+    {
+        return nullptr;
+    }
     std::uint8_t hasTypeSyntax = 0;
     std::uint8_t hasThrows = 0;
-    if (!reader.byte(hasTypeSyntax) || !reader.byte(hasThrows)) return nullptr;
+    if (!reader.byte(hasTypeSyntax) || !reader.byte(hasThrows))
+    {
+        return nullptr;
+    }
     if (hasTypeSyntax != 0U)
     {
-        ast::TypeSyntax* type = deserializeTypeSyntaxTree(
-            arena, reader, relocatedFileId);
-        if (type == nullptr) return nullptr;
+        ast::TypeSyntax* type = deserializeTypeSyntaxTree(arena, reader, relocatedFileId);
+        if (type == nullptr)
+        {
+            return nullptr;
+        }
         node->setTypeSyntax(type);
     }
     if (hasThrows != 0U)
     {
-        ast::TypeSyntax* type = deserializeTypeSyntaxTree(
-            arena, reader, relocatedFileId);
-        if (type == nullptr) return nullptr;
+        ast::TypeSyntax* type = deserializeTypeSyntaxTree(arena, reader, relocatedFileId);
+        if (type == nullptr)
+        {
+            return nullptr;
+        }
         node->setThrowsTypeSyntax(type);
     }
     std::uint32_t typeSyntaxCount = 0;
-    if (!reader.u32(typeSyntaxCount)) return nullptr;
+    if (!reader.u32(typeSyntaxCount))
+    {
+        return nullptr;
+    }
     for (std::uint32_t index = 0; index < typeSyntaxCount; ++index)
     {
-        ast::TypeSyntax* type = deserializeTypeSyntaxTree(
-            arena, reader, relocatedFileId);
-        if (type == nullptr) return nullptr;
+        ast::TypeSyntax* type = deserializeTypeSyntaxTree(arena, reader, relocatedFileId);
+        if (type == nullptr)
+        {
+            return nullptr;
+        }
         node->addTypeSyntax(type);
     }
-    if (!deserializeAstNodeDeclarationMetadata(
-            arena, reader, *node, relocatedFileId))
+    if (!deserializeAstNodeDeclarationMetadata(arena, reader, *node, relocatedFileId))
     {
         return nullptr;
     }
     std::uint8_t hasFirst = 0;
     std::uint8_t hasSecond = 0;
     std::uint8_t hasThird = 0;
-    if (!reader.byte(hasFirst) || !reader.byte(hasSecond) || !reader.byte(hasThird)) return nullptr;
+    if (!reader.byte(hasFirst) || !reader.byte(hasSecond) || !reader.byte(hasThird))
+    {
+        return nullptr;
+    }
     if (hasFirst != 0U)
     {
-        ast::AstNode* child = deserializeAstNodeTreeImpl(
-            arena, reader, relocatedFileId);
-        if (child == nullptr) return nullptr;
+        ast::AstNode* child = deserializeAstNodeTreeImpl(arena, reader, relocatedFileId);
+        if (child == nullptr)
+        {
+            return nullptr;
+        }
         node->setFirst(child);
     }
     if (hasSecond != 0U)
     {
-        ast::AstNode* child = deserializeAstNodeTreeImpl(
-            arena, reader, relocatedFileId);
-        if (child == nullptr) return nullptr;
+        ast::AstNode* child = deserializeAstNodeTreeImpl(arena, reader, relocatedFileId);
+        if (child == nullptr)
+        {
+            return nullptr;
+        }
         node->setSecond(child);
     }
     if (hasThird != 0U)
     {
-        ast::AstNode* child = deserializeAstNodeTreeImpl(
-            arena, reader, relocatedFileId);
-        if (child == nullptr) return nullptr;
+        ast::AstNode* child = deserializeAstNodeTreeImpl(arena, reader, relocatedFileId);
+        if (child == nullptr)
+        {
+            return nullptr;
+        }
         node->setThird(child);
     }
     std::uint32_t childCount = 0;
-    if (!reader.u32(childCount)) return nullptr;
+    if (!reader.u32(childCount))
+    {
+        return nullptr;
+    }
     for (std::uint32_t index = 0; index < childCount; ++index)
     {
-        ast::AstNode* child = deserializeAstNodeTreeImpl(
-            arena, reader, relocatedFileId);
-        if (child == nullptr) return nullptr;
+        ast::AstNode* child = deserializeAstNodeTreeImpl(arena, reader, relocatedFileId);
+        if (child == nullptr)
+        {
+            return nullptr;
+        }
         node->addChild(child);
     }
     return node;
 }
 
-ast::AstNode* deserializeAstNodeTree(
-    ast::AstArena& arena, CachePayloadReader& reader)
+ast::AstNode* deserializeAstNodeTree(ast::AstArena& arena, CachePayloadReader& reader)
 {
     return deserializeAstNodeTreeImpl(arena, reader, std::nullopt);
 }
 
-ast::AstNode* deserializeAstNodeTree(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    FileId relocatedFileId)
+ast::AstNode* deserializeAstNodeTree(ast::AstArena& arena, CachePayloadReader& reader, FileId relocatedFileId)
 {
     return deserializeAstNodeTreeImpl(arena, reader, relocatedFileId);
 }
 
 // NSC305-C01. Inverse of the generic parameter steps of appendSyntaxTree (allocates the constantType
 // into `arena`). ES: inverso de los pasos de parámetro genérico de appendSyntaxTree.
-[[maybe_unused]] static bool deserializeGenericParameter(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    ast::GenericParameterSyntax& parameter,
-    std::optional<FileId> relocatedFileId)
+[[maybe_unused]] static bool deserializeGenericParameter(ast::AstArena& arena, CachePayloadReader& reader,
+                                                         ast::GenericParameterSyntax& parameter,
+                                                         std::optional<FileId> relocatedFileId)
 {
     std::uint8_t kind = 0;
     std::uint8_t hasConstantType = 0;
     SourceRange range;
     if (!reader.string(parameter.name) || !reader.byte(kind) || !reader.byte(hasConstantType))
+    {
         return false;
+    }
     parameter.kind = static_cast<ast::GenericParameterSyntaxKind>(kind);
     if (hasConstantType != 0U)
     {
-        parameter.constantType = deserializeTypeSyntaxTree(
-            arena, reader, relocatedFileId);
-        if (parameter.constantType == nullptr) return false;
+        parameter.constantType = deserializeTypeSyntaxTree(arena, reader, relocatedFileId);
+        if (parameter.constantType == nullptr)
+        {
+            return false;
+        }
     }
-    if (!readSourceRange(reader, range, relocatedFileId)) return false;
+    if (!readSourceRange(reader, range, relocatedFileId))
+    {
+        return false;
+    }
     parameter.range = range;
     return true;
 }
 
 // NSC305-C01. Inverse of the generic constraint steps of appendSyntaxTree (allocates TypeSyntax
 // references into `arena`). ES: inverso de los pasos de restricción genérica de appendSyntaxTree.
-[[maybe_unused]] static bool deserializeGenericConstraint(
-    ast::AstArena& arena,
-    CachePayloadReader& reader,
-    ast::GenericConstraintClause& clause,
-    std::optional<FileId> relocatedFileId)
+[[maybe_unused]] static bool deserializeGenericConstraint(ast::AstArena& arena, CachePayloadReader& reader,
+                                                          ast::GenericConstraintClause& clause,
+                                                          std::optional<FileId> relocatedFileId)
 {
     std::uint8_t requiresClass = 0;
     std::uint8_t requiresValueType = 0;
@@ -1378,15 +1412,14 @@ ast::AstNode* deserializeAstNodeTree(
     SourceRange parameterRange;
     SourceRange clauseRange;
     std::uint32_t constraintCount = 0;
-    if (!reader.string(clause.parameterName) ||
-        !readSourceRange(reader, parameterRange, relocatedFileId) ||
-        !reader.byte(requiresClass) ||
-        !reader.byte(requiresValueType) || !reader.byte(requiresDefaultConstructor) ||
-        !reader.byte(requiresCopy) || !reader.byte(requiresMove) ||
-        !reader.byte(requiresTrackedLifetime) || !reader.byte(requiresUnmanaged) ||
-        !reader.byte(requiresNotNull) || !reader.byte(requiresRefLike) ||
+    if (!reader.string(clause.parameterName) || !readSourceRange(reader, parameterRange, relocatedFileId) ||
+        !reader.byte(requiresClass) || !reader.byte(requiresValueType) || !reader.byte(requiresDefaultConstructor) ||
+        !reader.byte(requiresCopy) || !reader.byte(requiresMove) || !reader.byte(requiresTrackedLifetime) ||
+        !reader.byte(requiresUnmanaged) || !reader.byte(requiresNotNull) || !reader.byte(requiresRefLike) ||
         !reader.byte(enclosingTypeParameter) || !reader.byte(hasEquality))
+    {
         return false;
+    }
     clause.parameterRange = parameterRange;
     clause.requiresClass = requiresClass != 0U;
     clause.requiresValueType = requiresValueType != 0U;
@@ -1400,35 +1433,50 @@ ast::AstNode* deserializeAstNodeTree(
     clause.enclosingTypeParameter = enclosingTypeParameter != 0U;
     if (hasEquality != 0U)
     {
-        clause.equalityConstraint = deserializeTypeSyntaxTree(
-            arena, reader, relocatedFileId);
-        if (clause.equalityConstraint == nullptr) return false;
+        clause.equalityConstraint = deserializeTypeSyntaxTree(arena, reader, relocatedFileId);
+        if (clause.equalityConstraint == nullptr)
+        {
+            return false;
+        }
     }
-    if (!reader.byte(hasProjection)) return false;
+    if (!reader.byte(hasProjection))
+    {
+        return false;
+    }
     if (hasProjection != 0U)
     {
-        clause.associatedProjection = deserializeTypeSyntaxTree(
-            arena, reader, relocatedFileId);
-        if (clause.associatedProjection == nullptr) return false;
+        clause.associatedProjection = deserializeTypeSyntaxTree(arena, reader, relocatedFileId);
+        if (clause.associatedProjection == nullptr)
+        {
+            return false;
+        }
     }
-    if (!reader.u32(constraintCount)) return false;
+    if (!reader.u32(constraintCount))
+    {
+        return false;
+    }
     clause.typeConstraints.clear();
     for (std::uint32_t index = 0; index < constraintCount; ++index)
     {
-        ast::TypeSyntax* constraint = deserializeTypeSyntaxTree(
-            arena, reader, relocatedFileId);
-        if (constraint == nullptr) return false;
+        ast::TypeSyntax* constraint = deserializeTypeSyntaxTree(arena, reader, relocatedFileId);
+        if (constraint == nullptr)
+        {
+            return false;
+        }
         clause.typeConstraints.push_back(constraint);
     }
-    if (!readSourceRange(reader, clauseRange, relocatedFileId) ||
-        !reader.byte(hasSubstituted))
+    if (!readSourceRange(reader, clauseRange, relocatedFileId) || !reader.byte(hasSubstituted))
+    {
         return false;
+    }
     clause.range = clauseRange;
     if (hasSubstituted != 0U)
     {
-        clause.substitutedArgument = deserializeTypeSyntaxTree(
-            arena, reader, relocatedFileId);
-        if (clause.substitutedArgument == nullptr) return false;
+        clause.substitutedArgument = deserializeTypeSyntaxTree(arena, reader, relocatedFileId);
+        if (clause.substitutedArgument == nullptr)
+        {
+            return false;
+        }
     }
     return true;
 }
@@ -1444,11 +1492,13 @@ ast::AstNode* deserializeAstNodeTree(
 
 // NSC305-C02. Inverse of serializeCatalogEntry: reads the record metadata, then the syntax AST tree
 // into `arena`, and links record.syntax to the restored node.
-[[maybe_unused]] bool restoreCatalogEntry(
-    ast::AstArena& arena, std::string_view bytes, GenericTemplateRecord& record)
+[[maybe_unused]] bool restoreCatalogEntry(ast::AstArena& arena, std::string_view bytes, GenericTemplateRecord& record)
 {
     CachePayloadReader reader(bytes);
-    if (!readTemplateRecord(reader, record)) return false;
+    if (!readTemplateRecord(reader, record))
+    {
+        return false;
+    }
     record.syntax = deserializeAstNodeTree(arena, reader);
     // LKF-354: an entry is restored only when its payload was consumed entirely.
     // LKF-354: una entrada se restaura solo si su payload se consumió por completo.
@@ -1458,11 +1508,9 @@ ast::AstNode* deserializeAstNodeTree(
 // NSC305-C04. Interface/implementation fingerprints for the MIR cache. A private body change updates
 // only the implementation fingerprint, so dependents that observe the interface stay valid.
 
-
 [[maybe_unused]] static std::string fingerprintKey(std::string_view material)
 {
-    const std::span<const std::uint8_t> bytes{
-        reinterpret_cast<const std::uint8_t*>(material.data()), material.size()};
+    const std::span<const std::uint8_t> bytes{reinterpret_cast<const std::uint8_t*>(material.data()), material.size()};
     return basic::sha256Hex(basic::sha256(bytes));
 }
 
@@ -1495,21 +1543,26 @@ ast::AstNode* deserializeAstNodeTree(
 // NSC305-C04. Interface fingerprint of a MIR function from its observable key fields (the mangled
 // name, return/error type keys and parameter type keys). The implementation fingerprint (body) is
 // derived from the normalized MIR node stream by the MIR cache consumer.
-[[maybe_unused]] static std::string mirInterfaceFingerprintKey(
-    std::string_view mangledName,
-    std::string_view returnTypeKey,
-    std::string_view errorTypeKey,
-    const std::vector<std::string>& parameterTypeKeys)
+[[maybe_unused]] static std::string mirInterfaceFingerprintKey(std::string_view mangledName,
+                                                               std::string_view returnTypeKey,
+                                                               std::string_view errorTypeKey,
+                                                               const std::vector<std::string>& parameterTypeKeys)
 {
     InterfaceFingerprint fingerprint;
     fingerprint.signature = std::string(mangledName) + "(";
     for (std::size_t index = 0; index < parameterTypeKeys.size(); ++index)
     {
-        if (index != 0U) fingerprint.signature += ",";
+        if (index != 0U)
+        {
+            fingerprint.signature += ",";
+        }
         fingerprint.signature += parameterTypeKeys[index];
     }
     fingerprint.signature += ")->" + std::string(returnTypeKey);
-    if (!errorTypeKey.empty()) fingerprint.signature += " throws " + std::string(errorTypeKey);
+    if (!errorTypeKey.empty())
+    {
+        fingerprint.signature += " throws " + std::string(errorTypeKey);
+    }
     fingerprint.publicDependencies = parameterTypeKeys;
     return interfaceFingerprintKey(fingerprint);
 }
@@ -1531,11 +1584,9 @@ ast::AstNode* deserializeAstNodeTree(
 [[maybe_unused]] static bool restoreMirFunctionKey(std::string_view bytes, MirFunctionKey& key)
 {
     CachePayloadReader reader(bytes);
-    return reader.string(key.mangledName) &&
-        reader.string(key.genericSpecializationKey) &&
-        reader.string(key.returnTypeKey) &&
-        reader.string(key.errorTypeKey) &&
-        reader.stringVector(key.parameterTypeKeys);
+    return reader.string(key.mangledName) && reader.string(key.genericSpecializationKey) &&
+           reader.string(key.returnTypeKey) && reader.string(key.errorTypeKey) &&
+           reader.stringVector(key.parameterTypeKeys);
 }
 
 // NSC305-C04. The MIR cache record: the observable key + the interface fingerprint + the
@@ -1553,12 +1604,9 @@ ast::AstNode* deserializeAstNodeTree(
 [[maybe_unused]] bool restoreMirCacheRecord(std::string_view bytes, MirCacheRecord& record)
 {
     CachePayloadReader reader(bytes);
-    return reader.string(record.key.mangledName) &&
-        reader.string(record.key.genericSpecializationKey) &&
-        reader.string(record.key.returnTypeKey) &&
-        reader.string(record.key.errorTypeKey) &&
-        reader.stringVector(record.key.parameterTypeKeys) &&
-        reader.string(record.interfaceFingerprint) &&
-        reader.string(record.implementationFingerprint);
+    return reader.string(record.key.mangledName) && reader.string(record.key.genericSpecializationKey) &&
+           reader.string(record.key.returnTypeKey) && reader.string(record.key.errorTypeKey) &&
+           reader.stringVector(record.key.parameterTypeKeys) && reader.string(record.interfaceFingerprint) &&
+           reader.string(record.implementationFingerprint);
 }
-}
+} // namespace nativesharp::frontend::internal

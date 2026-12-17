@@ -12,4 +12,4 @@ struct ResultProtocol final
     bool hasTakeSuccess = true;
     bool hasTakeError = true;
 };
-}
+} // namespace nativesharp::language

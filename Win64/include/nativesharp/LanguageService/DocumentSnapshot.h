@@ -12,4 +12,4 @@ struct DocumentSnapshot final
     std::string text;
     std::int64_t version = 0;
 };
-}
+} // namespace nativesharp::language_service

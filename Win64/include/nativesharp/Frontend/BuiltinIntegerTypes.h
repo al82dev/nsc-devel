@@ -51,20 +51,19 @@ struct IntegerTypeInfo final
     bool isSigned;
 };
 
-inline constexpr std::array<IntegerTypeInfo, 13> kIntegerTypes = {{
-    {"builtin:sbyte", 8, true},
-    {"builtin:byte", 8, false},
-    {"builtin:char", 8, false},
-    {"builtin:short", 16, true},
-    {"builtin:ushort", 16, false},
-    {"builtin:int", 32, true},
-    {"builtin:uint", 32, false},
-    {"builtin:long", 64, true},
-    {"builtin:ulong", 64, false},
-    {"builtin:nint", 64, true},
-    {"builtin:nuint", 64, false},
-    {"builtin:i128", 128, true},
-    {"builtin:u128", 128, false}}};
+inline constexpr std::array<IntegerTypeInfo, 13> kIntegerTypes = {{{"builtin:sbyte", 8, true},
+                                                                   {"builtin:byte", 8, false},
+                                                                   {"builtin:char", 8, false},
+                                                                   {"builtin:short", 16, true},
+                                                                   {"builtin:ushort", 16, false},
+                                                                   {"builtin:int", 32, true},
+                                                                   {"builtin:uint", 32, false},
+                                                                   {"builtin:long", 64, true},
+                                                                   {"builtin:ulong", 64, false},
+                                                                   {"builtin:nint", 64, true},
+                                                                   {"builtin:nuint", 64, false},
+                                                                   {"builtin:i128", 128, true},
+                                                                   {"builtin:u128", 128, false}}};
 
 // Devuelve la fila de `typeKey`, o nullptr si no es un entero incorporado. `constexpr` para que
 // una comprobacion en tiempo de compilacion pueda usarla.
@@ -72,7 +71,10 @@ constexpr const IntegerTypeInfo* findIntegerType(std::string_view typeKey) noexc
 {
     for (const IntegerTypeInfo& info : kIntegerTypes)
     {
-        if (info.key == typeKey) return &info;
+        if (info.key == typeKey)
+        {
+            return &info;
+        }
     }
     return nullptr;
 }
@@ -84,17 +86,14 @@ constexpr bool isIntegerTypeKey(std::string_view typeKey) noexcept
 
 // Las tres propiedades que este proyecto ha decidido y que conviene que fallen en el BUILD si
 // alguien las cambia sin querer, no en una fixture tres pasos mas abajo.
-static_assert(findIntegerType("builtin:char") != nullptr &&
-                  findIntegerType("builtin:char")->width == 8 &&
+static_assert(findIntegerType("builtin:char") != nullptr && findIntegerType("builtin:char")->width == 8 &&
                   !findIntegerType("builtin:char")->isSigned,
-    "CC1-100: builtin:char mide 8 bits y no tiene signo");
-static_assert(findIntegerType("builtin:sbyte") != nullptr &&
-                  findIntegerType("builtin:sbyte")->width == 8 &&
+              "CC1-100: builtin:char mide 8 bits y no tiene signo");
+static_assert(findIntegerType("builtin:sbyte") != nullptr && findIntegerType("builtin:sbyte")->width == 8 &&
                   findIntegerType("builtin:sbyte")->isSigned,
-    "ID 89: sbyte es el unico entero de 8 bits con signo");
-static_assert(findIntegerType("builtin:nint") != nullptr &&
-                  findIntegerType("builtin:nint")->width == 64,
-    "nint mide 64 bits en Windows x64");
+              "ID 89: sbyte es el unico entero de 8 bits con signo");
+static_assert(findIntegerType("builtin:nint") != nullptr && findIntegerType("builtin:nint")->width == 64,
+              "nint mide 64 bits en Windows x64");
 static_assert(findIntegerType("builtin:bool") == nullptr,
-    "bool NO es un entero incorporado a efectos de promocion ni de evaluacion de constantes");
-}
+              "bool NO es un entero incorporado a efectos de promocion ni de evaluacion de constantes");
+} // namespace nativesharp::frontend::builtins

@@ -68,4 +68,4 @@ private:
     // ES: El LLVMModuleRef de `module`, como puntero opaco (LlvmModule declara amiga a esta clase).
     static void* moduleOf(const LlvmModule& module) noexcept;
 };
-}
+} // namespace nativesharp::llvm_backend

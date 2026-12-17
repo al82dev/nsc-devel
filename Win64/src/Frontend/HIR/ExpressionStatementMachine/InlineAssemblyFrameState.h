@@ -10,4 +10,4 @@ struct InlineAssemblyFrameState final
     const ast::AstNode* pendingOperand = nullptr;
     std::size_t nextRecord = 0U;
 };
-}
+} // namespace nativesharp::frontend::internal

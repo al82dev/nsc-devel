@@ -29,4 +29,4 @@ struct ActiveCatchBody final
     std::size_t handlerDepthAtEntry = 0;
     std::size_t cleanupDepthAtEntry = 0;
 };
-}
+} // namespace nativesharp::llvm_backend

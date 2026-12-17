@@ -8,4 +8,4 @@ enum class ConstructorInitializerKind
     ExplicitBase,
     ExplicitThis
 };
-}
+} // namespace nativesharp::frontend

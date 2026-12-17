@@ -4,8 +4,8 @@ namespace nativesharp::driver
 {
 using target::BuiltinLayoutKind;
 
-std::optional<ExitCode> runBasicProjectAction(std::string_view action, std::string_view path, std::ostream &output,
-                                              std::ostream &error)
+std::optional<ExitCode> runBasicProjectAction(std::string_view action, std::string_view path, std::ostream& output,
+                                              std::ostream& error)
 {
     if (action == "--check-project" || action == "--dump-project")
     {
@@ -30,19 +30,20 @@ std::optional<ExitCode> runBasicProjectAction(std::string_view action, std::stri
         return ExitCode::Success;
     }
     if (action != "--check-project-graph" && action != "--dump-project-graph")
+    {
         return std::nullopt;
+    }
 
-    const CompilationJobPolicy *const jobs = activeCompilationJobPolicy();
-    compilation::ProjectLoader &projectLoader = activeProjectLoader();
+    const CompilationJobPolicy* const jobs = activeCompilationJobPolicy();
+    compilation::ProjectLoader& projectLoader = activeProjectLoader();
     const compilation::ProjectLoadOptions loadOptions = activeProjectLoadOptions();
     compilation::ProjectGraphLoader loader(
         jobs != nullptr ? jobs->effectiveJobs() : 1,
-        [&projectLoader, loadOptions](const std::filesystem::path &projectPath, std::string &loadError)
-        { return projectLoader.load(projectPath, loadOptions, loadError); },
-        {},
-        activeExecutionScope != nullptr
-            ? &activeExecutionScope->compilationLifetime.workerPool()
-            : nullptr);
+        [&projectLoader, loadOptions](const std::filesystem::path& projectPath, std::string& loadError)
+        {
+            return projectLoader.load(projectPath, loadOptions, loadError);
+        },
+        {}, activeExecutionScope != nullptr ? &activeExecutionScope->compilationLifetime.workerPool() : nullptr);
     std::string loadError;
     const std::optional<compilation::ProjectGraph> graph = loader.load(pathFromUtf8(path), loadError);
     if (!graph.has_value())
@@ -62,8 +63,8 @@ std::optional<ExitCode> runBasicProjectAction(std::string_view action, std::stri
 }
 
 bool compileProjectAction(std::string_view action, std::string_view path,
-                          frontend::ProjectCompilation &projectCompilation, std::string &loadError, bool &oopLlvmAction,
-                          bool &oopHirAction)
+                          frontend::ProjectCompilation& projectCompilation, std::string& loadError, bool& oopLlvmAction,
+                          bool& oopHirAction)
 {
     oopLlvmAction = action == "--verify-project-oop-llvm" || action == "--dump-project-oop-llvm" ||
                     action == "--verify-project-oop-llvm-opt" || action == "--dump-project-oop-llvm-opt";
@@ -114,8 +115,8 @@ bool compileProjectAction(std::string_view action, std::string_view path,
                                      : projectCompilation.compileProjectSyntax(projectPath, loadError);
 }
 
-void dumpProjectFrontendModels(std::string_view action, frontend::ProjectCompilation &projectCompilation,
-                               std::ostream &output)
+void dumpProjectFrontendModels(std::string_view action, frontend::ProjectCompilation& projectCompilation,
+                               std::ostream& output)
 {
     if (action == "--dump-project-compilation")
     {
@@ -160,8 +161,8 @@ void dumpProjectFrontendModels(std::string_view action, frontend::ProjectCompila
     }
 }
 
-void dumpProjectSemanticModels(std::string_view action, frontend::ProjectCompilation &projectCompilation,
-                               std::ostream &output)
+void dumpProjectSemanticModels(std::string_view action, frontend::ProjectCompilation& projectCompilation,
+                               std::ostream& output)
 {
     if (action == "--dump-project-virtual-dispatch" && projectCompilation.nameLookup() != nullptr &&
         projectCompilation.memberModel() != nullptr && projectCompilation.virtualDispatchModel() != nullptr)
@@ -224,15 +225,16 @@ void dumpProjectSemanticModels(std::string_view action, frontend::ProjectCompila
 }
 
 bool lowerProjectLlvm(std::string_view action, bool oopLlvmAction, bool success,
-                      frontend::ProjectCompilation &projectCompilation,
-                      std::unique_ptr<llvm_backend::LlvmModule> &oopLlvmModule,
-                      llvm_backend::LlvmOptimizationLevel optimizationLevel, std::ostream &output,
-                      std::ostream &error)
+                      frontend::ProjectCompilation& projectCompilation,
+                      std::unique_ptr<llvm_backend::LlvmModule>& oopLlvmModule,
+                      llvm_backend::LlvmOptimizationLevel optimizationLevel, std::ostream& output, std::ostream& error)
 {
     if (!oopLlvmAction || !success || projectCompilation.nameLookup() == nullptr ||
         projectCompilation.memberModel() == nullptr || projectCompilation.objectLayoutModel() == nullptr ||
         projectCompilation.oopMirModel() == nullptr)
+    {
         return true;
+    }
     // EN: Freeze (plan item 114): lowered with the member model, without debug information, as the emission
     //     lowers it; the value drops of C-11 need that model.
     // ES: Congelamiento (elemento 114 del plan): se baja con el modelo de miembros, sin información de
@@ -253,12 +255,17 @@ bool lowerProjectLlvm(std::string_view action, bool oopLlvmAction, bool success,
         return false;
     }
     if (action == "--dump-project-oop-llvm")
+    {
         output << oopLlvmModule->text();
+    }
     // EN: Freeze C-05: the optimized forms verify the module, run the pipeline of the
     //     requested level and dump or verify the result (the former single-file -opt dumps).
     // ES: Congelamiento C-05: las formas optimizadas verifican el modulo, corren el pipeline
     //     del nivel pedido y vuelcan o verifican el resultado (los antiguos -opt de un archivo).
-    if (action != "--dump-project-oop-llvm-opt" && action != "--verify-project-oop-llvm-opt") return true;
+    if (action != "--dump-project-oop-llvm-opt" && action != "--verify-project-oop-llvm-opt")
+    {
+        return true;
+    }
     std::string verificationError;
     if (!oopLlvmModule->verify(verificationError))
     {
@@ -266,7 +273,10 @@ bool lowerProjectLlvm(std::string_view action, bool oopLlvmAction, bool success,
         return false;
     }
     std::unique_ptr<llvm_backend::LlvmTargetMachine> targetMachine;
-    if (!optimizeCodeGenerationModule(*oopLlvmModule, optimizationLevel, targetMachine, error)) return false;
+    if (!optimizeCodeGenerationModule(*oopLlvmModule, optimizationLevel, targetMachine, error))
+    {
+        return false;
+    }
     if (action == "--dump-project-oop-llvm-opt")
     {
         output << oopLlvmModule->text();
@@ -277,8 +287,8 @@ bool lowerProjectLlvm(std::string_view action, bool oopLlvmAction, bool success,
     return true;
 }
 
-bool validateProjectCompilationResult(bool success, bool oopHirAction, frontend::ProjectCompilation &projectCompilation,
-                                      std::ostream &error)
+bool validateProjectCompilationResult(bool success, bool oopHirAction, frontend::ProjectCompilation& projectCompilation,
+                                      std::ostream& error)
 {
     if (!projectCompilation.diagnostics().diagnostics().empty())
     {
@@ -290,7 +300,10 @@ bool validateProjectCompilationResult(bool success, bool oopHirAction, frontend:
         // SF1: a failure without a message or an error diagnostic still says where it happened.
         std::string unreported;
         projectCompilation.describeUnreportedFailure(unreported);
-        if (!unreported.empty()) error << "nsc: error: " << unreported << '\n';
+        if (!unreported.empty())
+        {
+            error << "nsc: error: " << unreported << '\n';
+        }
         return false;
     }
 
@@ -300,7 +313,9 @@ bool validateProjectCompilationResult(bool success, bool oopHirAction, frontend:
     // With no MIR the helper deliberately stops after artifact validation;
     // reachability-driven runtime packaging remains an emission concern.
     if (!oopHirAction)
+    {
         return true;
+    }
     std::vector<std::filesystem::path> referencedLibraries;
     std::vector<std::filesystem::path> referencedRuntimes;
     std::string referenceError;
@@ -312,8 +327,8 @@ bool validateProjectCompilationResult(bool success, bool oopHirAction, frontend:
     return true;
 }
 
-void printProjectCheckPart1(std::string_view action, frontend::ProjectCompilation &projectCompilation,
-                            std::ostream &output)
+void printProjectCheckPart1(std::string_view action, frontend::ProjectCompilation& projectCompilation,
+                            std::ostream& output)
 {
     if (action == "--check-project-syntax")
     {
@@ -345,7 +360,7 @@ void printProjectCheckPart1(std::string_view action, frontend::ProjectCompilatio
     else if (action == "--check-project-inheritance" && projectCompilation.inheritanceModel() != nullptr)
     {
         std::size_t edgeCount = 0;
-        for (const frontend::ClassInheritanceInfo &info : projectCompilation.inheritanceModel()->classes())
+        for (const frontend::ClassInheritanceInfo& info : projectCompilation.inheritanceModel()->classes())
         {
             edgeCount += info.baseTypeOrdinal.has_value() ? 1u : 0u;
         }
@@ -368,8 +383,8 @@ void printProjectCheckPart1(std::string_view action, frontend::ProjectCompilatio
     }
 }
 
-void printProjectCheckPart2(std::string_view action, frontend::ProjectCompilation &projectCompilation,
-                            std::ostream &output)
+void printProjectCheckPart2(std::string_view action, frontend::ProjectCompilation& projectCompilation,
+                            std::ostream& output)
 {
     if (action == "--check-project-virtual-dispatch" && projectCompilation.virtualDispatchModel() != nullptr)
     {
@@ -392,13 +407,13 @@ void printProjectCheckPart2(std::string_view action, frontend::ProjectCompilatio
     }
 }
 
-void printProjectCheckPart3(std::string_view action, frontend::ProjectCompilation &projectCompilation,
-                            const std::unique_ptr<llvm_backend::LlvmModule> &oopLlvmModule, std::ostream &output)
+void printProjectCheckPart3(std::string_view action, frontend::ProjectCompilation& projectCompilation,
+                            const std::unique_ptr<llvm_backend::LlvmModule>& oopLlvmModule, std::ostream& output)
 {
     if (action == "--check-project-destruction" && projectCompilation.destructionModel() != nullptr)
     {
         std::size_t explicitDestructorCount = 0;
-        for (const frontend::ClassDestructionPlan &plan : projectCompilation.destructionModel()->plans())
+        for (const frontend::ClassDestructionPlan& plan : projectCompilation.destructionModel()->plans())
         {
             explicitDestructorCount += plan.explicitDestructorMemberOrdinal.has_value() ? 1u : 0u;
         }
@@ -411,7 +426,7 @@ void printProjectCheckPart3(std::string_view action, frontend::ProjectCompilatio
     {
         std::size_t explicitCount = 0;
         std::size_t implicitCount = 0;
-        for (const frontend::ObjectConstructionBinding &construction :
+        for (const frontend::ObjectConstructionBinding& construction :
              projectCompilation.constructionModel()->constructions())
         {
             explicitCount +=
@@ -427,7 +442,7 @@ void printProjectCheckPart3(std::string_view action, frontend::ProjectCompilatio
     else if (action == "--check-project-layouts" && projectCompilation.objectLayoutModel() != nullptr)
     {
         std::size_t fieldCount = 0;
-        for (const frontend::ClassObjectLayout &layout : projectCompilation.objectLayoutModel()->classLayouts())
+        for (const frontend::ClassObjectLayout& layout : projectCompilation.objectLayoutModel()->classLayouts())
         {
             fieldCount += layout.fields.size();
         }
@@ -455,11 +470,13 @@ void printProjectCheckPart3(std::string_view action, frontend::ProjectCompilatio
     }
 }
 
-ExitCode Driver::runProject(std::string_view action, std::string_view path, std::ostream &output, std::ostream &error,
+ExitCode Driver::runProject(std::string_view action, std::string_view path, std::ostream& output, std::ostream& error,
                             llvm_backend::LlvmOptimizationLevel optimizationLevel)
 {
     if (const std::optional<ExitCode> basic = runBasicProjectAction(action, path, output, error))
+    {
         return *basic;
+    }
 
     std::string loadError;
     std::optional<compilation::CompilationInputManifest> manifest =
@@ -472,13 +489,18 @@ ExitCode Driver::runProject(std::string_view action, std::string_view path, std:
     addCompilationProductIdentity(*manifest, action);
     frontend::ProjectCompilation projectCompilation;
     configureProjectExecution(projectCompilation);
-    if (!measureDriverPhase(
-            "precompiled-metadata",
-            [&] { return configurePrecompiledModules(*manifest, projectCompilation, loadError); }))
+    if (!measureDriverPhase("precompiled-metadata",
+                            [&]
+                            {
+                                return configurePrecompiledModules(*manifest, projectCompilation, loadError);
+                            }))
     {
         error << "nsc: error: " << loadError << '\n';
         if (!projectCompilation.diagnostics().diagnostics().empty())
-            diagnostics::DiagnosticRenderer(projectCompilation.sourceManager()).renderAll(projectCompilation.diagnostics(), error);
+        {
+            diagnostics::DiagnosticRenderer(projectCompilation.sourceManager())
+                .renderAll(projectCompilation.diagnostics(), error);
+        }
         return ExitCode::CompilationError;
     }
     bool oopLlvmAction = false;
@@ -494,10 +516,12 @@ ExitCode Driver::runProject(std::string_view action, std::string_view path, std:
     dumpProjectSemanticModels(action, projectCompilation, output);
 
     std::unique_ptr<llvm_backend::LlvmModule> oopLlvmModule;
-    if (!lowerProjectLlvm(action, oopLlvmAction, success, projectCompilation, oopLlvmModule, optimizationLevel,
-                          output, error) ||
+    if (!lowerProjectLlvm(action, oopLlvmAction, success, projectCompilation, oopLlvmModule, optimizationLevel, output,
+                          error) ||
         !validateProjectCompilationResult(success, oopHirAction, projectCompilation, error))
+    {
         return ExitCode::CompilationError;
+    }
 
     printProjectCheckPart1(action, projectCompilation, output);
     printProjectCheckPart2(action, projectCompilation, output);
@@ -505,29 +529,33 @@ ExitCode Driver::runProject(std::string_view action, std::string_view path, std:
     return ExitCode::Success;
 }
 
-bool prepareOopCodeCompilation(std::string_view inputPath,
-                               compilation::CompilationInputManifest &manifest,
-                               frontend::ProjectCompilation &compilation,
-                               bool &restored, std::string &loadError,
-                               std::ostream &error)
+bool prepareOopCodeCompilation(std::string_view inputPath, compilation::CompilationInputManifest& manifest,
+                               frontend::ProjectCompilation& compilation, bool& restored, std::string& loadError,
+                               std::ostream& error)
 {
     configureProjectExecution(compilation);
-    if (!measureDriverPhase(
-            "precompiled-metadata",
-            [&] { return configurePrecompiledModules(manifest, compilation, loadError); }))
+    if (!measureDriverPhase("precompiled-metadata",
+                            [&]
+                            {
+                                return configurePrecompiledModules(manifest, compilation, loadError);
+                            }))
     {
         error << "nsc: error: " << loadError << '\n';
         if (!compilation.diagnostics().diagnostics().empty())
+        {
             diagnostics::DiagnosticRenderer(compilation.sourceManager()).renderAll(compilation.diagnostics(), error);
+        }
         return false;
     }
     if (!restoreCompilationBundle(manifest, restored, loadError))
     {
-        error << "nsc: error: compilation bundle restore failed: "
-              << loadError << '\n';
+        error << "nsc: error: compilation bundle restore failed: " << loadError << '\n';
         return false;
     }
-    if (restored) return true;
+    if (restored)
+    {
+        return true;
+    }
     if (!compilation.compileProjectOopMir(pathFromUtf8(inputPath), loadError))
     {
         compilation.describeUnreportedFailure(loadError);
@@ -552,12 +580,12 @@ bool prepareOopCodeCompilation(std::string_view inputPath,
     return true;
 }
 
-bool lowerOopCodeModule(frontend::ProjectCompilation &compilation,
+bool lowerOopCodeModule(frontend::ProjectCompilation& compilation,
                         llvm_backend::LlvmOptimizationLevel optimizationLevel,
                         llvm_backend::DebugInformationKind debugInformation,
-                        const std::vector<llvm_backend::DebugPrefixMap> &debugPrefixMaps,
-                        std::unique_ptr<llvm_backend::LlvmModule> &module,
-                        std::unique_ptr<llvm_backend::LlvmTargetMachine> &targetMachine, std::ostream &error)
+                        const std::vector<llvm_backend::DebugPrefixMap>& debugPrefixMaps,
+                        std::unique_ptr<llvm_backend::LlvmModule>& module,
+                        std::unique_ptr<llvm_backend::LlvmTargetMachine>& targetMachine, std::ostream& error)
 {
     llvm_backend::ProjectOopLlvmLowerer lowerer;
     module =
@@ -592,9 +620,12 @@ bool lowerOopCodeModule(frontend::ProjectCompilation &compilation,
     // LlvmOptimizer.h.
     llvm_backend::LlvmOptimizer optimizer;
     llvm_backend::LlvmOptimizationObservation observation;
-    if (!measureDriverPhase(
-            "llvm-optimization",
-            [&] { return optimizer.optimize(*module, *targetMachine, optimizationLevel, &observation, targetError); }))
+    if (!measureDriverPhase("llvm-optimization",
+                            [&]
+                            {
+                                return optimizer.optimize(*module, *targetMachine, optimizationLevel, &observation,
+                                                          targetError);
+                            }))
     {
         error << "nsc: error: " << targetError << '\n';
         return false;
@@ -602,11 +633,11 @@ bool lowerOopCodeModule(frontend::ProjectCompilation &compilation,
     return true;
 }
 
-bool publishOopCodeObject(std::string_view outputPath, frontend::ProjectCompilation &compilation,
-                          llvm_backend::LlvmModule &module, llvm_backend::LlvmTargetMachine &targetMachine,
+bool publishOopCodeObject(std::string_view outputPath, frontend::ProjectCompilation& compilation,
+                          llvm_backend::LlvmModule& module, llvm_backend::LlvmTargetMachine& targetMachine,
                           llvm_backend::LlvmOptimizationLevel optimizationLevel,
-                          llvm_backend::DebugInformationKind debugInformation, std::string &loadError,
-                          std::ostream &output, std::ostream &error)
+                          llvm_backend::DebugInformationKind debugInformation, std::string& loadError,
+                          std::ostream& output, std::ostream& error)
 {
     std::string targetError;
     const std::filesystem::path destination = pathFromUtf8(outputPath);
@@ -628,7 +659,11 @@ bool publishOopCodeObject(std::string_view outputPath, frontend::ProjectCompilat
         return false;
     }
     llvm_backend::CoffObjectVerifier verifier;
-    if (!measureDriverPhase("coff-verification", [&] { return verifier.verify(publication.stage); }))
+    if (!measureDriverPhase("coff-verification",
+                            [&]
+                            {
+                                return verifier.verify(publication.stage);
+                            }))
     {
         error << "nsc: error: Stage 44 emitted invalid COFF object: " << verifier.error() << '\n';
         return false;
@@ -653,8 +688,8 @@ bool publishOopCodeObject(std::string_view outputPath, frontend::ProjectCompilat
 ExitCode Driver::runProjectOopCodeGeneration(std::string_view inputPath, std::string_view outputPath,
                                              llvm_backend::LlvmOptimizationLevel optimizationLevel,
                                              llvm_backend::DebugInformationKind debugInformation,
-                                             const std::vector<llvm_backend::DebugPrefixMap> &debugPrefixMaps,
-                                             std::ostream &output, std::ostream &error)
+                                             const std::vector<llvm_backend::DebugPrefixMap>& debugPrefixMaps,
+                                             std::ostream& output, std::ostream& error)
 {
     std::string loadError;
     std::optional<compilation::CompilationInputManifest> manifest =
@@ -664,16 +699,15 @@ ExitCode Driver::runProjectOopCodeGeneration(std::string_view inputPath, std::st
         error << "nsc: error: " << loadError << '\n';
         return ExitCode::CompilationError;
     }
-    addCompilationProductIdentity(
-        *manifest, "object", pathFromUtf8(outputPath));
-    addCompilationCodegenIdentity(
-        *manifest, optimizationLevel, debugInformation,
-        debugPrefixMaps, llvm_backend::LinkTimeOptimizationMode::None);
+    addCompilationProductIdentity(*manifest, "object", pathFromUtf8(outputPath));
+    addCompilationCodegenIdentity(*manifest, optimizationLevel, debugInformation, debugPrefixMaps,
+                                  llvm_backend::LinkTimeOptimizationMode::None);
     frontend::ProjectCompilation compilation;
     bool restored = false;
-    if (!prepareOopCodeCompilation(
-            inputPath, *manifest, compilation, restored, loadError, error))
+    if (!prepareOopCodeCompilation(inputPath, *manifest, compilation, restored, loadError, error))
+    {
         return ExitCode::CompilationError;
+    }
     if (restored)
     {
         output << manifest->bundleLookup().resultOutput;
@@ -684,14 +718,16 @@ ExitCode Driver::runProjectOopCodeGeneration(std::string_view inputPath, std::st
     std::unique_ptr<llvm_backend::LlvmTargetMachine> targetMachine;
     if (!lowerOopCodeModule(compilation, optimizationLevel, debugInformation, debugPrefixMaps, module, targetMachine,
                             error))
+    {
         return ExitCode::CompilationError;
+    }
 
     std::ostringstream resultOutput;
-    if (!publishOopCodeObject(
-            outputPath, compilation, *module, *targetMachine,
-            optimizationLevel, debugInformation, loadError,
-            resultOutput, error))
+    if (!publishOopCodeObject(outputPath, compilation, *module, *targetMachine, optimizationLevel, debugInformation,
+                              loadError, resultOutput, error))
+    {
         return ExitCode::CompilationError;
+    }
     manifest->setBundleResultOutput(resultOutput.str());
     publishCompilationBundle(*manifest);
     output << resultOutput.str();

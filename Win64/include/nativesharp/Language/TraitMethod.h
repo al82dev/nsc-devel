@@ -11,4 +11,4 @@ struct TraitMethod final
     bool isGeneric = false;
     bool returnsSelfByValue = false;
 };
-}
+} // namespace nativesharp::language

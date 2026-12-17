@@ -13,11 +13,9 @@ bool isSignedInteger(const sema::Type* type) noexcept;
 bool isFloating(const sema::Type* type) noexcept;
 bool isPointerLike(const sema::Type* type) noexcept;
 unsigned integerWidth(const sema::Type* type) noexcept;
-double lowerFloatingBoundary(
-    long double mathematicalBoundary,
-    const sema::Type* sourceType) noexcept;
+double lowerFloatingBoundary(long double mathematicalBoundary, const sema::Type* sourceType) noexcept;
 std::string valueName(const mir::MirValue* value);
 std::string blockName(const mir::MirBlock* block);
 LLVMIntPredicate integerPredicate(mir::MirOpcode opcode, bool signedOperands);
 LLVMRealPredicate floatingPredicate(mir::MirOpcode opcode);
-}
+} // namespace llvm_lowerer_detail

@@ -9,4 +9,4 @@ enum class AnalysisKind : std::uint8_t
     Cfg,
     Dominance
 };
-}
+} // namespace nativesharp::passes

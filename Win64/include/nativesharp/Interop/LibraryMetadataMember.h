@@ -55,4 +55,4 @@ struct LibraryMetadataMember final
     //     otro tipo.
     std::uint8_t declaredPointeeQualifiers = 0;
 };
-}
+} // namespace nativesharp::interop

@@ -20,4 +20,4 @@ struct StaticLocalStorage final
     // SL1: the node that registers its destructor with the image's exit handlers, once created.
     LLVMValueRef exitNode = nullptr;
 };
-}
+} // namespace nativesharp::llvm_backend

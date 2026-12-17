@@ -58,7 +58,7 @@ nativesharp::interop::LibraryMetadata metadata()
     value.dispatchTables.push_back(dispatch);
     return value;
 }
-}
+} // namespace
 
 int main()
 {
@@ -71,17 +71,14 @@ int main()
     auto reordered = base;
     std::ranges::reverse(reordered.types);
     std::ranges::reverse(reordered.members);
-    tests.expect(LibraryApiDiffer::sourceSurfaceManifest(base) ==
-            LibraryApiDiffer::sourceSurfaceManifest(reordered) &&
-            LibraryApiDiffer::abiSurfaceManifest(base) ==
-            LibraryApiDiffer::abiSurfaceManifest(reordered),
-        "canonical API manifests ignore metadata record order");
+    tests.expect(LibraryApiDiffer::sourceSurfaceManifest(base) == LibraryApiDiffer::sourceSurfaceManifest(reordered) &&
+                     LibraryApiDiffer::abiSurfaceManifest(base) == LibraryApiDiffer::abiSurfaceManifest(reordered),
+                 "canonical API manifests ignore metadata record order");
 
     auto spelling = base;
     spelling.types.front().fullyQualifiedName = "MODEL.value";
-    tests.expect(LibraryApiDiffer::sourceFingerprint(base) ==
-            LibraryApiDiffer::sourceFingerprint(spelling),
-        "canonical identity, not display spelling, owns a public type");
+    tests.expect(LibraryApiDiffer::sourceFingerprint(base) == LibraryApiDiffer::sourceFingerprint(spelling),
+                 "canonical identity, not display spelling, owns a public type");
 
     auto privateChange = base;
     LibraryMetadataType privateType = privateChange.types.front();
@@ -94,53 +91,42 @@ int main()
     privateMember.signatureKey = "Hidden()";
     privateMember.mangledName = "__private_changed";
     privateChange.members.push_back(privateMember);
-    tests.expect(LibraryApiDiffer::sourceFingerprint(base) ==
-            LibraryApiDiffer::sourceFingerprint(privateChange) &&
-            LibraryApiDiffer::abiSurfaceFingerprint(base) ==
-            LibraryApiDiffer::abiSurfaceFingerprint(privateChange),
-        "private declarations do not perturb the public source or ABI surface");
+    tests.expect(LibraryApiDiffer::sourceFingerprint(base) == LibraryApiDiffer::sourceFingerprint(privateChange) &&
+                     LibraryApiDiffer::abiSurfaceFingerprint(base) ==
+                         LibraryApiDiffer::abiSurfaceFingerprint(privateChange),
+                 "private declarations do not perturb the public source or ABI surface");
 
     auto docsOnly = base;
     docsOnly.genericTemplates.front().sourceText =
         "// changed docs\n public  struct Box < T > { public T Get ( ) { return value ; } }";
-    tests.expect(LibraryApiDiffer::sourceFingerprint(base) ==
-            LibraryApiDiffer::sourceFingerprint(docsOnly),
-        "generic source trivia and documentation do not perturb the semantic API");
+    tests.expect(LibraryApiDiffer::sourceFingerprint(base) == LibraryApiDiffer::sourceFingerprint(docsOnly),
+                 "generic source trivia and documentation do not perturb the semantic API");
 
     auto genericBehavior = docsOnly;
-    genericBehavior.genericTemplates.front().sourceText =
-        "public struct Box<T> { public T Get() { return other; } }";
-    tests.expect(LibraryApiDiffer::sourceFingerprint(base) !=
-            LibraryApiDiffer::sourceFingerprint(genericBehavior),
-        "a reusable generic body change perturbs its public compilation contract");
+    genericBehavior.genericTemplates.front().sourceText = "public struct Box<T> { public T Get() { return other; } }";
+    tests.expect(LibraryApiDiffer::sourceFingerprint(base) != LibraryApiDiffer::sourceFingerprint(genericBehavior),
+                 "a reusable generic body change perturbs its public compilation contract");
 
     auto effect = base;
     effect.members.front().flags &= ~nativesharp::interop::kMetadataMemberNoHeap;
-    tests.expect(LibraryApiDiffer::sourceFingerprint(base) !=
-            LibraryApiDiffer::sourceFingerprint(effect) &&
-            LibraryApiDiffer::abiSurfaceFingerprint(base) ==
-            LibraryApiDiffer::abiSurfaceFingerprint(effect),
-        "callable effects are source contracts without inventing physical ABI changes");
+    tests.expect(LibraryApiDiffer::sourceFingerprint(base) != LibraryApiDiffer::sourceFingerprint(effect) &&
+                     LibraryApiDiffer::abiSurfaceFingerprint(base) == LibraryApiDiffer::abiSurfaceFingerprint(effect),
+                 "callable effects are source contracts without inventing physical ABI changes");
 
     auto layout = base;
     layout.types.front().size = 16;
-    tests.expect(LibraryApiDiffer::sourceFingerprint(base) ==
-            LibraryApiDiffer::sourceFingerprint(layout) &&
-            LibraryApiDiffer::abiSurfaceFingerprint(base) !=
-            LibraryApiDiffer::abiSurfaceFingerprint(layout),
-        "contractual layout participates only in the ABI surface");
+    tests.expect(LibraryApiDiffer::sourceFingerprint(base) == LibraryApiDiffer::sourceFingerprint(layout) &&
+                     LibraryApiDiffer::abiSurfaceFingerprint(base) != LibraryApiDiffer::abiSurfaceFingerprint(layout),
+                 "contractual layout participates only in the ABI surface");
 
     auto implementation = base;
-    implementation.dispatchTables.front().interfaces.front().calleeNames.front() =
-        "__nsc_demo_read_v2";
+    implementation.dispatchTables.front().interfaces.front().calleeNames.front() = "__nsc_demo_read_v2";
     tests.expect(LibraryApiDiffer::abiSurfaceFingerprint(base) !=
-            LibraryApiDiffer::abiSurfaceFingerprint(implementation),
-        "published interface implementation dispatch participates in the ABI surface");
+                     LibraryApiDiffer::abiSurfaceFingerprint(implementation),
+                 "published interface implementation dispatch participates in the ABI surface");
 
-    tests.expect(LibraryApiDiffer::sourceSurfaceManifest(base).starts_with(
-            "25:NativeSharp.source-api.v2;") &&
-            LibraryApiDiffer::abiSurfaceManifest(base).starts_with(
-                "26:NativeSharp.abi-surface.v2;"),
-        "tool-consumable manifests carry an explicit versioned schema");
+    tests.expect(LibraryApiDiffer::sourceSurfaceManifest(base).starts_with("25:NativeSharp.source-api.v2;") &&
+                     LibraryApiDiffer::abiSurfaceManifest(base).starts_with("26:NativeSharp.abi-surface.v2;"),
+                 "tool-consumable manifests carry an explicit versioned schema");
     return tests.result();
 }

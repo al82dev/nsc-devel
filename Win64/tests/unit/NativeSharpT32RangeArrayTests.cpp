@@ -45,23 +45,20 @@ ExitCode runDriver(std::span<const std::string_view> arguments, std::string& out
     return code;
 }
 
-void writeProject(const std::filesystem::path& directory, std::string_view name,
-    std::string_view outputType = {})
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view outputType = {})
 {
-    const std::string output = outputType.empty()
-        ? std::string{}
-        : "<OutputType>" + std::string(outputType) + "</OutputType>";
+    const std::string output =
+        outputType.empty() ? std::string{} : "<OutputType>" + std::string(outputType) + "</OutputType>";
     writeFile(directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) + "</Name>" + output +
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>" + std::string(name) + "</Name>" + output +
+                  "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3_t32_range_arrays";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3_t32_range_arrays";
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
     std::filesystem::create_directories(root, ignored);
@@ -85,30 +82,33 @@ namespace RangeApi
 )NS");
     const std::string producerProject = (producer / "RangeProducer.nsproj").string();
     const std::string producerLibrary = (producer / "RangeProducer.lib").string();
-    const std::array<std::string_view, 5> producerArguments = {
-        "-O0", "--emit-project-oop-lib", producerProject, "-o", producerLibrary};
+    const std::array<std::string_view, 5> producerArguments = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                               producerLibrary};
     std::string output;
     std::string error;
     tests.expect(runDriver(producerArguments, output, error) == ExitCode::Success,
-        "T32 producer emits a rectangular-array library at O0 (" + error + output + ")");
+                 "T32 producer emits a rectangular-array library at O0 (" + error + output + ")");
 
     nativesharp::interop::LibraryMetadata metadata;
     nativesharp::interop::LibraryMetadataCodec codec;
     error.clear();
     const bool metadataRead = codec.read(producer / "RangeProducer.nsmeta", metadata, error);
     const auto sum = std::ranges::find_if(metadata.members,
-        [](const auto& member) { return member.name == "Sum"; });
+                                          [](const auto& member)
+                                          {
+                                              return member.name == "Sum";
+                                          });
     tests.expect(metadataRead && sum != metadata.members.end() && sum->parameters.size() == 1 &&
-            sum->parameters[0].typeKey == "builtin:int[,]",
-        "NSMETA preserves rank-two identity instead of degrading it to jagged (" + error + ")");
+                     sum->parameters[0].typeKey == "builtin:int[,]",
+                 "NSMETA preserves rank-two identity instead of degrading it to jagged (" + error + ")");
 
     const std::filesystem::path consumer = root / "consumer";
     writeFile(consumer / "RangeConsumer.nsproj",
-        "<Project><PropertyGroup><Name>RangeConsumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + (producer / "RangeProducer.lib").generic_string() +
-        "\" Metadata=\"" + (producer / "RangeProducer.nsmeta").generic_string() +
-        "\"/></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>RangeConsumer</Name></PropertyGroup>"
+              "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup><ItemGroup>"
+              "<LibraryReference Include=\"" +
+                  (producer / "RangeProducer.lib").generic_string() + "\" Metadata=\"" +
+                  (producer / "RangeProducer.nsmeta").generic_string() + "\"/></ItemGroup></Project>");
     writeFile(consumer / "Main.ns", R"NS(
 using RangeApi;
 public class Payload
@@ -145,51 +145,48 @@ public class Program
 )NS");
     const std::string consumerProject = (consumer / "RangeConsumer.nsproj").string();
     const std::string executable = (consumer / "RangeConsumer.exe").string();
-    const std::array<std::string_view, 5> consumerArguments = {
-        "-O0", "--emit-project-oop-exe", consumerProject, "-o", executable};
+    const std::array<std::string_view, 5> consumerArguments = {"-O0", "--emit-project-oop-exe", consumerProject, "-o",
+                                                               executable};
     output.clear();
     error.clear();
     const bool emitted = runDriver(consumerArguments, output, error) == ExitCode::Success;
     tests.expect(emitted,
-        "cross-module rank-two and local rank-three arrays compile/link at O0 (" + error + output + ")");
+                 "cross-module rank-two and local rank-three arrays compile/link at O0 (" + error + output + ")");
     if (emitted)
     {
         const std::string command = "cmd.exe /d /s /c \"\"" + executable + "\"\"";
         tests.expect(std::system(command.c_str()) == 0,
-            "row-major indexing, total Length and rectangular destruction execute correctly");
+                     "row-major indexing, total Length and rectangular destruction execute correctly");
     }
 
-    const std::array<std::string_view, 3> hirArguments = {
-        "--dump-project-oop-hir", consumerProject, "-O0"};
+    const std::array<std::string_view, 3> hirArguments = {"--dump-project-oop-hir", consumerProject, "-O0"};
     output.clear();
     error.clear();
-    tests.expect(runDriver(hirArguments, output, error) == ExitCode::Success &&
-            output.find("range-array-allocation type=builtin:int[,] element=builtin:int rank=2") !=
-                std::string::npos &&
-            output.find("range-array-element-address type=builtin:int element=builtin:int rank=2") !=
-                std::string::npos,
+    tests.expect(
+        runDriver(hirArguments, output, error) == ExitCode::Success &&
+            output.find("range-array-allocation type=builtin:int[,] element=builtin:int rank=2") != std::string::npos &&
+            output.find("range-array-element-address type=builtin:int element=builtin:int rank=2") != std::string::npos,
         "HIR exposes rectangular allocation/access and rank (" + error + output + ")");
 
-    const std::array<std::string_view, 3> mirArguments = {
-        "--dump-project-oop-mir", consumerProject, "-O0"};
+    const std::array<std::string_view, 3> mirArguments = {"--dump-project-oop-mir", consumerProject, "-O0"};
     output.clear();
     error.clear();
     tests.expect(runDriver(mirArguments, output, error) == ExitCode::Success &&
-            output.find("range-array-allocate type=builtin:int[,] element=builtin:int") !=
-                std::string::npos && output.find("rank=2") != std::string::npos,
-        "MIR schema publishes rank, element layout and rectangular operations (" + error + output + ")");
+                     output.find("range-array-allocate type=builtin:int[,] element=builtin:int") != std::string::npos &&
+                     output.find("rank=2") != std::string::npos,
+                 "MIR schema publishes rank, element layout and rectangular operations (" + error + output + ")");
 
     const std::string debugObject = (consumer / "RangeConsumer.debug.obj").string();
-    const std::array<std::string_view, 6> debugArguments = {
-        "-g", "-O0", "--emit-project-oop-obj", consumerProject, "-o", debugObject};
+    const std::array<std::string_view, 6> debugArguments = {"-g", "-O0",      "--emit-project-oop-obj", consumerProject,
+                                                            "-o", debugObject};
     output.clear();
     error.clear();
     const bool debugEmitted = runDriver(debugArguments, output, error) == ExitCode::Success;
     const std::string debugBytes = debugEmitted ? readFile(debugObject) : std::string{};
-    tests.expect(debugEmitted && debugBytes.find("builtin:int[,]" ) != std::string::npos &&
-            debugBytes.find("Dimension0") != std::string::npos &&
-            debugBytes.find("Stride1") != std::string::npos,
-        "CodeView retains rectangular type, dimensions and strides (" + error + output + ")");
+    tests.expect(debugEmitted && debugBytes.find("builtin:int[,]") != std::string::npos &&
+                     debugBytes.find("Dimension0") != std::string::npos &&
+                     debugBytes.find("Stride1") != std::string::npos,
+                 "CodeView retains rectangular type, dimensions and strides (" + error + output + ")");
 
     const std::filesystem::path invalid = root / "invalid";
     writeProject(invalid, "InvalidRange", "StaticLibrary");
@@ -201,9 +198,8 @@ public class Invalid
 )NS");
     nativesharp::frontend::ProjectCompilation invalidCompilation;
     std::string invalidError;
-    tests.expect(!invalidCompilation.compileProjectMethodBodies(
-            invalid / "InvalidRange.nsproj", invalidError),
-        "rank mismatch is rejected before HIR lowering");
+    tests.expect(!invalidCompilation.compileProjectMethodBodies(invalid / "InvalidRange.nsproj", invalidError),
+                 "rank mismatch is rejected before HIR lowering");
 
     const std::filesystem::path bounds = root / "bounds";
     writeProject(bounds, "BoundsRange");
@@ -219,8 +215,8 @@ public class Program
 )NS");
     const std::string boundsProject = (bounds / "BoundsRange.nsproj").string();
     const std::string boundsExe = (bounds / "BoundsRange.exe").string();
-    const std::array<std::string_view, 5> boundsArguments = {
-        "-O0", "--emit-project-oop-exe", boundsProject, "-o", boundsExe};
+    const std::array<std::string_view, 5> boundsArguments = {"-O0", "--emit-project-oop-exe", boundsProject, "-o",
+                                                             boundsExe};
     output.clear();
     error.clear();
     const bool boundsEmitted = runDriver(boundsArguments, output, error) == ExitCode::Success;
@@ -228,8 +224,7 @@ public class Program
     if (boundsEmitted)
     {
         const std::string command = "cmd.exe /d /s /c \"\"" + boundsExe + "\"\"";
-        tests.expect(std::system(command.c_str()) != 0,
-            "each rectangular dimension is bounds checked at runtime");
+        tests.expect(std::system(command.c_str()) != 0, "each rectangular dimension is bounds checked at runtime");
     }
 
     std::filesystem::remove_all(root, ignored);

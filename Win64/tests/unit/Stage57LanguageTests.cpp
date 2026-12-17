@@ -62,17 +62,25 @@ std::string wineCommand()
     // Thirty-four lines of that in the ctest log is noise that hides real output.
     return {};
 #else
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 #endif
 }
 
 int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
 {
-    const std::string command =
-        "WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1";
     const int raw = std::system(command.c_str());
 #ifdef WIFEXITED
     return WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
@@ -83,39 +91,38 @@ int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
 
 // `expected` < 0 means "build and link only, never execute" -- the two-libraries case links on
 // purpose against DLLs that do not exist.
-void checkFixture(
-    TestContext& tests,
-    const std::filesystem::path& outputRoot,
-    std::string_view relativeProject,
-    std::string_view label,
-    int expected)
+void checkFixture(TestContext& tests, const std::filesystem::path& outputRoot, std::string_view relativeProject,
+                  std::string_view label, int expected)
 {
     const std::filesystem::path projectPath =
         std::filesystem::path(NSC_SOURCE_DIR) / std::filesystem::path(relativeProject);
 
-    tests.expect(
-        std::filesystem::exists(projectPath),
-        std::string(label) + ": fixture exists (" + projectPath.string() + ")");
-    if (!std::filesystem::exists(projectPath)) return;
+    tests.expect(std::filesystem::exists(projectPath),
+                 std::string(label) + ": fixture exists (" + projectPath.string() + ")");
+    if (!std::filesystem::exists(projectPath))
+    {
+        return;
+    }
 
     for (const std::string_view optimizationFlag : {std::string_view("-O0"), std::string_view("-O2")})
     {
         const std::string scenario = std::string(label) + " " + std::string(optimizationFlag);
-        const auto exePath =
-            outputRoot / (std::string(label) + std::string(optimizationFlag.substr(1)) + ".exe");
+        const auto exePath = outputRoot / (std::string(label) + std::string(optimizationFlag.substr(1)) + ".exe");
 
         const std::string projectText = projectPath.string();
         const std::string exeText = exePath.string();
-        const std::array<std::string_view, 5> args = {
-            "--emit-project-oop-exe", projectText, optimizationFlag, "-o", exeText};
+        const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, optimizationFlag, "-o",
+                                                      exeText};
 
         Driver driver;
         std::ostringstream out;
         std::ostringstream err;
         const ExitCode result = driver.run(args, out, err);
-        tests.expect(
-            result == ExitCode::Success, scenario + ": compiles and links (" + err.str() + ")");
-        if (result != ExitCode::Success) continue;
+        tests.expect(result == ExitCode::Success, scenario + ": compiles and links (" + err.str() + ")");
+        if (result != ExitCode::Success)
+        {
+            continue;
+        }
 
         if (expected < 0)
         {
@@ -130,9 +137,7 @@ void checkFixture(
             tests.expect(true, scenario + ": Wine unavailable -- execution skipped");
             continue;
         }
-        tests.expect(
-            runUnderWine(wine, exePath) == expected,
-            scenario + ": exits with " + std::to_string(expected));
+        tests.expect(runUnderWine(wine, exePath) == expected, scenario + ": exits with " + std::to_string(expected));
     }
 }
 
@@ -146,24 +151,17 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 // The negative half: compile a tiny program that must NOT compile, and check both that it failed
 // and that it failed FOR THE STATED REASON. Checking only "it failed" would pass for a typo in the
 // fixture, which is how a negative test quietly stops testing anything.
-void checkRejected(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view label,
-    std::string_view body,
-    std::string_view expectedFragment)
+void checkRejected(TestContext& tests, const std::filesystem::path& root, std::string_view label, std::string_view body,
+                   std::string_view expectedFragment)
 {
     const auto directory = root / "reject" / std::string(label);
-    writeFile(
-        directory / "reject.nsproj",
-        "<Project><PropertyGroup><Name>reject</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / "reject.nsproj", "<Project><PropertyGroup><Name>reject</Name></PropertyGroup>"
+                                           "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", body);
 
     const std::string projectText = (directory / "reject.nsproj").string();
     const std::string exeText = (directory / "reject.exe").string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, "-O0", "-o", exeText};
 
     Driver driver;
     std::ostringstream out;
@@ -172,12 +170,11 @@ void checkRejected(
     const std::string diagnostics = err.str() + out.str();
 
     tests.expect(result != ExitCode::Success, std::string(label) + ": is rejected");
-    tests.expect(
-        diagnostics.find(std::string(expectedFragment)) != std::string::npos,
-        std::string(label) + ": says why -- expected '" + std::string(expectedFragment) +
-            "', got: " + diagnostics);
+    tests.expect(diagnostics.find(std::string(expectedFragment)) != std::string::npos,
+                 std::string(label) + ": says why -- expected '" + std::string(expectedFragment) +
+                     "', got: " + diagnostics);
 }
-}
+} // namespace
 
 int main()
 {
@@ -187,22 +184,16 @@ int main()
     std::filesystem::remove_all(root, cleanup);
     std::filesystem::create_directories(root);
 
-    checkFixture(
-        tests, root, "tests/language/l1_conditional/l1_conditional.nsproj", "l1-conditional", 42);
-    checkFixture(
-        tests, root, "tests/language/l2_dowhile/l2_dowhile.nsproj", "l2-dowhile", 42);
-    checkFixture(
-        tests, root, "tests/language/l3_switch/l3_switch.nsproj", "l3-switch", 42);
+    checkFixture(tests, root, "tests/language/l1_conditional/l1_conditional.nsproj", "l1-conditional", 42);
+    checkFixture(tests, root, "tests/language/l2_dowhile/l2_dowhile.nsproj", "l2-dowhile", 42);
+    checkFixture(tests, root, "tests/language/l3_switch/l3_switch.nsproj", "l3-switch", 42);
 
     // ------------------------------------------------------------------------------------
     // Contrato negativo del switch.
     // ------------------------------------------------------------------------------------
 
-    checkRejected(
-        tests,
-        root,
-        "governing-type",
-        R"NS(
+    checkRejected(tests, root, "governing-type",
+                  R"NS(
 class P
 {
     public static int Main()
@@ -213,13 +204,10 @@ class P
     }
 }
 )NS",
-        "must have an integral or enum type");
+                  "must have an integral or enum type");
 
-    checkRejected(
-        tests,
-        root,
-        "duplicate-label",
-        R"NS(
+    checkRejected(tests, root, "duplicate-label",
+                  R"NS(
 class P
 {
     public static int Main()
@@ -236,14 +224,11 @@ class P
     }
 }
 )NS",
-        "duplicate case label");
+                  "duplicate case label");
 
     // The same duplicate written the way it actually happens: two spellings of one value.
-    checkRejected(
-        tests,
-        root,
-        "duplicate-label-through-const",
-        R"NS(
+    checkRejected(tests, root, "duplicate-label-through-const",
+                  R"NS(
 class K
 {
     public const int Two = 2;
@@ -265,13 +250,10 @@ class P
     }
 }
 )NS",
-        "duplicate case label");
+                  "duplicate case label");
 
-    checkRejected(
-        tests,
-        root,
-        "two-defaults",
-        R"NS(
+    checkRejected(tests, root, "two-defaults",
+                  R"NS(
 class P
 {
     public static int Main()
@@ -290,13 +272,10 @@ class P
     }
 }
 )NS",
-        "only one default label");
+                  "only one default label");
 
-    checkRejected(
-        tests,
-        root,
-        "non-constant-label",
-        R"NS(
+    checkRejected(tests, root, "non-constant-label",
+                  R"NS(
 class P
 {
     public static int Main()
@@ -312,15 +291,12 @@ class P
     }
 }
 )NS",
-        "must be a compile-time integer constant");
+                  "must be a compile-time integer constant");
 
     // `break` is legal in a switch, so `continue` must not be borrowed from the same frame: with
     // no loop around it there is nothing to continue.
-    checkRejected(
-        tests,
-        root,
-        "continue-without-loop",
-        R"NS(
+    checkRejected(tests, root, "continue-without-loop",
+                  R"NS(
 class P
 {
     public static int Main()
@@ -335,15 +311,12 @@ class P
     }
 }
 )NS",
-        "continue is only valid within a loop");
+                  "continue is only valid within a loop");
 
     // The string-literal/native-string join is one existing implicit conversion, not permission
     // to invent a common type for unrelated conditional branches.
-    checkRejected(
-        tests,
-        root,
-        "conditional-incompatible-branches",
-        R"NS(
+    checkRejected(tests, root, "conditional-incompatible-branches",
+                  R"NS(
 class P
 {
     public static int Main()
@@ -354,7 +327,7 @@ class P
     }
 }
 )NS",
-        "branches of a conditional expression have incompatible types");
+                  "branches of a conditional expression have incompatible types");
 
     return tests.result();
 }

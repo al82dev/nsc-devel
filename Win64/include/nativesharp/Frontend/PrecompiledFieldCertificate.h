@@ -18,4 +18,4 @@ struct PrecompiledFieldCertificate final
     std::uint64_t classAlignment = 0;
     std::vector<PrecompiledFieldCertificateEntry> fields;
 };
-}
+} // namespace nativesharp::frontend

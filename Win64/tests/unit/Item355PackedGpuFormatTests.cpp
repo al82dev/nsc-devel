@@ -12,27 +12,49 @@
 
 namespace
 {
-using nativesharp::ExitCode; using nativesharp::driver::Driver; using nativesharp::tests::TestContext;
+using nativesharp::ExitCode;
+using nativesharp::driver::Driver;
+using nativesharp::tests::TestContext;
+
 void writeFile(const std::filesystem::path& path, std::string_view text)
-{ std::filesystem::create_directories(path.parent_path()); std::ofstream stream(path); stream << text; }
-bool execute(const std::filesystem::path& project, const std::filesystem::path& executable,
-    std::string_view optimization, std::string& diagnostic)
 {
-    std::ostringstream out; std::ostringstream err; const std::string p = project.string(); const std::string e = executable.string();
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream stream(path);
+    stream << text;
+}
+
+bool execute(const std::filesystem::path& project, const std::filesystem::path& executable,
+             std::string_view optimization, std::string& diagnostic)
+{
+    std::ostringstream out;
+    std::ostringstream err;
+    const std::string p = project.string();
+    const std::string e = executable.string();
     const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", p, optimization, "-o", e};
-    if (Driver{}.run(args, out, err) != ExitCode::Success) { diagnostic = err.str() + out.str(); return false; }
+    if (Driver{}.run(args, out, err) != ExitCode::Success)
+    {
+        diagnostic = err.str() + out.str();
+        return false;
+    }
     const int result = std::system(("\"" + e + "\"").c_str());
-    diagnostic = result == 42 ? std::string{} : "process result " + std::to_string(result); return result == 42;
+    diagnostic = result == 42 ? std::string{} : "process result " + std::to_string(result);
+    return result == 42;
 }
-}
+} // namespace
 
 int main()
 {
-    TestContext tests; const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "item355_packed_gpu";
-    std::error_code error; std::filesystem::remove_all(root, error); std::filesystem::create_directories(root, error);
-    const std::string core = (std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/NativeSharp.Core.nsproj").generic_string();
+    TestContext tests;
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "item355_packed_gpu";
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+    const std::string core =
+        (std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/NativeSharp.Core.nsproj")
+            .generic_string();
     writeFile(root / "PackedGpu.nsproj", "<Project><PropertyGroup><Name>PackedGpu</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/><ProjectReference Include=\"" + core + "\"/></ItemGroup></Project>");
+                                         "<ItemGroup><Compile Include=\"**/*.ns\"/><ProjectReference Include=\"" +
+                                             core + "\"/></ItemGroup></Project>");
     writeFile(root / "Main.ns", R"NS(
 using NativeSharp.Core.Numerics;
 public class Program
@@ -50,9 +72,14 @@ public class Program
 )NS");
     std::string diagnostic;
     tests.expect(execute(root / "PackedGpu.nsproj", root / "PackedGpuO0.exe", "-O0", diagnostic),
-        "packed GPU formats execute at O0 (" + diagnostic + ")");
+                 "packed GPU formats execute at O0 (" + diagnostic + ")");
     diagnostic.clear();
     tests.expect(execute(root / "PackedGpu.nsproj", root / "PackedGpuO2.exe", "-O2", diagnostic),
-        "packed GPU formats execute at O2 (" + diagnostic + ")");
-    const int result = tests.result(); if (result == 0) std::filesystem::remove_all(root, error); return result;
+                 "packed GPU formats execute at O2 (" + diagnostic + ")");
+    const int result = tests.result();
+    if (result == 0)
+    {
+        std::filesystem::remove_all(root, error);
+    }
+    return result;
 }

@@ -23,10 +23,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -39,33 +36,26 @@ nativesharp::ExitCode runDriver(
 
 void writeProject(const std::filesystem::path& root, std::string_view source)
 {
-    writeFile(root / "NoHeap.nsproj",
-        "<Project><PropertyGroup><Name>NoHeapItem322</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(root / "NoHeap.nsproj", "<Project><PropertyGroup><Name>NoHeapItem322</Name></PropertyGroup>"
+                                      "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Main.ns", source);
 }
 
-void expectReject(
-    nativesharp::tests::TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view diagnostic)
+void expectReject(nativesharp::tests::TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                  std::string_view source, std::string_view diagnostic)
 {
     const auto caseRoot = root / std::string(name);
     writeProject(caseRoot, source);
     const std::string project = (caseRoot / "NoHeap.nsproj").string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-oop-hir", project, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-oop-hir", project, "-O0"};
     std::string output;
     std::string error;
     tests.expect(runDriver(arguments, output, error) != nativesharp::ExitCode::Success,
-        std::string(name) + " is rejected");
-    tests.expect(error.find("NS3030") != std::string::npos &&
-            error.find(diagnostic) != std::string::npos,
-        std::string(name) + " reports NS3030 and its noheap propagation rule (" + error + ")");
+                 std::string(name) + " is rejected");
+    tests.expect(error.find("NS3030") != std::string::npos && error.find(diagnostic) != std::string::npos,
+                 std::string(name) + " reports NS3030 and its noheap propagation rule (" + error + ")");
 }
-}
+} // namespace
 
 int main()
 {
@@ -109,8 +99,7 @@ public class Program
     const std::string validProject = (validRoot / "NoHeap.nsproj").string();
     std::string output;
     std::string error;
-    const std::array<std::string_view, 3> hirArguments = {
-        "--dump-project-oop-hir", validProject, "-O0"};
+    const std::array<std::string_view, 3> hirArguments = {"--dump-project-oop-hir", validProject, "-O0"};
     const bool hir = runDriver(hirArguments, output, error) == ExitCode::Success;
     tests.expect(hir, "noheap call chains and an explicit noheap placement constructor lower (" + error + ")");
     if (hir)
@@ -118,22 +107,20 @@ public class Program
         tests.expect(output.find("noheap=true") != std::string::npos &&
                          output.find("effects=16") != std::string::npos &&
                          output.find("placement-construction") != std::string::npos,
-            "HIR transports the canonical effect set and placement operation");
+                     "HIR transports the canonical effect set and placement operation");
     }
 
-    const std::array<std::string_view, 3> mirArguments = {
-        "--dump-project-oop-mir", validProject, "-O0"};
+    const std::array<std::string_view, 3> mirArguments = {"--dump-project-oop-mir", validProject, "-O0"};
     output.clear();
     error.clear();
     const bool mir = runDriver(mirArguments, output, error) == ExitCode::Success;
     tests.expect(mir, "noheap contracts lower to MIR (" + error + ")");
     if (mir)
     {
-        tests.expect(output.find("schema=" +
-                         std::to_string(nativesharp::frontend::kProjectOopMirSchemaMajor) + "." +
-                         std::to_string(nativesharp::frontend::kProjectOopMirSchemaMinor)) != std::string::npos &&
-                         output.find("noheap=true") != std::string::npos &&
-                         output.find("effects=16") != std::string::npos,
+        tests.expect(
+            output.find("schema=" + std::to_string(nativesharp::frontend::kProjectOopMirSchemaMajor) + "." +
+                        std::to_string(nativesharp::frontend::kProjectOopMirSchemaMinor)) != std::string::npos &&
+                output.find("noheap=true") != std::string::npos && output.find("effects=16") != std::string::npos,
             "current MIR transports the canonical noheap effect set");
     }
 
@@ -144,7 +131,8 @@ public class Program
     private static noheap int Guarded() { return Ordinary(); }
     public static int Main() { return 0; }
 }
-)NS", "cannot call non-noheap callable 'Ordinary()'");
+)NS",
+                 "cannot call non-noheap callable 'Ordinary()'");
 
     expectReject(tests, root, "placement_constructor", R"NS(
 public struct Cell { public Cell() { } }
@@ -153,7 +141,8 @@ public class Program
     private static noheap Cell* Build(Cell* storage) { return new (storage) Cell(); }
     public static int Main() { return 0; }
 }
-)NS", "cannot call non-noheap constructor");
+)NS",
+                 "cannot call non-noheap constructor");
 
     expectReject(tests, root, "implicit_constructor", R"NS(
 public struct Cell { public int Value; }
@@ -162,13 +151,15 @@ public class Program
     private static noheap Cell* Build(Cell* storage) { return new (storage) Cell(); }
     public static int Main() { return 0; }
 }
-)NS", "cannot invoke an implicit constructor without a noheap contract");
+)NS",
+                 "cannot invoke an implicit constructor without a noheap contract");
 
     expectReject(tests, root, "base_initializer", R"NS(
 public class Base { public Base() { } }
 public class Derived : Base { public noheap Derived() : base() { } }
 public class Program { public static int Main() { return 0; } }
-)NS", "cannot call non-noheap constructor");
+)NS",
+                 "cannot call non-noheap constructor");
 
     expectReject(tests, root, "field_initializer", R"NS(
 public class Box { }
@@ -182,19 +173,22 @@ public class Program
     private static noheap Holder* Build(Holder* storage) { return new (storage) Holder(); }
     public static int Main() { return 0; }
 }
-)NS", "cannot contain direct heap allocation");
+)NS",
+                 "cannot contain direct heap allocation");
 
     expectReject(tests, root, "virtual_override", R"NS(
 public class Base { public virtual noheap int Work() { return 1; } }
 public class Derived : Base { public override int Work() { return 2; } }
 public class Program { public static int Main() { return 0; } }
-)NS", "cannot drop the inherited noheap contract");
+)NS",
+                 "cannot drop the inherited noheap contract");
 
     expectReject(tests, root, "interface_implementation", R"NS(
 public interface IWorker { public noheap int Work(); }
 public class Worker : IWorker { public int Work() { return 1; } }
 public class Program { public static int Main() { return 0; } }
-)NS", "cannot implement noheap interface contract");
+)NS",
+                 "cannot implement noheap interface contract");
 
     expectReject(tests, root, "delegate_invoke", R"NS(
 public delegate int Worker();
@@ -203,12 +197,13 @@ public class Program
     private static noheap int Invoke(Worker worker) { return worker(); }
     public static int Main() { return 0; }
 }
-)NS", "cannot invoke an indirect target without a noheap contract");
+)NS",
+                 "cannot invoke an indirect target without a noheap contract");
 
     const auto producer = root / "producer";
     writeFile(producer / "NoHeapProducer.nsproj",
-        "<Project><PropertyGroup><Name>NoHeapProducer</Name><OutputType>StaticLibrary</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>NoHeapProducer</Name><OutputType>StaticLibrary</OutputType>"
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(producer / "Api.ns", R"NS(
 namespace CrossNoHeap
 {
@@ -220,14 +215,14 @@ namespace CrossNoHeap
 )NS");
     const std::string producerProject = (producer / "NoHeapProducer.nsproj").string();
     const std::string producerLibrary = (producer / "NoHeapProducer.lib").string();
-    const std::array<std::string_view, 5> producerArguments = {
-        "-O0", "--emit-project-oop-lib", producerProject, "-o", producerLibrary};
+    const std::array<std::string_view, 5> producerArguments = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                               producerLibrary};
     output.clear();
     error.clear();
     const ExitCode producerCode = runDriver(producerArguments, output, error);
-    tests.expect(producerCode == ExitCode::Success,
-        "a noheap producer emits its library and current NSMETA (exit " +
-            std::to_string(static_cast<int>(producerCode)) + "; " + error + "; " + output + ")");
+    tests.expect(producerCode == ExitCode::Success, "a noheap producer emits its library and current NSMETA (exit " +
+                                                        std::to_string(static_cast<int>(producerCode)) + "; " + error +
+                                                        "; " + output + ")");
 
     nativesharp::interop::LibraryMetadataCodec codec;
     nativesharp::interop::LibraryMetadata metadata;
@@ -239,41 +234,41 @@ namespace CrossNoHeap
     {
         for (const auto& member : metadata.members)
         {
-            if (member.name == "Value" &&
-                (member.flags & nativesharp::interop::kMetadataMemberNoHeap) != 0U)
+            if (member.name == "Value" && (member.flags & nativesharp::interop::kMetadataMemberNoHeap) != 0U)
+            {
                 metadataNoHeap = true;
+            }
         }
     }
-    tests.expect(metadataRead && metadataNoHeap,
-        "metadata preserves the public noheap bit (" + metadataError + ")");
+    tests.expect(metadataRead && metadataNoHeap, "metadata preserves the public noheap bit (" + metadataError + ")");
     if (metadataRead)
     {
         const auto downlevelPath = producer / "NoHeapProducer-sample-15.nsmeta";
         tests.expect(codec.writeModel(metadata, downlevelPath, metadataError),
-            "the historical NSMETA form can still be emitted");
+                     "the historical NSMETA form can still be emitted");
         nativesharp::interop::LibraryMetadata downlevel;
         const bool downlevelRead = codec.read(downlevelPath, downlevel, metadataError);
         bool retainedNoHeap = false;
         if (downlevelRead)
         {
             for (const auto& member : downlevel.members)
-                retainedNoHeap = retainedNoHeap ||
-                    (member.flags & nativesharp::interop::kMetadataMemberNoHeap) != 0U;
+            {
+                retainedNoHeap = retainedNoHeap || (member.flags & nativesharp::interop::kMetadataMemberNoHeap) != 0U;
+            }
         }
         // NSC-META-001: the reserved header bytes used to strip the noheap bit. It selects nothing now.
-        tests.expect(downlevelRead && retainedNoHeap,
-            "a reserved header bytes keeps the public noheap bit");
-        tests.expect(nativesharp::tests::metadataReservedBytesPreserveContent(
-                codec, metadata, downlevelPath, metadataError),
+        tests.expect(downlevelRead && retainedNoHeap, "a reserved header bytes keeps the public noheap bit");
+        tests.expect(
+            nativesharp::tests::metadataReservedBytesPreserveContent(codec, metadata, downlevelPath, metadataError),
             "the reserved header bytes alone changes no written byte (" + metadataError + ")");
     }
 
     const auto consumer = root / "consumer";
-    writeFile(consumer / "NoHeapConsumer.nsproj",
-        "<Project><PropertyGroup><Name>NoHeapConsumer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"" + producerLibrary + "\" Metadata=\"" +
-        metadataPath.string() + "\" /></ItemGroup></Project>");
+    writeFile(consumer / "NoHeapConsumer.nsproj", "<Project><PropertyGroup><Name>NoHeapConsumer</Name></PropertyGroup>"
+                                                  "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
+                                                  "<LibraryReference Include=\"" +
+                                                      producerLibrary + "\" Metadata=\"" + metadataPath.string() +
+                                                      "\" /></ItemGroup></Project>");
     writeFile(consumer / "Main.ns", R"NS(
 using CrossNoHeap;
 public class Program
@@ -283,12 +278,11 @@ public class Program
 }
 )NS");
     const std::string consumerProject = (consumer / "NoHeapConsumer.nsproj").string();
-    const std::array<std::string_view, 3> consumerArguments = {
-        "--dump-project-oop-hir", consumerProject, "-O0"};
+    const std::array<std::string_view, 3> consumerArguments = {"--dump-project-oop-hir", consumerProject, "-O0"};
     output.clear();
     error.clear();
     tests.expect(runDriver(consumerArguments, output, error) == ExitCode::Success,
-        "LibraryReference reconstructs the noheap contract for a guarded consumer (" + error + ")");
+                 "LibraryReference reconstructs the noheap contract for a guarded consumer (" + error + ")");
 
     return tests.resultKeeping(root);
 }

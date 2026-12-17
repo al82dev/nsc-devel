@@ -20,4 +20,4 @@ struct Win64AbiFreezeManifest final
     bool symbolSnapshotsPassed = false;
     bool pdbContractPassed = false;
 };
-}
+} // namespace nativesharp::language

@@ -26,14 +26,13 @@ void writeText(const std::filesystem::path& path, std::string_view text)
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
     stream << text;
 }
-}
+} // namespace
 
 int main()
 {
     using nativesharp::language_service::LanguageService;
     LanguageService service;
-    const std::filesystem::path directory =
-        std::filesystem::path(NSC_SOURCE_DIR) / "examples" / "project_stage22";
+    const std::filesystem::path directory = std::filesystem::path(NSC_SOURCE_DIR) / "examples" / "project_stage22";
     const std::filesystem::path project = directory / "Hello.nsproj";
     const std::filesystem::path source = directory / "Main.ns";
 
@@ -53,7 +52,11 @@ int main()
     expect(broken.usedPreviousSemanticModel(), "snapshot identifies semantic fallback");
     expect(broken.generation() > good.generation(), "snapshot generations are monotonic");
 
-    const auto cancelled = service.analyzeProject(project, 1, [] { return true; });
+    const auto cancelled = service.analyzeProject(project, 1,
+                                                  []
+                                                  {
+                                                      return true;
+                                                  });
     expect(cancelled.cancelled(), "cancelled request is marked");
     expect(!cancelled.currentAnalysisSucceeded(), "cancelled request does not succeed");
     expect(cancelled.semanticModelAvailable(), "cancelled request retains last valid semantics");
@@ -64,31 +67,27 @@ int main()
     std::filesystem::remove_all(compatibilityRoot, ignored);
     const std::filesystem::path compatibilityProject = compatibilityRoot / "Universal.nsproj";
     const std::filesystem::path compatibilitySource = compatibilityRoot / "Main.ns";
-    const auto projectText = [](bool spaced) {
-        return spaced
-            ? "<Project>\n <PropertyGroup><Name>LspUniversal</Name></PropertyGroup>\n"
-              " <ItemGroup><Compile Include=\"Main.ns\"/></ItemGroup>\n</Project>"
-            : "<Project><PropertyGroup><Name>LspUniversal</Name></PropertyGroup>"
-              "<ItemGroup><Compile Include=\"Main.ns\"/></ItemGroup></Project>";
+    const auto projectText = [](bool spaced)
+    {
+        return spaced ? "<Project>\n <PropertyGroup><Name>LspUniversal</Name></PropertyGroup>\n"
+                        " <ItemGroup><Compile Include=\"Main.ns\"/></ItemGroup>\n</Project>"
+                      : "<Project><PropertyGroup><Name>LspUniversal</Name></PropertyGroup>"
+                        "<ItemGroup><Compile Include=\"Main.ns\"/></ItemGroup></Project>";
     };
     writeText(compatibilityProject, projectText(false));
     writeText(compatibilitySource, "int Answer() { return 42; }\n");
     LanguageService compatibilityService;
     const auto initial = compatibilityService.analyzeProject(compatibilityProject, 1);
-    expect(initial.currentAnalysisSucceeded(),
-        "language service publishes a snapshot without a language edition");
+    expect(initial.currentAnalysisSucceeded(), "language service publishes a snapshot without a language edition");
     error.clear();
-    expect(compatibilityService.openDocument(
-            compatibilitySource, "\"unterminated overlay", 1, error),
-        "compatibility cache fixture opens an invalid source overlay");
+    expect(compatibilityService.openDocument(compatibilitySource, "\"unterminated overlay", 1, error),
+           "compatibility cache fixture opens an invalid source overlay");
     writeText(compatibilityProject, projectText(true));
-    const auto brokenCompatibility =
-        compatibilityService.analyzeProject(compatibilityProject, 1);
+    const auto brokenCompatibility = compatibilityService.analyzeProject(compatibilityProject, 1);
     expect(!brokenCompatibility.currentAnalysisSucceeded(),
-        "project formatting does not hide an invalid source overlay");
-    expect(brokenCompatibility.semanticModelAvailable() &&
-            brokenCompatibility.usedPreviousSemanticModel(),
-        "semantic fallback is keyed only by project identity");
+           "project formatting does not hide an invalid source overlay");
+    expect(brokenCompatibility.semanticModelAvailable() && brokenCompatibility.usedPreviousSemanticModel(),
+           "semantic fallback is keyed only by project identity");
     std::filesystem::remove_all(compatibilityRoot, ignored);
 
     if (failures == 0)

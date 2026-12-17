@@ -45,4 +45,4 @@ namespace nativesharp::llvm_backend
 //
 // `module` is an LLVMModuleRef. / `module` es un LLVMModuleRef.
 std::size_t legalizeWinEhCatchSwitchPhiUses(void* module) noexcept;
-}
+} // namespace nativesharp::llvm_backend

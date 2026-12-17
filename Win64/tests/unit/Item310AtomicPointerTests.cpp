@@ -21,10 +21,7 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -82,13 +79,12 @@ namespace NativeSharp.Core.Threading
 
 void writeProject(const std::filesystem::path& root, std::string_view program)
 {
-    writeFile(root / "AtomicPointer.nsproj",
-        "<Project><PropertyGroup><Name>AtomicPointerItem310</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(root / "AtomicPointer.nsproj", "<Project><PropertyGroup><Name>AtomicPointerItem310</Name></PropertyGroup>"
+                                             "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(root / "Atomics.ns", atomicPointerDeclaration);
     writeFile(root / "Main.ns", program);
 }
-}
+} // namespace
 
 int main()
 {
@@ -142,31 +138,29 @@ public class Program
     const std::string project = (validRoot / "AtomicPointer.nsproj").string();
     std::string output;
     std::string error;
-    const std::array<std::string_view, 3> dumpArguments = {
-        "--dump-project-oop-llvm", project, "-O0"};
+    const std::array<std::string_view, 3> dumpArguments = {"--dump-project-oop-llvm", project, "-O0"};
     const bool dumped = runDriver(dumpArguments, output, error) == ExitCode::Success;
     tests.expect(dumped, "AtomicPointer fixture emits O0 LLVM (" + error + ")");
     if (dumped)
     {
         writeFile(validRoot / "AtomicPointer.ll", output);
         tests.expect(output.find("load atomic ptr") != std::string::npos,
-            "AtomicPointer.Load emits a pointer-width atomic load");
+                     "AtomicPointer.Load emits a pointer-width atomic load");
         tests.expect(output.find("store atomic ptr") != std::string::npos,
-            "AtomicPointer.Store emits a pointer-width atomic store");
+                     "AtomicPointer.Store emits a pointer-width atomic store");
         tests.expect(count(output, "atomicrmw xchg ptr") >= 2U,
-            "legacy and ordered AtomicPointer.Exchange emit pointer xchg");
+                     "legacy and ordered AtomicPointer.Exchange emit pointer xchg");
         tests.expect(count(output, "cmpxchg ptr") >= 2U,
-            "legacy and ordered AtomicPointer.CompareExchange emit pointer cmpxchg");
-        tests.expect(count(output, "align 8") >= 8U,
-            "all pointer atomics carry natural Windows x64 alignment");
+                     "legacy and ordered AtomicPointer.CompareExchange emit pointer cmpxchg");
+        tests.expect(count(output, "align 8") >= 8U, "all pointer atomics carry natural Windows x64 alignment");
         tests.expect(output.find("__atomic_") == std::string::npos &&
-                output.find("InterlockedExchangePointer") == std::string::npos,
-            "AtomicPointer requires no external atomic helper or Win32 import");
+                         output.find("InterlockedExchangePointer") == std::string::npos,
+                     "AtomicPointer requires no external atomic helper or Win32 import");
     }
 
     const std::string executable = (validRoot / "AtomicPointer.exe").string();
-    const std::array<std::string_view, 5> executableArguments = {
-        "-O0", "--emit-project-oop-exe", project, "-o", executable};
+    const std::array<std::string_view, 5> executableArguments = {"-O0", "--emit-project-oop-exe", project, "-o",
+                                                                 executable};
     output.clear();
     error.clear();
     const bool emitted = runDriver(executableArguments, output, error) == ExitCode::Success;
@@ -175,7 +169,7 @@ public class Program
     {
         const std::string command = "\"" + executable + "\"";
         tests.expect(std::system(command.c_str()) == 0,
-            "AtomicPointer preserves pointer identity, null, exchange, and CAS contracts");
+                     "AtomicPointer preserves pointer identity, null, exchange, and CAS contracts");
     }
 
     const auto invalidRoot = root / "invalid";
@@ -198,24 +192,22 @@ public class Program
 }
 )NS");
     const std::string invalidProject = (invalidRoot / "AtomicPointer.nsproj").string();
-    const std::array<std::string_view, 3> invalidArguments = {
-        "--dump-project-oop-hir", invalidProject, "-O0"};
+    const std::array<std::string_view, 3> invalidArguments = {"--dump-project-oop-hir", invalidProject, "-O0"};
     output.clear();
     error.clear();
     tests.expect(runDriver(invalidArguments, output, error) != ExitCode::Success,
-        "AtomicPointer rejects illegal or runtime-selected memory orders");
-    tests.expect(error.find(
-            "atomic Load order must be Relaxed, Acquire, or SequentiallyConsistent") != std::string::npos,
-        "AtomicPointer.Load rejects Release");
-    tests.expect(error.find(
-            "atomic Store order must be Relaxed, Release, or SequentiallyConsistent") != std::string::npos,
-        "AtomicPointer.Store rejects Acquire");
-    tests.expect(error.find(
-            "atomic memory order must be a compile-time MemoryOrder constant") != std::string::npos,
-        "AtomicPointer.Exchange rejects a runtime order");
-    tests.expect(error.find(
-            "atomic compare-exchange failure order cannot be stronger than success order") != std::string::npos,
-        "AtomicPointer.CompareExchange enforces success/failure ordering");
+                 "AtomicPointer rejects illegal or runtime-selected memory orders");
+    tests.expect(error.find("atomic Load order must be Relaxed, Acquire, or SequentiallyConsistent") !=
+                     std::string::npos,
+                 "AtomicPointer.Load rejects Release");
+    tests.expect(error.find("atomic Store order must be Relaxed, Release, or SequentiallyConsistent") !=
+                     std::string::npos,
+                 "AtomicPointer.Store rejects Acquire");
+    tests.expect(error.find("atomic memory order must be a compile-time MemoryOrder constant") != std::string::npos,
+                 "AtomicPointer.Exchange rejects a runtime order");
+    tests.expect(error.find("atomic compare-exchange failure order cannot be stronger than success order") !=
+                     std::string::npos,
+                 "AtomicPointer.CompareExchange enforces success/failure ordering");
 
     return tests.resultKeeping(root);
 }

@@ -45,4 +45,4 @@ struct MethodSwitchSectionBinding final
     std::vector<std::int64_t> labelValues;
     bool hasDefault = false;
 };
-}
+} // namespace nativesharp::frontend

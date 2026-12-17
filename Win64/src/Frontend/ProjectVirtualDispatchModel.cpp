@@ -10,22 +10,18 @@
 
 namespace nativesharp::frontend
 {
-ProjectVirtualDispatchModel::ProjectVirtualDispatchModel() noexcept
-    : indexes_(&ownedIndexes_)
+ProjectVirtualDispatchModel::ProjectVirtualDispatchModel() noexcept : indexes_(&ownedIndexes_)
 {
 }
 
-ProjectVirtualDispatchModel::ProjectVirtualDispatchModel(
-    ProjectCompilationIndexes& indexes) noexcept
+ProjectVirtualDispatchModel::ProjectVirtualDispatchModel(ProjectCompilationIndexes& indexes) noexcept
     : indexes_(&indexes)
 {
 }
 
-bool ProjectVirtualDispatchModel::build(
-    const ProjectNameLookup& nameLookup,
-    const ProjectMemberModel& memberModel,
-    const ProjectInheritanceModel& inheritanceModel,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectVirtualDispatchModel::build(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                                        const ProjectInheritanceModel& inheritanceModel,
+                                        diagnostics::DiagnosticEngine& diagnostics)
 {
     if (built_ || nameLookup_ != nullptr || memberModel_ != nullptr || inheritanceModel_ != nullptr)
     {
@@ -52,8 +48,8 @@ bool ProjectVirtualDispatchModel::build(
             ok = false;
         }
     }
-    indexes_->rebuildDispatch(
-        virtualMethods_, classTables_, memberModel.members().size(), nameLookup.namedTypes().size());
+    indexes_->rebuildDispatch(virtualMethods_, classTables_, memberModel.members().size(),
+                              nameLookup.namedTypes().size());
     built_ = true;
     return ok && !diagnostics.hasErrors();
 }
@@ -117,9 +113,8 @@ bool ProjectVirtualDispatchModel::isBuilt() const noexcept
     return built_;
 }
 
-bool ProjectVirtualDispatchModel::inheritBaseVirtualTable(
-    ClassVirtualTable& table,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectVirtualDispatchModel::inheritBaseVirtualTable(ClassVirtualTable& table,
+                                                          diagnostics::DiagnosticEngine& diagnostics)
 {
     if (!table.baseTypeOrdinal.has_value())
     {
@@ -139,10 +134,9 @@ bool ProjectVirtualDispatchModel::inheritBaseVirtualTable(
     return true;
 }
 
-bool ProjectVirtualDispatchModel::validateAbstractMethod(
-    const ClassVirtualTable& table,
-    const ClassMemberSymbol& method,
-    diagnostics::DiagnosticEngine& diagnostics) const
+bool ProjectVirtualDispatchModel::validateAbstractMethod(const ClassVirtualTable& table,
+                                                         const ClassMemberSymbol& method,
+                                                         diagnostics::DiagnosticEngine& diagnostics) const
 {
     if (!method.isAbstract)
     {
@@ -151,29 +145,23 @@ bool ProjectVirtualDispatchModel::validateAbstractMethod(
     bool ok = true;
     if (!table.isAbstract)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "abstract method '" + method.signatureKey +
-                "' requires the declaring class to be abstract");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error,
+                           method.range,
+                           "abstract method '" + method.signatureKey + "' requires the declaring class to be abstract");
         ok = false;
     }
     if (method.accessibility == ClassMemberAccessibility::Private)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "an abstract method cannot be private because a derived class must implement it");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error,
+                           method.range,
+                           "an abstract method cannot be private because a derived class must implement it");
         ok = false;
     }
     return ok;
 }
 
-bool ProjectVirtualDispatchModel::overrideThrowsCompatible(
-    const ClassMemberSymbol& method,
-    const ClassMemberSymbol& baseMethod) const
+bool ProjectVirtualDispatchModel::overrideThrowsCompatible(const ClassMemberSymbol& method,
+                                                           const ClassMemberSymbol& baseMethod) const
 {
     if (method.declaredErrorTypeKey.empty())
     {
@@ -188,97 +176,76 @@ bool ProjectVirtualDispatchModel::overrideThrowsCompatible(
     const std::optional<std::size_t> baseError =
         inheritanceModel_->typeOrdinalForTypeKey(baseMethod.declaredErrorTypeKey);
     return derivedError.has_value() && baseError.has_value() &&
-        inheritanceModel_->isDerivedFrom(*derivedError, *baseError, true);
+           inheritanceModel_->isDerivedFrom(*derivedError, *baseError, true);
 }
 
-bool ProjectVirtualDispatchModel::validateOverrideEffects(
-    const ClassMemberSymbol& method,
-    const ClassMemberSymbol& baseMethod,
-    diagnostics::DiagnosticEngine& diagnostics) const
+bool ProjectVirtualDispatchModel::validateOverrideEffects(const ClassMemberSymbol& method,
+                                                          const ClassMemberSymbol& baseMethod,
+                                                          diagnostics::DiagnosticEngine& diagnostics) const
 {
     if (!overrideThrowsCompatible(method, baseMethod))
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "override method '" + method.signatureKey + "' declares throws '" +
-                method.declaredErrorTypeKey + "' outside inherited contract '" +
-                (baseMethod.declaredErrorTypeKey.empty()
-                    ? std::string{"<non-throwing>"}
-                    : baseMethod.declaredErrorTypeKey) + "'");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error,
+                           method.range,
+                           "override method '" + method.signatureKey + "' declares throws '" +
+                               method.declaredErrorTypeKey + "' outside inherited contract '" +
+                               (baseMethod.declaredErrorTypeKey.empty() ? std::string{"<non-throwing>"}
+                                                                        : baseMethod.declaredErrorTypeKey) +
+                               "'");
         return false;
     }
     if (baseMethod.isNoHeap && !method.isNoHeap)
     {
         diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "NS3030: override method '" + method.signatureKey +
-                "' cannot drop the inherited noheap contract");
+            diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error, method.range,
+            "NS3030: override method '" + method.signatureKey + "' cannot drop the inherited noheap contract");
         return false;
     }
     if (baseMethod.isSealed)
     {
         diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "override method '" + method.signatureKey +
-                "' targets a sealed override and cannot override it again");
+            diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error, method.range,
+            "override method '" + method.signatureKey + "' targets a sealed override and cannot override it again");
         return false;
     }
     return true;
 }
 
-bool ProjectVirtualDispatchModel::validateOverrideSignature(
-    std::size_t typeOrdinal,
-    const ClassMemberSymbol& method,
-    const ClassMemberSymbol& baseMethod,
-    diagnostics::DiagnosticEngine& diagnostics) const
+bool ProjectVirtualDispatchModel::validateOverrideSignature(std::size_t typeOrdinal, const ClassMemberSymbol& method,
+                                                            const ClassMemberSymbol& baseMethod,
+                                                            diagnostics::DiagnosticEngine& diagnostics) const
 {
-    if (!ProjectMemberAccessibility::isAccessible(
-        baseMethod, typeOrdinal, typeOrdinal, *nameLookup_, *inheritanceModel_))
+    if (!ProjectMemberAccessibility::isAccessible(baseMethod, typeOrdinal, typeOrdinal, *nameLookup_,
+                                                  *inheritanceModel_))
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "override method '" + method.signatureKey +
-                "' targets an inherited method that is not accessible from the derived class");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error,
+                           method.range,
+                           "override method '" + method.signatureKey +
+                               "' targets an inherited method that is not accessible from the derived class");
         return false;
     }
     if (baseMethod.declaredTypeKey != method.declaredTypeKey ||
         baseMethod.isReferenceReturn != method.isReferenceReturn ||
         isReadonlyReferenceReturn(baseMethod) != isReadonlyReferenceReturn(method))
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "override method must preserve the exact return type and ref-return mode "
-            "of the base virtual method");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error,
+                           method.range,
+                           "override method must preserve the exact return type and ref-return mode "
+                           "of the base virtual method");
         return false;
     }
     if (baseMethod.accessibility != method.accessibility)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "override method must preserve the accessibility of the base virtual method");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error,
+                           method.range, "override method must preserve the accessibility of the base virtual method");
         return false;
     }
     return true;
 }
 
-bool ProjectVirtualDispatchModel::registerOverride(
-    std::size_t memberOrdinal,
-    std::size_t inheritedMemberOrdinal,
-    const ClassMemberSymbol& method,
-    const VirtualMethodInfo& inheritedVirtual,
-    ClassVirtualTable& table)
+bool ProjectVirtualDispatchModel::registerOverride(std::size_t memberOrdinal, std::size_t inheritedMemberOrdinal,
+                                                   const ClassMemberSymbol& method,
+                                                   const VirtualMethodInfo& inheritedVirtual, ClassVirtualTable& table)
 {
     const std::size_t slot = inheritedVirtual.slotOrdinal;
     if (slot >= table.slotMemberOrdinals.size())
@@ -301,31 +268,25 @@ bool ProjectVirtualDispatchModel::registerOverride(
     return true;
 }
 
-bool ProjectVirtualDispatchModel::processOverrideMethod(
-    std::size_t typeOrdinal,
-    std::size_t memberOrdinal,
-    const ClassMemberSymbol& method,
-    std::optional<std::size_t> inheritedMemberOrdinal,
-    ClassVirtualTable& table,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectVirtualDispatchModel::processOverrideMethod(std::size_t typeOrdinal, std::size_t memberOrdinal,
+                                                        const ClassMemberSymbol& method,
+                                                        std::optional<std::size_t> inheritedMemberOrdinal,
+                                                        ClassVirtualTable& table,
+                                                        diagnostics::DiagnosticEngine& diagnostics)
 {
     if (!inheritedMemberOrdinal.has_value())
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "override method '" + method.signatureKey + "' has no inherited method to override");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error,
+                           method.range,
+                           "override method '" + method.signatureKey + "' has no inherited method to override");
         return false;
     }
     const VirtualMethodInfo* inheritedVirtual = virtualMethod(*inheritedMemberOrdinal);
     if (inheritedVirtual == nullptr)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "override method '" + method.signatureKey + "' targets a non-virtual inherited method");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error,
+                           method.range,
+                           "override method '" + method.signatureKey + "' targets a non-virtual inherited method");
         return false;
     }
     const ClassMemberSymbol& baseMethod = memberModel_->members()[*inheritedMemberOrdinal];
@@ -337,38 +298,30 @@ bool ProjectVirtualDispatchModel::processOverrideMethod(
     {
         return false;
     }
-    return registerOverride(
-        memberOrdinal, *inheritedMemberOrdinal, method, *inheritedVirtual, table);
+    return registerOverride(memberOrdinal, *inheritedMemberOrdinal, method, *inheritedVirtual, table);
 }
 
-bool ProjectVirtualDispatchModel::processNewVirtualMethod(
-    std::size_t memberOrdinal,
-    const ClassMemberSymbol& method,
-    std::optional<std::size_t> inheritedMemberOrdinal,
-    ClassVirtualTable& table,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectVirtualDispatchModel::processNewVirtualMethod(std::size_t memberOrdinal, const ClassMemberSymbol& method,
+                                                          std::optional<std::size_t> inheritedMemberOrdinal,
+                                                          ClassVirtualTable& table,
+                                                          diagnostics::DiagnosticEngine& diagnostics)
 {
     if (method.accessibility == ClassMemberAccessibility::Private)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "a virtual method cannot be private because derived classes must be able to override it");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error,
+                           method.range,
+                           "a virtual method cannot be private because derived classes must be able to override it");
         return false;
     }
     if (inheritedMemberOrdinal.has_value() && !method.isNewSlot)
     {
         diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
+            diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error, method.range,
             virtualMethod(*inheritedMemberOrdinal) != nullptr
-                ? "method '" + method.signatureKey +
-                    "' hides an inherited virtual method; declare it with 'override'"
+                ? "method '" + method.signatureKey + "' hides an inherited virtual method; declare it with 'override'"
                 : "virtual method '" + method.signatureKey +
-                    "' cannot hide inherited non-virtual method; mark the base method 'virtual' and "
-                    "use 'override', or rename the method");
+                      "' cannot hide inherited non-virtual method; mark the base method 'virtual' and "
+                      "use 'override', or rename the method");
         return false;
     }
     // EN: T16-05. Generic virtual/abstract methods are rejected at declaration time (TemplateCollector).
@@ -380,20 +333,16 @@ bool ProjectVirtualDispatchModel::processNewVirtualMethod(
     //     especializacion virtual/abstracta generica se rechaza aqui como defensa en profundidad.
     if (method.genericTemplateOrdinal.has_value())
     {
-        if (!method.isAbstract &&
-            method.declaringTypeOrdinal < nameLookup_->namedTypes().size() &&
+        if (!method.isAbstract && method.declaringTypeOrdinal < nameLookup_->namedTypes().size() &&
             nameLookup_->namedTypes()[method.declaringTypeOrdinal].isPrecompiled)
         {
             directGenericVirtualSpecializations_.insert(memberOrdinal);
             return true;
         }
         diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "method '" + method.signatureKey +
-                "' cannot be both generic and " + (method.isAbstract ? "abstract" : "virtual") +
-                " because dynamic dispatch uses a fixed vtable");
+            diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error, method.range,
+            "method '" + method.signatureKey + "' cannot be both generic and " +
+                (method.isAbstract ? "abstract" : "virtual") + " because dynamic dispatch uses a fixed vtable");
         return false;
     }
     VirtualMethodInfo info;
@@ -407,11 +356,9 @@ bool ProjectVirtualDispatchModel::processNewVirtualMethod(
     return true;
 }
 
-bool ProjectVirtualDispatchModel::processClassMethod(
-    std::size_t typeOrdinal,
-    std::size_t memberOrdinal,
-    ClassVirtualTable& table,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectVirtualDispatchModel::processClassMethod(std::size_t typeOrdinal, std::size_t memberOrdinal,
+                                                     ClassVirtualTable& table,
+                                                     diagnostics::DiagnosticEngine& diagnostics)
 {
     if (memberOrdinal >= memberModel_->members().size())
     {
@@ -426,11 +373,8 @@ bool ProjectVirtualDispatchModel::processClassMethod(
     const std::optional<std::size_t> inherited = inheritedMethodWithSignature(typeOrdinal, method);
     if (method.isNewSlot && method.isOverride)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "method '" + method.signatureKey + "' cannot be both new and override");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error,
+                           method.range, "method '" + method.signatureKey + "' cannot be both new and override");
         return false;
     }
     if (method.isOverride)
@@ -438,40 +382,32 @@ bool ProjectVirtualDispatchModel::processClassMethod(
         if (method.genericTemplateOrdinal.has_value())
         {
             diagnostics.report(
-                diagnostics::DiagnosticId::InvalidOverride,
-                diagnostics::DiagnosticSeverity::Error,
-                method.range,
+                diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error, method.range,
                 "method '" + method.signatureKey +
                     "' cannot be both generic and override because dynamic dispatch uses a fixed vtable");
             return false;
         }
-        const bool overrideOk = processOverrideMethod(
-            typeOrdinal, memberOrdinal, method, inherited, table, diagnostics);
+        const bool overrideOk =
+            processOverrideMethod(typeOrdinal, memberOrdinal, method, inherited, table, diagnostics);
         return ok && overrideOk;
     }
     if (method.isVirtual)
     {
-        const bool virtualOk = processNewVirtualMethod(
-            memberOrdinal, method, inherited, table, diagnostics);
+        const bool virtualOk = processNewVirtualMethod(memberOrdinal, method, inherited, table, diagnostics);
         return ok && virtualOk;
     }
     if (inherited.has_value() && virtualMethod(*inherited) != nullptr && !method.isNewSlot)
     {
         diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            method.range,
-            "method '" + method.signatureKey +
-                "' hides an inherited virtual method; declare it with 'override'");
+            diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error, method.range,
+            "method '" + method.signatureKey + "' hides an inherited virtual method; declare it with 'override'");
         return false;
     }
     return ok;
 }
 
-bool ProjectVirtualDispatchModel::validateConcreteVirtualSlots(
-    std::size_t typeOrdinal,
-    const ClassVirtualTable& table,
-    diagnostics::DiagnosticEngine& diagnostics) const
+bool ProjectVirtualDispatchModel::validateConcreteVirtualSlots(std::size_t typeOrdinal, const ClassVirtualTable& table,
+                                                               diagnostics::DiagnosticEngine& diagnostics) const
 {
     if (table.isAbstract)
     {
@@ -484,26 +420,21 @@ bool ProjectVirtualDispatchModel::validateConcreteVirtualSlots(
         {
             continue;
         }
-        const std::size_t memberOrdinal = slot < table.slotMemberOrdinals.size()
-            ? table.slotMemberOrdinals[slot]
-            : memberModel_->members().size();
+        const std::size_t memberOrdinal =
+            slot < table.slotMemberOrdinals.size() ? table.slotMemberOrdinals[slot] : memberModel_->members().size();
         const std::string signature = memberOrdinal < memberModel_->members().size()
-            ? memberModel_->members()[memberOrdinal].signatureKey
-            : std::string("<unknown>");
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidOverride,
-            diagnostics::DiagnosticSeverity::Error,
-            nameLookup_->namedTypes()[typeOrdinal].range,
-            "concrete class '" + nameLookup_->namedTypes()[typeOrdinal].identity.key() +
-                "' does not implement abstract virtual slot '" + signature + "'");
+                                          ? memberModel_->members()[memberOrdinal].signatureKey
+                                          : std::string("<unknown>");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidOverride, diagnostics::DiagnosticSeverity::Error,
+                           nameLookup_->namedTypes()[typeOrdinal].range,
+                           "concrete class '" + nameLookup_->namedTypes()[typeOrdinal].identity.key() +
+                               "' does not implement abstract virtual slot '" + signature + "'");
         ok = false;
     }
     return ok;
 }
 
-bool ProjectVirtualDispatchModel::buildClass(
-    std::size_t typeOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectVirtualDispatchModel::buildClass(std::size_t typeOrdinal, diagnostics::DiagnosticEngine& diagnostics)
 {
     if (nameLookup_ == nullptr || memberModel_ == nullptr || inheritanceModel_ == nullptr ||
         typeOrdinal >= tableByType_.size())
@@ -559,9 +490,9 @@ bool ProjectVirtualDispatchModel::buildClass(
     return ok;
 }
 
-std::optional<std::size_t> ProjectVirtualDispatchModel::inheritedMethodWithSignature(
-    std::size_t typeOrdinal,
-    const ClassMemberSymbol& method) const noexcept
+std::optional<std::size_t>
+ProjectVirtualDispatchModel::inheritedMethodWithSignature(std::size_t typeOrdinal,
+                                                          const ClassMemberSymbol& method) const noexcept
 {
     if (memberModel_ == nullptr || inheritanceModel_ == nullptr)
     {
@@ -570,8 +501,7 @@ std::optional<std::size_t> ProjectVirtualDispatchModel::inheritedMethodWithSigna
     std::optional<std::size_t> current = inheritanceModel_->baseTypeOrdinal(typeOrdinal);
     while (current.has_value())
     {
-        for (const std::size_t memberOrdinal :
-             memberModel_->findMembersBySignature(*current, method.signatureKey))
+        for (const std::size_t memberOrdinal : memberModel_->findMembersBySignature(*current, method.signatureKey))
         {
             if (memberOrdinal >= memberModel_->members().size())
             {
@@ -587,4 +517,4 @@ std::optional<std::size_t> ProjectVirtualDispatchModel::inheritedMethodWithSigna
     }
     return std::nullopt;
 }
-}
+} // namespace nativesharp::frontend

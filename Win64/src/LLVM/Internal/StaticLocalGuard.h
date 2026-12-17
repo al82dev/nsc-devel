@@ -17,4 +17,4 @@ struct StaticLocalGuard final
     // SL1: the static local whose destructor is registered when its initialization completes.
     std::size_t ordinal = 0;
 };
-}
+} // namespace nativesharp::llvm_backend

@@ -11,4 +11,4 @@ class ProjectGenericModelDumper final
 public:
     static std::string dump(const ProjectGenericModel& model);
 };
-}
+} // namespace nativesharp::frontend

@@ -12,4 +12,4 @@ struct ImplCandidate final
     bool traitOwnedByModule = false;
     bool typeOwnedByModule = false;
 };
-}
+} // namespace nativesharp::language

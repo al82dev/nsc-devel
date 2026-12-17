@@ -50,4 +50,4 @@ struct ProjectMethodBodyBuildOptions final
     // ES: AB0 S3c (T219): los callables de un reanalisis acotado; solo se cuentan.
     const std::unordered_set<const ast::AstNode*>* cppReanalysisSubset = nullptr;
 };
-}
+} // namespace nativesharp::frontend

@@ -12,4 +12,4 @@ struct BitFieldContract final
     bool isSigned = false;
     bool isVolatile = false;
 };
-}
+} // namespace nativesharp::language

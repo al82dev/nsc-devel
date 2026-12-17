@@ -29,4 +29,4 @@ struct ProjectIntegerValue final
 
     std::int64_t asSigned() const noexcept;
 };
-}
+} // namespace nativesharp::frontend

@@ -16,4 +16,4 @@ struct AtomicCoreCallFrameState final
     std::size_t nextValue = 0U;
     bool explicitLocation = false;
 };
-}
+} // namespace nativesharp::frontend::internal

@@ -24,17 +24,14 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+std::filesystem::path writeProject(const std::filesystem::path& directory, std::string_view name,
+                                   std::string_view source)
 {
     const std::filesystem::path project = directory / (std::string(name) + ".nsproj");
-    writeFile(project,
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><OutputType>Exe</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
-        "</ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>" + std::string(name) +
+                           "</Name><OutputType>Exe</OutputType>"
+                           "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" />"
+                           "</ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return project;
 }
@@ -43,14 +40,13 @@ std::string diagnosticsFor(const nativesharp::frontend::ProjectCompilation& comp
 {
     std::string text;
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
+    {
         text += diagnostic.message() + " | ";
+    }
     return text;
 }
 
-bool rejectsWith(
-    const std::filesystem::path& project,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejectsWith(const std::filesystem::path& project, std::string_view expected, std::string& diagnostic)
 {
     nativesharp::frontend::ProjectCompilation compilation;
     std::string error;
@@ -64,8 +60,8 @@ bool compileAndRun(const std::filesystem::path& project, std::string& diagnostic
     const std::filesystem::path executable = project.parent_path() / "FfiPositive.exe";
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, "-O0", "-o",
+                                                       executableText};
     Driver driver;
     std::ostringstream output;
     std::ostringstream error;
@@ -77,22 +73,23 @@ bool compileAndRun(const std::filesystem::path& project, std::string& diagnostic
         return false;
     }
     const int observed = std::system(("\"" + executableText + "\"").c_str());
-    if (observed == 42) return true;
+    if (observed == 42)
+    {
+        return true;
+    }
     diagnostic += " process exit code " + std::to_string(observed);
     return false;
 }
-}
+} // namespace
 
 int main()
 {
     nativesharp::tests::TestContext tests;
     const std::string runtime =
-        (std::filesystem::path(NSC_BINARY_DIR) /
-            "generated/NativeSharp.Runtime.Win32.lib").string();
+        (std::filesystem::path(NSC_BINARY_DIR) / "generated/NativeSharp.Runtime.Win32.lib").string();
     _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", runtime.c_str());
 
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3-t13-f06-directed";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3-t13-f06-directed";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
 
@@ -115,8 +112,7 @@ namespace FfiPositive
 )NS");
     std::string diagnostic;
     const bool positivePassed = compileAndRun(positive, diagnostic);
-    tests.expect(positivePassed,
-        "explicit FFI unwind contract executes at O0 through NSLink (" + diagnostic + ")");
+    tests.expect(positivePassed, "explicit FFI unwind contract executes at O0 through NSLink (" + diagnostic + ")");
 
     const std::filesystem::path validShape = writeProject(root / "shape", "FfiShape", R"NS(
 namespace FfiShape
@@ -135,9 +131,8 @@ namespace FfiShape
     nativesharp::frontend::ProjectCompilation shapeCompilation;
     std::string shapeError;
     const bool shapeBuilt = shapeCompilation.compileProjectOopMir(validShape, shapeError);
-    tests.expect(shapeBuilt,
-        "length-linked buffers and scoped callbacks form valid extern C contracts (" +
-            shapeError + diagnosticsFor(shapeCompilation) + ")");
+    tests.expect(shapeBuilt, "length-linked buffers and scoped callbacks form valid extern C contracts (" + shapeError +
+                                 diagnosticsFor(shapeCompilation) + ")");
 
     const std::filesystem::path missingLength = writeProject(root / "missing", "FfiMissing", R"NS(
 namespace FfiMissing
@@ -150,7 +145,7 @@ namespace FfiMissing
 }
 )NS");
     tests.expect(rejectsWith(missingLength, "links unknown length parameter", diagnostic),
-        "unknown FFI length links are rejected (" + diagnostic + ")");
+                 "unknown FFI length links are rejected (" + diagnostic + ")");
 
     const std::filesystem::path escaping = writeProject(root / "escaping", "FfiEscaping", R"NS(
 namespace FfiEscaping
@@ -163,7 +158,7 @@ namespace FfiEscaping
 }
 )NS");
     tests.expect(rejectsWith(escaping, "requires an owned callback lifetime transfer", diagnostic),
-        "escaping callbacks require ownership transfer (" + diagnostic + ")");
+                 "escaping callbacks require ownership transfer (" + diagnostic + ")");
 
     nativesharp::interop::LibraryMetadata metadata;
     metadata.moduleName = "FfiContract";
@@ -190,11 +185,10 @@ namespace FfiEscaping
     const bool wrote = codec.writeModel(metadata, metadataPath, metadataError);
     nativesharp::interop::LibraryMetadata decoded;
     const bool read = wrote && codec.read(metadataPath, decoded, metadataError);
-    tests.expect(read && decoded.members.size() == 1U &&
-            decoded.members.front().ffiUnwindPolicy == 1U &&
-            decoded.members.front().parameters.front().ffiLengthParameter == 1U &&
-            decoded.members.front().parameters.front().ffiLengthParameterName == "count",
-        "NSMETA round-trips FFI contracts (" + metadataError + ")");
+    tests.expect(read && decoded.members.size() == 1U && decoded.members.front().ffiUnwindPolicy == 1U &&
+                     decoded.members.front().parameters.front().ffiLengthParameter == 1U &&
+                     decoded.members.front().parameters.front().ffiLengthParameterName == "count",
+                 "NSMETA round-trips FFI contracts (" + metadataError + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

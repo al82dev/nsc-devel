@@ -17,15 +17,10 @@ namespace nativesharp::driver
 class CompilerActionDispatcher final
 {
 public:
-    CompilerActionDispatcher(
-        const Driver& driver,
-        std::span<const std::string_view> arguments,
-        const CompilerInvocation& invocation,
-        const CompilationJobPolicy& jobPolicy,
-        const compilation::ProjectLoadOptions& projectLoadOptions,
-        std::string_view compilerStage,
-        std::ostream& output,
-        std::ostream& error) noexcept;
+    CompilerActionDispatcher(const Driver& driver, std::span<const std::string_view> arguments,
+                             const CompilerInvocation& invocation, const CompilationJobPolicy& jobPolicy,
+                             const compilation::ProjectLoadOptions& projectLoadOptions, std::string_view compilerStage,
+                             std::ostream& output, std::ostream& error) noexcept;
 
     ExitCode dispatch() const;
     static void showHelp(std::ostream& output);
@@ -62,4 +57,4 @@ private:
     std::ostream& output_;
     std::ostream& error_;
 };
-}
+} // namespace nativesharp::driver

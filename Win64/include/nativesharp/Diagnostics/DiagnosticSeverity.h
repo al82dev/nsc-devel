@@ -16,16 +16,16 @@ constexpr std::string_view diagnosticSeverityName(DiagnosticSeverity severity) n
 {
     switch (severity)
     {
-        case DiagnosticSeverity::Note:
-            return "note";
-        case DiagnosticSeverity::Lint:
-            return "lint";
-        case DiagnosticSeverity::Warning:
-            return "warning";
-        case DiagnosticSeverity::Error:
-            return "error";
+    case DiagnosticSeverity::Note:
+        return "note";
+    case DiagnosticSeverity::Lint:
+        return "lint";
+    case DiagnosticSeverity::Warning:
+        return "warning";
+    case DiagnosticSeverity::Error:
+        return "error";
     }
 
     return "error";
 }
-}
+} // namespace nativesharp::diagnostics

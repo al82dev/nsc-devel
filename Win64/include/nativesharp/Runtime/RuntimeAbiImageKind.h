@@ -10,4 +10,4 @@ enum class RuntimeAbiImageKind : std::uint8_t
     SupportLibrary,
     EntryPoint
 };
-}
+} // namespace nativesharp::runtime

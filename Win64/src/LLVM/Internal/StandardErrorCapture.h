@@ -40,4 +40,4 @@ private:
     bool active_ = false;
 };
 #endif
-}
+} // namespace nativesharp::llvm_backend

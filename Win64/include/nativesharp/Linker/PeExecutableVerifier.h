@@ -22,4 +22,4 @@ private:
     PeExecutableInfo info_;
     std::string error_;
 };
-}
+} // namespace nativesharp::linker

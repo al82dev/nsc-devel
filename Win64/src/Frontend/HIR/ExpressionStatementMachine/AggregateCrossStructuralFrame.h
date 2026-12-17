@@ -15,4 +15,4 @@ struct AggregateCrossStructuralFrame final
     std::size_t entryIndex = 0U;
     bool initialized = false;
 };
-}
+} // namespace nativesharp::frontend::internal

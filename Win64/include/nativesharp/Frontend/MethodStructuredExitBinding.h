@@ -49,4 +49,4 @@ struct MethodStructuredExitBinding final
     std::optional<std::size_t> targetScopeOrdinal;
     std::vector<std::size_t> cleanupRegionOrdinals;
 };
-}
+} // namespace nativesharp::frontend

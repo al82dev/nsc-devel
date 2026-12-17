@@ -11,8 +11,6 @@ namespace nativesharp::compilation
 class SdkManifestLoader final
 {
 public:
-    std::optional<SdkManifest> load(
-        const std::filesystem::path& manifestPath,
-        std::string& error) const;
+    std::optional<SdkManifest> load(const std::filesystem::path& manifestPath, std::string& error) const;
 };
-}
+} // namespace nativesharp::compilation

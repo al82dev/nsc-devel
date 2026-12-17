@@ -14,4 +14,4 @@ enum class MemoryOrder : std::uint8_t
     AcquireRelease = 3,
     SequentiallyConsistent = 4
 };
-}
+} // namespace nativesharp::language

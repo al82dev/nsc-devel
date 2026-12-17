@@ -105,4 +105,4 @@ struct GenericTemplateRecord final
     // NSC305-C01. Full C1 cache key: SHA-256 of (source fingerprint + cache schema version).
     std::string c1CacheKey;
 };
-}
+} // namespace nativesharp::frontend

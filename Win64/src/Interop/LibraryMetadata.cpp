@@ -60,38 +60,38 @@ bool verifyLibraryMetadataInvariants(const LibraryMetadata& metadata, std::strin
     }
     return verifyFrozenAbiContract(metadata, error);
 }
-bool LibraryMetadataCodec::write(
-    const frontend::ProjectCompilation& compilation,
-    const std::filesystem::path& destination,
-    std::string& error) const
+
+bool LibraryMetadataCodec::write(const frontend::ProjectCompilation& compilation,
+                                 const std::filesystem::path& destination, std::string& error) const
 {
     LibraryMetadata ignored;
     return write(compilation, destination, ignored, error);
 }
 
-bool LibraryMetadataCodec::write(
-    const frontend::ProjectCompilation& compilation,
-    const std::filesystem::path& destination,
-    LibraryMetadata& writtenModel,
-    std::string& error) const
+bool LibraryMetadataCodec::write(const frontend::ProjectCompilation& compilation,
+                                 const std::filesystem::path& destination, LibraryMetadata& writtenModel,
+                                 std::string& error) const
 {
     error.clear();
     LibraryMetadata metadata;
-    if (!buildMetadataModel(compilation, metadata, error)) return false;
+    if (!buildMetadataModel(compilation, metadata, error))
+    {
+        return false;
+    }
     return writeModelImpl(metadata, destination, &writtenModel, nullptr, error);
 }
 
-bool LibraryMetadataCodec::write(
-    const frontend::ProjectCompilation& compilation,
-    const std::filesystem::path& destination,
-    LibraryMetadata& writtenModel,
-    std::vector<std::uint8_t>& writtenBytes,
-    std::string& error) const
+bool LibraryMetadataCodec::write(const frontend::ProjectCompilation& compilation,
+                                 const std::filesystem::path& destination, LibraryMetadata& writtenModel,
+                                 std::vector<std::uint8_t>& writtenBytes, std::string& error) const
 {
     error.clear();
     writtenBytes.clear();
     LibraryMetadata metadata;
-    if (!buildMetadataModel(compilation, metadata, error)) return false;
+    if (!buildMetadataModel(compilation, metadata, error))
+    {
+        return false;
+    }
     return writeModelImpl(metadata, destination, &writtenModel, &writtenBytes, error);
 }
 
@@ -103,60 +103,55 @@ bool LibraryMetadataCodec::write(
 // version anterior: sin esto, "un lector de 1.2 lee un fichero de 1.1" es una
 // afirmacion sobre codigo que nadie ejecuto nunca -- y este proyecto no cuenta
 // esas. Cada minor futuro hereda la prueba sin escribir nada nuevo.
-bool LibraryMetadataCodec::writeModel(
-    const LibraryMetadata& model,
-    const std::filesystem::path& destination,
-    std::string& error) const
+bool LibraryMetadataCodec::writeModel(const LibraryMetadata& model, const std::filesystem::path& destination,
+                                      std::string& error) const
 {
     return writeModelImpl(model, destination, nullptr, nullptr, error);
 }
 
-bool LibraryMetadataCodec::writeModelImpl(
-    const LibraryMetadata& model,
-    const std::filesystem::path& destination,
-    LibraryMetadata* writtenModel,
-    std::vector<std::uint8_t>* writtenBytes,
-    std::string& error) const
+bool LibraryMetadataCodec::writeModelImpl(const LibraryMetadata& model, const std::filesystem::path& destination,
+                                          LibraryMetadata* writtenModel, std::vector<std::uint8_t>* writtenBytes,
+                                          std::string& error) const
 {
     error.clear();
     LibraryMetadata metadata;
-    if (!prepareWritableMetadata(model, metadata, error)) return false;
-    if (!validateWritableSourceImports(metadata, error)) return false;
+    if (!prepareWritableMetadata(model, metadata, error))
+    {
+        return false;
+    }
+    if (!validateWritableSourceImports(metadata, error))
+    {
+        return false;
+    }
     return writeMetadataFile(metadata, destination, writtenModel, writtenBytes, error);
 }
 
-bool LibraryMetadataCodec::read(
-    const std::filesystem::path& source,
-    LibraryMetadata& metadata,
-    std::string& error) const
+bool LibraryMetadataCodec::read(const std::filesystem::path& source, LibraryMetadata& metadata,
+                                std::string& error) const
 {
     error.clear();
     std::vector<std::uint8_t> bytes;
-    if (!readMetadataBytes(source, bytes, error)) return false;
+    if (!readMetadataBytes(source, bytes, error))
+    {
+        return false;
+    }
     return read(bytes, metadata, error);
 }
 
-bool LibraryMetadataCodec::read(
-    std::span<const std::uint8_t> bytes,
-    LibraryMetadata& metadata,
-    std::string& error) const
+bool LibraryMetadataCodec::read(std::span<const std::uint8_t> bytes, LibraryMetadata& metadata,
+                                std::string& error) const
 {
     return readBytes(bytes, true, metadata, error);
 }
 
-bool LibraryMetadataCodec::readAuthenticated(
-    std::span<const std::uint8_t> bytes,
-    LibraryMetadata& metadata,
-    std::string& error) const
+bool LibraryMetadataCodec::readAuthenticated(std::span<const std::uint8_t> bytes, LibraryMetadata& metadata,
+                                             std::string& error) const
 {
     return readBytes(bytes, false, metadata, error);
 }
 
-bool LibraryMetadataCodec::readBytes(
-    std::span<const std::uint8_t> bytes,
-    bool authenticate,
-    LibraryMetadata& metadata,
-    std::string& error) const
+bool LibraryMetadataCodec::readBytes(std::span<const std::uint8_t> bytes, bool authenticate, LibraryMetadata& metadata,
+                                     std::string& error) const
 {
     error.clear();
     if (bytes.size() < kHeaderSize)
@@ -172,16 +167,11 @@ bool LibraryMetadataCodec::readBytes(
     std::uint64_t payloadSize = 0;
     std::array<std::uint8_t, 32> abiFingerprint{};
     std::array<std::uint8_t, 32> payloadHash{};
-    if (!readMetadataHeader(
-            reader,
-            targetId,
-            pointerSize,
-            pointerAlignment,
-            payloadSize,
-            abiFingerprint,
-            payloadHash,
-            error))
+    if (!readMetadataHeader(reader, targetId, pointerSize, pointerAlignment, payloadSize, abiFingerprint, payloadHash,
+                            error))
+    {
         return false;
+    }
     if (payloadSize > kMaximumPayloadSize || payloadSize != reader.remaining())
     {
         error = "NativeSharp metadata payload length mismatch";
@@ -196,11 +186,13 @@ bool LibraryMetadataCodec::readBytes(
 
     // Interpret the content with the general layout; header labels do not select a format.
     LibraryMetadata decoded;
-    initializeDecodedMetadata(
-        decoded, targetId, pointerSize, pointerAlignment, abiFingerprint);
+    initializeDecodedMetadata(decoded, targetId, pointerSize, pointerAlignment, abiFingerprint);
     if (authenticate)
     {
-        if (!authenticateDecodedMetadata(payload, decoded, error)) return false;
+        if (!authenticateDecodedMetadata(payload, decoded, error))
+        {
+            return false;
+        }
     }
     else if (!decodePayload(payload, decoded, error))
     {
@@ -211,39 +203,49 @@ bool LibraryMetadataCodec::readBytes(
     return true;
 }
 
-bool LibraryMetadataCodec::verifyCurrentCompiler(
-    const LibraryMetadata& metadata,
-    std::string& error) const
+bool LibraryMetadataCodec::verifyCurrentCompiler(const LibraryMetadata& metadata, std::string& error) const
 {
     error.clear();
-    if (!verifyMetadataEnvelope(metadata, error)) return false;
-    if (!verifyMetadataTypeDeclarations(metadata, error)) return false;
-    if (!verifyMetadataReferenceAndDelegateContracts(metadata, error)) return false;
-    if (!verifyMetadataDispatchContracts(metadata, error)) return false;
+    if (!verifyMetadataEnvelope(metadata, error))
+    {
+        return false;
+    }
+    if (!verifyMetadataTypeDeclarations(metadata, error))
+    {
+        return false;
+    }
+    if (!verifyMetadataReferenceAndDelegateContracts(metadata, error))
+    {
+        return false;
+    }
+    if (!verifyMetadataDispatchContracts(metadata, error))
+    {
+        return false;
+    }
     std::unordered_set<std::string> declaredTypeKeys;
     std::unordered_set<std::string> specializedTypeKeys;
     std::unordered_set<std::string> externalTypeKeys;
-    if (!verifyGenericAndExternalTypeCatalogues(
-            metadata,
-            declaredTypeKeys,
-            specializedTypeKeys,
-            externalTypeKeys,
-            error))
+    if (!verifyGenericAndExternalTypeCatalogues(metadata, declaredTypeKeys, specializedTypeKeys, externalTypeKeys,
+                                                error))
     {
         return false;
     }
-    if (!verifyAllMetadataTypeReferences(
-            metadata,
-            declaredTypeKeys,
-            specializedTypeKeys,
-            externalTypeKeys,
-            error))
+    if (!verifyAllMetadataTypeReferences(metadata, declaredTypeKeys, specializedTypeKeys, externalTypeKeys, error))
     {
         return false;
     }
-    if (!verifyNamespaceAndExportCatalogues(metadata, error)) return false;
-    if (!verifyBinaryClosureMetadata(metadata, error)) return false;
-    if (!verifyMemberContracts(metadata, error)) return false;
+    if (!verifyNamespaceAndExportCatalogues(metadata, error))
+    {
+        return false;
+    }
+    if (!verifyBinaryClosureMetadata(metadata, error))
+    {
+        return false;
+    }
+    if (!verifyMemberContracts(metadata, error))
+    {
+        return false;
+    }
     return verifyLifetimeMetadataContracts(metadata, error);
 }
 
@@ -258,4 +260,4 @@ std::string LibraryMetadataCodec::fingerprintHex(const std::array<std::uint8_t, 
     return stream.str();
 }
 
-}
+} // namespace nativesharp::interop

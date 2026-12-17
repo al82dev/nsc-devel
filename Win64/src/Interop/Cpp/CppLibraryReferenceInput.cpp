@@ -24,31 +24,45 @@ namespace
 // SH1: the spelling under which an angled include of `header` resolves to that same file in a System include
 //     directory of the reference, or empty. Clang searches every User (-I) directory before the System (-isystem)
 //     ones, so the path must not exist in any User directory nor in a System directory listed before its own.
-std::string systemHeaderSpelling(const compilation::CppLibraryReference& reference,
-                                 const std::filesystem::path& header)
+std::string systemHeaderSpelling(const compilation::CppLibraryReference& reference, const std::filesystem::path& header)
 {
     std::error_code ec;
     for (std::size_t index = 0; index < reference.includePaths.size(); ++index)
     {
         const auto& include = reference.includePaths[index];
-        if (include.kind != CppIncludeKind::System) continue;
+        if (include.kind != CppIncludeKind::System)
+        {
+            continue;
+        }
         const auto relative = header.lexically_relative(include.path);
-        if (relative.empty() || relative.is_absolute() || *relative.begin() == "..") continue;
-        if (!std::filesystem::equivalent(include.path / relative, header, ec) || ec) continue;
+        if (relative.empty() || relative.is_absolute() || *relative.begin() == "..")
+        {
+            continue;
+        }
+        if (!std::filesystem::equivalent(include.path / relative, header, ec) || ec)
+        {
+            continue;
+        }
         bool shadowed = false;
         for (std::size_t other = 0; other < reference.includePaths.size() && !shadowed; ++other)
         {
             const auto& earlier = reference.includePaths[other];
-            if (earlier.kind == CppIncludeKind::System && other >= index) continue;
+            if (earlier.kind == CppIncludeKind::System && other >= index)
+            {
+                continue;
+            }
             shadowed = std::filesystem::exists(earlier.path / relative, ec);
         }
-        if (shadowed) return {};
+        if (shadowed)
+        {
+            return {};
+        }
         const auto spelled = relative.generic_u8string();
         return std::string(reinterpret_cast<const char*>(spelled.data()), spelled.size());
     }
     return {};
 }
-}
+} // namespace
 
 std::variant<CppFileInput, CppBufferInput> cppLibraryReferenceInput(const compilation::CppLibraryReference& reference)
 {
@@ -63,7 +77,10 @@ std::variant<CppFileInput, CppBufferInput> cppLibraryReferenceInput(const compil
         systemSpellings.push_back(systemHeaderSpelling(reference, header));
         anySystem |= !systemSpellings.back().empty();
     }
-    if (reference.headerPaths.size() <= 1 && !anySystem) return CppFileInput{reference.headerPath};
+    if (reference.headerPaths.size() <= 1 && !anySystem)
+    {
+        return CppFileInput{reference.headerPath};
+    }
     std::string contents;
     for (std::size_t index = 0; index < reference.headerPaths.size(); ++index)
     {
@@ -84,7 +101,10 @@ bool isCppLibraryReferenceInput(const std::variant<CppFileInput, CppBufferInput>
                                 const compilation::CppLibraryReference& reference)
 {
     const auto expected = cppLibraryReferenceInput(reference);
-    if (input.index() != expected.index()) return false;
+    if (input.index() != expected.index())
+    {
+        return false;
+    }
     if (const auto* file = std::get_if<CppFileInput>(&input))
     {
         std::error_code ec;
@@ -94,4 +114,4 @@ bool isCppLibraryReferenceInput(const std::variant<CppFileInput, CppBufferInput>
     const auto& wanted = std::get<CppBufferInput>(expected);
     return buffer.virtualPath == wanted.virtualPath && buffer.contents == wanted.contents;
 }
-}
+} // namespace nativesharp::interop

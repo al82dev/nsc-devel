@@ -17,15 +17,15 @@ constexpr std::uint8_t kTypeTag = 1U;
 
 // EN: Appends the slots of one entry to the work list in reverse, so they pop in slot order.
 // ES: Agrega las ranuras de una entrada a la lista de trabajo al revés, para que salgan en orden.
-void pushReversed(
-    const std::vector<const void*>& slots,
-    const std::vector<bool>& slotIsType,
-    std::vector<const void*>& work,
-    std::vector<bool>& isType)
+void pushReversed(const std::vector<const void*>& slots, const std::vector<bool>& slotIsType,
+                  std::vector<const void*>& work, std::vector<bool>& isType)
 {
     for (std::size_t index = slots.size(); index > 0; --index)
     {
-        if (slots[index - 1] == nullptr) continue;
+        if (slots[index - 1] == nullptr)
+        {
+            continue;
+        }
         work.push_back(slots[index - 1]);
         isType.push_back(slotIsType[index - 1]);
     }
@@ -33,10 +33,7 @@ void pushReversed(
 
 // EN: The declaration metadata slots of a node: generic parameter types and constraint types.
 // ES: Las ranuras de metadata de declaración de un nodo: tipos de parámetros y de restricciones.
-void appendDeclarationSlots(
-    const ast::AstNode& node,
-    std::vector<const void*>& slots,
-    std::vector<bool>& slotIsType)
+void appendDeclarationSlots(const ast::AstNode& node, std::vector<const void*>& slots, std::vector<bool>& slotIsType)
 {
     for (const ast::GenericParameterSyntax& parameter : node.genericParameterSyntaxes())
     {
@@ -58,7 +55,7 @@ void appendDeclarationSlots(
         slotIsType.push_back(true);
     }
 }
-}
+} // namespace
 
 void PrecompiledSyntaxNodeIndex::build(const ast::AstNode* root)
 {
@@ -81,20 +78,22 @@ void PrecompiledSyntaxNodeIndex::build(const ast::AstNode* root)
         work.pop_back();
         isType.pop_back();
         if (entryIsType)
+        {
             visitType(static_cast<const ast::TypeSyntax*>(entry), work, isType);
+        }
         else
+        {
             visitNode(static_cast<const ast::AstNode*>(entry), work, isType);
+        }
     }
-    const std::span<const std::uint8_t> bytes{
-        reinterpret_cast<const std::uint8_t*>(kindStream_.data()), kindStream_.size()};
+    const std::span<const std::uint8_t> bytes{reinterpret_cast<const std::uint8_t*>(kindStream_.data()),
+                                              kindStream_.size()};
     kindDigest_ = basic::sha256Hex(basic::sha256(bytes));
     kindStream_.clear();
 }
 
-void PrecompiledSyntaxNodeIndex::visitNode(
-    const ast::AstNode* node,
-    std::vector<const void*>& work,
-    std::vector<bool>& isType)
+void PrecompiledSyntaxNodeIndex::visitNode(const ast::AstNode* node, std::vector<const void*>& work,
+                                           std::vector<bool>& isType)
 {
     nodeIndexes_.try_emplace(node, nodes_.size());
     nodes_.push_back(node);
@@ -125,16 +124,13 @@ void PrecompiledSyntaxNodeIndex::visitNode(
     pushReversed(slots, slotIsType, work, isType);
 }
 
-void PrecompiledSyntaxNodeIndex::visitType(
-    const ast::TypeSyntax* type,
-    std::vector<const void*>& work,
-    std::vector<bool>& isType)
+void PrecompiledSyntaxNodeIndex::visitType(const ast::TypeSyntax* type, std::vector<const void*>& work,
+                                           std::vector<bool>& isType)
 {
     typeIndexes_.try_emplace(type, types_.size());
     types_.push_back(type);
     internal::CachePayloadWriter::byte(kindStream_, kTypeTag);
-    internal::CachePayloadWriter::u32(
-        kindStream_, static_cast<std::uint32_t>(type->baseTokenKind()));
+    internal::CachePayloadWriter::u32(kindStream_, static_cast<std::uint32_t>(type->baseTokenKind()));
     // EN: Slot order of the serializer: arguments, function result and error, array counts of the
     //     modifiers, then the const-generic expression.
     // ES: Orden de ranuras del serializador: argumentos, resultado y error de función, cuentas de
@@ -170,19 +166,23 @@ std::span<const ast::TypeSyntax* const> PrecompiledSyntaxNodeIndex::types() cons
     return types_;
 }
 
-std::optional<std::size_t> PrecompiledSyntaxNodeIndex::indexOf(
-    const ast::AstNode* node) const noexcept
+std::optional<std::size_t> PrecompiledSyntaxNodeIndex::indexOf(const ast::AstNode* node) const noexcept
 {
     const auto found = nodeIndexes_.find(node);
-    if (found == nodeIndexes_.end()) return std::nullopt;
+    if (found == nodeIndexes_.end())
+    {
+        return std::nullopt;
+    }
     return found->second;
 }
 
-std::optional<std::size_t> PrecompiledSyntaxNodeIndex::indexOf(
-    const ast::TypeSyntax* type) const noexcept
+std::optional<std::size_t> PrecompiledSyntaxNodeIndex::indexOf(const ast::TypeSyntax* type) const noexcept
 {
     const auto found = typeIndexes_.find(type);
-    if (found == typeIndexes_.end()) return std::nullopt;
+    if (found == typeIndexes_.end())
+    {
+        return std::nullopt;
+    }
     return found->second;
 }
 
@@ -190,4 +190,4 @@ const std::string& PrecompiledSyntaxNodeIndex::kindDigest() const noexcept
 {
     return kindDigest_;
 }
-}
+} // namespace nativesharp::frontend

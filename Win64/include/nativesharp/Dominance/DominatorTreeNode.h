@@ -43,4 +43,4 @@ private:
     std::uint32_t postorderNumber_ = 0;
     std::uint32_t depth_ = 0;
 };
-}
+} // namespace nativesharp::dominance

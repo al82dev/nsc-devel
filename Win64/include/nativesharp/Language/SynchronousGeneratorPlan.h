@@ -22,4 +22,4 @@ struct SynchronousGeneratorPlan final
     bool yieldsBorrowedItems = false;
     bool hasImplicitHeapAllocation = false;
 };
-}
+} // namespace nativesharp::language

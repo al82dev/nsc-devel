@@ -28,13 +28,12 @@ struct CppNamespaceInventoryFailure
     std::string message;
 };
 
-using CppNamespaceInventoryResult =
-    std::variant<std::vector<CppNamespaceInventoryEntry>, CppNamespaceInventoryFailure>;
+using CppNamespaceInventoryResult = std::variant<std::vector<CppNamespaceInventoryEntry>, CppNamespaceInventoryFailure>;
 
-CppNamespaceInventoryResult collectCppNamespaces(
-    const compilation::ProjectGraph& finalGraph, std::span<const CppProjectSessions> projects);
+CppNamespaceInventoryResult collectCppNamespaces(const compilation::ProjectGraph& finalGraph,
+                                                 std::span<const CppProjectSessions> projects);
 
 using CppVisibleNamespacesResult =
     std::variant<std::vector<std::pair<std::size_t, std::string>>, CppNamespaceInventoryFailure>;
 CppVisibleNamespacesResult visibleCppNamespaces(std::span<const CppNamespaceInventoryEntry> entries);
-}
+} // namespace nativesharp::interop

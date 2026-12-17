@@ -10,4 +10,4 @@ enum class SmartPointerThreadModel : std::uint8_t
     LocalOnly,
     AtomicShared
 };
-}
+} // namespace nativesharp::language

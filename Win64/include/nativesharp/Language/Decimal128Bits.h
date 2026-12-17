@@ -12,4 +12,4 @@ struct Decimal128Bits final
     std::uint64_t low = 0;
     std::uint64_t high = 0;
 };
-}
+} // namespace nativesharp::language

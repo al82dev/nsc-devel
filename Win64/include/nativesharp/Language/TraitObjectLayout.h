@@ -12,4 +12,4 @@ struct TraitObjectLayout final
     bool nullIsZero;
     bool conversionAllocates;
 };
-}
+} // namespace nativesharp::language

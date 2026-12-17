@@ -8,4 +8,4 @@ enum class RuntimeCapabilityStatus
     Partial,
     Missing
 };
-}
+} // namespace nativesharp::runtime

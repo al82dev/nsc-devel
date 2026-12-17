@@ -9,18 +9,22 @@ namespace
 {
 int checks = 0;
 int failures = 0;
+
 void check(bool value, const char* message)
 {
     ++checks;
-    if (!value) { ++failures; std::cerr << "FAIL: " << message << '\n'; }
+    if (!value)
+    {
+        ++failures;
+        std::cerr << "FAIL: " << message << '\n';
+    }
 }
-}
+} // namespace
 
 int main()
 {
-    const std::array units = {
-        CompilationUnitContract{"Core", "Core.ns", {}, "core-a"},
-        CompilationUnitContract{"App", "Main.ns", {"Core"}, "app-a"}};
+    const std::array units = {CompilationUnitContract{"Core", "Core.ns", {}, "core-a"},
+                              CompilationUnitContract{"App", "Main.ns", {"Core"}, "app-a"}};
     std::string error;
     check(validateCompilationPlan(units, error), "modules with cumulative semantics coexist");
 
@@ -28,9 +32,9 @@ int main()
     const BinaryModuleContract compatibleConsumer{"windows-x64", "abi-A", true};
     const BinaryModuleContract changedConsumer{"windows-x64", "abi-B", true};
     check(classifyModuleCompatibility(oldModule, compatibleConsumer) == ModuleCompatibility::Direct,
-        "old metadata with compatible ABI loads directly");
+          "old metadata with compatible ABI loads directly");
     check(classifyModuleCompatibility(oldModule, changedConsumer) == ModuleCompatibility::ExplicitAdapterRequired,
-        "ABI mismatch requires an explicit adapter");
+          "ABI mismatch requires an explicit adapter");
     auto duplicateModule = units;
     duplicateModule[1].canonicalModule = "Core";
     check(!validateCompilationPlan(duplicateModule, error), "module identity cannot be duplicated");
@@ -45,10 +49,13 @@ int main()
     changed[0].sourceFingerprint = "legacy-b";
     const auto sourceRebuild = incrementalRebuildSet(units, changed);
     check(sourceRebuild.contains("Core") && sourceRebuild.contains("App"),
-        "source change rebuilds module and dependent");
+          "source change rebuilds module and dependent");
     check(incrementalRebuildSet(units, units).empty(), "unchanged graph performs no rebuild");
 
-    if (failures != 0) return 1;
+    if (failures != 0)
+    {
+        return 1;
+    }
     std::cout << "PASS: " << checks << " cumulative compatibility checks\n";
     return 0;
 }

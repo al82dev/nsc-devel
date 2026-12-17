@@ -22,4 +22,4 @@ struct ProjectBuildSettings final
     // ES: T19-036. CpuLevel: `x86-64`, `x86-64-v2`, `x86-64-v3` o `x86-64-v4`.
     std::optional<std::string> cpuLevel;
 };
-}
+} // namespace nativesharp::compilation

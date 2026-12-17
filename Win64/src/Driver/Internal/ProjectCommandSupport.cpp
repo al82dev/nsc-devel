@@ -16,7 +16,10 @@ std::filesystem::path compilerExecutablePath()
     for (;;)
     {
         const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-        if (length == 0) return {};
+        if (length == 0)
+        {
+            return {};
+        }
         if (length < buffer.size())
         {
             buffer.resize(length);
@@ -67,31 +70,37 @@ std::string jsonEscape(std::string_view value)
                 result.push_back(digits[character & 0x0fU]);
             }
             else
+            {
                 result.push_back(static_cast<char>(character));
+            }
             break;
         }
     }
     return result;
 }
 
-std::string pathText(const std::filesystem::path &path)
+std::string pathText(const std::filesystem::path& path)
 {
     return path.generic_string();
 }
 
-std::optional<std::string> environmentValue(const char *name)
+std::optional<std::string> environmentValue(const char* name)
 {
 #if defined(_WIN32)
-    char *value = nullptr;
+    char* value = nullptr;
     std::size_t size = 0;
     if (_dupenv_s(&value, &size, name) != 0 || value == nullptr)
+    {
         return std::nullopt;
+    }
     std::string result(value);
     std::free(value);
     return result;
 #else
-    if (const char *value = std::getenv(name))
+    if (const char* value = std::getenv(name))
+    {
         return std::string(value);
+    }
     return std::nullopt;
 #endif
 }

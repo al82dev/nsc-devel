@@ -13,4 +13,4 @@ struct ModuleInitializationRecord final
     std::vector<std::size_t> dependencyProjectOrdinals;
     std::vector<std::size_t> staticConstructorMemberOrdinals;
 };
-}
+} // namespace nativesharp::frontend

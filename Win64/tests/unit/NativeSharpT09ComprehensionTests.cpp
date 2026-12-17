@@ -23,26 +23,19 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source,
-    std::string_view edition = "legacy-a")
+std::filesystem::path writeProject(const std::filesystem::path& directory, std::string_view name,
+                                   std::string_view source, std::string_view edition = "legacy-a")
 {
     const std::filesystem::path project = directory / (std::string(name) + ".nsproj");
-    writeFile(project,
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><Language>" + std::string(edition) +
-        "</Language><OutputType>Exe</OutputType></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>" + std::string(name) + "</Name><Language>" +
+                           std::string(edition) +
+                           "</Language><OutputType>Exe</OutputType></PropertyGroup>"
+                           "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return project;
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -55,12 +48,11 @@ ExitCode runDriver(
 
 bool compileAndRun(const std::filesystem::path& project, int expected, std::string& diagnostic)
 {
-    const std::filesystem::path executable = project.parent_path() /
-        (project.stem().string() + ".exe");
+    const std::filesystem::path executable = project.parent_path() / (project.stem().string() + ".exe");
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, "-O0", "-o",
+                                                       executableText};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
@@ -71,20 +63,18 @@ bool compileAndRun(const std::filesystem::path& project, int expected, std::stri
         return false;
     }
     const int observed = std::system(("\"" + executableText + "\"").c_str());
-    if (observed == expected) return true;
-    diagnostic += "process exit code " + std::to_string(observed) +
-        ", expected " + std::to_string(expected);
+    if (observed == expected)
+    {
+        return true;
+    }
+    diagnostic += "process exit code " + std::to_string(observed) + ", expected " + std::to_string(expected);
     return false;
 }
 
-bool rejectedWith(
-    const std::filesystem::path& project,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejectedWith(const std::filesystem::path& project, std::string_view expected, std::string& diagnostic)
 {
     const std::string projectText = project.string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-method-bodies", projectText, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-method-bodies", projectText, "-O0"};
     std::string output;
     std::string error;
     const bool accepted = runDriver(arguments, output, error) == ExitCode::Success;
@@ -95,25 +85,22 @@ bool rejectedWith(
 bool dumpMir(const std::filesystem::path& project, std::string& output, std::string& diagnostic)
 {
     const std::string projectText = project.string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-oop-mir", projectText, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-oop-mir", projectText, "-O0"};
     std::string error;
     const bool accepted = runDriver(arguments, output, error) == ExitCode::Success;
     diagnostic = error;
     return accepted;
 }
-}
+} // namespace
 
 int main()
 {
     nativesharp::tests::TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3-t09-f03-directed";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3-t09-f03-directed";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     const std::string runtime =
-        (std::filesystem::path(NSC_BINARY_DIR) /
-            "generated/NativeSharp.Runtime.Win32.lib").string();
+        (std::filesystem::path(NSC_BINARY_DIR) / "generated/NativeSharp.Runtime.Win32.lib").string();
     _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", runtime.c_str());
 
     constexpr std::string_view prelude = R"NS(
@@ -124,8 +111,8 @@ public copy struct SumBuilder
 }
 )NS";
 
-    const std::filesystem::path filtered = writeProject(
-        root / "filtered", "ComprehensionFiltered", std::string(prelude) + R"NS(
+    const std::filesystem::path filtered =
+        writeProject(root / "filtered", "ComprehensionFiltered", std::string(prelude) + R"NS(
 public class Program
 {
     public static noheap int Main()
@@ -144,10 +131,10 @@ public class Program
     std::string diagnostic;
     const bool filteredAccepted = compileAndRun(filtered, 42, diagnostic);
     tests.expect(filteredAccepted,
-        "O0/NSLink executes a filtered lazy-range comprehension in noheap (" + diagnostic + ")");
+                 "O0/NSLink executes a filtered lazy-range comprehension in noheap (" + diagnostic + ")");
 
-    const std::filesystem::path nested = writeProject(
-        root / "nested", "ComprehensionNested", std::string(prelude) + R"NS(
+    const std::filesystem::path nested =
+        writeProject(root / "nested", "ComprehensionNested", std::string(prelude) + R"NS(
 public class Program
 {
     public static int Main()
@@ -168,11 +155,9 @@ public class Program
     diagnostic.clear();
     const bool nestedAccepted = compileAndRun(nested, 42, diagnostic);
     tests.expect(nestedAccepted,
-        "nested generators and contextual 'yield value' compose with var inference (" +
-            diagnostic + ")");
+                 "nested generators and contextual 'yield value' compose with var inference (" + diagnostic + ")");
 
-    const std::filesystem::path early = writeProject(
-        root / "early", "ComprehensionEarly", R"NS(
+    const std::filesystem::path early = writeProject(root / "early", "ComprehensionEarly", R"NS(
 public copy struct SumBuilder
 {
     public int Total;
@@ -202,12 +187,10 @@ public class Program
 )NS");
     diagnostic.clear();
     const bool earlyAccepted = compileAndRun(early, 42, diagnostic);
-    tests.expect(earlyAccepted,
-        "the explicit builder is evaluated once and yield break returns accumulated state (" +
-            diagnostic + ")");
+    tests.expect(earlyAccepted, "the explicit builder is evaluated once and yield break returns accumulated state (" +
+                                    diagnostic + ")");
 
-    const std::filesystem::path moveOnly = writeProject(
-        root / "move-only", "ComprehensionMoveOnly", R"NS(
+    const std::filesystem::path moveOnly = writeProject(root / "move-only", "ComprehensionMoveOnly", R"NS(
 public struct MoveBuilder
 {
     public int Total;
@@ -229,11 +212,9 @@ public class Program
     diagnostic.clear();
     const bool moveOnlyAccepted = compileAndRun(moveOnly, 42, diagnostic);
     tests.expect(moveOnlyAccepted,
-        "an explicitly transferred move-only builder is returned without copying (" +
-            diagnostic + ")");
+                 "an explicitly transferred move-only builder is returned without copying (" + diagnostic + ")");
 
-    const std::filesystem::path missingAdd = writeProject(
-        root / "missing-add", "ComprehensionMissingAdd", R"NS(
+    const std::filesystem::path missingAdd = writeProject(root / "missing-add", "ComprehensionMissingAdd", R"NS(
 public struct Sink { public int Value; }
 public class Program
 {
@@ -248,10 +229,10 @@ public class Program
     diagnostic.clear();
     const bool missingAddRejected = rejectedWith(missingAdd, "Add", diagnostic);
     tests.expect(missingAddRejected,
-        "a builder without Add(value) is rejected by ordinary member lookup (" + diagnostic + ")");
+                 "a builder without Add(value) is rejected by ordinary member lookup (" + diagnostic + ")");
 
-    const std::filesystem::path legacyLabel = writeProject(
-        root / "legacy-label", "ComprehensionLegacyLabel", std::string(prelude) + R"NS(
+    const std::filesystem::path legacyLabel =
+        writeProject(root / "legacy-label", "ComprehensionLegacyLabel", std::string(prelude) + R"NS(
 public class Program
 {
     public static int Main()
@@ -261,20 +242,19 @@ public class Program
         return result.Total;
     }
 }
-)NS", "legacy-b");
+)NS",
+                     "legacy-b");
     diagnostic.clear();
-    const bool historicalEditionAccepted =
-        !rejectedWith(legacyLabel, "", diagnostic);
+    const bool historicalEditionAccepted = !rejectedWith(legacyLabel, "", diagnostic);
     tests.expect(historicalEditionAccepted,
-        "comprehensions are independent of historical edition input (" + diagnostic + ")");
+                 "comprehensions are independent of historical edition input (" + diagnostic + ")");
 
     std::string mir;
     diagnostic.clear();
     const bool mirAccepted = dumpMir(filtered, mir, diagnostic);
-    tests.expect(mirAccepted &&
-            mir.find("new-object") == std::string::npos &&
-            mir.find("array-new") == std::string::npos,
-        "a stack builder comprehension introduces no implicit allocation (" + diagnostic + ")");
+    tests.expect(mirAccepted && mir.find("new-object") == std::string::npos &&
+                     mir.find("array-new") == std::string::npos,
+                 "a stack builder comprehension introduces no implicit allocation (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

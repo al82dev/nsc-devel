@@ -10,4 +10,4 @@ class CppClangSessionFactory final : public CppInteropSessionFactory
 public:
     CppSessionOpenResult open(CppSessionOptions options, CppCancellationToken cancellation) override;
 };
-}
+} // namespace nativesharp::interop

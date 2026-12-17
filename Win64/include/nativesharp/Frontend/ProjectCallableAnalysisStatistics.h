@@ -20,4 +20,4 @@ struct ProjectCallableAnalysisStatistics final
     std::size_t synchronousWaves = 0;
     std::size_t parallelWaves = 0;
 };
-}
+} // namespace nativesharp::frontend

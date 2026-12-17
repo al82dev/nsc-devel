@@ -19,4 +19,4 @@ private:
     bool cfg_ = false;
     bool dominance_ = false;
 };
-}
+} // namespace nativesharp::passes

@@ -54,4 +54,4 @@ enum class QualifiedNameTier
     // Los modulos referenciados, por anidamiento de namespace y despues global.
     ReferencedModule
 };
-}
+} // namespace nativesharp::frontend

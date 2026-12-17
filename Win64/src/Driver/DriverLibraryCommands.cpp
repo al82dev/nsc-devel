@@ -5,7 +5,7 @@ namespace nativesharp::driver
 using target::BuiltinLayoutKind;
 
 ExitCode Driver::runProjectHostHeaderGeneration(std::string_view inputPath, std::string_view outputPath,
-                                                std::ostream &output, std::ostream &error)
+                                                std::ostream& output, std::ostream& error)
 {
     std::string loadError;
     std::optional<compilation::CompilationInputManifest> manifest =
@@ -15,24 +15,26 @@ ExitCode Driver::runProjectHostHeaderGeneration(std::string_view inputPath, std:
         error << "nsc: error: " << loadError << '\n';
         return ExitCode::CompilationError;
     }
-    addCompilationProductIdentity(
-        *manifest, "host-header", pathFromUtf8(outputPath));
+    addCompilationProductIdentity(*manifest, "host-header", pathFromUtf8(outputPath));
     frontend::ProjectCompilation compilation;
     configureProjectExecution(compilation);
-    if (!measureDriverPhase(
-            "precompiled-metadata",
-            [&] { return configurePrecompiledModules(*manifest, compilation, loadError, true); }))
+    if (!measureDriverPhase("precompiled-metadata",
+                            [&]
+                            {
+                                return configurePrecompiledModules(*manifest, compilation, loadError, true);
+                            }))
     {
         error << "nsc: error: " << loadError << '\n';
         if (!compilation.diagnostics().diagnostics().empty())
+        {
             diagnostics::DiagnosticRenderer(compilation.sourceManager()).renderAll(compilation.diagnostics(), error);
+        }
         return ExitCode::CompilationError;
     }
     bool restored = false;
     if (!restoreCompilationBundle(*manifest, restored, loadError))
     {
-        error << "nsc: error: compilation bundle restore failed: "
-              << loadError << '\n';
+        error << "nsc: error: compilation bundle restore failed: " << loadError << '\n';
         return ExitCode::CompilationError;
     }
     if (restored)
@@ -44,7 +46,9 @@ ExitCode Driver::runProjectHostHeaderGeneration(std::string_view inputPath, std:
     {
         compilation.describeUnreportedFailure(loadError);
         if (!loadError.empty())
+        {
             error << "nsc: error: " << loadError << '\n';
+        }
         if (compilation.diagnostics().hasErrors())
         {
             diagnostics::DiagnosticRenderer renderer(compilation.sourceManager());
@@ -72,7 +76,10 @@ ExitCode Driver::runProjectHostHeaderGeneration(std::string_view inputPath, std:
     std::string generationError;
     const std::filesystem::path destination = pathFromUtf8(outputPath);
     if (!measureDriverPhase("host-header",
-                            [&] { return generator.writeHeader(compilation, destination, generationError); }))
+                            [&]
+                            {
+                                return generator.writeHeader(compilation, destination, generationError);
+                            }))
     {
         error << "nsc: error: Stage 48.1 C header generation failed: " << generationError << '\n';
         return ExitCode::CompilationError;
@@ -87,7 +94,7 @@ ExitCode Driver::runProjectHostHeaderGeneration(std::string_view inputPath, std:
 }
 
 ExitCode Driver::runProjectLibraryMetadataGeneration(std::string_view inputPath, std::string_view outputPath,
-                                                     std::ostream &output, std::ostream &error)
+                                                     std::ostream& output, std::ostream& error)
 {
     std::string loadError;
     std::optional<compilation::CompilationInputManifest> manifest =
@@ -97,24 +104,26 @@ ExitCode Driver::runProjectLibraryMetadataGeneration(std::string_view inputPath,
         error << "nsc: error: " << loadError << '\n';
         return ExitCode::CompilationError;
     }
-    addCompilationProductIdentity(
-        *manifest, "library-metadata", pathFromUtf8(outputPath));
+    addCompilationProductIdentity(*manifest, "library-metadata", pathFromUtf8(outputPath));
     frontend::ProjectCompilation compilation;
     configureProjectExecution(compilation);
-    if (!measureDriverPhase(
-            "precompiled-metadata",
-            [&] { return configurePrecompiledModules(*manifest, compilation, loadError, true); }))
+    if (!measureDriverPhase("precompiled-metadata",
+                            [&]
+                            {
+                                return configurePrecompiledModules(*manifest, compilation, loadError, true);
+                            }))
     {
         error << "nsc: error: " << loadError << '\n';
         if (!compilation.diagnostics().diagnostics().empty())
+        {
             diagnostics::DiagnosticRenderer(compilation.sourceManager()).renderAll(compilation.diagnostics(), error);
+        }
         return ExitCode::CompilationError;
     }
     bool restored = false;
     if (!restoreCompilationBundle(*manifest, restored, loadError))
     {
-        error << "nsc: error: compilation bundle restore failed: "
-              << loadError << '\n';
+        error << "nsc: error: compilation bundle restore failed: " << loadError << '\n';
         return ExitCode::CompilationError;
     }
     if (restored)
@@ -126,7 +135,9 @@ ExitCode Driver::runProjectLibraryMetadataGeneration(std::string_view inputPath,
     {
         compilation.describeUnreportedFailure(loadError);
         if (!loadError.empty())
+        {
             error << "nsc: error: " << loadError << '\n';
+        }
         if (compilation.diagnostics().hasErrors())
         {
             diagnostics::DiagnosticRenderer renderer(compilation.sourceManager());
@@ -152,9 +163,11 @@ ExitCode Driver::runProjectLibraryMetadataGeneration(std::string_view inputPath,
     std::string metadataError;
     const std::filesystem::path destination = pathFromUtf8(outputPath);
     interop::LibraryMetadata metadata;
-    if (!measureDriverPhase(
-            "library-metadata",
-            [&] { return writeVerifiedLibraryMetadata(compilation, destination, metadataError, &metadata); }))
+    if (!measureDriverPhase("library-metadata",
+                            [&]
+                            {
+                                return writeVerifiedLibraryMetadata(compilation, destination, metadataError, &metadata);
+                            }))
     {
         error << "nsc: error: Stage 48.2 metadata generation failed: " << metadataError << '\n';
         return ExitCode::CompilationError;
@@ -168,9 +181,7 @@ ExitCode Driver::runProjectLibraryMetadataGeneration(std::string_view inputPath,
                  << "types: " << metadata.types.size() << '\n'
                  << "members: " << metadata.members.size() << '\n'
                  << "exports: " << metadata.exports.size() << '\n'
-                 << "abi-fingerprint: "
-                 << interop::LibraryMetadataCodec::fingerprintHex(
-                        metadata.abiFingerprint)
+                 << "abi-fingerprint: " << interop::LibraryMetadataCodec::fingerprintHex(metadata.abiFingerprint)
                  << '\n';
     manifest->setBundleResultOutput(resultOutput.str());
     publishCompilationBundle(*manifest);
@@ -178,7 +189,7 @@ ExitCode Driver::runProjectLibraryMetadataGeneration(std::string_view inputPath,
     return ExitCode::Success;
 }
 
-ExitCode Driver::verifyLibraryMetadata(std::string_view inputPath, std::ostream &output, std::ostream &error)
+ExitCode Driver::verifyLibraryMetadata(std::string_view inputPath, std::ostream& output, std::ostream& error)
 {
     interop::LibraryMetadataCodec codec;
     interop::LibraryMetadata metadata;
@@ -210,7 +221,7 @@ ExitCode Driver::verifyLibraryMetadata(std::string_view inputPath, std::ostream 
 }
 
 ExitCode Driver::diffLibraryApi(std::string_view oldMetadataPath, std::string_view newMetadataPath,
-                                std::ostream &output, std::ostream &error)
+                                std::ostream& output, std::ostream& error)
 {
     interop::LibraryMetadataCodec codec;
     interop::LibraryMetadata oldMetadata;
@@ -245,7 +256,7 @@ ExitCode Driver::diffLibraryApi(std::string_view oldMetadataPath, std::string_vi
            << "abi-compatible: " << (report.abiCompatible ? "yes" : "no") << '\n'
            << "classification: " << interop::LibraryApiDiffer::classification(report) << '\n'
            << "changes: " << report.changes.size() << '\n';
-    for (const interop::LibraryApiChange &change : report.changes)
+    for (const interop::LibraryApiChange& change : report.changes)
     {
         output << "  [" << interop::LibraryApiDiffer::impactName(change.impact) << "] " << change.domain << ' '
                << change.identity << ": " << change.detail << '\n';
@@ -253,7 +264,7 @@ ExitCode Driver::diffLibraryApi(std::string_view oldMetadataPath, std::string_vi
     return report.sourceCompatible && report.abiCompatible ? ExitCode::Success : ExitCode::CompilationError;
 }
 
-ExitCode Driver::dumpLibraryApiSurface(std::string_view metadataPath, std::ostream &output, std::ostream &error)
+ExitCode Driver::dumpLibraryApiSurface(std::string_view metadataPath, std::ostream& output, std::ostream& error)
 {
     interop::LibraryMetadataCodec codec;
     interop::LibraryMetadata metadata;
@@ -277,7 +288,7 @@ ExitCode Driver::dumpLibraryApiSurface(std::string_view metadataPath, std::ostre
     return ExitCode::Success;
 }
 
-ExitCode Driver::dumpLibraryAbi(std::string_view metadataPath, std::ostream &output, std::ostream &error)
+ExitCode Driver::dumpLibraryAbi(std::string_view metadataPath, std::ostream& output, std::ostream& error)
 {
     interop::LibraryMetadataCodec codec;
     interop::LibraryMetadata metadata;
@@ -293,7 +304,7 @@ ExitCode Driver::dumpLibraryAbi(std::string_view metadataPath, std::ostream &out
 }
 
 ExitCode Driver::diffLibraryAbi(std::string_view oldMetadataPath, std::string_view newMetadataPath,
-                                std::ostream &output, std::ostream &error)
+                                std::ostream& output, std::ostream& error)
 {
     interop::LibraryMetadataCodec codec;
     interop::LibraryMetadata oldMetadata;
@@ -313,10 +324,14 @@ ExitCode Driver::diffLibraryAbi(std::string_view oldMetadataPath, std::string_vi
     }
 
     const interop::LibraryApiDiffReport report = interop::LibraryApiDiffer::compare(oldMetadata, newMetadata);
-    std::vector<const interop::LibraryApiChange *> abiChanges;
-    for (const interop::LibraryApiChange &change : report.changes)
+    std::vector<const interop::LibraryApiChange*> abiChanges;
+    for (const interop::LibraryApiChange& change : report.changes)
+    {
         if (change.domain == "abi")
+        {
             abiChanges.push_back(&change);
+        }
+    }
     const std::string classification = abiChanges.empty()     ? "identical"
                                        : report.abiCompatible ? "additive"
                                                               : "abi-breaking";
@@ -328,7 +343,7 @@ ExitCode Driver::diffLibraryAbi(std::string_view oldMetadataPath, std::string_vi
            << "abi-compatible: " << (report.abiCompatible ? "yes" : "no") << '\n'
            << "classification: " << classification << '\n'
            << "changes: " << abiChanges.size() << '\n';
-    for (const interop::LibraryApiChange *change : abiChanges)
+    for (const interop::LibraryApiChange* change : abiChanges)
     {
         output << "  [" << interop::LibraryApiDiffer::impactName(change->impact) << "] " << change->identity << ": "
                << change->detail << '\n';
@@ -336,14 +351,16 @@ ExitCode Driver::diffLibraryAbi(std::string_view oldMetadataPath, std::string_vi
     return report.abiCompatible ? ExitCode::Success : ExitCode::CompilationError;
 }
 
-std::optional<ExitCode> verifyRuntimeArtifact(std::string_view runtimePath, const std::filesystem::path &runtimeFile,
-                                              const interop::LibraryMetadata &metadata,
+std::optional<ExitCode> verifyRuntimeArtifact(std::string_view runtimePath, const std::filesystem::path& runtimeFile,
+                                              const interop::LibraryMetadata& metadata,
                                               std::span<const std::string> requiredSymbols,
-                                              std::size_t &runtimeExportCount, linker::PeExecutableInfo &runtimeInfo,
-                                              std::ostream &error)
+                                              std::size_t& runtimeExportCount, linker::PeExecutableInfo& runtimeInfo,
+                                              std::ostream& error)
 {
     if (runtimePath.empty())
+    {
         return std::nullopt;
+    }
 
     linker::PeExecutableVerifier runtimeVerifier;
     if (!runtimeVerifier.verifyDynamicLibrary(runtimeFile))
@@ -361,9 +378,13 @@ std::optional<ExitCode> verifyRuntimeArtifact(std::string_view runtimePath, cons
     {
         error << "nsc: error: runtime DLL export table does not match metadata module '" << metadata.moduleName << "'";
         if (!runtimeMissing.empty())
+        {
             error << "; missing " << runtimeMissing.size() << ": " << describeSymbols(runtimeMissing);
+        }
         if (!runtimeUnexpected.empty())
+        {
             error << "; unexpected " << runtimeUnexpected.size() << ": " << describeSymbols(runtimeUnexpected);
+        }
         error << '\n';
         return ExitCode::CompilationError;
     }
@@ -373,12 +394,14 @@ std::optional<ExitCode> verifyRuntimeArtifact(std::string_view runtimePath, cons
 }
 
 std::optional<ExitCode> verifyPdbArtifact(std::string_view runtimePath, std::string_view pdbPath,
-                                          const std::filesystem::path &pdbFile,
-                                          const linker::PeExecutableInfo &runtimeInfo,
-                                          std::optional<linker::PdbInfo> &debugInfo, std::ostream &error)
+                                          const std::filesystem::path& pdbFile,
+                                          const linker::PeExecutableInfo& runtimeInfo,
+                                          std::optional<linker::PdbInfo>& debugInfo, std::ostream& error)
 {
     if (pdbPath.empty())
+    {
         return std::nullopt;
+    }
     if (runtimePath.empty())
     {
         error << "nsc: error: a PDB artifact requires its PE DLL artifact\n";
@@ -396,7 +419,7 @@ std::optional<ExitCode> verifyPdbArtifact(std::string_view runtimePath, std::str
               << "' is not a valid Microsoft PDB: " << pdbVerifier.error() << '\n';
         return ExitCode::CompilationError;
     }
-    const linker::PdbInfo &pdb = pdbVerifier.info();
+    const linker::PdbInfo& pdb = pdbVerifier.info();
     if (pdb.guid != runtimeInfo.codeViewGuid || pdb.age != runtimeInfo.codeViewAge)
     {
         error << "nsc: error: PDB identity does not match the runtime DLL RSDS record\n";
@@ -420,13 +443,13 @@ std::optional<ExitCode> verifyPdbArtifact(std::string_view runtimePath, std::str
     return std::nullopt;
 }
 
-void printVerifiedLibraryArtifacts(const interop::LibraryMetadata &metadata, const std::filesystem::path &metadataFile,
-                                   const std::filesystem::path &libraryFile, std::string_view runtimePath,
-                                   const std::filesystem::path &runtimeFile, const std::filesystem::path &pdbFile,
-                                   const linker::CoffArchiveVerifier &archiveVerifier,
+void printVerifiedLibraryArtifacts(const interop::LibraryMetadata& metadata, const std::filesystem::path& metadataFile,
+                                   const std::filesystem::path& libraryFile, std::string_view runtimePath,
+                                   const std::filesystem::path& runtimeFile, const std::filesystem::path& pdbFile,
+                                   const linker::CoffArchiveVerifier& archiveVerifier,
                                    std::span<const std::string> requiredSymbols, std::size_t runtimeExportCount,
-                                   const linker::PeExecutableInfo &runtimeInfo,
-                                   const std::optional<linker::PdbInfo> &debugInfo, std::ostream &output)
+                                   const linker::PeExecutableInfo& runtimeInfo,
+                                   const std::optional<linker::PdbInfo>& debugInfo, std::ostream& output)
 {
     output << "NativeSharp library artifacts: valid\n"
            << "module: " << metadata.moduleName << '\n'
@@ -461,8 +484,8 @@ void printVerifiedLibraryArtifacts(const interop::LibraryMetadata &metadata, con
 }
 
 ExitCode Driver::verifyLibraryArtifacts(std::string_view metadataPath, std::string_view libraryPath,
-                                        std::string_view runtimePath, std::string_view pdbPath, std::ostream &output,
-                                        std::ostream &error)
+                                        std::string_view runtimePath, std::string_view pdbPath, std::ostream& output,
+                                        std::ostream& error)
 {
     const std::filesystem::path metadataFile(metadataPath);
     const std::filesystem::path libraryFile(libraryPath);
@@ -504,12 +527,16 @@ ExitCode Driver::verifyLibraryArtifacts(std::string_view metadataPath, std::stri
     linker::PeExecutableInfo runtimeInfo;
     if (const std::optional<ExitCode> result = verifyRuntimeArtifact(
             runtimePath, runtimeFile, metadata, requiredSymbols, runtimeExportCount, runtimeInfo, error))
+    {
         return *result;
+    }
 
     std::optional<linker::PdbInfo> debugInfo;
     if (const std::optional<ExitCode> result =
             verifyPdbArtifact(runtimePath, pdbPath, pdbFile, runtimeInfo, debugInfo, error))
+    {
         return *result;
+    }
 
     // Artifact integrity is independent from source reconstruction. Validate COFF and the
     // optional runtime first so a syntax failure in generated public API does not hide a broken

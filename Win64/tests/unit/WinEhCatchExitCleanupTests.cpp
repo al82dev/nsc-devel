@@ -46,10 +46,9 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 #ifndef _WIN32
@@ -60,9 +59,18 @@ bool commandAvailable(std::string_view command)
 
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 #endif
@@ -75,9 +83,15 @@ bool runExecutable(const std::filesystem::path& exePath, int& exitCode)
     return true;
 #else
     const std::string wine = wineCommand();
-    if (wine.empty()) return false;
+    if (wine.empty())
+    {
+        return false;
+    }
     const int raw = std::system(("WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1").c_str());
-    if (raw < 0) return false;
+    if (raw < 0)
+    {
+        return false;
+    }
 #ifdef WIFEXITED
     exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : 255;
 #else
@@ -87,11 +101,8 @@ bool runExecutable(const std::filesystem::path& exePath, int& exitCode)
 #endif
 }
 
-void compileAndRun(
-    TestContext& tests,
-    const std::filesystem::path& directory,
-    std::string_view projectName,
-    std::string_view optimizationFlag)
+void compileAndRun(TestContext& tests, const std::filesystem::path& directory, std::string_view projectName,
+                   std::string_view optimizationFlag)
 {
     const std::string label = std::string(projectName) + " [" + std::string(optimizationFlag) + "]";
     const std::string projectText = (directory / (std::string(projectName) + ".nsproj")).string();
@@ -105,7 +116,10 @@ void compileAndRun(
     std::ostringstream err;
     const ExitCode result = driver.run(args, out, err);
     tests.expect(result == ExitCode::Success, label + ": builds a Windows x64 executable (" + err.str() + ")");
-    if (result != ExitCode::Success) return;
+    if (result != ExitCode::Success)
+    {
+        return;
+    }
 
     int exitCode = -1;
     if (!runExecutable(exePath, exitCode))
@@ -113,16 +127,17 @@ void compileAndRun(
         tests.expect(true, label + ": no way to run a Windows executable on this host; execution skipped");
         return;
     }
-    tests.expect(
-        exitCode == 0,
-        label + ": destructions happen exactly once and in order (exit code " + std::to_string(exitCode) +
-            ", 0 expected; the program's Main names the failed check)");
+    tests.expect(exitCode == 0, label + ": destructions happen exactly once and in order (exit code " +
+                                    std::to_string(exitCode) +
+                                    ", 0 expected; the program's Main names the failed check)");
 }
 
 std::string replaceAll(std::string text, std::string_view from, std::string_view to)
 {
     for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size()))
+    {
         text.replace(at, from.size(), to);
+    }
     return text;
 }
 
@@ -222,12 +237,8 @@ class P
 }
 )NS";
 
-void runVariants(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view program,
-    std::string_view catchExit)
+void runVariants(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view program,
+                 std::string_view catchExit)
 {
     struct Variant
     {
@@ -235,6 +246,7 @@ void runVariants(
         std::string_view a;
         std::string_view b;
     };
+
     constexpr std::array<Variant, 2> variants = {{
         {"Frame", "A a;", "B b;"},
         {"Heap", "A a = new A();", "B b = new B();"},
@@ -253,7 +265,7 @@ void runVariants(
         compileAndRun(tests, directory, projectName, "-O2");
     }
 }
-}
+} // namespace
 
 int main()
 {

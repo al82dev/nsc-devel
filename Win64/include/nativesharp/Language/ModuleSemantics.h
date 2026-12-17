@@ -22,19 +22,13 @@ bool moduleGraphResolvable(std::span<const ModuleDependency> dependencies, std::
 
 bool normalizeImports(std::span<const Import> imports, std::vector<Import>& result, std::string& error);
 
-bool canAccess(
-    Visibility visibility,
-    bool sameModule,
-    bool samePackage,
-    bool explicitFriend,
-    bool sameDeclaration = false) noexcept;
+bool canAccess(Visibility visibility, bool sameModule, bool samePackage, bool explicitFriend,
+               bool sameDeclaration = false) noexcept;
 
 std::string reexportedIdentity(std::string_view originalIdentity, std::string_view facadeName);
 
-AvailabilityStatus availabilityStatus(
-    const Availability& availability,
-    std::string_view architecture,
-    bool deprecated) noexcept;
+AvailabilityStatus availabilityStatus(const Availability& availability, std::string_view architecture,
+                                      bool deprecated) noexcept;
 
 std::string publicApiFingerprintInput(std::span<const PublicApiSymbol> symbols);
-}
+} // namespace nativesharp::language

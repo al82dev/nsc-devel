@@ -24,24 +24,18 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source)
+std::filesystem::path writeProject(const std::filesystem::path& directory, std::string_view name,
+                                   std::string_view source)
 {
     const std::filesystem::path project = directory / (std::string(name) + ".nsproj");
-    writeFile(project,
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><OutputType>Exe</OutputType></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>" + std::string(name) +
+                           "</Name><OutputType>Exe</OutputType></PropertyGroup>"
+                           "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return project;
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -54,12 +48,11 @@ ExitCode runDriver(
 
 bool compileAndRun(const std::filesystem::path& project, int expected, std::string& diagnostic)
 {
-    const std::filesystem::path executable = project.parent_path() /
-        (project.stem().string() + ".exe");
+    const std::filesystem::path executable = project.parent_path() / (project.stem().string() + ".exe");
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, "-O0", "-o",
+                                                       executableText};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
@@ -70,42 +63,38 @@ bool compileAndRun(const std::filesystem::path& project, int expected, std::stri
         return false;
     }
     const int observed = std::system(("\"" + executableText + "\"").c_str());
-    if (observed == expected) return true;
-    diagnostic += "process exit code " + std::to_string(observed) +
-        ", expected " + std::to_string(expected);
+    if (observed == expected)
+    {
+        return true;
+    }
+    diagnostic += "process exit code " + std::to_string(observed) + ", expected " + std::to_string(expected);
     return false;
 }
 
-bool rejectedWith(
-    const std::filesystem::path& project,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejectedWith(const std::filesystem::path& project, std::string_view expected, std::string& diagnostic)
 {
     const std::string projectText = project.string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-method-bodies", projectText, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-method-bodies", projectText, "-O0"};
     std::string output;
     std::string error;
     const bool accepted = runDriver(arguments, output, error) == ExitCode::Success;
     diagnostic = error + output;
     return !accepted && diagnostic.find(expected) != std::string::npos;
 }
-}
+} // namespace
 
 int main()
 {
     nativesharp::tests::TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3-t09-f04-directed";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3-t09-f04-directed";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     const std::string runtime =
-        (std::filesystem::path(NSC_BINARY_DIR) /
-            "generated/NativeSharp.Runtime.Win32.lib").string();
+        (std::filesystem::path(NSC_BINARY_DIR) / "generated/NativeSharp.Runtime.Win32.lib").string();
     _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", runtime.c_str());
 
-    const std::filesystem::path mutableElements = writeProject(
-        root / "mutable-elements", "IterationMutableElements", R"NS(
+    const std::filesystem::path mutableElements =
+        writeProject(root / "mutable-elements", "IterationMutableElements", R"NS(
 public class Program
 {
     public static int Main()
@@ -127,11 +116,10 @@ public class Program
     std::string diagnostic;
     const bool mutableElementsAccepted = compileAndRun(mutableElements, 42, diagnostic);
     tests.expect(mutableElementsAccepted,
-        "ref mut permits compatible element writes and releases the source loan after the loop (" +
-            diagnostic + ")");
+                 "ref mut permits compatible element writes and releases the source loan after the loop (" +
+                     diagnostic + ")");
 
-    const std::filesystem::path readonlyWrite = writeProject(
-        root / "readonly-write", "IterationReadonlyWrite", R"NS(
+    const std::filesystem::path readonlyWrite = writeProject(root / "readonly-write", "IterationReadonlyWrite", R"NS(
 public class Program
 {
     public static int Main()
@@ -143,13 +131,11 @@ public class Program
 }
 )NS");
     diagnostic.clear();
-    const bool readonlyWriteRejected = rejectedWith(
-        readonlyWrite, "cannot mutate foreach source storage", diagnostic);
+    const bool readonlyWriteRejected = rejectedWith(readonlyWrite, "cannot mutate foreach source storage", diagnostic);
     tests.expect(readonlyWriteRejected,
-        "a shared iteration loan rejects direct source element mutation (" + diagnostic + ")");
+                 "a shared iteration loan rejects direct source element mutation (" + diagnostic + ")");
 
-    const std::filesystem::path replaceSource = writeProject(
-        root / "replace-source", "IterationReplaceSource", R"NS(
+    const std::filesystem::path replaceSource = writeProject(root / "replace-source", "IterationReplaceSource", R"NS(
 public class Program
 {
     public static int Main()
@@ -161,13 +147,11 @@ public class Program
 }
 )NS");
     diagnostic.clear();
-    const bool replacementRejected = rejectedWith(
-        replaceSource, "cannot mutate foreach source storage", diagnostic);
+    const bool replacementRejected = rejectedWith(replaceSource, "cannot mutate foreach source storage", diagnostic);
     tests.expect(replacementRejected,
-        "an exclusive element loan still rejects replacement of source storage (" + diagnostic + ")");
+                 "an exclusive element loan still rejects replacement of source storage (" + diagnostic + ")");
 
-    const std::filesystem::path valueSnapshot = writeProject(
-        root / "value-snapshot", "IterationValueSnapshot", R"NS(
+    const std::filesystem::path valueSnapshot = writeProject(root / "value-snapshot", "IterationValueSnapshot", R"NS(
 public class Program
 {
     public static int Main()
@@ -188,8 +172,8 @@ public class Program
     diagnostic.clear();
     const bool valueSnapshotAccepted = compileAndRun(valueSnapshot, 42, diagnostic);
     tests.expect(valueSnapshotAccepted,
-        "value iteration keeps its evaluated-once snapshot without inventing a lending loan (" +
-            diagnostic + ")");
+                 "value iteration keeps its evaluated-once snapshot without inventing a lending loan (" + diagnostic +
+                     ")");
 
     constexpr std::string_view spanPrelude = R"NS(
 namespace NativeSharp.Core
@@ -210,8 +194,8 @@ namespace NativeSharp.Core
 }
 )NS";
 
-    const std::filesystem::path readonlyCall = writeProject(
-        root / "readonly-call", "IterationReadonlyCall", std::string(spanPrelude) + R"NS(
+    const std::filesystem::path readonlyCall =
+        writeProject(root / "readonly-call", "IterationReadonlyCall", std::string(spanPrelude) + R"NS(
 using NativeSharp.Core;
 public class Program
 {
@@ -231,10 +215,10 @@ public class Program
     diagnostic.clear();
     const bool readonlyCallAccepted = compileAndRun(readonlyCall, 42, diagnostic);
     tests.expect(readonlyCallAccepted,
-        "readonly source members remain callable during a lending iteration (" + diagnostic + ")");
+                 "readonly source members remain callable during a lending iteration (" + diagnostic + ")");
 
-    const std::filesystem::path mutatingCall = writeProject(
-        root / "mutating-call", "IterationMutatingCall", std::string(spanPrelude) + R"NS(
+    const std::filesystem::path mutatingCall =
+        writeProject(root / "mutating-call", "IterationMutatingCall", std::string(spanPrelude) + R"NS(
 using NativeSharp.Core;
 public class Program
 {
@@ -248,18 +232,15 @@ public class Program
 }
 )NS");
     diagnostic.clear();
-    const bool mutatingCallRejected = rejectedWith(
-        mutatingCall, "could invalidate yielded references", diagnostic);
+    const bool mutatingCallRejected = rejectedWith(mutatingCall, "could invalidate yielded references", diagnostic);
     tests.expect(mutatingCallRejected,
-        "a mutating source member is rejected while the iterator lends element storage (" +
-            diagnostic + ")");
+                 "a mutating source member is rejected while the iterator lends element storage (" + diagnostic + ")");
 
     using namespace nativesharp::language;
-    const IteratorProtocol lending{
-        "builtin:int", IterationMode::MutableReference, true, true, true, true};
+    const IteratorProtocol lending{"builtin:int", IterationMode::MutableReference, true, true, true, true};
     tests.expect(mutationAllowedDuringBorrowedIteration(lending, SourceMutation::Element) &&
-            !mutationAllowedDuringBorrowedIteration(lending, SourceMutation::Structural),
-        "the language contract classifies element and structural mutation consistently");
+                     !mutationAllowedDuringBorrowedIteration(lending, SourceMutation::Structural),
+                 "the language contract classifies element and structural mutation consistently");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

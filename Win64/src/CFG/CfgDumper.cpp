@@ -24,7 +24,7 @@ void dumpBlockRef(const CfgNode* node, std::ostream& output)
     }
     output << "bb" << node->block()->id();
 }
-}
+} // namespace
 
 void CfgDumper::dump(const CfgModule* module, std::ostream& output) const
 {
@@ -43,19 +43,16 @@ void CfgDumper::dump(const CfgModule* module, std::ostream& output) const
 
 void CfgDumper::dumpFunction(const CfgFunction* function, std::ostream& output) const
 {
-    if (function == nullptr || function->mirFunction() == nullptr ||
-        function->mirFunction()->symbol() == nullptr)
+    if (function == nullptr || function->mirFunction() == nullptr || function->mirFunction()->symbol() == nullptr)
     {
         output << "function <invalid>\n";
         return;
     }
 
     output << "function @" << function->mirFunction()->symbol()->name() << '\n';
-    output << "  nodes: " << function->nodes().size()
-           << " edges: " << function->edges().size()
+    output << "  nodes: " << function->nodes().size() << " edges: " << function->edges().size()
            << " reachable: " << function->reversePostOrder().size()
-           << " unreachable: "
-           << (function->nodes().size() - function->reversePostOrder().size()) << '\n';
+           << " unreachable: " << (function->nodes().size() - function->reversePostOrder().size()) << '\n';
     output << "  entry: ";
     dumpBlockRef(function->entryNode(), output);
     output << '\n';
@@ -112,8 +109,8 @@ void CfgDumper::dumpNode(const CfgNode* node, std::ostream& output) const
         return;
     }
 
-    output << "bb" << node->block()->id() << ' ' << node->block()->name()
-           << " [" << (node->reachable() ? "reachable" : "unreachable") << "]\n";
+    output << "bb" << node->block()->id() << ' ' << node->block()->name() << " ["
+           << (node->reachable() ? "reachable" : "unreachable") << "]\n";
 
     output << "  pred:";
     const std::vector<CfgNode*> predecessors = node->predecessors();
@@ -157,4 +154,4 @@ void CfgDumper::dumpEdge(const CfgEdge* edge, std::ostream& output) const
     output << cfgEdgeKindName(edge->kind()) << "->";
     dumpBlockRef(edge->target(), output);
 }
-}
+} // namespace nativesharp::cfg

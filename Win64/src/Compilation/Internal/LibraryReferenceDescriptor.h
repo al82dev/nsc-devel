@@ -11,4 +11,4 @@ struct LibraryReferenceDescriptor final
     std::optional<std::string> metadata;
     std::optional<std::string> runtime;
 };
-}
+} // namespace nativesharp::compilation

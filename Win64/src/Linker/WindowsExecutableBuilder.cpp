@@ -88,8 +88,7 @@ std::unique_ptr<ScopedTemporaryDirectory> createScopedTemporaryDirectory(std::st
     // Con la variable puesta, la raiz la elige quien llama y el directorio SOBREVIVE. Se crea el
     // arbol si no existe: pedir que exista de antemano solo mueve el fallo de sitio.
     const std::string keepRoot = linkTemporaryRootOverride();
-    return ScopedTemporaryDirectory::create(
-        "nativesharp-stage20-", "Stage 20", keepRoot, error);
+    return ScopedTemporaryDirectory::create("nativesharp-stage20-", "Stage 20", keepRoot, error);
 }
 
 bool verifyObject(const std::filesystem::path& path, std::string_view label, std::string& error)
@@ -110,14 +109,16 @@ std::filesystem::path incrementalStatePath(const std::filesystem::path& outputPa
     return state;
 }
 
-bool appendFileIdentity(
-    const std::filesystem::path& path, std::string& keyMaterial, std::string& error)
+bool appendFileIdentity(const std::filesystem::path& path, std::string& keyMaterial, std::string& error)
 {
     basic::Sha256Digest digest{};
     std::uintmax_t size = 0;
-    if (!basic::sha256File(path, digest, size, error)) return false;
-    keyMaterial += path.filename().generic_string() + ":" + std::to_string(size) + ":" +
-        basic::sha256Hex(digest) + "\n";
+    if (!basic::sha256File(path, digest, size, error))
+    {
+        return false;
+    }
+    keyMaterial +=
+        path.filename().generic_string() + ":" + std::to_string(size) + ":" + basic::sha256Hex(digest) + "\n";
     return true;
 }
 
@@ -135,9 +136,11 @@ bool appendIncrementalLinkTools(std::string_view selection, std::string& materia
 {
     std::string discoveryError;
     const std::unique_ptr<LldLinker> linker = LldLinker::discoverSelected(selection, discoveryError);
-    const std::filesystem::path linkerPath =
-        linker != nullptr ? linker->executablePath() : std::filesystem::path();
-    if (!appendLinkToolIdentity("linker", linkerPath, material, error)) return false;
+    const std::filesystem::path linkerPath = linker != nullptr ? linker->executablePath() : std::filesystem::path();
+    if (!appendLinkToolIdentity("linker", linkerPath, material, error))
+    {
+        return false;
+    }
     std::vector<std::filesystem::path> importLibraries;
     std::string importError;
     if (!findCanonicalWindowsImportLibraries(importLibraries, importError))
@@ -148,50 +151,66 @@ bool appendIncrementalLinkTools(std::string_view selection, std::string& materia
     for (std::size_t index = 0; index < importLibraries.size(); ++index)
     {
         const std::string role = "import-library-" + std::to_string(index);
-        if (!appendLinkToolIdentity(role, importLibraries[index], material, error)) return false;
+        if (!appendLinkToolIdentity(role, importLibraries[index], material, error))
+        {
+            return false;
+        }
     }
     return true;
 }
 
-std::string incrementalLinkKey(
-    std::span<const std::filesystem::path> programObjects,
-    std::string_view programLlvmText,
-    std::string_view runtimeKey,
-    std::span<const std::filesystem::path> extraLibraries,
-    std::span<const ExternalImportModule> externalImports,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    llvm_backend::DebugInformationKind debugInformation,
-    WindowsExecutableSubsystem subsystem,
-    std::string_view mainSymbol,
-    bool removeUnreferencedSections,
-    std::string_view linkerSelection,
-    std::string& error)
+std::string incrementalLinkKey(std::span<const std::filesystem::path> programObjects, std::string_view programLlvmText,
+                               std::string_view runtimeKey, std::span<const std::filesystem::path> extraLibraries,
+                               std::span<const ExternalImportModule> externalImports,
+                               llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                               llvm_backend::DebugInformationKind debugInformation,
+                               WindowsExecutableSubsystem subsystem, std::string_view mainSymbol,
+                               bool removeUnreferencedSections, std::string_view linkerSelection, std::string& error)
 {
     // v4: NSLink receives stable input and PDB spellings, so a v3 product embeds temporary paths.
     // v4: NSLink recibe nombres estables de entradas y PDB; un producto v3 lleva rutas temporales.
     std::string material = "NativeSharp.IncrementalLink.v4\n";
     material += std::to_string(static_cast<unsigned>(optimizationLevel)) + ":" +
-        std::to_string(static_cast<unsigned>(debugInformation)) + ":" +
-        std::to_string(static_cast<unsigned>(subsystem)) + ":" + std::string(mainSymbol) + "\n";
+                std::to_string(static_cast<unsigned>(debugInformation)) + ":" +
+                std::to_string(static_cast<unsigned>(subsystem)) + ":" + std::string(mainSymbol) + "\n";
     // Only links with /opt:ref add the line, so every other key stays as before (item 50).
     // Solo los enlaces con /opt:ref agregan la linea; toda otra llave queda como antes (punto 50).
-    if (removeUnreferencedSections) material += "opt:ref\n";
+    if (removeUnreferencedSections)
+    {
+        material += "opt:ref\n";
+    }
     material.append(programLlvmText);
     material.push_back('\n');
     material.append(runtimeKey);
     material.push_back('\n');
-    if (!appendIncrementalLinkTools(linkerSelection, material, error)) return {};
+    if (!appendIncrementalLinkTools(linkerSelection, material, error))
+    {
+        return {};
+    }
     for (const auto& module : externalImports)
     {
         material += module.dllName + "\n";
-        for (const std::string& symbol : module.symbols) material += symbol + "\n";
+        for (const std::string& symbol : module.symbols)
+        {
+            material += symbol + "\n";
+        }
     }
     for (const std::filesystem::path& object : programObjects)
-        if (!appendFileIdentity(object, material, error)) return {};
+    {
+        if (!appendFileIdentity(object, material, error))
+        {
+            return {};
+        }
+    }
     for (const std::filesystem::path& library : extraLibraries)
-        if (!appendFileIdentity(library, material, error)) return {};
-    const auto bytes = std::span<const std::uint8_t>(
-        reinterpret_cast<const std::uint8_t*>(material.data()), material.size());
+    {
+        if (!appendFileIdentity(library, material, error))
+        {
+            return {};
+        }
+    }
+    const auto bytes =
+        std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(material.data()), material.size());
     return basic::sha256Hex(basic::sha256(bytes));
 }
 
@@ -199,12 +218,14 @@ std::string readIncrementalState(const std::filesystem::path& path)
 {
     std::ifstream file(path, std::ios::binary);
     std::string value;
-    if (file) std::getline(file, value);
+    if (file)
+    {
+        std::getline(file, value);
+    }
     return value;
 }
 
-bool writeIncrementalState(
-    const std::filesystem::path& path, std::string_view key, std::string& error)
+bool writeIncrementalState(const std::filesystem::path& path, std::string_view key, std::string& error)
 {
     const std::filesystem::path temporary = path.string() + ".tmp";
     {
@@ -233,10 +254,7 @@ bool writeIncrementalState(
     return true;
 }
 
-bool validateExecutableRequest(
-    const std::filesystem::path& outputPath,
-    std::string_view mainSymbol,
-    std::string& error)
+bool validateExecutableRequest(const std::filesystem::path& outputPath, std::string_view mainSymbol, std::string& error)
 {
     if (outputPath.empty())
     {
@@ -249,20 +267,23 @@ bool validateExecutableRequest(
         return false;
     }
     const std::filesystem::path parent = outputPath.parent_path();
-    if (parent.empty() || std::filesystem::is_directory(parent)) return true;
+    if (parent.empty() || std::filesystem::is_directory(parent))
+    {
+        return true;
+    }
     error = "Windows executable output directory does not exist: " + parent.string();
     return false;
 }
 
-bool createExecutableTargetMachine(
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    std::unique_ptr<llvm_backend::LlvmTargetMachine>& targetMachine,
-    std::string& error)
+bool createExecutableTargetMachine(llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                   std::unique_ptr<llvm_backend::LlvmTargetMachine>& targetMachine, std::string& error)
 {
     std::string targetError;
-    targetMachine = llvm_backend::LlvmTargetMachine::createWindowsX64(
-        optimizationLevel, targetError);
-    if (targetMachine != nullptr) return true;
+    targetMachine = llvm_backend::LlvmTargetMachine::createWindowsX64(optimizationLevel, targetError);
+    if (targetMachine != nullptr)
+    {
+        return true;
+    }
     error = "could not create the Windows x64 TargetMachine: " + targetError;
     return false;
 }
@@ -280,11 +301,16 @@ bool linksCRuntimeLibrary(std::span<const std::filesystem::path> extraLinkLibrar
     {
         std::string name = library.filename().string();
         std::transform(name.begin(), name.end(), name.begin(),
-            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                       [](unsigned char c)
+                       {
+                           return static_cast<char>(std::tolower(c));
+                       });
         if (name == "ucrt.lib" || name == "ucrtd.lib" || name == "libucrt.lib" || name == "libucrtd.lib" ||
-            name == "ucrtbase.lib" || name == "msvcrt.lib" || name == "msvcrtd.lib" ||
-            name == "libcmt.lib" || name == "libcmtd.lib")
+            name == "ucrtbase.lib" || name == "msvcrt.lib" || name == "msvcrtd.lib" || name == "libcmt.lib" ||
+            name == "libcmtd.lib")
+        {
             return true;
+        }
     }
     return false;
 }
@@ -292,21 +318,22 @@ bool linksCRuntimeLibrary(std::span<const std::filesystem::path> extraLinkLibrar
 /// Identity of the executable runtime object: a fixed format version, the entry symbol, which
 /// runtime builder entry point runs (`build` or `buildEntry`) and, for an independent runtime,
 /// the size and SHA-256 of the runtime library. Everything the runtime object is built from.
-bool executableRuntimeIdentity(
-    const std::filesystem::path& runtimeLibrary,
-    std::string_view mainSymbol,
-    bool crtStartup,
-    bool includeFallbackPuts,
-    bool mainArguments,
-    std::string& identity,
-    std::string& error)
+bool executableRuntimeIdentity(const std::filesystem::path& runtimeLibrary, std::string_view mainSymbol,
+                               bool crtStartup, bool includeFallbackPuts, bool mainArguments, std::string& identity,
+                               std::string& error)
 {
     identity = "NativeSharp.ExecutableRuntime.v1\n";
     identity += "entry " + std::string(mainSymbol) + "\n";
     // T15: only a C runtime startup adds the line, so every other identity stays as before.
     // T15: solo un arranque por el runtime de C agrega la linea; toda otra identidad queda igual.
-    if (crtStartup) identity += "startup crt\n";
-    if (!includeFallbackPuts && !crtStartup) identity += "fallback-puts no\n";
+    if (crtStartup)
+    {
+        identity += "startup crt\n";
+    }
+    if (!includeFallbackPuts && !crtStartup)
+    {
+        identity += "fallback-puts no\n";
+    }
     identity += mainArguments ? "entry-arguments yes\n" : "entry-arguments no\n";
     if (!executableUsesIndependentRuntime(runtimeLibrary))
     {
@@ -321,34 +348,27 @@ bool executableRuntimeIdentity(
 /// Artifact-cache key of the executable runtime object. It is computed with the compiler's codegen
 /// identity even when no artifact cache is active, because the incremental link state records it
 /// too. inputObjectKey adds the LLVM version, the optimization pipeline and the floating-point policy.
-std::string executableRuntimeKey(
-    std::string_view runtimeIdentity,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel)
+std::string executableRuntimeKey(std::string_view runtimeIdentity,
+                                 llvm_backend::LlvmOptimizationLevel optimizationLevel)
 {
     llvm_backend::CompilationArtifactCache keySource;
     keySource.setCodegenIdentity(std::string(llvm_backend::kCodegenCacheIdentity));
     return keySource.inputObjectKey(
         runtimeIdentity, "windows-x64-msvc-runtime-exe",
-        llvm_backend::codeGenerationPolicyIdentity(llvm_backend::LinkTimeOptimizationMode::None),
-        optimizationLevel, llvm_backend::DebugInformationKind::None);
+        llvm_backend::codeGenerationPolicyIdentity(llvm_backend::LinkTimeOptimizationMode::None), optimizationLevel,
+        llvm_backend::DebugInformationKind::None);
 }
 
 /// Verifies the independent runtime library when one is configured. Callers run it before any
 /// runtime work, so a cached runtime object or a reused link never skips the verification.
 bool verifyExecutableRuntimeLibrary(const std::filesystem::path& runtimeLibrary, std::string& error)
 {
-    return !executableUsesIndependentRuntime(runtimeLibrary) ||
-        verifyWindowsRuntimeLibrary(runtimeLibrary, error);
+    return !executableUsesIndependentRuntime(runtimeLibrary) || verifyWindowsRuntimeLibrary(runtimeLibrary, error);
 }
 
-bool buildExecutableRuntime(
-    const std::filesystem::path& runtimeLibrary,
-    std::string_view mainSymbol,
-    bool crtStartup,
-    bool includeFallbackPuts,
-    bool mainArguments,
-    std::unique_ptr<llvm_backend::LlvmModule>& runtimeModule,
-    std::string& error)
+bool buildExecutableRuntime(const std::filesystem::path& runtimeLibrary, std::string_view mainSymbol, bool crtStartup,
+                            bool includeFallbackPuts, bool mainArguments,
+                            std::unique_ptr<llvm_backend::LlvmModule>& runtimeModule, std::string& error)
 {
     const bool independentRuntime = executableUsesIndependentRuntime(runtimeLibrary);
     runtime::WindowsRuntimeBuilder runtimeBuilder;
@@ -356,20 +376,20 @@ bool buildExecutableRuntime(
     runtimeBuilder.setIncludeFallbackPuts(includeFallbackPuts);
     runtimeBuilder.setMainArguments(mainArguments);
     std::string runtimeError;
-    runtimeModule = independentRuntime
-        ? runtimeBuilder.buildEntry(mainSymbol, runtimeError)
-        : runtimeBuilder.build(mainSymbol, runtimeError);
-    if (runtimeModule != nullptr) return true;
+    runtimeModule = independentRuntime ? runtimeBuilder.buildEntry(mainSymbol, runtimeError)
+                                       : runtimeBuilder.build(mainSymbol, runtimeError);
+    if (runtimeModule != nullptr)
+    {
+        return true;
+    }
     error = "could not construct the NativeSharp runtime: " + runtimeError;
     return false;
 }
 
 /// Optimizes the program module; the runtime module is optimized on its own (or restored).
-bool optimizeExecutableProgram(
-    llvm_backend::LlvmModule& programModule,
-    const llvm_backend::LlvmTargetMachine& targetMachine,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    std::string& error)
+bool optimizeExecutableProgram(llvm_backend::LlvmModule& programModule,
+                               const llvm_backend::LlvmTargetMachine& targetMachine,
+                               llvm_backend::LlvmOptimizationLevel optimizationLevel, std::string& error)
 {
     // NSC-LIMIT-005. La observacion va SIEMPRE, no bajo bandera. Un fallo del optimizador que no
     // dice contra que LLVM, con que pipeline ni por donde iba obliga a REPRODUCIRLO para poder
@@ -383,41 +403,36 @@ bool optimizeExecutableProgram(
     llvm_backend::LlvmOptimizer optimizer;
     llvm_backend::LlvmOptimizationObservation programObservation;
     std::string optimizationError;
-    if (optimizer.optimize(
-            programModule, targetMachine, optimizationLevel, &programObservation,
-            optimizationError)) return true;
+    if (optimizer.optimize(programModule, targetMachine, optimizationLevel, &programObservation, optimizationError))
+    {
+        return true;
+    }
     error = "program LLVM optimization failed: " + optimizationError;
     return false;
 }
 
-bool optimizeExecutableRuntime(
-    llvm_backend::LlvmModule& runtimeModule,
-    const llvm_backend::LlvmTargetMachine& targetMachine,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    std::string& error)
+bool optimizeExecutableRuntime(llvm_backend::LlvmModule& runtimeModule,
+                               const llvm_backend::LlvmTargetMachine& targetMachine,
+                               llvm_backend::LlvmOptimizationLevel optimizationLevel, std::string& error)
 {
     llvm_backend::LlvmOptimizer optimizer;
     // NSC-LIMIT-005: observada, igual que la de arriba.
     llvm_backend::LlvmOptimizationObservation runtimeObservation;
     std::string targetError;
-    if (optimizer.optimize(
-            runtimeModule, targetMachine, optimizationLevel, &runtimeObservation, targetError))
+    if (optimizer.optimize(runtimeModule, targetMachine, optimizationLevel, &runtimeObservation, targetError))
+    {
         return true;
+    }
     error = "runtime LLVM optimization failed: " + targetError;
     return false;
 }
 
 /// Emits and verifies program.obj.
-bool emitProgramObject(
-    llvm_backend::LlvmModule& programModule,
-    const llvm_backend::LlvmTargetMachine& targetMachine,
-    const std::filesystem::path& programObject,
-    std::string& error)
+bool emitProgramObject(llvm_backend::LlvmModule& programModule, const llvm_backend::LlvmTargetMachine& targetMachine,
+                       const std::filesystem::path& programObject, std::string& error)
 {
     std::string emissionError;
-    if (!targetMachine.emit(
-            programModule, programObject, llvm_backend::LlvmCodeGenFileType::Object,
-            emissionError))
+    if (!targetMachine.emit(programModule, programObject, llvm_backend::LlvmCodeGenFileType::Object, emissionError))
     {
         error = "program object emission failed: " + emissionError;
         return false;
@@ -441,17 +456,12 @@ bool emitProgramObject(
 // modules' IR text before scanning is the minimal, honest fix: it makes no assumption about
 // which module a future runtime helper's copy/fill loop might get idiom-recognized in.
 
-bool discoverExecutableImports(
-    const std::filesystem::path& temporaryDirectory,
-    std::string_view programText,
-    std::span<const ExternalImportModule> externalImports,
-    std::span<const std::filesystem::path> extraLinkLibraries,
-    const std::filesystem::path& runtimeLibrary,
-    bool independentRuntime,
-    std::string_view linkerSelection,
-    std::unique_ptr<LldLinker>& linker,
-    std::vector<std::filesystem::path>& importLibraries,
-    std::string& error)
+bool discoverExecutableImports(const std::filesystem::path& temporaryDirectory, std::string_view programText,
+                               std::span<const ExternalImportModule> externalImports,
+                               std::span<const std::filesystem::path> extraLinkLibraries,
+                               const std::filesystem::path& runtimeLibrary, bool independentRuntime,
+                               std::string_view linkerSelection, std::unique_ptr<LldLinker>& linker,
+                               std::vector<std::filesystem::path>& importLibraries, std::string& error)
 {
     std::string linkerError;
     linker = LldLinker::discoverSelected(linkerSelection, linkerError);
@@ -463,32 +473,43 @@ bool discoverExecutableImports(
     // Import libraries -- runtime surface plus the project's external `extern C from` imports
     // -- come from the ONE shared table (see WindowsRuntimeImports.h for the history of why a
     // single source of truth replaced the duplicated arrays that used to live right here).
-    if (!createWindowsImportLibraries(
-            *linker, temporaryDirectory, programText,
-            externalImports, importLibraries, error))
+    if (!createWindowsImportLibraries(*linker, temporaryDirectory, programText, externalImports, importLibraries,
+                                      error))
+    {
         return false;
+    }
     // RT1: NativeSharp's runtime comes before the libraries of the references, so a symbol that both NativeSharp's
     //     runtime and an MSVC runtime archive define (_fltused) resolves to NativeSharp's definition, and those
     //     archives only supply the objects NativeSharp does not define (the /GS cookie, TLS support).
-    if (independentRuntime) importLibraries.push_back(runtimeLibrary);
-    importLibraries.insert(
-        importLibraries.end(), extraLinkLibraries.begin(), extraLinkLibraries.end());
+    if (independentRuntime)
+    {
+        importLibraries.push_back(runtimeLibrary);
+    }
+    importLibraries.insert(importLibraries.end(), extraLinkLibraries.begin(), extraLinkLibraries.end());
     // L06: Ensure canonical MSVC /MD order (msvcrt.lib before vcruntime.lib) even across multiple
     // CppLibraryReferences so lld-link /debug:full resolves __report_gsfailure and
     // __report_rangecheckfailure from msvcrt.lib(gs_report.obj) without symbol replacement.
-    auto lowerFilename = [](const std::filesystem::path& path) {
+    auto lowerFilename = [](const std::filesystem::path& path)
+    {
         std::string name = path.filename().string();
-        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        for (char& c : name)
+        {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
         return name;
     };
-    auto vcruntimeIt = std::find_if(importLibraries.begin(), importLibraries.end(), [&](const auto& p) {
-        const auto name = lowerFilename(p);
-        return name == "vcruntime.lib" || name == "vcruntimed.lib";
-    });
-    auto msvcrtIt = std::find_if(importLibraries.begin(), importLibraries.end(), [&](const auto& p) {
-        const auto name = lowerFilename(p);
-        return name == "msvcrt.lib" || name == "msvcrtd.lib";
-    });
+    auto vcruntimeIt = std::find_if(importLibraries.begin(), importLibraries.end(),
+                                    [&](const auto& p)
+                                    {
+                                        const auto name = lowerFilename(p);
+                                        return name == "vcruntime.lib" || name == "vcruntimed.lib";
+                                    });
+    auto msvcrtIt = std::find_if(importLibraries.begin(), importLibraries.end(),
+                                 [&](const auto& p)
+                                 {
+                                     const auto name = lowerFilename(p);
+                                     return name == "msvcrt.lib" || name == "msvcrtd.lib";
+                                 });
     if (vcruntimeIt != importLibraries.end() && msvcrtIt != importLibraries.end() && vcruntimeIt < msvcrtIt)
     {
         std::filesystem::path msvcrtPath = std::move(*msvcrtIt);
@@ -498,8 +519,7 @@ bool discoverExecutableImports(
     return true;
 }
 
-bool verifySanitizerRuntimeSymbols(
-    const std::filesystem::path& file, bool adapted, std::string& error)
+bool verifySanitizerRuntimeSymbols(const std::filesystem::path& file, bool adapted, std::string& error)
 {
     std::vector<std::string> symbols;
     if (!llvm_backend::ProjectOopObjectGenerator::collectUndefinedSymbols(file, symbols, error))
@@ -508,15 +528,15 @@ bool verifySanitizerRuntimeSymbols(
         return false;
     }
     constexpr std::array<std::string_view, 3> original = {"HeapAlloc", "HeapReAlloc", "HeapFree"};
-    constexpr std::array<std::string_view, 3> replacements = {
-        "nsc_asan_heap_alloc", "nsc_asan_heap_realloc", "nsc_asan_heap_free"};
-    const auto contains = [&](std::string_view name) {
+    constexpr std::array<std::string_view, 3> replacements = {"nsc_asan_heap_alloc", "nsc_asan_heap_realloc",
+                                                              "nsc_asan_heap_free"};
+    const auto contains = [&](std::string_view name)
+    {
         return std::find(symbols.begin(), symbols.end(), name) != symbols.end();
     };
     for (std::size_t i = 0; i < original.size(); ++i)
     {
-        if ((adapted && (contains(original[i]) || !contains(replacements[i]))) ||
-            (!adapted && !contains(original[i])))
+        if ((adapted && (contains(original[i]) || !contains(replacements[i]))) || (!adapted && !contains(original[i])))
         {
             error = "AddressSanitizer runtime has incompatible heap references: " + file.string();
             return false;
@@ -525,10 +545,8 @@ bool verifySanitizerRuntimeSymbols(
     return true;
 }
 
-bool verifySanitizerRuntimeIdentity(
-    const std::filesystem::path& runtimeLibrary,
-    const std::filesystem::path& temporaryDirectory,
-    std::string& error)
+bool verifySanitizerRuntimeIdentity(const std::filesystem::path& runtimeLibrary,
+                                    const std::filesystem::path& temporaryDirectory, std::string& error)
 {
     const auto expected = temporaryDirectory / "sanitizer-expected-runtime.lib";
     if (!writeWindowsRuntimeLibrary(expected, error))
@@ -546,35 +564,34 @@ bool verifySanitizerRuntimeIdentity(
         error = "cannot compare the AddressSanitizer runtime: " + error;
         return false;
     }
-    if (expectedSize == actualSize && expectedHash == actualHash) return true;
+    if (expectedSize == actualSize && expectedHash == actualHash)
+    {
+        return true;
+    }
     error = "AddressSanitizer requires the Windows runtime generated by this compiler; "
-        "the configured runtime has an unverified allocation contract";
+            "the configured runtime has an unverified allocation contract";
     return false;
 }
 
-std::filesystem::path executablePdbPath(
-    const std::filesystem::path& outputPath,
-    llvm_backend::DebugInformationKind debugInformation)
+std::filesystem::path executablePdbPath(const std::filesystem::path& outputPath,
+                                        llvm_backend::DebugInformationKind debugInformation)
 {
-    if (debugInformation == llvm_backend::DebugInformationKind::None) return {};
+    if (debugInformation == llvm_backend::DebugInformationKind::None)
+    {
+        return {};
+    }
     std::filesystem::path pdbPath = outputPath;
     pdbPath.replace_extension(".pdb");
     return pdbPath;
 }
 
-bool linkAndVerifyExecutable(
-    const LldLinker& linker,
-    std::span<const std::filesystem::path> objectFiles,
-    std::span<const std::filesystem::path> importLibraries,
-    const std::filesystem::path& outputPath,
-    WindowsExecutableSubsystem subsystem,
-    const std::filesystem::path& pdbPath,
-    PeExecutableInfo& info,
-    std::string& error)
+bool linkAndVerifyExecutable(const LldLinker& linker, std::span<const std::filesystem::path> objectFiles,
+                             std::span<const std::filesystem::path> importLibraries,
+                             const std::filesystem::path& outputPath, WindowsExecutableSubsystem subsystem,
+                             const std::filesystem::path& pdbPath, PeExecutableInfo& info, std::string& error)
 {
     std::string linkerError;
-    if (!linker.linkExecutable(
-            objectFiles, importLibraries, outputPath, subsystem, pdbPath, linkerError))
+    if (!linker.linkExecutable(objectFiles, importLibraries, outputPath, subsystem, pdbPath, linkerError))
     {
         error = linkerError;
         return false;
@@ -584,7 +601,10 @@ bool linkAndVerifyExecutable(
     {
         std::error_code cleanupError;
         std::filesystem::remove(outputPath, cleanupError);
-        if (!pdbPath.empty()) std::filesystem::remove(pdbPath, cleanupError);
+        if (!pdbPath.empty())
+        {
+            std::filesystem::remove(pdbPath, cleanupError);
+        }
         error = "linked PE verification failed: " + verifier.error();
         return false;
     }
@@ -593,25 +613,28 @@ bool linkAndVerifyExecutable(
 }
 
 /// Builds, optimizes and emits the executable runtime object to runtimeObject (cache miss path).
-bool buildExecutableRuntimeObject(
-    const std::filesystem::path& runtimeLibrary,
-    std::string_view mainSymbol,
-    bool crtStartup,
-    bool includeFallbackPuts,
-    bool mainArguments,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    const std::filesystem::path& runtimeObject,
-    std::string& error)
+bool buildExecutableRuntimeObject(const std::filesystem::path& runtimeLibrary, std::string_view mainSymbol,
+                                  bool crtStartup, bool includeFallbackPuts, bool mainArguments,
+                                  llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                  const std::filesystem::path& runtimeObject, std::string& error)
 {
     std::unique_ptr<llvm_backend::LlvmTargetMachine> targetMachine;
-    if (!createExecutableTargetMachine(optimizationLevel, targetMachine, error)) return false;
+    if (!createExecutableTargetMachine(optimizationLevel, targetMachine, error))
+    {
+        return false;
+    }
     std::unique_ptr<llvm_backend::LlvmModule> runtimeModule;
     if (!buildExecutableRuntime(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments,
-            runtimeModule, error)) return false;
-    if (!optimizeExecutableRuntime(*runtimeModule, *targetMachine, optimizationLevel, error)) return false;
+                                runtimeModule, error))
+    {
+        return false;
+    }
+    if (!optimizeExecutableRuntime(*runtimeModule, *targetMachine, optimizationLevel, error))
+    {
+        return false;
+    }
     std::string targetError;
-    if (!targetMachine->emit(
-            *runtimeModule, runtimeObject, llvm_backend::LlvmCodeGenFileType::Object, targetError))
+    if (!targetMachine->emit(*runtimeModule, runtimeObject, llvm_backend::LlvmCodeGenFileType::Object, targetError))
     {
         error = "runtime object emission failed: " + targetError;
         return false;
@@ -621,16 +644,18 @@ bool buildExecutableRuntimeObject(
 
 /// Restores the executable runtime object from the active artifact cache. A restored object that
 /// fails COFF verification counts as a miss; the rebuild then overwrites it.
-bool restoreExecutableRuntimeObject(
-    const llvm_backend::CompilationArtifactCache* cache,
-    std::string_view runtimeKey,
-    const std::filesystem::path& runtimeObject,
-    bool& hit,
-    std::string& error)
+bool restoreExecutableRuntimeObject(const llvm_backend::CompilationArtifactCache* cache, std::string_view runtimeKey,
+                                    const std::filesystem::path& runtimeObject, bool& hit, std::string& error)
 {
     hit = false;
-    if (cache == nullptr || !cache->enabled()) return true;
-    if (!cache->restoreObject(runtimeKey, runtimeObject, hit, error)) return false;
+    if (cache == nullptr || !cache->enabled())
+    {
+        return true;
+    }
+    if (!cache->restoreObject(runtimeKey, runtimeObject, hit, error))
+    {
+        return false;
+    }
     if (hit && !verifyObject(runtimeObject, "cached runtime", error))
     {
         hit = false;
@@ -641,27 +666,33 @@ bool restoreExecutableRuntimeObject(
 
 /// Validation builds only (kCacheVerifyEnabled): rebuilds the runtime object next to the restored
 /// one and aborts when their contents differ, so a wrong cache hit cannot pass unnoticed.
-bool verifyRestoredRuntimeObject(
-    const std::filesystem::path& runtimeLibrary,
-    std::string_view mainSymbol,
-    bool crtStartup,
-    bool includeFallbackPuts,
-    bool mainArguments,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    const std::filesystem::path& runtimeObject,
-    std::string& error)
+bool verifyRestoredRuntimeObject(const std::filesystem::path& runtimeLibrary, std::string_view mainSymbol,
+                                 bool crtStartup, bool includeFallbackPuts, bool mainArguments,
+                                 llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                 const std::filesystem::path& runtimeObject, std::string& error)
 {
     const std::filesystem::path rebuilt = runtimeObject.parent_path() / "runtime.verify.obj";
     if (!buildExecutableRuntimeObject(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments,
-            optimizationLevel, rebuilt, error))
+                                      optimizationLevel, rebuilt, error))
+    {
         return false;
+    }
     basic::Sha256Digest restoredDigest{};
     basic::Sha256Digest rebuiltDigest{};
     std::uintmax_t restoredSize = 0;
     std::uintmax_t rebuiltSize = 0;
-    if (!basic::sha256File(runtimeObject, restoredDigest, restoredSize, error)) return false;
-    if (!basic::sha256File(rebuilt, rebuiltDigest, rebuiltSize, error)) return false;
-    if (restoredSize == rebuiltSize && restoredDigest == rebuiltDigest) return true;
+    if (!basic::sha256File(runtimeObject, restoredDigest, restoredSize, error))
+    {
+        return false;
+    }
+    if (!basic::sha256File(rebuilt, rebuiltDigest, rebuiltSize, error))
+    {
+        return false;
+    }
+    if (restoredSize == rebuiltSize && restoredDigest == rebuiltDigest)
+    {
+        return true;
+    }
     std::fprintf(stderr, "nsc: cache verification failed: cached runtime object differs from a rebuild\n");
     std::fflush(stderr);
     std::abort();
@@ -669,63 +700,57 @@ bool verifyRestoredRuntimeObject(
 
 /// Puts runtime.obj into a new temporary directory: restored from the artifact cache on a hit,
 /// otherwise built, optimized, emitted and then stored under runtimeKey.
-bool provideExecutableRuntimeObject(
-    const std::filesystem::path& runtimeLibrary,
-    std::string_view mainSymbol,
-    bool crtStartup,
-    bool includeFallbackPuts,
-    bool mainArguments,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    std::string_view runtimeKey,
-    std::unique_ptr<ScopedTemporaryDirectory>& temporaryDirectory,
-    std::filesystem::path& runtimeObject,
-    std::string& error)
+bool provideExecutableRuntimeObject(const std::filesystem::path& runtimeLibrary, std::string_view mainSymbol,
+                                    bool crtStartup, bool includeFallbackPuts, bool mainArguments,
+                                    llvm_backend::LlvmOptimizationLevel optimizationLevel, std::string_view runtimeKey,
+                                    std::unique_ptr<ScopedTemporaryDirectory>& temporaryDirectory,
+                                    std::filesystem::path& runtimeObject, std::string& error)
 {
     temporaryDirectory = createScopedTemporaryDirectory(error);
-    if (temporaryDirectory == nullptr) return false;
+    if (temporaryDirectory == nullptr)
+    {
+        return false;
+    }
     runtimeObject = temporaryDirectory->path() / "runtime.obj";
-    const llvm_backend::CompilationArtifactCache* const cache =
-        llvm_backend::activeCompilationArtifactCache();
+    const llvm_backend::CompilationArtifactCache* const cache = llvm_backend::activeCompilationArtifactCache();
     bool hit = false;
-    if (!restoreExecutableRuntimeObject(cache, runtimeKey, runtimeObject, hit, error)) return false;
+    if (!restoreExecutableRuntimeObject(cache, runtimeKey, runtimeObject, hit, error))
+    {
+        return false;
+    }
     if (hit)
     {
         if (llvm_backend::kCacheVerifyEnabled)
-            return verifyRestoredRuntimeObject(
-                runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments, optimizationLevel,
-                runtimeObject, error);
+        {
+            return verifyRestoredRuntimeObject(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts,
+                                               mainArguments, optimizationLevel, runtimeObject, error);
+        }
         return true;
     }
     if (!buildExecutableRuntimeObject(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments,
-            optimizationLevel, runtimeObject, error))
+                                      optimizationLevel, runtimeObject, error))
+    {
         return false;
+    }
     return cache == nullptr || !cache->enabled() || cache->storeObject(runtimeKey, runtimeObject, error);
 }
-}
+} // namespace
 
-bool WindowsExecutableBuilder::build(
-    llvm_backend::LlvmModule& programModule,
-    const std::filesystem::path& outputPath,
-    std::string& error)
+bool WindowsExecutableBuilder::build(llvm_backend::LlvmModule& programModule, const std::filesystem::path& outputPath,
+                                     std::string& error)
 {
     return build(programModule, outputPath, llvm_backend::LlvmOptimizationLevel::O0, error);
 }
 
-bool WindowsExecutableBuilder::build(
-    llvm_backend::LlvmModule& programModule,
-    const std::filesystem::path& outputPath,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    std::string& error)
+bool WindowsExecutableBuilder::build(llvm_backend::LlvmModule& programModule, const std::filesystem::path& outputPath,
+                                     llvm_backend::LlvmOptimizationLevel optimizationLevel, std::string& error)
 {
     return build(programModule, outputPath, optimizationLevel, "Main", error);
 }
 
-bool WindowsExecutableBuilder::build(
-    llvm_backend::LlvmModule& programModule,
-    const std::filesystem::path& outputPath,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    std::string_view mainSymbol,
-    std::string& error)
+bool WindowsExecutableBuilder::build(llvm_backend::LlvmModule& programModule, const std::filesystem::path& outputPath,
+                                     llvm_backend::LlvmOptimizationLevel optimizationLevel, std::string_view mainSymbol,
+                                     std::string& error)
 {
     info_ = {};
     error.clear();
@@ -734,44 +759,64 @@ bool WindowsExecutableBuilder::build(
         error = "AddressSanitizer requires instrumented project objects";
         return false;
     }
-    if (!validateExecutableRequest(outputPath, mainSymbol, error)) return false;
-    if (!verifyExecutableRuntimeLibrary(runtimeLibrary_, error)) return false;
+    if (!validateExecutableRequest(outputPath, mainSymbol, error))
+    {
+        return false;
+    }
+    if (!verifyExecutableRuntimeLibrary(runtimeLibrary_, error))
+    {
+        return false;
+    }
     std::unique_ptr<llvm_backend::LlvmTargetMachine> targetMachine;
-    if (!createExecutableTargetMachine(optimizationLevel, targetMachine, error)) return false;
-    if (!optimizeExecutableProgram(programModule, *targetMachine, optimizationLevel, error)) return false;
+    if (!createExecutableTargetMachine(optimizationLevel, targetMachine, error))
+    {
+        return false;
+    }
+    if (!optimizeExecutableProgram(programModule, *targetMachine, optimizationLevel, error))
+    {
+        return false;
+    }
     const bool includeFallbackPuts = !crtStartup_ && !linksCRuntimeLibrary(extraLinkLibraries_);
     std::string runtimeIdentity;
     if (!executableRuntimeIdentity(runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_,
-            runtimeIdentity, error)) return false;
+                                   runtimeIdentity, error))
+    {
+        return false;
+    }
     const std::string runtimeKey = executableRuntimeKey(runtimeIdentity, optimizationLevel);
     const bool independentRuntime = executableUsesIndependentRuntime(runtimeLibrary_);
     std::unique_ptr<ScopedTemporaryDirectory> temporaryDirectory;
     std::filesystem::path runtimeObject;
-    if (!provideExecutableRuntimeObject(
-            runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_, optimizationLevel,
-            runtimeKey, temporaryDirectory, runtimeObject, error)) return false;
+    if (!provideExecutableRuntimeObject(runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_,
+                                        optimizationLevel, runtimeKey, temporaryDirectory, runtimeObject, error))
+    {
+        return false;
+    }
     const std::filesystem::path programObject = temporaryDirectory->path() / "program.obj";
-    if (!emitProgramObject(programModule, *targetMachine, programObject, error)) return false;
+    if (!emitProgramObject(programModule, *targetMachine, programObject, error))
+    {
+        return false;
+    }
     std::unique_ptr<LldLinker> linker;
     std::vector<std::filesystem::path> importLibraries;
-    if (!discoverExecutableImports(
-            temporaryDirectory->path(), {}, externalImports_, extraLinkLibraries_,
-            runtimeLibrary_, independentRuntime, linkerSelection_, linker, importLibraries, error)) return false;
+    if (!discoverExecutableImports(temporaryDirectory->path(), {}, externalImports_, extraLinkLibraries_,
+                                   runtimeLibrary_, independentRuntime, linkerSelection_, linker, importLibraries,
+                                   error))
+    {
+        return false;
+    }
     linker->setEntrySymbol(crtStartup_ ? "mainCRTStartup" : "__nativesharp_start");
     const std::array<std::filesystem::path, 2> objectFiles = {programObject, runtimeObject};
     const std::filesystem::path pdbPath = executablePdbPath(outputPath, debugInformation_);
-    return linkAndVerifyExecutable(
-        *linker, objectFiles, importLibraries, outputPath, subsystem_, pdbPath, info_, error);
+    return linkAndVerifyExecutable(*linker, objectFiles, importLibraries, outputPath, subsystem_, pdbPath, info_,
+                                   error);
 }
 
 namespace
 {
-bool validatePartitionedExecutableRequest(
-    std::span<const std::filesystem::path> programObjects,
-    bool programObjectsVerified,
-    const std::filesystem::path& outputPath,
-    std::string_view mainSymbol,
-    std::string& error)
+bool validatePartitionedExecutableRequest(std::span<const std::filesystem::path> programObjects,
+                                          bool programObjectsVerified, const std::filesystem::path& outputPath,
+                                          std::string_view mainSymbol, std::string& error)
 {
     if (programObjects.empty())
     {
@@ -791,70 +836,72 @@ bool validatePartitionedExecutableRequest(
     }
     for (std::size_t ordinal = 0; ordinal < programObjects.size(); ++ordinal)
     {
-        if (!programObjectsVerified &&
-            !verifyObject(programObjects[ordinal], "program code unit", error)) return false;
+        if (!programObjectsVerified && !verifyObject(programObjects[ordinal], "program code unit", error))
+        {
+            return false;
+        }
     }
     return true;
 }
 
 bool prepareIncrementalExecutable(
-    std::span<const std::filesystem::path> programObjects,
-    std::string_view programLlvmText,
-    std::string_view runtimeKey,
-    std::span<const std::filesystem::path> extraLinkLibraries,
-    const std::filesystem::path& runtimeLibrary,
-    std::span<const ExternalImportModule> externalImports,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    llvm_backend::DebugInformationKind debugInformation,
-    WindowsExecutableSubsystem subsystem,
-    std::string_view mainSymbol,
-    bool removeUnreferencedSections,
-    std::string_view linkerSelection,
-    const std::filesystem::path& outputPath,
-    bool incrementalLink,
-    std::string& incrementalKey,
-    std::filesystem::path& statePath,
-    PeExecutableInfo& info,
-    bool& reused,
+    std::span<const std::filesystem::path> programObjects, std::string_view programLlvmText,
+    std::string_view runtimeKey, std::span<const std::filesystem::path> extraLinkLibraries,
+    const std::filesystem::path& runtimeLibrary, std::span<const ExternalImportModule> externalImports,
+    llvm_backend::LlvmOptimizationLevel optimizationLevel, llvm_backend::DebugInformationKind debugInformation,
+    WindowsExecutableSubsystem subsystem, std::string_view mainSymbol, bool removeUnreferencedSections,
+    std::string_view linkerSelection, const std::filesystem::path& outputPath, bool incrementalLink,
+    std::string& incrementalKey, std::filesystem::path& statePath, PeExecutableInfo& info, bool& reused,
     std::string& error)
 {
     statePath = incrementalStatePath(outputPath);
-    if (!incrementalLink) return true;
-    std::vector<std::filesystem::path> runtimeAwareLibraries(
-        extraLinkLibraries.begin(), extraLinkLibraries.end());
-    if (!runtimeLibrary.empty()) runtimeAwareLibraries.push_back(runtimeLibrary);
-    incrementalKey = incrementalLinkKey(
-        programObjects, programLlvmText, runtimeKey, runtimeAwareLibraries,
-        externalImports, optimizationLevel, debugInformation, subsystem, mainSymbol,
-        removeUnreferencedSections, linkerSelection, error);
-    if (incrementalKey.empty()) return false;
+    if (!incrementalLink)
+    {
+        return true;
+    }
+    std::vector<std::filesystem::path> runtimeAwareLibraries(extraLinkLibraries.begin(), extraLinkLibraries.end());
+    if (!runtimeLibrary.empty())
+    {
+        runtimeAwareLibraries.push_back(runtimeLibrary);
+    }
+    incrementalKey = incrementalLinkKey(programObjects, programLlvmText, runtimeKey, runtimeAwareLibraries,
+                                        externalImports, optimizationLevel, debugInformation, subsystem, mainSymbol,
+                                        removeUnreferencedSections, linkerSelection, error);
+    if (incrementalKey.empty())
+    {
+        return false;
+    }
     std::filesystem::path pdbPath = outputPath;
     pdbPath.replace_extension(".pdb");
     const bool debugCompanionExists =
-        debugInformation == llvm_backend::DebugInformationKind::None ||
-        std::filesystem::is_regular_file(pdbPath);
-    if (!debugCompanionExists || readIncrementalState(statePath) != incrementalKey) return true;
+        debugInformation == llvm_backend::DebugInformationKind::None || std::filesystem::is_regular_file(pdbPath);
+    if (!debugCompanionExists || readIncrementalState(statePath) != incrementalKey)
+    {
+        return true;
+    }
     PeExecutableVerifier verifier;
-    if (!verifier.verify(outputPath)) return true;
+    if (!verifier.verify(outputPath))
+    {
+        return true;
+    }
     info = verifier.info();
     reused = true;
     return true;
 }
-}
+} // namespace
 
-bool WindowsExecutableBuilder::buildObjects(
-    std::span<const std::filesystem::path> programObjects,
-    std::string_view programLlvmText,
-    const std::filesystem::path& outputPath,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    std::string_view mainSymbol,
-    std::string& error)
+bool WindowsExecutableBuilder::buildObjects(std::span<const std::filesystem::path> programObjects,
+                                            std::string_view programLlvmText, const std::filesystem::path& outputPath,
+                                            llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                            std::string_view mainSymbol, std::string& error)
 {
     info_ = {};
     reusedIncrementalLink_ = false;
     error.clear();
-    if (!validatePartitionedExecutableRequest(
-            programObjects, programObjectsVerified_, outputPath, mainSymbol, error)) return false;
+    if (!validatePartitionedExecutableRequest(programObjects, programObjectsVerified_, outputPath, mainSymbol, error))
+    {
+        return false;
+    }
     if (!addressSanitizerClang_.empty() &&
         (incrementalLink_ || debugInformation_ != llvm_backend::DebugInformationKind::None ||
          subsystem_ != WindowsExecutableSubsystem::Console))
@@ -862,34 +909,50 @@ bool WindowsExecutableBuilder::buildObjects(
         error = "AddressSanitizer currently supports console executables without PDB or incremental link";
         return false;
     }
-    if (!verifyExecutableRuntimeLibrary(runtimeLibrary_, error)) return false;
+    if (!verifyExecutableRuntimeLibrary(runtimeLibrary_, error))
+    {
+        return false;
+    }
     const bool includeFallbackPuts = !crtStartup_ && !linksCRuntimeLibrary(extraLinkLibraries_);
     std::string runtimeIdentity;
     if (!executableRuntimeIdentity(runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_,
-            runtimeIdentity, error)) return false;
+                                   runtimeIdentity, error))
+    {
+        return false;
+    }
     const std::string runtimeKey = executableRuntimeKey(runtimeIdentity, optimizationLevel);
     std::string incrementalKey;
     std::filesystem::path statePath;
-    if (!prepareIncrementalExecutable(
-            programObjects, programLlvmText, runtimeKey, extraLinkLibraries_, runtimeLibrary_,
-            externalImports_, optimizationLevel, debugInformation_, subsystem_, mainSymbol,
-            removeUnreferencedSections_, linkerSelection_, outputPath, incrementalLink_, incrementalKey, statePath, info_,
-            reusedIncrementalLink_, error)) return false;
-    if (reusedIncrementalLink_) return true;
+    if (!prepareIncrementalExecutable(programObjects, programLlvmText, runtimeKey, extraLinkLibraries_, runtimeLibrary_,
+                                      externalImports_, optimizationLevel, debugInformation_, subsystem_, mainSymbol,
+                                      removeUnreferencedSections_, linkerSelection_, outputPath, incrementalLink_,
+                                      incrementalKey, statePath, info_, reusedIncrementalLink_, error))
+    {
+        return false;
+    }
+    if (reusedIncrementalLink_)
+    {
+        return true;
+    }
     const bool independentRuntime = executableUsesIndependentRuntime(runtimeLibrary_);
     std::unique_ptr<ScopedTemporaryDirectory> temporaryDirectory;
     std::filesystem::path runtimeObject;
-    if (!provideExecutableRuntimeObject(
-            runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_, optimizationLevel,
-            runtimeKey, temporaryDirectory, runtimeObject, error)) return false;
+    if (!provideExecutableRuntimeObject(runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_,
+                                        optimizationLevel, runtimeKey, temporaryDirectory, runtimeObject, error))
+    {
+        return false;
+    }
     std::unique_ptr<LldLinker> linker;
     std::vector<std::filesystem::path> importLibraries;
     // The import closure is canonical and external imports are explicit. The retained IR-text
     // parameter is intentionally ignored by createWindowsImportLibraries, so serializing both
     // optimized modules here only adds latency and peak memory.
-    if (!discoverExecutableImports(
-            temporaryDirectory->path(), {}, externalImports_, extraLinkLibraries_,
-            runtimeLibrary_, independentRuntime, linkerSelection_, linker, importLibraries, error)) return false;
+    if (!discoverExecutableImports(temporaryDirectory->path(), {}, externalImports_, extraLinkLibraries_,
+                                   runtimeLibrary_, independentRuntime, linkerSelection_, linker, importLibraries,
+                                   error))
+    {
+        return false;
+    }
     linker->setRemoveUnreferencedSections(removeUnreferencedSections_);
     linker->setEntrySymbol(crtStartup_ ? "mainCRTStartup" : "__nativesharp_start");
     std::vector<std::filesystem::path> objectFiles(programObjects.begin(), programObjects.end());
@@ -902,34 +965,50 @@ bool WindowsExecutableBuilder::buildObjects(
         const auto adapterPath = temporaryDirectory->path() / "sanitizer-entry.obj";
         if (adapter == nullptr || targetMachine == nullptr ||
             !targetMachine->emit(*adapter, adapterPath, llvm_backend::LlvmCodeGenFileType::Object, error))
+        {
             return false;
+        }
         objectFiles.push_back(adapterPath);
         const auto runtimeInput = independentRuntime ? runtimeLibrary_ : runtimeObject;
-        const auto adaptedRuntime = temporaryDirectory->path() /
-            (independentRuntime ? "sanitizer-runtime.lib" : "sanitizer-runtime.obj");
+        const auto adaptedRuntime =
+            temporaryDirectory->path() / (independentRuntime ? "sanitizer-runtime.lib" : "sanitizer-runtime.obj");
         if (!verifySanitizerRuntimeSymbols(runtimeInput, false, error) ||
-            (independentRuntime && !verifySanitizerRuntimeIdentity(
-                runtimeInput, temporaryDirectory->path(), error)) ||
+            (independentRuntime && !verifySanitizerRuntimeIdentity(runtimeInput, temporaryDirectory->path(), error)) ||
             !LldLinker::adaptAddressSanitizerRuntime(runtimeInput, adaptedRuntime, error) ||
-            !verifySanitizerRuntimeSymbols(adaptedRuntime, true, error)) return false;
+            !verifySanitizerRuntimeSymbols(adaptedRuntime, true, error))
+        {
+            return false;
+        }
         if (independentRuntime)
         {
-            if (!verifyWindowsRuntimeLibrary(adaptedRuntime, error)) return false;
+            if (!verifyWindowsRuntimeLibrary(adaptedRuntime, error))
+            {
+                return false;
+            }
             importLibraries.back() = adaptedRuntime;
         }
         else
         {
-            if (!verifyObject(adaptedRuntime, "AddressSanitizer runtime", error)) return false;
+            if (!verifyObject(adaptedRuntime, "AddressSanitizer runtime", error))
+            {
+                return false;
+            }
             objectFiles[programObjects.size()] = adaptedRuntime;
         }
         auto heapAdapter = runtimeBuilder.buildSanitizerHeapAdapter(error);
         const auto heapAdapterPath = temporaryDirectory->path() / "sanitizer-heap.obj";
         if (heapAdapter == nullptr ||
             !targetMachine->emit(*heapAdapter, heapAdapterPath, llvm_backend::LlvmCodeGenFileType::Object, error) ||
-            !verifyObject(heapAdapterPath, "AddressSanitizer heap adapter", error)) return false;
+            !verifyObject(heapAdapterPath, "AddressSanitizer heap adapter", error))
+        {
+            return false;
+        }
         objectFiles.push_back(heapAdapterPath);
-        if (!LldLinker::linkAddressSanitizedExecutable(
-                addressSanitizerClang_, objectFiles, importLibraries, outputPath, error)) return false;
+        if (!LldLinker::linkAddressSanitizedExecutable(addressSanitizerClang_, objectFiles, importLibraries, outputPath,
+                                                       error))
+        {
+            return false;
+        }
         PeExecutableVerifier verifier;
         if (!verifier.verify(outputPath))
         {
@@ -942,10 +1021,14 @@ bool WindowsExecutableBuilder::buildObjects(
         return true;
     }
     const std::filesystem::path pdbPath = executablePdbPath(outputPath, debugInformation_);
-    if (!linkAndVerifyExecutable(
-            *linker, objectFiles, importLibraries, outputPath,
-            subsystem_, pdbPath, info_, error)) return false;
-    if (incrementalLink_ && !writeIncrementalState(statePath, incrementalKey, error)) return false;
+    if (!linkAndVerifyExecutable(*linker, objectFiles, importLibraries, outputPath, subsystem_, pdbPath, info_, error))
+    {
+        return false;
+    }
+    if (incrementalLink_ && !writeIncrementalState(statePath, incrementalKey, error))
+    {
+        return false;
+    }
     return true;
 }
 
@@ -979,8 +1062,7 @@ void WindowsExecutableBuilder::setAddressSanitizerClang(std::filesystem::path cl
     addressSanitizerClang_ = std::move(clang);
 }
 
-void WindowsExecutableBuilder::setDebugInformation(
-    llvm_backend::DebugInformationKind debugInformation) noexcept
+void WindowsExecutableBuilder::setDebugInformation(llvm_backend::DebugInformationKind debugInformation) noexcept
 {
     debugInformation_ = debugInformation;
 }
@@ -1019,4 +1101,4 @@ const PeExecutableInfo& WindowsExecutableBuilder::info() const noexcept
 {
     return info_;
 }
-}
+} // namespace nativesharp::linker

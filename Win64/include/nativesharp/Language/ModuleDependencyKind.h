@@ -2,5 +2,9 @@
 
 namespace nativesharp::language
 {
-enum class ModuleDependencyKind { Binding, Layout };
-}
+enum class ModuleDependencyKind
+{
+    Binding,
+    Layout
+};
+} // namespace nativesharp::language

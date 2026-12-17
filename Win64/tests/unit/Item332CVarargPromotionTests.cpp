@@ -20,25 +20,18 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view outputType = {},
-    std::string_view extraItems = {})
+void writeProject(const std::filesystem::path& root, std::string_view name, std::string_view source,
+                  std::string_view outputType = {}, std::string_view extraItems = {})
 {
     writeFile(root / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) + "</Name>" +
-        (outputType.empty() ? "" : "<OutputType>" + std::string(outputType) + "</OutputType>") +
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup>" +
-        std::string(extraItems) + "</Project>");
+              "<Project><PropertyGroup><Name>" + std::string(name) + "</Name>" +
+                  (outputType.empty() ? "" : "<OutputType>" + std::string(outputType) + "</OutputType>") +
+                  "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup>" + std::string(extraItems) +
+                  "</Project>");
     writeFile(root / "Main.ns", source);
 }
 
-nativesharp::ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+nativesharp::ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     nativesharp::driver::Driver driver;
     std::ostringstream out;
@@ -52,39 +45,32 @@ nativesharp::ExitCode runDriver(
 std::size_t count(std::string_view text, std::string_view needle)
 {
     std::size_t result = 0;
-    for (std::size_t at = text.find(needle); at != std::string_view::npos;
-         at = text.find(needle, at + needle.size()))
+    for (std::size_t at = text.find(needle); at != std::string_view::npos; at = text.find(needle, at + needle.size()))
     {
         ++result;
     }
     return result;
 }
 
-void expectRejected(
-    nativesharp::tests::TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view declaration,
-    std::string_view setup,
-    std::string_view argument,
-    std::string_view diagnostic)
+void expectRejected(nativesharp::tests::TestContext& tests, const std::filesystem::path& root, std::string_view name,
+                    std::string_view declaration, std::string_view setup, std::string_view argument,
+                    std::string_view diagnostic)
 {
     const auto projectRoot = root / std::string(name);
     writeProject(projectRoot, name,
-        "public class Native { extern C from \"item332.dll\" { public int Probe(int tag, ...); } }\n" +
-        std::string(declaration) +
-        "public class Program { public static int Main() { " + std::string(setup) +
-        " return Native.Probe(0, " + std::string(argument) + "); } }");
+                 "public class Native { extern C from \"item332.dll\" { public int Probe(int tag, ...); } }\n" +
+                     std::string(declaration) + "public class Program { public static int Main() { " +
+                     std::string(setup) + " return Native.Probe(0, " + std::string(argument) + "); } }");
     const std::string project = (projectRoot / (std::string(name) + ".nsproj")).string();
     const std::array<std::string_view, 2> arguments = {"--dump-project-oop-hir", project};
     std::string output;
     std::string error;
     tests.expect(runDriver(arguments, output, error) != nativesharp::ExitCode::Success,
-        std::string(name) + " is rejected");
+                 std::string(name) + " is rejected");
     tests.expect(error.find(diagnostic) != std::string::npos,
-        std::string(name) + " reports the C-vararg boundary (" + error + ")");
+                 std::string(name) + " reports the C-vararg boundary (" + error + ")");
 }
-}
+} // namespace
 
 int main()
 {
@@ -130,40 +116,35 @@ public class Program
     std::string output;
     std::string error;
 
-    const std::array<std::string_view, 2> hirArguments = {
-        "--dump-project-oop-hir", directProject};
+    const std::array<std::string_view, 2> hirArguments = {"--dump-project-oop-hir", directProject};
     const bool hirAccepted = runDriver(hirArguments, output, error) == ExitCode::Success;
     tests.expect(hirAccepted, "C variadic calls bind and lower to HIR (" + error + ")");
     tests.expect(hirAccepted && count(output, "conversion type=builtin:int conversion=integral-promotion") == 7U,
-        "HIR promotes bool, five small integer types, and a small enum to int");
+                 "HIR promotes bool, five small integer types, and a small enum to int");
     tests.expect(hirAccepted &&
-                     output.find("conversion type=builtin:uint conversion=integral-promotion") !=
-                         std::string::npos &&
-                     output.find("static-field-value type=type:Item332Direct::Wide") !=
-                         std::string::npos,
-        "HIR removes a wide enum's NativeSharp identity in favor of its C-compatible uint");
+                     output.find("conversion type=builtin:uint conversion=integral-promotion") != std::string::npos &&
+                     output.find("static-field-value type=type:Item332Direct::Wide") != std::string::npos,
+                 "HIR removes a wide enum's NativeSharp identity in favor of its C-compatible uint");
     tests.expect(hirAccepted && count(output, "conversion type=builtin:double conversion=numeric") == 2U,
-        "HIR promotes each float variadic argument to double");
+                 "HIR promotes each float variadic argument to double");
     tests.expect(hirAccepted && output.find("local-value type=builtin:int*") != std::string::npos &&
                      output.find("local-value type=type:Item332Direct::Callback") != std::string::npos,
-        "HIR preserves raw pointers and extern C delegates as ABI pointer values");
+                 "HIR preserves raw pointers and extern C delegates as ABI pointer values");
 
     for (const std::string_view optimization : {std::string_view("-O0"), std::string_view("-O2")})
     {
-        const std::array<std::string_view, 3> llvmArguments = {
-            "--dump-project-oop-llvm", directProject, optimization};
+        const std::array<std::string_view, 3> llvmArguments = {"--dump-project-oop-llvm", directProject, optimization};
         output.clear();
         error.clear();
         const bool llvmAccepted = runDriver(llvmArguments, output, error) == ExitCode::Success;
-        tests.expect(llvmAccepted, "LLVM accepts promoted varargs at " + std::string(optimization) +
-            " (" + error + ")");
+        tests.expect(llvmAccepted,
+                     "LLVM accepts promoted varargs at " + std::string(optimization) + " (" + error + ")");
         tests.expect(llvmAccepted && output.find("declare i32 @Probe(i32, ...)") != std::string::npos &&
                          output.find("call i32 (i32, ...) @Probe(i32 7, double ") != std::string::npos,
-            "LLVM call uses the variadic prototype and a double first extra at " +
-                std::string(optimization));
+                     "LLVM call uses the variadic prototype and a double first extra at " + std::string(optimization));
         tests.expect(llvmAccepted && output.find("@Ordered(i32 1, i32 2, double ") != std::string::npos,
-            "named fixed arguments reorder before the positional promoted tail at " +
-                std::string(optimization));
+                     "named fixed arguments reorder before the positional promoted tail at " +
+                         std::string(optimization));
     }
 
     const auto overload = root / "fixed-overload";
@@ -178,30 +159,25 @@ public class Program
     public static int Main() { return Native.Pick(42); }
 }
 )NS");
-    const std::string overloadProject =
-        (overload / "Item332FixedOverload.nsproj").string();
-    const std::array<std::string_view, 3> overloadArguments = {
-        "--dump-project-oop-llvm", overloadProject, "-O0"};
+    const std::string overloadProject = (overload / "Item332FixedOverload.nsproj").string();
+    const std::array<std::string_view, 3> overloadArguments = {"--dump-project-oop-llvm", overloadProject, "-O0"};
     output.clear();
     error.clear();
-    const bool overloadAccepted =
-        runDriver(overloadArguments, output, error) == ExitCode::Success;
-    tests.expect(overloadAccepted &&
-                     output.find("call i32 (i32, ...) @Pick") == std::string::npos &&
-                     output.find("__nsc_method_Item332FixedOverload$3A$3ANative__Pick") !=
-                         std::string::npos,
-        "a fixed overload wins over the variadic tail conversion (" + error + ")");
+    const bool overloadAccepted = runDriver(overloadArguments, output, error) == ExitCode::Success;
+    tests.expect(overloadAccepted && output.find("call i32 (i32, ...) @Pick") == std::string::npos &&
+                     output.find("__nsc_method_Item332FixedOverload$3A$3ANative__Pick") != std::string::npos,
+                 "a fixed overload wins over the variadic tail conversion (" + error + ")");
 
     expectRejected(tests, root, "ManagedString", {}, {}, "\"managed\"",
-        "C variadic arguments must be by-value ABI scalars");
-    expectRejected(tests, root, "ManagedClass", "public class Box {}\n", "Box box = new Box();",
-        "box", "C variadic arguments must be by-value ABI scalars");
-    expectRejected(tests, root, "Aggregate", "public struct Pair { public int Value; }\n",
-        "Pair pair = { 1 };", "pair", "C variadic arguments must be by-value ABI scalars");
+                   "C variadic arguments must be by-value ABI scalars");
+    expectRejected(tests, root, "ManagedClass", "public class Box {}\n", "Box box = new Box();", "box",
+                   "C variadic arguments must be by-value ABI scalars");
+    expectRejected(tests, root, "Aggregate", "public struct Pair { public int Value; }\n", "Pair pair = { 1 };", "pair",
+                   "C variadic arguments must be by-value ABI scalars");
     expectRejected(tests, root, "ManagedDelegate", "public delegate int Callback(int value);\n",
-        "Callback callback = null;", "callback", "C variadic arguments must be by-value ABI scalars");
+                   "Callback callback = null;", "callback", "C variadic arguments must be by-value ABI scalars");
     expectRejected(tests, root, "ByReference", {}, "int value = 1;", "ref value",
-        "C variadic arguments must be by-value ABI scalars");
+                   "C variadic arguments must be by-value ABI scalars");
 
     const auto namedTail = root / "named-tail";
     writeProject(namedTail, "NamedTail", R"NS(
@@ -215,13 +191,12 @@ public class Program
 }
 )NS");
     const std::string namedTailProject = (namedTail / "NamedTail.nsproj").string();
-    const std::array<std::string_view, 2> namedTailArguments = {
-        "--dump-project-oop-hir", namedTailProject};
+    const std::array<std::string_view, 2> namedTailArguments = {"--dump-project-oop-hir", namedTailProject};
     output.clear();
     error.clear();
     tests.expect(runDriver(namedTailArguments, output, error) != ExitCode::Success &&
                      error.find("accepts 2 argument(s)") != std::string::npos,
-        "the unnamed ellipsis cannot be targeted by a named argument (" + error + ")");
+                 "the unnamed ellipsis cannot be targeted by a named argument (" + error + ")");
 
     const auto producer = root / "producer";
     writeProject(producer, "Item332Producer", R"NS(
@@ -229,11 +204,12 @@ public class Native
 {
     extern C from "item332.dll" { public int Probe(int tag, ...); }
 }
-)NS", "StaticLibrary");
+)NS",
+                 "StaticLibrary");
     const std::string producerProject = (producer / "Item332Producer.nsproj").string();
     const std::string producerLibrary = (producer / "Item332Producer.lib").string();
-    const std::array<std::string_view, 5> emitArguments = {
-        "-O0", "--emit-project-oop-lib", producerProject, "-o", producerLibrary};
+    const std::array<std::string_view, 5> emitArguments = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                           producerLibrary};
     output.clear();
     error.clear();
     const bool emitted = runDriver(emitArguments, output, error) == ExitCode::Success;
@@ -246,18 +222,17 @@ public class Program
 {
     public static int Main() { return Native.Probe(1, (float)2, (byte)3); }
 }
-)NS", {}, "<ItemGroup><LibraryReference Include=\"" + producerLibrary +
-        "\" Metadata=\"" + metadata + "\" /></ItemGroup>");
+)NS",
+                 {},
+                 "<ItemGroup><LibraryReference Include=\"" + producerLibrary + "\" Metadata=\"" + metadata +
+                     "\" /></ItemGroup>");
     const std::string consumerProject = (consumer / "Item332Consumer.nsproj").string();
-    const std::array<std::string_view, 3> consumerArguments = {
-        "--dump-project-oop-llvm", consumerProject, "-O0"};
+    const std::array<std::string_view, 3> consumerArguments = {"--dump-project-oop-llvm", consumerProject, "-O0"};
     output.clear();
     error.clear();
-    const bool consumerAccepted = emitted &&
-        runDriver(consumerArguments, output, error) == ExitCode::Success;
-    tests.expect(consumerAccepted &&
-                     output.find("@Probe(i32 1, double 2.000000e+00, i32 3)") != std::string::npos,
-        "LibraryReference calls apply the same default promotions (" + error + ")");
+    const bool consumerAccepted = emitted && runDriver(consumerArguments, output, error) == ExitCode::Success;
+    tests.expect(consumerAccepted && output.find("@Probe(i32 1, double 2.000000e+00, i32 3)") != std::string::npos,
+                 "LibraryReference calls apply the same default promotions (" + error + ")");
 
     return tests.resultKeeping(root);
 }

@@ -2,5 +2,11 @@
 
 namespace nativesharp::language
 {
-enum class NumericEvaluationDomain { Runtime, Constant, SimdLane, Intrinsic };
-}
+enum class NumericEvaluationDomain
+{
+    Runtime,
+    Constant,
+    SimdLane,
+    Intrinsic
+};
+} // namespace nativesharp::language

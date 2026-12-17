@@ -7,7 +7,7 @@ namespace nativesharp::mir
 {
 class MirFunction;
 class MirModule;
-}
+} // namespace nativesharp::mir
 
 namespace nativesharp::ssa
 {
@@ -31,4 +31,4 @@ private:
     std::vector<SsaFunction*> functions_;
     std::unordered_map<const mir::MirFunction*, SsaFunction*> functionsBySource_;
 };
-}
+} // namespace nativesharp::ssa

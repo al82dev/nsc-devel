@@ -24,19 +24,16 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& project,
-    const std::filesystem::path& executable,
-    std::string_view optimization,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& project, const std::filesystem::path& executable,
+                   std::string_view optimization, std::string& diagnostic)
 {
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, optimization, "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, optimization, "-o",
+                                                       executableText};
     if (driver.run(arguments, out, err) != ExitCode::Success)
     {
         diagnostic = err.str() + out.str();
@@ -50,19 +47,17 @@ bool compileAndRun(
     }
     return true;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "item339_com_vtable_production";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "item339_com_vtable_production";
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
-    writeFile(root / "ComProducer.nsproj",
-        "<Project><PropertyGroup><Name>ComProducer</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
+    writeFile(root / "ComProducer.nsproj", "<Project><PropertyGroup><Name>ComProducer</Name></PropertyGroup>"
+                                           "<ItemGroup><Compile Include=\"**/*.ns\"/></ItemGroup></Project>");
     writeFile(root / "Main.ns", R"NS(
 public extern C delegate int QueryMethod(void* self, int code);
 public extern C delegate int RefMethod(void* self);
@@ -127,12 +122,10 @@ public class Program
 )NS");
 
     std::string diagnostic;
-    const bool o0Passed =
-        compileAndRun(root / "ComProducer.nsproj", root / "ComProducerO0.exe", "-O0", diagnostic);
+    const bool o0Passed = compileAndRun(root / "ComProducer.nsproj", root / "ComProducerO0.exe", "-O0", diagnostic);
     tests.expect(o0Passed, "NativeSharp-produced COM vtable executes at O0 (" + diagnostic + ")");
     diagnostic.clear();
-    const bool o2Passed =
-        compileAndRun(root / "ComProducer.nsproj", root / "ComProducerO2.exe", "-O2", diagnostic);
+    const bool o2Passed = compileAndRun(root / "ComProducer.nsproj", root / "ComProducerO2.exe", "-O2", diagnostic);
     tests.expect(o2Passed, "NativeSharp-produced COM vtable executes at O2 (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, filesystemError);

@@ -14,4 +14,4 @@ struct EvaluationContract final
     bool buffersElements = false;
     bool yieldsBorrowedItems = false;
 };
-}
+} // namespace nativesharp::language

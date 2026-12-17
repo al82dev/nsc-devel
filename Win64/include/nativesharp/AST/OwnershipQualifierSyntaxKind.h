@@ -12,4 +12,4 @@ enum class OwnershipQualifierSyntaxKind
 };
 
 std::string_view ownershipQualifierSyntaxKindName(OwnershipQualifierSyntaxKind kind) noexcept;
-}
+} // namespace nativesharp::ast

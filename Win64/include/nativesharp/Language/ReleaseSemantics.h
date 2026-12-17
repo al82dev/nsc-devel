@@ -33,26 +33,18 @@ bool validateWin64AbiFreeze(const Win64AbiFreezeManifest& manifest, std::string&
 
 bool validateConformanceManifest(std::span<const ConformanceCase> cases, std::string& error);
 
-bool validateCandidateConformance(
-    const CandidateConformanceManifest& manifest,
-    std::string& error);
+bool validateCandidateConformance(const CandidateConformanceManifest& manifest, std::string& error);
 
 bool bilingualSpecificationInParity(std::span<const BilingualClause> clauses, std::string& error);
-bool validateBilingualSpecificationAudit(
-    std::span<const BilingualClause> clauses,
-    std::string& error);
+bool validateBilingualSpecificationAudit(std::span<const BilingualClause> clauses, std::string& error);
 
 bool changeAllowed(ReleaseCandidateStage stage, ChangeSeverity severity) noexcept;
 
-bool validateReleaseCandidate(
-    const ReleaseCandidateEvidence& evidence,
-    std::string& error);
+bool validateReleaseCandidate(const ReleaseCandidateEvidence& evidence, std::string& error);
 
 PromotionStatus promotionStatus(const PromotionEvidence& evidence) noexcept;
 std::vector<std::string> missingPromotionEvidence(const PromotionEvidence& evidence);
 
-PromotionStatus officialPromotionStatus(
-    const OfficialPromotionManifest& manifest,
-    std::vector<std::string>& missing);
+PromotionStatus officialPromotionStatus(const OfficialPromotionManifest& manifest, std::vector<std::string>& missing);
 std::string_view normativeTarget() noexcept;
-}
+} // namespace nativesharp::language

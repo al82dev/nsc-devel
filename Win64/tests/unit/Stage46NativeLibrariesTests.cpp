@@ -41,8 +41,8 @@ using nativesharp::interop::LibraryMetadata;
 using nativesharp::interop::LibraryMetadataCodec;
 using nativesharp::linker::CoffArchiveVerifier;
 using nativesharp::linker::LldLinker;
-using nativesharp::linker::PeExecutableVerifier;
 using nativesharp::linker::PdbVerifier;
+using nativesharp::linker::PeExecutableVerifier;
 using nativesharp::runtime::WindowsRuntimeBuilder;
 using nativesharp::tests::TestContext;
 
@@ -64,12 +64,20 @@ bool usesNsLinker()
         std::free(linker);
     }
 #else
-    if (const char* linker = std::getenv("NSC_LLD_LINK"); linker != nullptr) value.assign(linker);
+    if (const char* linker = std::getenv("NSC_LLD_LINK"); linker != nullptr)
+    {
+        value.assign(linker);
+    }
 #endif
-    if (value.empty()) return false;
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char character) {
-        return static_cast<char>(std::tolower(character));
-    });
+    if (value.empty())
+    {
+        return false;
+    }
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char character)
+                   {
+                       return static_cast<char>(std::tolower(character));
+                   });
     return value.find("nslink") != std::string::npos;
 }
 
@@ -80,25 +88,19 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeProject(const std::filesystem::path& directory,
-                  std::string_view name,
-                  std::string_view outputType,
+void writeProject(const std::filesystem::path& directory, std::string_view name, std::string_view outputType,
                   std::string_view source)
 {
-    writeFile(directory / (std::string(name) + ".nsproj"),
-              "<Project><PropertyGroup><Name>" + std::string(name) + "</Name><OutputType>" + std::string(outputType) +
-                  "</OutputType></PropertyGroup><ItemGroup><Compile "
-                  "Include=\"**/*.ns\" />"
-                  "</ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"), "<Project><PropertyGroup><Name>" + std::string(name) +
+                                                               "</Name><OutputType>" + std::string(outputType) +
+                                                               "</OutputType></PropertyGroup><ItemGroup><Compile "
+                                                               "Include=\"**/*.ns\" />"
+                                                               "</ItemGroup></Project>");
     writeFile(directory / "Library.ns", source);
 }
 
-ExitCode emitLibrary(std::string_view action,
-                     const std::filesystem::path& project,
-                     const std::filesystem::path& outputPath,
-                     std::string& output,
-                     std::string& error,
-                     bool optimize)
+ExitCode emitLibrary(std::string_view action, const std::filesystem::path& project,
+                     const std::filesystem::path& outputPath, std::string& output, std::string& error, bool optimize)
 {
     Driver driver;
     std::ostringstream out;
@@ -108,11 +110,12 @@ ExitCode emitLibrary(std::string_view action,
     ExitCode result = ExitCode::CommandLineError;
     if (optimize)
     {
-        const std::array<std::string_view, 5> args = { "-O2", action, projectText, "-o", outputText };
+        const std::array<std::string_view, 5> args = {"-O2", action, projectText, "-o", outputText};
         result = driver.run(args, out, err);
-    } else
+    }
+    else
     {
-        const std::array<std::string_view, 4> args = { action, projectText, "-o", outputText };
+        const std::array<std::string_view, 4> args = {action, projectText, "-o", outputText};
         result = driver.run(args, out, err);
     }
     output = out.str();
@@ -124,11 +127,8 @@ ExitCode emitLibrary(std::string_view action,
 // DLL closure is deliberately run through the built compiler executable: that is the production
 // process boundary and prevents LLVM/driver state accumulated by earlier embedded compilations
 // from turning this packaging check into a test-harness fast-fail.
-ExitCode emitLibraryFreshProcess(std::string_view action,
-                                 const std::filesystem::path& project,
-                                 const std::filesystem::path& outputPath,
-                                 std::string& output,
-                                 std::string& error,
+ExitCode emitLibraryFreshProcess(std::string_view action, const std::filesystem::path& project,
+                                 const std::filesystem::path& outputPath, std::string& output, std::string& error,
                                  bool optimize)
 {
 #ifdef _WIN32
@@ -138,8 +138,8 @@ ExitCode emitLibraryFreshProcess(std::string_view action,
     const std::wstring projectText = project.wstring();
     const std::wstring outputText = outputPath.wstring();
     const wchar_t* const arguments[] = {
-        compiler.c_str(), optimization.c_str(), actionText.c_str(), projectText.c_str(),
-        L"-o", outputText.c_str(), nullptr};
+        compiler.c_str(), optimization.c_str(), actionText.c_str(), projectText.c_str(), L"-o", outputText.c_str(),
+        nullptr};
     const intptr_t result = _wspawnv(_P_WAIT, compiler.c_str(), arguments);
     if (result == 0)
     {
@@ -155,43 +155,37 @@ ExitCode emitLibraryFreshProcess(std::string_view action,
 #endif
 }
 
-ExitCode emitDebugLibrary(std::string_view action,
-                          const std::filesystem::path& project,
-                          const std::filesystem::path& outputPath,
-                          std::string& output,
-                          std::string& error)
+ExitCode emitDebugLibrary(std::string_view action, const std::filesystem::path& project,
+                          const std::filesystem::path& outputPath, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const std::string projectText = utf8Path(project);
     const std::string outputText = utf8Path(outputPath);
-    const std::array<std::string_view, 5> args = { "-g", action, projectText, "-o", outputText };
+    const std::array<std::string_view, 5> args = {"-g", action, projectText, "-o", outputText};
     const ExitCode result = driver.run(args, out, err);
     output = out.str();
     error = err.str();
     return result;
 }
 
-ExitCode
-runProjectAction(std::string_view action, const std::filesystem::path& project, std::string& output, std::string& error)
+ExitCode runProjectAction(std::string_view action, const std::filesystem::path& project, std::string& output,
+                          std::string& error)
 {
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const std::string projectText = project.string();
-    const std::array<std::string_view, 2> args = { action, projectText };
+    const std::array<std::string_view, 2> args = {action, projectText};
     const ExitCode result = driver.run(args, out, err);
     output = out.str();
     error = err.str();
     return result;
 }
 
-ExitCode verifyLibraryArtifacts(const std::filesystem::path& metadata,
-                                const std::filesystem::path& library,
-                                const std::filesystem::path& runtime,
-                                std::string& output,
-                                std::string& error)
+ExitCode verifyLibraryArtifacts(const std::filesystem::path& metadata, const std::filesystem::path& library,
+                                const std::filesystem::path& runtime, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -199,21 +193,16 @@ ExitCode verifyLibraryArtifacts(const std::filesystem::path& metadata,
     const std::string metadataText = metadata.string();
     const std::string libraryText = library.string();
     const std::string runtimeText = runtime.string();
-    const std::array<std::string_view, 4> args = {
-        "--verify-library-artifacts", metadataText, libraryText, runtimeText
-    };
+    const std::array<std::string_view, 4> args = {"--verify-library-artifacts", metadataText, libraryText, runtimeText};
     const ExitCode result = driver.run(args, out, err);
     output = out.str();
     error = err.str();
     return result;
 }
 
-ExitCode verifyDebugLibraryArtifacts(const std::filesystem::path& metadata,
-                                     const std::filesystem::path& library,
-                                     const std::filesystem::path& runtime,
-                                     const std::filesystem::path& pdb,
-                                     std::string& output,
-                                     std::string& error)
+ExitCode verifyDebugLibraryArtifacts(const std::filesystem::path& metadata, const std::filesystem::path& library,
+                                     const std::filesystem::path& runtime, const std::filesystem::path& pdb,
+                                     std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -222,28 +211,23 @@ ExitCode verifyDebugLibraryArtifacts(const std::filesystem::path& metadata,
     const std::string libraryText = library.string();
     const std::string runtimeText = runtime.string();
     const std::string pdbText = pdb.string();
-    const std::array<std::string_view, 5> args = {
-        "--verify-library-artifacts", metadataText, libraryText, runtimeText, pdbText
-    };
+    const std::array<std::string_view, 5> args = {"--verify-library-artifacts", metadataText, libraryText, runtimeText,
+                                                  pdbText};
     const ExitCode result = driver.run(args, out, err);
     output = out.str();
     error = err.str();
     return result;
 }
 
-ExitCode verifyLibraryArtifacts(const std::filesystem::path& metadata,
-                                const std::filesystem::path& library,
-                                std::string& output,
-                                std::string& error)
+ExitCode verifyLibraryArtifacts(const std::filesystem::path& metadata, const std::filesystem::path& library,
+                                std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const std::string metadataText = metadata.string();
     const std::string libraryText = library.string();
-    const std::array<std::string_view, 3> args = {
-        "--verify-library-artifacts", metadataText, libraryText
-    };
+    const std::array<std::string_view, 3> args = {"--verify-library-artifacts", metadataText, libraryText};
     const ExitCode result = driver.run(args, out, err);
     output = out.str();
     error = err.str();
@@ -299,9 +283,8 @@ void testRuntimeSupportMode(TestContext& tests)
     WindowsRuntimeBuilder builder;
     std::string error;
     auto module = builder.buildSupport(error);
-    tests.expect(module != nullptr && error.empty(),
-                 "DLL/static-library runtime support builds without an "
-                 "executable entry contract");
+    tests.expect(module != nullptr && error.empty(), "DLL/static-library runtime support builds without an "
+                                                     "executable entry contract");
     if (module == nullptr)
     {
         return;
@@ -333,11 +316,10 @@ namespace Stage46.Static
     const std::filesystem::path library = directory / "NativeMath.lib";
     std::string output;
     std::string error;
-    tests.expect(
-        emitLibrary("--emit-project-oop-lib", directory / "StaticLibrary.nsproj", library, output, error, true) ==
-            ExitCode::Success,
-        "Stage 46 driver emits a native static .lib from a "
-        "StaticLibrary project");
+    tests.expect(emitLibrary("--emit-project-oop-lib", directory / "StaticLibrary.nsproj", library, output, error,
+                             true) == ExitCode::Success,
+                 "Stage 46 driver emits a native static .lib from a "
+                 "StaticLibrary project");
     tests.expect(error.empty(), "successful static-library generation keeps stderr empty");
     tests.expect(output.find("project OOP static library emission: ok") != std::string::npos &&
                      output.find("format: COFF archive (.lib)") != std::string::npos,
@@ -349,9 +331,8 @@ namespace Stage46.Static
     tests.expect(verifier.verify(library), "COFF archive verifier accepts the generated static library");
     if (verifier.verify(library))
     {
-        tests.expect(verifier.info().memberCount >= 2,
-                     "static library contains archive metadata plus NativeSharp "
-                     "program/runtime members");
+        tests.expect(verifier.info().memberCount >= 2, "static library contains archive metadata plus NativeSharp "
+                                                       "program/runtime members");
     }
 
     std::unique_ptr<LldLinker> linker = LldLinker::discover(error);
@@ -367,22 +348,19 @@ namespace Stage46.Static
     const std::filesystem::path unoptimizedLibrary = directory / "NativeMathO0.lib";
     output.clear();
     error.clear();
-    tests.expect(
-        emitLibrary(
-            "--emit-project-oop-lib", directory / "StaticLibrary.nsproj", unoptimizedLibrary, output, error, false) ==
-            ExitCode::Success,
-        "Stage 46 static-library pipeline also closes at O0");
+    tests.expect(emitLibrary("--emit-project-oop-lib", directory / "StaticLibrary.nsproj", unoptimizedLibrary, output,
+                             error, false) == ExitCode::Success,
+                 "Stage 46 static-library pipeline also closes at O0");
     tests.expect(verifier.verify(unoptimizedLibrary),
                  "O0 static-library output remains a structurally valid COFF archive");
 
     const std::filesystem::path debugLibrary = directory / "NativeMathDebug.lib";
     output.clear();
     error.clear();
-    tests.expect(emitDebugLibrary("--emit-project-oop-lib", directory / "StaticLibrary.nsproj",
-                     debugLibrary, output, error) == ExitCode::Success,
+    tests.expect(emitDebugLibrary("--emit-project-oop-lib", directory / "StaticLibrary.nsproj", debugLibrary, output,
+                                  error) == ExitCode::Success,
                  "static-library emission accepts -g and retains CodeView in archive members");
-    tests.expect(verifier.verify(debugLibrary) &&
-                     output.find("debug-information: full") != std::string::npos &&
+    tests.expect(verifier.verify(debugLibrary) && output.find("debug-information: full") != std::string::npos &&
                      output.find("CodeView in COFF archive members") != std::string::npos,
                  "debug static-library output reports and preserves its linker handoff");
 }
@@ -435,22 +413,29 @@ namespace Stage46.Shared
                  "Stage 46 library product remains valid under the Stage 47 "
                  "stable C ABI export policy");
     tests.expect(!contains(info.exportedSymbols, hidden) &&
-                     std::none_of(info.exportedSymbols.begin(),
-                                  info.exportedSymbols.end(),
-                                  [](const std::string& symbol) { return symbol.find("Hidden") != std::string::npos; }),
+                     std::none_of(info.exportedSymbols.begin(), info.exportedSymbols.end(),
+                                  [](const std::string& symbol)
+                                  {
+                                      return symbol.find("Hidden") != std::string::npos;
+                                  }),
                  "Stage 46 does not export private static methods under plain or mangled "
                  "names");
     tests.expect(info.exportedSymbols.size() == 6 &&
-                     std::ranges::any_of(info.exportedSymbols, [](const std::string& symbol)
-                                         { return symbol.starts_with("__nsc_get_classdesc_"); }) &&
-                     std::ranges::any_of(info.exportedSymbols, [](const std::string& symbol)
-                                         { return symbol.starts_with("__nsc_ctor_"); }),
+                     std::ranges::any_of(info.exportedSymbols,
+                                         [](const std::string& symbol)
+                                         {
+                                             return symbol.starts_with("__nsc_get_classdesc_");
+                                         }) &&
+                     std::ranges::any_of(info.exportedSymbols,
+                                         [](const std::string& symbol)
+                                         {
+                                             return symbol.starts_with("__nsc_ctor_");
+                                         }),
                  "DLL exports each public method plus the public class "
                  "descriptor and implicit constructor required "
                  "by precompiled object construction");
-    tests.expect(info.exceptionDirectoryRva != 0,
-                 "NativeSharp DLL retains Win64 unwind metadata from its native "
-                 "runtime support");
+    tests.expect(info.exceptionDirectoryRva != 0, "NativeSharp DLL retains Win64 unwind metadata from its native "
+                                                  "runtime support");
 
     CoffArchiveVerifier importVerifier;
     tests.expect(importVerifier.verify(importLibrary),
@@ -463,11 +448,9 @@ namespace Stage46.Shared
     const std::filesystem::path unoptimizedImportLibrary = directory / "NativeMathO0.lib";
     output.clear();
     error.clear();
-    tests.expect(
-        emitLibrary(
-            "--emit-project-oop-dll", directory / "DynamicLibrary.nsproj", unoptimizedDll, output, error, false) ==
-            ExitCode::Success,
-        "Stage 46 DLL pipeline also closes at O0");
+    tests.expect(emitLibrary("--emit-project-oop-dll", directory / "DynamicLibrary.nsproj", unoptimizedDll, output,
+                             error, false) == ExitCode::Success,
+                 "Stage 46 DLL pipeline also closes at O0");
     tests.expect(verifier.verifyDynamicLibrary(unoptimizedDll),
                  "O0 DLL remains a verified PE32+ AMD64 dynamic library");
     if (verifier.verifyDynamicLibrary(unoptimizedDll))
@@ -483,11 +466,10 @@ namespace Stage46.Shared
     const std::filesystem::path debugPdb = directory / "NativeMathDebug.pdb";
     output.clear();
     error.clear();
-    tests.expect(emitDebugLibrary("--emit-project-oop-dll", directory / "DynamicLibrary.nsproj",
-                     debugDll, output, error) == ExitCode::Success,
+    tests.expect(emitDebugLibrary("--emit-project-oop-dll", directory / "DynamicLibrary.nsproj", debugDll, output,
+                                  error) == ExitCode::Success,
                  "DLL emission accepts -g and requests a standard program database");
-    tests.expect(std::filesystem::is_regular_file(debugPdb) &&
-                     std::filesystem::file_size(debugPdb) > 0 &&
+    tests.expect(std::filesystem::is_regular_file(debugPdb) && std::filesystem::file_size(debugPdb) > 0 &&
                      output.find("debug-information: full") != std::string::npos &&
                      output.find(debugPdb.generic_string()) != std::string::npos,
                  "debug DLL generation creates and reports its matching PDB");
@@ -502,8 +484,8 @@ namespace Stage46.Shared
         output.clear();
         error.clear();
         tests.expect(verifyDebugLibraryArtifacts(directory / "NativeMathDebug.nsmeta",
-                         directory / "NativeMathDebug.lib", debugDll, debugPdb, output, error) ==
-                         ExitCode::Success,
+                                                 directory / "NativeMathDebug.lib", debugDll, debugPdb, output,
+                                                 error) == ExitCode::Success,
                      "library artifact verification accepts a matching DLL/PDB identity pair");
         tests.expect(output.find("pdb-source-checksums: present") != std::string::npos &&
                          output.find("rsds-pdb-name: NativeMathDebug.pdb") != std::string::npos,
@@ -614,13 +596,8 @@ namespace DllP0.Types
     const auto genericDll = products / "DllP0Generics.dll";
     const auto genericLibrary = products / "DllP0Generics.lib";
     const auto genericMetadata = products / "DllP0Generics.nsmeta";
-    const ExitCode genericResult = emitLibrary(
-        "--emit-project-oop-dll",
-        genericProducer / "DllP0Generics.nsproj",
-        genericDll,
-        output,
-        error,
-        true);
+    const ExitCode genericResult = emitLibrary("--emit-project-oop-dll", genericProducer / "DllP0Generics.nsproj",
+                                               genericDll, output, error, true);
     tests.expect(genericResult == ExitCode::Success,
                  "DLL-P0 generic producer emits DLL, import library, and NSMETA (" + error + ")");
     output.clear();
@@ -628,21 +605,15 @@ namespace DllP0.Types
     tests.expect(genericResult == ExitCode::Success &&
                      verifyLibraryArtifacts(genericMetadata, genericLibrary, genericDll, output, error) ==
                          ExitCode::Success,
-                 "DLL-P0 generic producer passes joint DLL/import-library/NSMETA verification (" +
-                     error + ")");
+                 "DLL-P0 generic producer passes joint DLL/import-library/NSMETA verification (" + error + ")");
 
     const auto typeDll = products / "DllP0Types.dll";
     const auto typeLibrary = products / "DllP0Types.lib";
     const auto typeMetadata = products / "DllP0Types.nsmeta";
     output.clear();
     error.clear();
-    const ExitCode typeResult = emitLibrary(
-        "--emit-project-oop-dll",
-        typeProducer / "DllP0Types.nsproj",
-        typeDll,
-        output,
-        error,
-        true);
+    const ExitCode typeResult =
+        emitLibrary("--emit-project-oop-dll", typeProducer / "DllP0Types.nsproj", typeDll, output, error, true);
     tests.expect(typeResult == ExitCode::Success,
                  "DLL-P0 external-type producer emits DLL, import library, and NSMETA (" + error + ")");
     output.clear();
@@ -675,8 +646,8 @@ public class Program
     output.clear();
     error.clear();
     const auto executable = products / "DllP0Consumer.exe";
-    const ExitCode consumerResult = emitLibrary(
-        "--emit-project-oop-exe", consumer / "DllP0Consumer.nsproj", executable, output, error, true);
+    const ExitCode consumerResult =
+        emitLibrary("--emit-project-oop-exe", consumer / "DllP0Consumer.nsproj", executable, output, error, true);
     tests.expect(consumerResult == ExitCode::Success,
                  "DLL-P0 source-free consumer compiles against both verified metadata products (" + error + ")");
 #ifdef _WIN32
@@ -777,37 +748,30 @@ namespace ImportedTypeConsumer
     std::string error;
     const auto typesDll = products / "ImportedTypes.dll";
     const auto apiDll = products / "ImportedTypeApi.dll";
-    const ExitCode typesResult = emitLibrary(
-        "--emit-project-oop-dll", importedTypes / "ImportedTypes.nsproj", typesDll, output, error, true);
+    const ExitCode typesResult =
+        emitLibrary("--emit-project-oop-dll", importedTypes / "ImportedTypes.nsproj", typesDll, output, error, true);
     tests.expect(typesResult == ExitCode::Success,
                  "DLL-P4 imported-type producer emits its DLL triplet (" + error + ")");
     output.clear();
     error.clear();
     tests.expect(typesResult == ExitCode::Success &&
-                     verifyLibraryArtifacts(products / "ImportedTypes.nsmeta",
-                                            products / "ImportedTypes.lib",
-                                            typesDll,
-                                            output,
-                                            error) == ExitCode::Success,
+                     verifyLibraryArtifacts(products / "ImportedTypes.nsmeta", products / "ImportedTypes.lib", typesDll,
+                                            output, error) == ExitCode::Success,
                  "DLL-P4 imported-type producer passes physical and public-source verification (" + error + ")");
 
     output.clear();
     error.clear();
-    const ExitCode apiResult = emitLibrary(
-        "--emit-project-oop-dll", importedApi / "ImportedTypeApi.nsproj", apiDll, output, error, true);
+    const ExitCode apiResult =
+        emitLibrary("--emit-project-oop-dll", importedApi / "ImportedTypeApi.nsproj", apiDll, output, error, true);
     tests.expect(apiResult == ExitCode::Success,
-                 "DLL-P4 API producer accepts public static and instance signatures from another NSMETA (" +
-                     error + ")");
+                 "DLL-P4 API producer accepts public static and instance signatures from another NSMETA (" + error +
+                     ")");
     output.clear();
     error.clear();
     tests.expect(apiResult == ExitCode::Success &&
-                     verifyLibraryArtifacts(products / "ImportedTypeApi.nsmeta",
-                                            products / "ImportedTypeApi.lib",
-                                            apiDll,
-                                            output,
-                                            error) == ExitCode::Success,
-                 "DLL-P4 verifier expects the imported-type instance export and materializes its API (" + error +
-                     ")");
+                     verifyLibraryArtifacts(products / "ImportedTypeApi.nsmeta", products / "ImportedTypeApi.lib",
+                                            apiDll, output, error) == ExitCode::Success,
+                 "DLL-P4 verifier expects the imported-type instance export and materializes its API (" + error + ")");
 
     for (const bool optimize : {false, true})
     {
@@ -815,18 +779,16 @@ namespace ImportedTypeConsumer
         error.clear();
         const std::string level = optimize ? "O2" : "O0";
         const auto executable = products / ("ImportedTypeConsumer-" + level + ".exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            importedConsumer / "ImportedTypeConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
+        const ExitCode result = emitLibrary("--emit-project-oop-exe", importedConsumer / "ImportedTypeConsumer.nsproj",
+                                            executable, output, error, optimize);
         tests.expect(result == ExitCode::Success,
                      "DLL-P4 source-free imported-type consumer compiles at " + level + " (" + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          "DLL-P4 imported-type instance consumer executes to 42 at " + level);
+        }
 #endif
     }
 
@@ -876,18 +838,15 @@ namespace PrecompiledEventConsumer
     output.clear();
     error.clear();
     const auto eventDll = products / "PrecompiledEvents.dll";
-    const ExitCode eventResult = emitLibrary(
-        "--emit-project-oop-dll", eventProducer / "PrecompiledEvents.nsproj", eventDll, output, error, true);
+    const ExitCode eventResult = emitLibrary("--emit-project-oop-dll", eventProducer / "PrecompiledEvents.nsproj",
+                                             eventDll, output, error, true);
     tests.expect(eventResult == ExitCode::Success,
                  "DLL-P4 public-event producer emits its DLL triplet (" + error + ")");
     output.clear();
     error.clear();
     tests.expect(eventResult == ExitCode::Success &&
-                     verifyLibraryArtifacts(products / "PrecompiledEvents.nsmeta",
-                                            products / "PrecompiledEvents.lib",
-                                            eventDll,
-                                            output,
-                                            error) == ExitCode::Success,
+                     verifyLibraryArtifacts(products / "PrecompiledEvents.nsmeta", products / "PrecompiledEvents.lib",
+                                            eventDll, output, error) == ExitCode::Success,
                  "DLL-P4 verifier parses the exact public API synthesized from event NSMETA (" + error + ")");
 
     for (const bool optimize : {false, true})
@@ -896,18 +855,16 @@ namespace PrecompiledEventConsumer
         error.clear();
         const std::string level = optimize ? "O2" : "O0";
         const auto executable = products / ("PrecompiledEventConsumer-" + level + ".exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            eventConsumer / "PrecompiledEventConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
+        const ExitCode result = emitLibrary("--emit-project-oop-exe", eventConsumer / "PrecompiledEventConsumer.nsproj",
+                                            executable, output, error, optimize);
         tests.expect(result == ExitCode::Success,
                      "DLL-P4 source-free event consumer compiles at " + level + " (" + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          "DLL-P4 precompiled event consumer executes to 42 at " + level);
+        }
 #endif
     }
 }
@@ -1044,38 +1001,33 @@ namespace ImportedBaseConsumer
     std::string output;
     std::string error;
     const auto baseDll = products / "ImportedBase.dll";
-    const ExitCode baseResult = emitLibrary(
-        "--emit-project-oop-dll", baseProducer / "ImportedBase.nsproj", baseDll, output, error, true);
+    const ExitCode baseResult =
+        emitLibrary("--emit-project-oop-dll", baseProducer / "ImportedBase.nsproj", baseDll, output, error, true);
     tests.expect(baseResult == ExitCode::Success,
                  "DLL-P4 imported-base producer emits its DLL triplet (" + error + ")");
     output.clear();
     error.clear();
-    const ExitCode baseVerifyResult = baseResult == ExitCode::Success
-        ? verifyLibraryArtifacts(products / "ImportedBase.nsmeta",
-                                 products / "ImportedBase.lib",
-                                 baseDll,
-                                 output,
-                                 error)
-        : ExitCode::CompilationError;
+    const ExitCode baseVerifyResult =
+        baseResult == ExitCode::Success ? verifyLibraryArtifacts(products / "ImportedBase.nsmeta",
+                                                                 products / "ImportedBase.lib", baseDll, output, error)
+                                        : ExitCode::CompilationError;
     tests.expect(baseVerifyResult == ExitCode::Success,
                  "DLL-P4 imported-base producer passes artifact and public-source verification (" + error + ")");
 
     output.clear();
     error.clear();
     const auto derivedDll = products / "ImportedDerived.dll";
-    const ExitCode derivedResult = emitLibrary(
-        "--emit-project-oop-dll", derivedProducer / "ImportedDerived.nsproj", derivedDll, output, error, true);
+    const ExitCode derivedResult = emitLibrary("--emit-project-oop-dll", derivedProducer / "ImportedDerived.nsproj",
+                                               derivedDll, output, error, true);
     tests.expect(derivedResult == ExitCode::Success,
                  "DLL-P4 derived producer accepts a base class owned by peer NSMETA (" + error + ")");
     output.clear();
     error.clear();
-    const ExitCode derivedVerifyResult = derivedResult == ExitCode::Success
-        ? verifyLibraryArtifacts(products / "ImportedDerived.nsmeta",
-                                 products / "ImportedDerived.lib",
-                                 derivedDll,
-                                 output,
-                                 error)
-        : ExitCode::CompilationError;
+    const ExitCode derivedVerifyResult =
+        derivedResult == ExitCode::Success
+            ? verifyLibraryArtifacts(products / "ImportedDerived.nsmeta", products / "ImportedDerived.lib", derivedDll,
+                                     output, error)
+            : ExitCode::CompilationError;
     tests.expect(derivedVerifyResult == ExitCode::Success,
                  "DLL-P4 verifier parses a derived public API with an external base (" + error + ")");
 
@@ -1085,18 +1037,15 @@ namespace ImportedBaseConsumer
         error.clear();
         const std::string level = optimize ? "O2" : "O0";
         const auto executable = products / ("ImportedBaseConsumer-" + level + ".exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            consumer / "ImportedBaseConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
+        const ExitCode result = emitLibrary("--emit-project-oop-exe", consumer / "ImportedBaseConsumer.nsproj",
+                                            executable, output, error, optimize);
         tests.expect(result == ExitCode::Success,
                      "DLL-P4 source-free imported-base consumer compiles at " + level + " (" + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
-            tests.expect(runExecutable(executable) == 42,
-                         "DLL-P4 imported-base dispatch executes to 42 at " + level);
+        {
+            tests.expect(runExecutable(executable) == 42, "DLL-P4 imported-base dispatch executes to 42 at " + level);
+        }
 #endif
     }
 }
@@ -1182,16 +1131,16 @@ public class Program
     std::string output;
     std::string error;
     const auto typesDll = products / "MetadataTypes.dll";
-    const ExitCode typesResult = emitLibrary(
-        "--emit-project-oop-dll", typesProducer / "MetadataTypes.nsproj", typesDll, output, error, true);
+    const ExitCode typesResult =
+        emitLibrary("--emit-project-oop-dll", typesProducer / "MetadataTypes.nsproj", typesDll, output, error, true);
     tests.expect(typesResult == ExitCode::Success,
                  "compile-only metadata fixture emits its independent DLL contract (" + error + ")");
 
     output.clear();
     error.clear();
     const auto apiDll = products / "MetadataOnlyApi.dll";
-    const ExitCode apiResult = emitLibrary(
-        "--emit-project-oop-dll", apiProducer / "MetadataOnlyApi.nsproj", apiDll, output, error, true);
+    const ExitCode apiResult =
+        emitLibrary("--emit-project-oop-dll", apiProducer / "MetadataOnlyApi.nsproj", apiDll, output, error, true);
     tests.expect(apiResult == ExitCode::Success,
                  "DLL producer may use a peer contract's types without promising its runtime (" + error + ")");
     PeExecutableVerifier apiVerifier;
@@ -1201,11 +1150,8 @@ public class Program
     output.clear();
     error.clear();
     tests.expect(apiResult == ExitCode::Success &&
-                     verifyLibraryArtifacts(products / "MetadataOnlyApi.nsmeta",
-                                            products / "MetadataOnlyApi.lib",
-                                            apiDll,
-                                            output,
-                                            error) == ExitCode::Success,
+                     verifyLibraryArtifacts(products / "MetadataOnlyApi.nsmeta", products / "MetadataOnlyApi.lib",
+                                            apiDll, output, error) == ExitCode::Success,
                  "metadata-only producer triplet verifies without a false runtime edge (" + error + ")");
 
     for (const bool optimize : {false, true})
@@ -1214,12 +1160,8 @@ public class Program
         error.clear();
         const std::string level = optimize ? "O2" : "O0";
         const auto executable = products / ("MetadataOnlyConsumer-" + level + ".exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            consumer / "Consumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
+        const ExitCode result =
+            emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj", executable, output, error, optimize);
         tests.expect(result == ExitCode::Success,
                      "consumer resolves the compile-only type contract at " + level + " (" + error + ")");
         PeExecutableVerifier consumerVerifier;
@@ -1229,32 +1171,31 @@ public class Program
                      "consumer imports only the runtime that contributes a physical symbol at " + level);
 #ifdef _WIN32
         if (result == ExitCode::Success)
-            tests.expect(runExecutable(executable) == 42,
-                         "compile-only metadata consumer executes to 42 at " + level);
+        {
+            tests.expect(runExecutable(executable) == 42, "compile-only metadata consumer executes to 42 at " + level);
+        }
 #endif
     }
 
     output.clear();
     error.clear();
     const auto falseRuntimeExecutable = products / "FalseRuntimeConsumer.exe";
-    const ExitCode falseRuntimeResult = emitLibrary("--emit-project-oop-exe",
-                                                     falseRuntimeConsumer / "FalseRuntimeConsumer.nsproj",
-                                                     falseRuntimeExecutable,
-                                                     output,
-                                                     error,
-                                                     true);
+    const ExitCode falseRuntimeResult =
+        emitLibrary("--emit-project-oop-exe", falseRuntimeConsumer / "FalseRuntimeConsumer.nsproj",
+                    falseRuntimeExecutable, output, error, true);
     tests.expect(falseRuntimeResult == ExitCode::Success,
                  "an unused Runtime declaration does not invent a physical dependency (" + error + ")");
     PeExecutableVerifier falseRuntimeVerifier;
-    tests.expect(falseRuntimeResult == ExitCode::Success &&
-                     falseRuntimeVerifier.verify(falseRuntimeExecutable) &&
+    tests.expect(falseRuntimeResult == ExitCode::Success && falseRuntimeVerifier.verify(falseRuntimeExecutable) &&
                      contains(falseRuntimeVerifier.info().importedLibraries, "MetadataOnlyApi.dll") &&
                      !contains(falseRuntimeVerifier.info().importedLibraries, "MetadataTypes.dll"),
                  "the linked PE imports only runtimes that contribute physical symbols");
 #ifdef _WIN32
     if (falseRuntimeResult == ExitCode::Success)
+    {
         tests.expect(runExecutable(falseRuntimeExecutable) == 42,
                      "consumer with an unused Runtime declaration executes to 42");
+    }
 #endif
 }
 
@@ -1322,20 +1263,18 @@ namespace ProtectedVirtualConsumer
     std::string output;
     std::string error;
     const auto runtime = products / "ProtectedVirtuals.dll";
-    const ExitCode producerResult = emitLibrary(
-        "--emit-project-oop-dll", producer / "ProtectedVirtuals.nsproj", runtime, output, error, true);
+    const ExitCode producerResult =
+        emitLibrary("--emit-project-oop-dll", producer / "ProtectedVirtuals.nsproj", runtime, output, error, true);
     tests.expect(producerResult == ExitCode::Success,
                  "DLL-P4 protected-callable producer emits public classes and protected entries (" + error + ")");
 
     output.clear();
     error.clear();
-    const ExitCode verifyResult = producerResult == ExitCode::Success
-        ? verifyLibraryArtifacts(products / "ProtectedVirtuals.nsmeta",
-                                 products / "ProtectedVirtuals.lib",
-                                 runtime,
-                                 output,
-                                 error)
-        : ExitCode::CompilationError;
+    const ExitCode verifyResult =
+        producerResult == ExitCode::Success
+            ? verifyLibraryArtifacts(products / "ProtectedVirtuals.nsmeta", products / "ProtectedVirtuals.lib", runtime,
+                                     output, error)
+            : ExitCode::CompilationError;
     tests.expect(verifyResult == ExitCode::Success,
                  "DLL-P4 verifier requires each concrete protected callable published by NSMETA (" + error + ")");
 
@@ -1345,19 +1284,17 @@ namespace ProtectedVirtualConsumer
         error.clear();
         const std::string level = optimize ? "O2" : "O0";
         const auto executable = products / ("ProtectedVirtualConsumer-" + level + ".exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            consumer / "ProtectedVirtualConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
+        const ExitCode result = emitLibrary("--emit-project-oop-exe", consumer / "ProtectedVirtualConsumer.nsproj",
+                                            executable, output, error, optimize);
         tests.expect(result == ExitCode::Success,
                      "DLL-P4 consumer can derive, chain protected construction, and call base/protected members at " +
                          level + " (" + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          "DLL-P4 protected direct and virtual calls execute to 42 at " + level);
+        }
 #endif
     }
 }
@@ -1447,19 +1384,17 @@ namespace ProtectedAccessorConsumer
     std::string output;
     std::string error;
     const auto runtime = products / "ProtectedAccessors.dll";
-    const ExitCode producerResult = emitLibrary(
-        "--emit-project-oop-dll", producer / "ProtectedAccessors.nsproj", runtime, output, error, true);
+    const ExitCode producerResult =
+        emitLibrary("--emit-project-oop-dll", producer / "ProtectedAccessors.nsproj", runtime, output, error, true);
     tests.expect(producerResult == ExitCode::Success,
                  "DLL-P4 protected virtual property/indexer producer emits its DLL contract (" + error + ")");
     output.clear();
     error.clear();
-    const ExitCode verifyResult = producerResult == ExitCode::Success
-        ? verifyLibraryArtifacts(products / "ProtectedAccessors.nsmeta",
-                                 products / "ProtectedAccessors.lib",
-                                 runtime,
-                                 output,
-                                 error)
-        : ExitCode::CompilationError;
+    const ExitCode verifyResult =
+        producerResult == ExitCode::Success
+            ? verifyLibraryArtifacts(products / "ProtectedAccessors.nsmeta", products / "ProtectedAccessors.lib",
+                                     runtime, output, error)
+            : ExitCode::CompilationError;
     tests.expect(verifyResult == ExitCode::Success,
                  "DLL-P4 verifier reconstructs protected abstract and override accessors (" + error + ")");
 
@@ -1469,18 +1404,16 @@ namespace ProtectedAccessorConsumer
         error.clear();
         const std::string level = optimize ? "O2" : "O0";
         const auto executable = products / ("ProtectedAccessorConsumer-" + level + ".exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            consumer / "ProtectedAccessorConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
+        const ExitCode result = emitLibrary("--emit-project-oop-exe", consumer / "ProtectedAccessorConsumer.nsproj",
+                                            executable, output, error, optimize);
         tests.expect(result == ExitCode::Success,
                      "DLL-P4 consumer binds protected property/indexer accessors at " + level + " (" + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          "DLL-P4 protected property/indexer dispatch executes to 42 at " + level);
+        }
 #endif
     }
 }
@@ -1566,18 +1499,15 @@ public class Program
     output.clear();
     error.clear();
     const auto derivedRuntime = products / "QualifiedDerived.dll";
-    const ExitCode derivedResult = emitLibrary(
-        "--emit-project-oop-dll", derived / "QualifiedDerived.nsproj", derivedRuntime, output, error, true);
+    const ExitCode derivedResult =
+        emitLibrary("--emit-project-oop-dll", derived / "QualifiedDerived.nsproj", derivedRuntime, output, error, true);
     tests.expect(derivedResult == ExitCode::Success,
                  "DLL-P4 producer preserves A.Base and B.Base as distinct qualified bases (" + error + ")");
     output.clear();
     error.clear();
     tests.expect(derivedResult == ExitCode::Success &&
-                     verifyLibraryArtifacts(products / "QualifiedDerived.nsmeta",
-                                            products / "QualifiedDerived.lib",
-                                            derivedRuntime,
-                                            output,
-                                            error) == ExitCode::Success,
+                     verifyLibraryArtifacts(products / "QualifiedDerived.nsmeta", products / "QualifiedDerived.lib",
+                                            derivedRuntime, output, error) == ExitCode::Success,
                  "DLL-P4 verifier preserves module/namespace identity for duplicate simple base names (" + error + ")");
     for (const bool optimize : {false, true})
     {
@@ -1585,18 +1515,16 @@ public class Program
         error.clear();
         const std::string level = optimize ? "O2" : "O0";
         const auto executable = products / ("QualifiedConsumer-" + level + ".exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            consumer / "QualifiedConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
+        const ExitCode result = emitLibrary("--emit-project-oop-exe", consumer / "QualifiedConsumer.nsproj", executable,
+                                            output, error, optimize);
         tests.expect(result == ExitCode::Success,
                      "DLL-P4 consumer resolves duplicate simple base names at " + level + " (" + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          "DLL-P4 qualified base identities execute independently at " + level);
+        }
 #endif
     }
 }
@@ -1692,37 +1620,31 @@ public class Program
     std::string output;
     std::string error;
     const auto foundationDll = products / "Foundation.dll";
-    const ExitCode foundationResult = emitLibrary(
-        "--emit-project-oop-dll", foundation / "Foundation.nsproj", foundationDll, output, error, true);
+    const ExitCode foundationResult =
+        emitLibrary("--emit-project-oop-dll", foundation / "Foundation.nsproj", foundationDll, output, error, true);
     tests.expect(foundationResult == ExitCode::Success,
                  "DLL-P4 Foundation emits the imported Object root contract (" + error + ")");
     output.clear();
     error.clear();
     tests.expect(foundationResult == ExitCode::Success &&
-                     verifyLibraryArtifacts(products / "Foundation.nsmeta",
-                                            products / "Foundation.lib",
-                                            foundationDll,
-                                            output,
-                                            error) == ExitCode::Success,
+                     verifyLibraryArtifacts(products / "Foundation.nsmeta", products / "Foundation.lib", foundationDll,
+                                            output, error) == ExitCode::Success,
                  "DLL-P4 Foundation Object root passes public-source verification (" + error + ")");
 
     output.clear();
     error.clear();
     const auto lifetimeDll = products / "ImportedLifetime.dll";
-    const ExitCode lifetimeResult = emitLibrary(
-        "--emit-project-oop-dll", lifetime / "ImportedLifetime.nsproj", lifetimeDll, output, error, true);
+    const ExitCode lifetimeResult =
+        emitLibrary("--emit-project-oop-dll", lifetime / "ImportedLifetime.nsproj", lifetimeDll, output, error, true);
     tests.expect(lifetimeResult == ExitCode::Success,
                  "DLL-P4 dependent DLL implicitly inherits NativeSharp.Core.Object from Foundation (" + error + ")");
     output.clear();
     error.clear();
     tests.expect(lifetimeResult == ExitCode::Success &&
-                     verifyLibraryArtifacts(products / "ImportedLifetime.nsmeta",
-                                            products / "ImportedLifetime.lib",
-                                            lifetimeDll,
-                                            output,
-                                            error) == ExitCode::Success,
-                 "DLL-P4 verifier reconstructs the Foundation-rooted inheritance and destruction entries (" +
-                     error + ")");
+                     verifyLibraryArtifacts(products / "ImportedLifetime.nsmeta", products / "ImportedLifetime.lib",
+                                            lifetimeDll, output, error) == ExitCode::Success,
+                 "DLL-P4 verifier reconstructs the Foundation-rooted inheritance and destruction entries (" + error +
+                     ")");
 
     for (const bool optimize : {false, true})
     {
@@ -1730,19 +1652,17 @@ public class Program
         error.clear();
         const std::string level = optimize ? "O2" : "O0";
         const auto executable = products / ("ImportedCleanupConsumer-" + level + ".exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            consumer / "ImportedCleanupConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
+        const ExitCode result = emitLibrary("--emit-project-oop-exe", consumer / "ImportedCleanupConsumer.nsproj",
+                                            executable, output, error, optimize);
         tests.expect(result == ExitCode::Success,
-                     "DLL-P4 consumer preserves imported-base cleanup on normal and exceptional exits at " +
-                         level + " (" + error + ")");
+                     "DLL-P4 consumer preserves imported-base cleanup on normal and exceptional exits at " + level +
+                         " (" + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          "DLL-P4 imported-base destruction executes twice to 42 at " + level);
+        }
 #endif
     }
 }
@@ -1785,40 +1705,37 @@ public class Program { public static int Main() { return Api.Answer(); } }
 )NS");
     writeFile(validConsumer / "ValidConsumer.nsproj",
               "<Project><PropertyGroup><Name>ValidConsumer</Name><OutputType>Exe</OutputType>"
-              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>" + reference +
-                  "</ItemGroup></Project>");
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>" +
+                  reference + "</ItemGroup></Project>");
     writeFile(stagingConsumer / "Main.ns", R"NS(
 using CleanSurface;
 public class Program { public static int Main() { return __NsbNative_Helper.Secret(); } }
 )NS");
     writeFile(stagingConsumer / "StagingConsumer.nsproj",
               "<Project><PropertyGroup><Name>StagingConsumer</Name><OutputType>Exe</OutputType>"
-              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>" + reference +
-                  "</ItemGroup></Project>");
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>" +
+                  reference + "</ItemGroup></Project>");
     writeFile(nativeImportConsumer / "Main.ns", R"NS(
 using CleanSurface;
 public class Program { public static int Main() { return (int)Api.GetCurrentProcessId(); } }
 )NS");
     writeFile(nativeImportConsumer / "NativeImportConsumer.nsproj",
               "<Project><PropertyGroup><Name>NativeImportConsumer</Name><OutputType>Exe</OutputType>"
-              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>" + reference +
-                  "</ItemGroup></Project>");
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>" +
+                  reference + "</ItemGroup></Project>");
 
     std::string output;
     std::string error;
     const auto runtime = products / "CleanSurface.dll";
-    const ExitCode producerResult = emitLibrary(
-        "--emit-project-oop-dll", producer / "CleanSurface.nsproj", runtime, output, error, true);
+    const ExitCode producerResult =
+        emitLibrary("--emit-project-oop-dll", producer / "CleanSurface.nsproj", runtime, output, error, true);
     tests.expect(producerResult == ExitCode::Success,
                  "DLL-P4 producer accepts private native imports and internal staging helpers (" + error + ")");
     output.clear();
     error.clear();
     tests.expect(producerResult == ExitCode::Success &&
-                     verifyLibraryArtifacts(products / "CleanSurface.nsmeta",
-                                            products / "CleanSurface.lib",
-                                            runtime,
-                                            output,
-                                            error) == ExitCode::Success,
+                     verifyLibraryArtifacts(products / "CleanSurface.nsmeta", products / "CleanSurface.lib", runtime,
+                                            output, error) == ExitCode::Success,
                  "DLL-P4 materialized API excludes private native imports and staging types (" + error + ")");
 
     for (const bool optimize : {false, true})
@@ -1827,34 +1744,27 @@ public class Program { public static int Main() { return (int)Api.GetCurrentProc
         error.clear();
         const std::string level = optimize ? "O2" : "O0";
         const auto executable = products / ("CleanSurfaceConsumer-" + level + ".exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            validConsumer / "ValidConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
+        const ExitCode result = emitLibrary("--emit-project-oop-exe", validConsumer / "ValidConsumer.nsproj",
+                                            executable, output, error, optimize);
         tests.expect(result == ExitCode::Success,
                      "DLL-P4 clean public surface remains consumable at " + level + " (" + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
-            tests.expect(runExecutable(executable) == 42,
-                         "DLL-P4 clean public surface executes to 42 at " + level);
+        {
+            tests.expect(runExecutable(executable) == 42, "DLL-P4 clean public surface executes to 42 at " + level);
+        }
 #endif
     }
 
     output.clear();
     error.clear();
-    tests.expect(runProjectAction("--check-project-method-bodies",
-                                  stagingConsumer / "StagingConsumer.nsproj",
-                                  output,
+    tests.expect(runProjectAction("--check-project-method-bodies", stagingConsumer / "StagingConsumer.nsproj", output,
                                   error) == ExitCode::CompilationError,
                  "DLL-P4 consumer cannot name an internal __NsbNative staging type");
     output.clear();
     error.clear();
-    tests.expect(runProjectAction("--check-project-method-bodies",
-                                  nativeImportConsumer / "NativeImportConsumer.nsproj",
-                                  output,
-                                  error) == ExitCode::CompilationError,
+    tests.expect(runProjectAction("--check-project-method-bodies", nativeImportConsumer / "NativeImportConsumer.nsproj",
+                                  output, error) == ExitCode::CompilationError,
                  "DLL-P4 consumer cannot call a producer-private extern C import");
 }
 
@@ -1866,9 +1776,7 @@ void testPrecompiledStructConstructorContract(TestContext& tests, const std::fil
 
     for (const bool dynamic : {false, true})
     {
-        writeProject(producer,
-                     "StructConstructor",
-                     dynamic ? "SharedLibrary" : "StaticLibrary",
+        writeProject(producer, "StructConstructor", dynamic ? "SharedLibrary" : "StaticLibrary",
                      R"NS(
 namespace SurfaceParity
 {
@@ -1889,8 +1797,7 @@ namespace SurfaceParity
 )NS");
         for (const bool optimize : {false, true})
         {
-            const std::string productName = std::string(dynamic ? "Dll" : "Static") +
-                (optimize ? "O2" : "O0");
+            const std::string productName = std::string(dynamic ? "Dll" : "Static") + (optimize ? "O2" : "O0");
             const auto productDirectory = products / productName;
             std::filesystem::create_directories(productDirectory);
             const auto library = productDirectory / "StructConstructor.lib";
@@ -1898,22 +1805,19 @@ namespace SurfaceParity
             std::string output;
             std::string error;
             const ExitCode producerResult = emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
-                                                         producer / "StructConstructor.nsproj",
-                                                         dynamic ? runtime : library,
-                                                         output,
-                                                         error,
-                                                         optimize);
+                                                        producer / "StructConstructor.nsproj",
+                                                        dynamic ? runtime : library, output, error, optimize);
             tests.expect(producerResult == ExitCode::Success,
                          productName + " producer preserves the public struct constructor (" + error + ")");
-            if (producerResult != ExitCode::Success) continue;
+            if (producerResult != ExitCode::Success)
+            {
+                continue;
+            }
 
             const auto metadata = productDirectory / "StructConstructor.nsmeta";
             output.clear();
             error.clear();
-            tests.expect(verifyLibraryArtifacts(metadata,
-                                                library,
-                                                dynamic ? runtime : std::filesystem::path(),
-                                                output,
+            tests.expect(verifyLibraryArtifacts(metadata, library, dynamic ? runtime : std::filesystem::path(), output,
                                                 error) == ExitCode::Success,
                          productName + " struct-constructor artifacts verify as one contract (" + error + ")");
 
@@ -1930,31 +1834,28 @@ public class Program
     }
 }
 )NS");
-            const std::string runtimeAttribute = dynamic
-                ? " Runtime=\"../Products/" + productName + "/StructConstructor.dll\""
-                : std::string();
-            writeFile(consumer / "Consumer.nsproj",
-                      "<Project><PropertyGroup><Name>StructConstructorConsumer</Name>"
-                      "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-                      "<Compile Include=\"**/*.ns\"/>"
-                      "<LibraryReference Include=\"../Products/" + productName +
-                          "/StructConstructor.lib\"" + runtimeAttribute + "/>"
-                      "</ItemGroup></Project>");
+            const std::string runtimeAttribute =
+                dynamic ? " Runtime=\"../Products/" + productName + "/StructConstructor.dll\"" : std::string();
+            writeFile(consumer / "Consumer.nsproj", "<Project><PropertyGroup><Name>StructConstructorConsumer</Name>"
+                                                    "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                                    "<Compile Include=\"**/*.ns\"/>"
+                                                    "<LibraryReference Include=\"../Products/" +
+                                                        productName + "/StructConstructor.lib\"" + runtimeAttribute +
+                                                        "/>"
+                                                        "</ItemGroup></Project>");
             output.clear();
             error.clear();
             const auto executable = consumer / "Consumer.exe";
-            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe",
-                                                         consumer / "Consumer.nsproj",
-                                                         executable,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj",
+                                                        executable, output, error, optimize);
             tests.expect(consumerResult == ExitCode::Success,
                          productName + " consumer materializes new Vector3(x, y, z) from NSMETA (" + error + ")");
 #ifdef _WIN32
             if (consumerResult == ExitCode::Success)
+            {
                 tests.expect(runExecutable(executable) == 42,
                              productName + " precompiled struct constructor executes to 42");
+            }
 #endif
         }
     }
@@ -1983,36 +1884,30 @@ namespace SurfaceParity
 
     for (const bool dynamic : {false, true})
     {
-        writeProject(producer,
-                     "NumericConstants",
-                     dynamic ? "SharedLibrary" : "StaticLibrary",
-                     producerSource);
+        writeProject(producer, "NumericConstants", dynamic ? "SharedLibrary" : "StaticLibrary", producerSource);
         for (const bool optimize : {false, true})
         {
-            const std::string productName = std::string(dynamic ? "Dll" : "Static") +
-                (optimize ? "O2" : "O0");
+            const std::string productName = std::string(dynamic ? "Dll" : "Static") + (optimize ? "O2" : "O0");
             const auto productDirectory = products / productName;
             std::filesystem::create_directories(productDirectory);
             const auto library = productDirectory / "NumericConstants.lib";
             const auto runtime = productDirectory / "NumericConstants.dll";
             std::string output;
             std::string error;
-            const ExitCode producerResult = emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
-                                                         producer / "NumericConstants.nsproj",
-                                                         dynamic ? runtime : library,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode producerResult =
+                emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
+                            producer / "NumericConstants.nsproj", dynamic ? runtime : library, output, error, optimize);
             tests.expect(producerResult == ExitCode::Success,
                          productName + " producer records numeric constants (" + error + ")");
-            if (producerResult != ExitCode::Success) continue;
+            if (producerResult != ExitCode::Success)
+            {
+                continue;
+            }
 
             output.clear();
             error.clear();
-            tests.expect(verifyLibraryArtifacts(productDirectory / "NumericConstants.nsmeta",
-                                                library,
-                                                dynamic ? runtime : std::filesystem::path(),
-                                                output,
+            tests.expect(verifyLibraryArtifacts(productDirectory / "NumericConstants.nsmeta", library,
+                                                dynamic ? runtime : std::filesystem::path(), output,
                                                 error) == ExitCode::Success,
                          productName + " numeric-constant artifacts verify as one contract (" + error + ")");
 
@@ -2031,31 +1926,28 @@ public class Program
     }
 }
 )NS");
-            const std::string runtimeAttribute = dynamic
-                ? " Runtime=\"../Products/" + productName + "/NumericConstants.dll\""
-                : std::string();
-            writeFile(consumer / "Consumer.nsproj",
-                      "<Project><PropertyGroup><Name>NumericConstantConsumer</Name>"
-                      "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-                      "<Compile Include=\"**/*.ns\"/>"
-                      "<LibraryReference Include=\"../Products/" + productName +
-                          "/NumericConstants.lib\"" + runtimeAttribute + "/>"
-                      "</ItemGroup></Project>");
+            const std::string runtimeAttribute =
+                dynamic ? " Runtime=\"../Products/" + productName + "/NumericConstants.dll\"" : std::string();
+            writeFile(consumer / "Consumer.nsproj", "<Project><PropertyGroup><Name>NumericConstantConsumer</Name>"
+                                                    "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                                    "<Compile Include=\"**/*.ns\"/>"
+                                                    "<LibraryReference Include=\"../Products/" +
+                                                        productName + "/NumericConstants.lib\"" + runtimeAttribute +
+                                                        "/>"
+                                                        "</ItemGroup></Project>");
             output.clear();
             error.clear();
             const auto executable = consumer / "Consumer.exe";
-            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe",
-                                                         consumer / "Consumer.nsproj",
-                                                         executable,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj",
+                                                        executable, output, error, optimize);
             tests.expect(consumerResult == ExitCode::Success,
                          productName + " consumer materializes numeric constants from NSMETA (" + error + ")");
 #ifdef _WIN32
             if (consumerResult == ExitCode::Success)
+            {
                 tests.expect(runExecutable(executable) == 42,
                              productName + " precompiled numeric constants execute to 42");
+            }
 #endif
         }
     }
@@ -2079,36 +1971,30 @@ namespace SurfaceParity
 
     for (const bool dynamic : {false, true})
     {
-        writeProject(producer,
-                     "StringConstant",
-                     dynamic ? "SharedLibrary" : "StaticLibrary",
-                     producerSource);
+        writeProject(producer, "StringConstant", dynamic ? "SharedLibrary" : "StaticLibrary", producerSource);
         for (const bool optimize : {false, true})
         {
-            const std::string productName = std::string(dynamic ? "Dll" : "Static") +
-                (optimize ? "O2" : "O0");
+            const std::string productName = std::string(dynamic ? "Dll" : "Static") + (optimize ? "O2" : "O0");
             const auto productDirectory = products / productName;
             std::filesystem::create_directories(productDirectory);
             const auto library = productDirectory / "StringConstant.lib";
             const auto runtime = productDirectory / "StringConstant.dll";
             std::string output;
             std::string error;
-            const ExitCode producerResult = emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
-                                                         producer / "StringConstant.nsproj",
-                                                         dynamic ? runtime : library,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode producerResult =
+                emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
+                            producer / "StringConstant.nsproj", dynamic ? runtime : library, output, error, optimize);
             tests.expect(producerResult == ExitCode::Success,
                          productName + " producer records the string constant payload (" + error + ")");
-            if (producerResult != ExitCode::Success) continue;
+            if (producerResult != ExitCode::Success)
+            {
+                continue;
+            }
 
             output.clear();
             error.clear();
-            tests.expect(verifyLibraryArtifacts(productDirectory / "StringConstant.nsmeta",
-                                                library,
-                                                dynamic ? runtime : std::filesystem::path(),
-                                                output,
+            tests.expect(verifyLibraryArtifacts(productDirectory / "StringConstant.nsmeta", library,
+                                                dynamic ? runtime : std::filesystem::path(), output,
                                                 error) == ExitCode::Success,
                          productName + " string-constant artifacts verify as one contract (" + error + ")");
 
@@ -2124,31 +2010,28 @@ public class Program
     }
 }
 )NS");
-            const std::string runtimeAttribute = dynamic
-                ? " Runtime=\"../Products/" + productName + "/StringConstant.dll\""
-                : std::string();
-            writeFile(consumer / "Consumer.nsproj",
-                      "<Project><PropertyGroup><Name>StringConstantConsumer</Name>"
-                      "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-                      "<Compile Include=\"**/*.ns\"/>"
-                      "<LibraryReference Include=\"../Products/" + productName +
-                          "/StringConstant.lib\"" + runtimeAttribute + "/>"
-                      "</ItemGroup></Project>");
+            const std::string runtimeAttribute =
+                dynamic ? " Runtime=\"../Products/" + productName + "/StringConstant.dll\"" : std::string();
+            writeFile(consumer / "Consumer.nsproj", "<Project><PropertyGroup><Name>StringConstantConsumer</Name>"
+                                                    "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                                    "<Compile Include=\"**/*.ns\"/>"
+                                                    "<LibraryReference Include=\"../Products/" +
+                                                        productName + "/StringConstant.lib\"" + runtimeAttribute +
+                                                        "/>"
+                                                        "</ItemGroup></Project>");
             output.clear();
             error.clear();
             const auto executable = consumer / "Consumer.exe";
-            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe",
-                                                         consumer / "Consumer.nsproj",
-                                                         executable,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj",
+                                                        executable, output, error, optimize);
             tests.expect(consumerResult == ExitCode::Success,
                          productName + " consumer materializes the string constant from NSMETA (" + error + ")");
 #ifdef _WIN32
             if (consumerResult == ExitCode::Success)
+            {
                 tests.expect(runExecutable(executable) == 42,
                              productName + " precompiled string constant executes to 42");
+            }
 #endif
         }
     }
@@ -2176,36 +2059,30 @@ namespace SurfaceParity
 
     for (const bool dynamic : {false, true})
     {
-        writeProject(producer,
-                     "NewVirtualSlot",
-                     dynamic ? "SharedLibrary" : "StaticLibrary",
-                     producerSource);
+        writeProject(producer, "NewVirtualSlot", dynamic ? "SharedLibrary" : "StaticLibrary", producerSource);
         for (const bool optimize : {false, true})
         {
-            const std::string productName = std::string(dynamic ? "Dll" : "Static") +
-                (optimize ? "O2" : "O0");
+            const std::string productName = std::string(dynamic ? "Dll" : "Static") + (optimize ? "O2" : "O0");
             const auto productDirectory = products / productName;
             std::filesystem::create_directories(productDirectory);
             const auto library = productDirectory / "NewVirtualSlot.lib";
             const auto runtime = productDirectory / "NewVirtualSlot.dll";
             std::string output;
             std::string error;
-            const ExitCode producerResult = emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
-                                                         producer / "NewVirtualSlot.nsproj",
-                                                         dynamic ? runtime : library,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode producerResult =
+                emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
+                            producer / "NewVirtualSlot.nsproj", dynamic ? runtime : library, output, error, optimize);
             tests.expect(producerResult == ExitCode::Success,
                          productName + " producer records the independent virtual slot (" + error + ")");
-            if (producerResult != ExitCode::Success) continue;
+            if (producerResult != ExitCode::Success)
+            {
+                continue;
+            }
 
             output.clear();
             error.clear();
-            tests.expect(verifyLibraryArtifacts(productDirectory / "NewVirtualSlot.nsmeta",
-                                                library,
-                                                dynamic ? runtime : std::filesystem::path(),
-                                                output,
+            tests.expect(verifyLibraryArtifacts(productDirectory / "NewVirtualSlot.nsmeta", library,
+                                                dynamic ? runtime : std::filesystem::path(), output,
                                                 error) == ExitCode::Success,
                          productName + " new-virtual artifacts verify as one contract (" + error + ")");
 
@@ -2223,31 +2100,28 @@ public class Program
     }
 }
 )NS");
-            const std::string runtimeAttribute = dynamic
-                ? " Runtime=\"../Products/" + productName + "/NewVirtualSlot.dll\""
-                : std::string();
-            writeFile(consumer / "Consumer.nsproj",
-                      "<Project><PropertyGroup><Name>NewVirtualSlotConsumer</Name>"
-                      "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-                      "<Compile Include=\"**/*.ns\"/>"
-                      "<LibraryReference Include=\"../Products/" + productName +
-                          "/NewVirtualSlot.lib\"" + runtimeAttribute + "/>"
-                      "</ItemGroup></Project>");
+            const std::string runtimeAttribute =
+                dynamic ? " Runtime=\"../Products/" + productName + "/NewVirtualSlot.dll\"" : std::string();
+            writeFile(consumer / "Consumer.nsproj", "<Project><PropertyGroup><Name>NewVirtualSlotConsumer</Name>"
+                                                    "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                                    "<Compile Include=\"**/*.ns\"/>"
+                                                    "<LibraryReference Include=\"../Products/" +
+                                                        productName + "/NewVirtualSlot.lib\"" + runtimeAttribute +
+                                                        "/>"
+                                                        "</ItemGroup></Project>");
             output.clear();
             error.clear();
             const auto executable = consumer / "Consumer.exe";
-            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe",
-                                                         consumer / "Consumer.nsproj",
-                                                         executable,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj",
+                                                        executable, output, error, optimize);
             tests.expect(consumerResult == ExitCode::Success,
                          productName + " consumer preserves new virtual dispatch from NSMETA (" + error + ")");
 #ifdef _WIN32
             if (consumerResult == ExitCode::Success)
+            {
                 tests.expect(runExecutable(executable) == 42,
                              productName + " precompiled new virtual slot executes to 42");
+            }
 #endif
         }
     }
@@ -2287,14 +2161,10 @@ namespace SurfaceParity
 
     for (const bool dynamic : {false, true})
     {
-        writeProject(producer,
-                     "TypeSemanticFlags",
-                     dynamic ? "SharedLibrary" : "StaticLibrary",
-                     producerSource);
+        writeProject(producer, "TypeSemanticFlags", dynamic ? "SharedLibrary" : "StaticLibrary", producerSource);
         for (const bool optimize : {false, true})
         {
-            const std::string productName = std::string(dynamic ? "Dll" : "Static") +
-                (optimize ? "O2" : "O0");
+            const std::string productName = std::string(dynamic ? "Dll" : "Static") + (optimize ? "O2" : "O0");
             const auto productDirectory = products / productName;
             std::filesystem::create_directories(productDirectory);
             const auto library = productDirectory / "TypeSemanticFlags.lib";
@@ -2302,36 +2172,35 @@ namespace SurfaceParity
             std::string output;
             std::string error;
             const ExitCode producerResult = emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
-                                                         producer / "TypeSemanticFlags.nsproj",
-                                                         dynamic ? runtime : library,
-                                                         output,
-                                                         error,
-                                                         optimize);
+                                                        producer / "TypeSemanticFlags.nsproj",
+                                                        dynamic ? runtime : library, output, error, optimize);
             tests.expect(producerResult == ExitCode::Success,
                          productName + " producer records borrowed/static type semantics (" + error + ")");
-            if (producerResult != ExitCode::Success) continue;
+            if (producerResult != ExitCode::Success)
+            {
+                continue;
+            }
 
             output.clear();
             error.clear();
-            tests.expect(verifyLibraryArtifacts(productDirectory / "TypeSemanticFlags.nsmeta",
-                                                library,
-                                                dynamic ? runtime : std::filesystem::path(),
-                                                output,
+            tests.expect(verifyLibraryArtifacts(productDirectory / "TypeSemanticFlags.nsmeta", library,
+                                                dynamic ? runtime : std::filesystem::path(), output,
                                                 error) == ExitCode::Success,
                          productName + " semantic-type artifacts verify as one contract (" + error + ")");
 
-            const std::string runtimeAttribute = dynamic
-                ? " Runtime=\"../Products/" + productName + "/TypeSemanticFlags.dll\""
-                : std::string();
-            const auto writeConsumerProject = [&](const std::filesystem::path& directory,
-                                                  const std::string& name) {
-                writeFile(directory / "Consumer.nsproj",
-                          "<Project><PropertyGroup><Name>" + name + "</Name>"
-                          "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-                          "<Compile Include=\"**/*.ns\"/>"
-                          "<LibraryReference Include=\"../Products/" + productName +
-                              "/TypeSemanticFlags.lib\"" + runtimeAttribute + "/>"
-                          "</ItemGroup></Project>");
+            const std::string runtimeAttribute =
+                dynamic ? " Runtime=\"../Products/" + productName + "/TypeSemanticFlags.dll\"" : std::string();
+            const auto writeConsumerProject = [&](const std::filesystem::path& directory, const std::string& name)
+            {
+                writeFile(directory / "Consumer.nsproj", "<Project><PropertyGroup><Name>" + name +
+                                                             "</Name>"
+                                                             "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                                             "<Compile Include=\"**/*.ns\"/>"
+                                                             "<LibraryReference Include=\"../Products/" +
+                                                             productName + "/TypeSemanticFlags.lib\"" +
+                                                             runtimeAttribute +
+                                                             "/>"
+                                                             "</ItemGroup></Project>");
             };
 
             const auto borrowedConsumer = contractRoot / ("BorrowedConsumer" + productName);
@@ -2351,11 +2220,8 @@ public class Program
             writeConsumerProject(borrowedConsumer, "BorrowedEscapeConsumer");
             output.clear();
             error.clear();
-            tests.expect(emitLibrary("--emit-project-oop-exe",
-                                     borrowedConsumer / "Consumer.nsproj",
-                                     borrowedConsumer / "Consumer.exe",
-                                     output,
-                                     error,
+            tests.expect(emitLibrary("--emit-project-oop-exe", borrowedConsumer / "Consumer.nsproj",
+                                     borrowedConsumer / "Consumer.exe", output, error,
                                      optimize) == ExitCode::CompilationError,
                          productName + " consumer rejects escape of an imported borrowed struct");
 
@@ -2375,11 +2241,8 @@ public class Program
             writeConsumerProject(staticConsumer, "StaticInstantiationConsumer");
             output.clear();
             error.clear();
-            tests.expect(emitLibrary("--emit-project-oop-exe",
-                                     staticConsumer / "Consumer.nsproj",
-                                     staticConsumer / "Consumer.exe",
-                                     output,
-                                     error,
+            tests.expect(emitLibrary("--emit-project-oop-exe", staticConsumer / "Consumer.nsproj",
+                                     staticConsumer / "Consumer.exe", output, error,
                                      optimize) == ExitCode::CompilationError,
                          productName + " consumer rejects construction of an imported static class");
         }
@@ -2424,14 +2287,10 @@ namespace SurfaceParity
 
     for (const bool dynamic : {false, true})
     {
-        writeProject(producer,
-                     "OperatorsAndConversions",
-                     dynamic ? "SharedLibrary" : "StaticLibrary",
-                     producerSource);
+        writeProject(producer, "OperatorsAndConversions", dynamic ? "SharedLibrary" : "StaticLibrary", producerSource);
         for (const bool optimize : {false, true})
         {
-            const std::string productName = std::string(dynamic ? "Dll" : "Static") +
-                (optimize ? "O2" : "O0");
+            const std::string productName = std::string(dynamic ? "Dll" : "Static") + (optimize ? "O2" : "O0");
             const auto productDirectory = products / productName;
             std::filesystem::create_directories(productDirectory);
             const auto library = productDirectory / "OperatorsAndConversions.lib";
@@ -2439,21 +2298,19 @@ namespace SurfaceParity
             std::string output;
             std::string error;
             const ExitCode producerResult = emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
-                                                         producer / "OperatorsAndConversions.nsproj",
-                                                         dynamic ? runtime : library,
-                                                         output,
-                                                         error,
-                                                         optimize);
+                                                        producer / "OperatorsAndConversions.nsproj",
+                                                        dynamic ? runtime : library, output, error, optimize);
             tests.expect(producerResult == ExitCode::Success,
                          productName + " producer publishes operators and conversions (" + error + ")");
-            if (producerResult != ExitCode::Success) continue;
+            if (producerResult != ExitCode::Success)
+            {
+                continue;
+            }
 
             output.clear();
             error.clear();
-            tests.expect(verifyLibraryArtifacts(productDirectory / "OperatorsAndConversions.nsmeta",
-                                                library,
-                                                dynamic ? runtime : std::filesystem::path(),
-                                                output,
+            tests.expect(verifyLibraryArtifacts(productDirectory / "OperatorsAndConversions.nsmeta", library,
+                                                dynamic ? runtime : std::filesystem::path(), output,
                                                 error) == ExitCode::Success,
                          productName + " operator artifacts verify as one contract (" + error + ")");
 
@@ -2473,31 +2330,29 @@ public class Program
     }
 }
 )NS");
-            const std::string runtimeAttribute = dynamic
-                ? " Runtime=\"../Products/" + productName + "/OperatorsAndConversions.dll\""
-                : std::string();
-            writeFile(consumer / "Consumer.nsproj",
-                      "<Project><PropertyGroup><Name>OperatorConsumer</Name>"
-                      "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-                      "<Compile Include=\"**/*.ns\"/>"
-                      "<LibraryReference Include=\"../Products/" + productName +
-                          "/OperatorsAndConversions.lib\"" + runtimeAttribute + "/>"
-                      "</ItemGroup></Project>");
+            const std::string runtimeAttribute =
+                dynamic ? " Runtime=\"../Products/" + productName + "/OperatorsAndConversions.dll\"" : std::string();
+            writeFile(consumer / "Consumer.nsproj", "<Project><PropertyGroup><Name>OperatorConsumer</Name>"
+                                                    "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                                    "<Compile Include=\"**/*.ns\"/>"
+                                                    "<LibraryReference Include=\"../Products/" +
+                                                        productName + "/OperatorsAndConversions.lib\"" +
+                                                        runtimeAttribute +
+                                                        "/>"
+                                                        "</ItemGroup></Project>");
             output.clear();
             error.clear();
             const auto executable = consumer / "Consumer.exe";
-            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe",
-                                                         consumer / "Consumer.nsproj",
-                                                         executable,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj",
+                                                        executable, output, error, optimize);
             tests.expect(consumerResult == ExitCode::Success,
                          productName + " consumer materializes operator and conversion syntax (" + error + ")");
 #ifdef _WIN32
             if (consumerResult == ExitCode::Success)
+            {
                 tests.expect(runExecutable(executable) == 42,
                              productName + " precompiled operator and conversion execute to 42");
+            }
 #endif
         }
     }
@@ -2520,14 +2375,10 @@ namespace SurfaceParity
 
     for (const bool dynamic : {false, true})
     {
-        writeProject(producer,
-                     "MutableStaticField",
-                     dynamic ? "SharedLibrary" : "StaticLibrary",
-                     producerSource);
+        writeProject(producer, "MutableStaticField", dynamic ? "SharedLibrary" : "StaticLibrary", producerSource);
         for (const bool optimize : {false, true})
         {
-            const std::string productName = std::string(dynamic ? "Dll" : "Static") +
-                (optimize ? "O2" : "O0");
+            const std::string productName = std::string(dynamic ? "Dll" : "Static") + (optimize ? "O2" : "O0");
             const auto productDirectory = products / productName;
             std::filesystem::create_directories(productDirectory);
             const auto library = productDirectory / "MutableStaticField.lib";
@@ -2535,21 +2386,19 @@ namespace SurfaceParity
             std::string output;
             std::string error;
             const ExitCode producerResult = emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
-                                                         producer / "MutableStaticField.nsproj",
-                                                         dynamic ? runtime : library,
-                                                         output,
-                                                         error,
-                                                         optimize);
+                                                        producer / "MutableStaticField.nsproj",
+                                                        dynamic ? runtime : library, output, error, optimize);
             tests.expect(producerResult == ExitCode::Success,
                          productName + " producer publishes mutable static storage accessor (" + error + ")");
-            if (producerResult != ExitCode::Success) continue;
+            if (producerResult != ExitCode::Success)
+            {
+                continue;
+            }
 
             output.clear();
             error.clear();
-            tests.expect(verifyLibraryArtifacts(productDirectory / "MutableStaticField.nsmeta",
-                                                library,
-                                                dynamic ? runtime : std::filesystem::path(),
-                                                output,
+            tests.expect(verifyLibraryArtifacts(productDirectory / "MutableStaticField.nsmeta", library,
+                                                dynamic ? runtime : std::filesystem::path(), output,
                                                 error) == ExitCode::Success,
                          productName + " mutable static field artifacts verify as one contract (" + error + ")");
 
@@ -2567,31 +2416,28 @@ public class Program
     }
 }
 )NS");
-            const std::string runtimeAttribute = dynamic
-                ? " Runtime=\"../Products/" + productName + "/MutableStaticField.dll\""
-                : std::string();
-            writeFile(consumer / "Consumer.nsproj",
-                      "<Project><PropertyGroup><Name>MutableStaticFieldConsumer</Name>"
-                      "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-                      "<Compile Include=\"**/*.ns\"/>"
-                      "<LibraryReference Include=\"../Products/" + productName +
-                          "/MutableStaticField.lib\"" + runtimeAttribute + "/>"
-                      "</ItemGroup></Project>");
+            const std::string runtimeAttribute =
+                dynamic ? " Runtime=\"../Products/" + productName + "/MutableStaticField.dll\"" : std::string();
+            writeFile(consumer / "Consumer.nsproj", "<Project><PropertyGroup><Name>MutableStaticFieldConsumer</Name>"
+                                                    "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                                    "<Compile Include=\"**/*.ns\"/>"
+                                                    "<LibraryReference Include=\"../Products/" +
+                                                        productName + "/MutableStaticField.lib\"" + runtimeAttribute +
+                                                        "/>"
+                                                        "</ItemGroup></Project>");
             output.clear();
             error.clear();
             const auto executable = consumer / "Consumer.exe";
-            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe",
-                                                         consumer / "Consumer.nsproj",
-                                                         executable,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj",
+                                                        executable, output, error, optimize);
             tests.expect(consumerResult == ExitCode::Success,
                          productName + " consumer reads and writes producer-owned static storage (" + error + ")");
 #ifdef _WIN32
             if (consumerResult == ExitCode::Success)
+            {
                 tests.expect(runExecutable(executable) == 42,
                              productName + " mutable static field preserves one producer-owned value");
+            }
 #endif
         }
     }
@@ -2619,14 +2465,11 @@ namespace SurfaceParity
 
     for (const bool dynamic : {false, true})
     {
-        writeProject(producer,
-                     "ImplicitClassConstruction",
-                     dynamic ? "SharedLibrary" : "StaticLibrary",
+        writeProject(producer, "ImplicitClassConstruction", dynamic ? "SharedLibrary" : "StaticLibrary",
                      producerSource);
         for (const bool optimize : {false, true})
         {
-            const std::string productName = std::string(dynamic ? "Dll" : "Static") +
-                (optimize ? "O2" : "O0");
+            const std::string productName = std::string(dynamic ? "Dll" : "Static") + (optimize ? "O2" : "O0");
             const auto productDirectory = products / productName;
             std::filesystem::create_directories(productDirectory);
             const auto library = productDirectory / "ImplicitClassConstruction.lib";
@@ -2634,21 +2477,19 @@ namespace SurfaceParity
             std::string output;
             std::string error;
             const ExitCode producerResult = emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
-                                                         producer / "ImplicitClassConstruction.nsproj",
-                                                         dynamic ? runtime : library,
-                                                         output,
-                                                         error,
-                                                         optimize);
+                                                        producer / "ImplicitClassConstruction.nsproj",
+                                                        dynamic ? runtime : library, output, error, optimize);
             tests.expect(producerResult == ExitCode::Success,
                          productName + " producer publishes implicit class constructors (" + error + ")");
-            if (producerResult != ExitCode::Success) continue;
+            if (producerResult != ExitCode::Success)
+            {
+                continue;
+            }
 
             output.clear();
             error.clear();
-            tests.expect(verifyLibraryArtifacts(productDirectory / "ImplicitClassConstruction.nsmeta",
-                                                library,
-                                                dynamic ? runtime : std::filesystem::path(),
-                                                output,
+            tests.expect(verifyLibraryArtifacts(productDirectory / "ImplicitClassConstruction.nsmeta", library,
+                                                dynamic ? runtime : std::filesystem::path(), output,
                                                 error) == ExitCode::Success,
                          productName + " implicit class artifacts verify as one contract (" + error + ")");
 
@@ -2669,31 +2510,29 @@ public class Program
     }
 }
 )NS");
-            const std::string runtimeAttribute = dynamic
-                ? " Runtime=\"../Products/" + productName + "/ImplicitClassConstruction.dll\""
-                : std::string();
+            const std::string runtimeAttribute =
+                dynamic ? " Runtime=\"../Products/" + productName + "/ImplicitClassConstruction.dll\"" : std::string();
             writeFile(consumer / "Consumer.nsproj",
                       "<Project><PropertyGroup><Name>ImplicitClassConstructionConsumer</Name>"
                       "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
                       "<Compile Include=\"**/*.ns\"/>"
-                      "<LibraryReference Include=\"../Products/" + productName +
-                          "/ImplicitClassConstruction.lib\"" + runtimeAttribute + "/>"
-                      "</ItemGroup></Project>");
+                      "<LibraryReference Include=\"../Products/" +
+                          productName + "/ImplicitClassConstruction.lib\"" + runtimeAttribute +
+                          "/>"
+                          "</ItemGroup></Project>");
             output.clear();
             error.clear();
             const auto executable = consumer / "Consumer.exe";
-            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe",
-                                                         consumer / "Consumer.nsproj",
-                                                         executable,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj",
+                                                        executable, output, error, optimize);
             tests.expect(consumerResult == ExitCode::Success,
                          productName + " consumer materializes both implicit construction shapes (" + error + ")");
 #ifdef _WIN32
             if (consumerResult == ExitCode::Success)
+            {
                 tests.expect(runExecutable(executable) == 42,
                              productName + " implicit constructors preserve initialized and zeroed fields");
+            }
 #endif
         }
     }
@@ -2729,30 +2568,27 @@ namespace SurfaceParity
         writeProject(producer, "NestedType", dynamic ? "SharedLibrary" : "StaticLibrary", producerSource);
         for (const bool optimize : {false, true})
         {
-            const std::string productName = std::string(dynamic ? "Dll" : "Static") +
-                (optimize ? "O2" : "O0");
+            const std::string productName = std::string(dynamic ? "Dll" : "Static") + (optimize ? "O2" : "O0");
             const auto productDirectory = products / productName;
             std::filesystem::create_directories(productDirectory);
             const auto library = productDirectory / "NestedType.lib";
             const auto runtime = productDirectory / "NestedType.dll";
             std::string output;
             std::string error;
-            const ExitCode producerResult = emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
-                                                         producer / "NestedType.nsproj",
-                                                         dynamic ? runtime : library,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode producerResult =
+                emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
+                            producer / "NestedType.nsproj", dynamic ? runtime : library, output, error, optimize);
             tests.expect(producerResult == ExitCode::Success,
                          productName + " producer preserves the nested nominal identity (" + error + ")");
-            if (producerResult != ExitCode::Success) continue;
+            if (producerResult != ExitCode::Success)
+            {
+                continue;
+            }
 
             output.clear();
             error.clear();
-            tests.expect(verifyLibraryArtifacts(productDirectory / "NestedType.nsmeta",
-                                                library,
-                                                dynamic ? runtime : std::filesystem::path(),
-                                                output,
+            tests.expect(verifyLibraryArtifacts(productDirectory / "NestedType.nsmeta", library,
+                                                dynamic ? runtime : std::filesystem::path(), output,
                                                 error) == ExitCode::Success,
                          productName + " nested-type artifacts verify as one contract (" + error + ")");
 
@@ -2769,31 +2605,27 @@ public class Program
     }
 }
 )NS");
-            const std::string runtimeAttribute = dynamic
-                ? " Runtime=\"../Products/" + productName + "/NestedType.dll\""
-                : std::string();
-            writeFile(consumer / "Consumer.nsproj",
-                      "<Project><PropertyGroup><Name>NestedTypeConsumer</Name>"
-                      "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-                      "<Compile Include=\"**/*.ns\"/>"
-                      "<LibraryReference Include=\"../Products/" + productName +
-                          "/NestedType.lib\"" + runtimeAttribute + "/>"
-                      "</ItemGroup></Project>");
+            const std::string runtimeAttribute =
+                dynamic ? " Runtime=\"../Products/" + productName + "/NestedType.dll\"" : std::string();
+            writeFile(consumer / "Consumer.nsproj", "<Project><PropertyGroup><Name>NestedTypeConsumer</Name>"
+                                                    "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                                    "<Compile Include=\"**/*.ns\"/>"
+                                                    "<LibraryReference Include=\"../Products/" +
+                                                        productName + "/NestedType.lib\"" + runtimeAttribute +
+                                                        "/>"
+                                                        "</ItemGroup></Project>");
             output.clear();
             error.clear();
             const auto executable = consumer / "Consumer.exe";
-            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe",
-                                                         consumer / "Consumer.nsproj",
-                                                         executable,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj",
+                                                        executable, output, error, optimize);
             tests.expect(consumerResult == ExitCode::Success,
                          productName + " consumer resolves Outer.Inner without flattening it (" + error + ")");
 #ifdef _WIN32
             if (consumerResult == ExitCode::Success)
-                tests.expect(runExecutable(executable) == 42,
-                             productName + " nested type contract executes to 42");
+            {
+                tests.expect(runExecutable(executable) == 42, productName + " nested type contract executes to 42");
+            }
 #endif
         }
     }
@@ -2824,36 +2656,30 @@ namespace SurfaceParity
 
     for (const bool dynamic : {false, true})
     {
-        writeProject(producer,
-                     "ExternCImport",
-                     dynamic ? "SharedLibrary" : "StaticLibrary",
-                     producerSource);
+        writeProject(producer, "ExternCImport", dynamic ? "SharedLibrary" : "StaticLibrary", producerSource);
         for (const bool optimize : {false, true})
         {
-            const std::string productName = std::string(dynamic ? "Dll" : "Static") +
-                (optimize ? "O2" : "O0");
+            const std::string productName = std::string(dynamic ? "Dll" : "Static") + (optimize ? "O2" : "O0");
             const auto productDirectory = products / productName;
             std::filesystem::create_directories(productDirectory);
             const auto library = productDirectory / "ExternCImport.lib";
             const auto runtime = productDirectory / "ExternCImport.dll";
             std::string output;
             std::string error;
-            const ExitCode producerResult = emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
-                                                         producer / "ExternCImport.nsproj",
-                                                         dynamic ? runtime : library,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode producerResult =
+                emitLibrary(dynamic ? "--emit-project-oop-dll" : "--emit-project-oop-lib",
+                            producer / "ExternCImport.nsproj", dynamic ? runtime : library, output, error, optimize);
             tests.expect(producerResult == ExitCode::Success,
                          productName + " producer records the external DLL import (" + error + ")");
-            if (producerResult != ExitCode::Success) continue;
+            if (producerResult != ExitCode::Success)
+            {
+                continue;
+            }
 
             output.clear();
             error.clear();
-            tests.expect(verifyLibraryArtifacts(productDirectory / "ExternCImport.nsmeta",
-                                                library,
-                                                dynamic ? runtime : std::filesystem::path(),
-                                                output,
+            tests.expect(verifyLibraryArtifacts(productDirectory / "ExternCImport.nsmeta", library,
+                                                dynamic ? runtime : std::filesystem::path(), output,
                                                 error) == ExitCode::Success,
                          productName + " extern-C artifacts verify as one contract (" + error + ")");
 
@@ -2869,31 +2695,28 @@ public class Program
     }
 }
 )NS");
-            const std::string runtimeAttribute = dynamic
-                ? " Runtime=\"../Products/" + productName + "/ExternCImport.dll\""
-                : std::string();
-            writeFile(consumer / "Consumer.nsproj",
-                      "<Project><PropertyGroup><Name>ExternCImportConsumer</Name>"
-                      "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-                      "<Compile Include=\"**/*.ns\"/>"
-                      "<LibraryReference Include=\"../Products/" + productName +
-                          "/ExternCImport.lib\"" + runtimeAttribute + "/>"
-                      "</ItemGroup></Project>");
+            const std::string runtimeAttribute =
+                dynamic ? " Runtime=\"../Products/" + productName + "/ExternCImport.dll\"" : std::string();
+            writeFile(consumer / "Consumer.nsproj", "<Project><PropertyGroup><Name>ExternCImportConsumer</Name>"
+                                                    "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                                    "<Compile Include=\"**/*.ns\"/>"
+                                                    "<LibraryReference Include=\"../Products/" +
+                                                        productName + "/ExternCImport.lib\"" + runtimeAttribute +
+                                                        "/>"
+                                                        "</ItemGroup></Project>");
             output.clear();
             error.clear();
             const auto executable = consumer / "Consumer.exe";
-            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe",
-                                                         consumer / "Consumer.nsproj",
-                                                         executable,
-                                                         output,
-                                                         error,
-                                                         optimize);
+            const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj",
+                                                        executable, output, error, optimize);
             tests.expect(consumerResult == ExitCode::Success,
                          productName + " consumer rebuilds extern C from kernel32.dll (" + error + ")");
 #ifdef _WIN32
             if (consumerResult == ExitCode::Success)
+            {
                 tests.expect(runExecutable(executable) == 42,
                              productName + " precompiled extern C import executes to 42");
+            }
 #endif
         }
     }
@@ -2943,25 +2766,21 @@ namespace SurfaceParity
         const auto runtime = productDirectory / "MetadataOnly.dll";
         std::string output;
         std::string error;
-        const ExitCode producerResult = emitLibrary("--emit-project-oop-dll",
-                                                     producer / "MetadataOnly.nsproj",
-                                                     runtime,
-                                                     output,
-                                                     error,
-                                                     optimize);
+        const ExitCode producerResult =
+            emitLibrary("--emit-project-oop-dll", producer / "MetadataOnly.nsproj", runtime, output, error, optimize);
         tests.expect(producerResult == ExitCode::Success,
                      "metadata-only DLL emits without inventing a public export at " + level + " (" + error + ")");
-        if (producerResult != ExitCode::Success) continue;
+        if (producerResult != ExitCode::Success)
+        {
+            continue;
+        }
 
         PeExecutableVerifier peVerifier;
         tests.expect(peVerifier.verifyDynamicLibrary(runtime) && peVerifier.info().exportedSymbols.empty(),
                      "metadata-only DLL has a valid PE image and zero fabricated exports at " + level);
         output.clear();
         error.clear();
-        tests.expect(verifyLibraryArtifacts(productDirectory / "MetadataOnly.nsmeta",
-                                            library,
-                                            runtime,
-                                            output,
+        tests.expect(verifyLibraryArtifacts(productDirectory / "MetadataOnly.nsmeta", library, runtime, output,
                                             error) == ExitCode::Success,
                      "metadata-only DLL, COFF companion, and NSMETA verify together at " + level + " (" + error + ")");
 
@@ -2985,28 +2804,26 @@ public class Program
     }
 }
 )NS");
-        writeFile(consumer / "Consumer.nsproj",
-                  "<Project><PropertyGroup><Name>MetadataOnlyConsumer</Name>"
-                  "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-                  "<Compile Include=\"**/*.ns\"/>"
-                  "<LibraryReference Include=\"../Products/" + level + "/MetadataOnly.lib\"/>"
-                  "</ItemGroup></Project>");
+        writeFile(consumer / "Consumer.nsproj", "<Project><PropertyGroup><Name>MetadataOnlyConsumer</Name>"
+                                                "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                                "<Compile Include=\"**/*.ns\"/>"
+                                                "<LibraryReference Include=\"../Products/" +
+                                                    level +
+                                                    "/MetadataOnly.lib\"/>"
+                                                    "</ItemGroup></Project>");
         output.clear();
         error.clear();
         const auto executable = consumer / "Consumer.exe";
-        const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe",
-                                                     consumer / "Consumer.nsproj",
-                                                     executable,
-                                                     output,
-                                                     error,
-                                                     optimize);
+        const ExitCode consumerResult =
+            emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj", executable, output, error, optimize);
         tests.expect(consumerResult == ExitCode::Success,
                      "metadata-only LibraryReference materializes enum, generic struct, and generic method at " +
                          level + " (" + error + ")");
 #ifdef _WIN32
         if (consumerResult == ExitCode::Success)
-            tests.expect(runExecutable(executable) == 42,
-                         "metadata-only DLL contract executes to 42 at " + level);
+        {
+            tests.expect(runExecutable(executable) == 42, "metadata-only DLL contract executes to 42 at " + level);
+        }
 #endif
     }
 
@@ -3029,26 +2846,22 @@ namespace SurfaceParity
         const auto library = productDirectory / "GenericOnly.lib";
         std::string output;
         std::string error;
-        const ExitCode producerResult = emitLibrary("--emit-project-oop-dll",
-                                                     genericOnlyProducer / "GenericOnly.nsproj",
-                                                     runtime,
-                                                     output,
-                                                     error,
-                                                     optimize);
+        const ExitCode producerResult = emitLibrary(
+            "--emit-project-oop-dll", genericOnlyProducer / "GenericOnly.nsproj", runtime, output, error, optimize);
         tests.expect(producerResult == ExitCode::Success,
                      "DLL containing only a public generic struct emits at " + level + " (" + error + ")");
-        if (producerResult != ExitCode::Success) continue;
+        if (producerResult != ExitCode::Success)
+        {
+            continue;
+        }
 
         PeExecutableVerifier peVerifier;
         tests.expect(peVerifier.verifyDynamicLibrary(runtime) && peVerifier.info().exportedSymbols.empty(),
                      "generic-struct-only DLL has zero fabricated exports at " + level);
         output.clear();
         error.clear();
-        tests.expect(verifyLibraryArtifacts(productDirectory / "GenericOnly.nsmeta",
-                                            library,
-                                            runtime,
-                                            output,
-                                            error) == ExitCode::Success,
+        tests.expect(verifyLibraryArtifacts(productDirectory / "GenericOnly.nsmeta", library, runtime, output, error) ==
+                         ExitCode::Success,
                      "generic-struct-only DLL contract verifies at " + level + " (" + error + ")");
 
         const auto consumer = contractRoot / ("GenericOnlyConsumer" + level);
@@ -3065,27 +2878,26 @@ public class Program
     }
 }
 )NS");
-        writeFile(consumer / "Consumer.nsproj",
-                  "<Project><PropertyGroup><Name>GenericOnlyConsumer</Name>"
-                  "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-                  "<Compile Include=\"**/*.ns\"/>"
-                  "<LibraryReference Include=\"../Products/GenericOnly" + level + "/GenericOnly.lib\"/>"
-                  "</ItemGroup></Project>");
+        writeFile(consumer / "Consumer.nsproj", "<Project><PropertyGroup><Name>GenericOnlyConsumer</Name>"
+                                                "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                                "<Compile Include=\"**/*.ns\"/>"
+                                                "<LibraryReference Include=\"../Products/GenericOnly" +
+                                                    level +
+                                                    "/GenericOnly.lib\"/>"
+                                                    "</ItemGroup></Project>");
         output.clear();
         error.clear();
         const auto executable = consumer / "Consumer.exe";
-        const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe",
-                                                     consumer / "Consumer.nsproj",
-                                                     executable,
-                                                     output,
-                                                     error,
-                                                     optimize);
+        const ExitCode consumerResult =
+            emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj", executable, output, error, optimize);
         tests.expect(consumerResult == ExitCode::Success,
                      "generic-struct-only LibraryReference materializes at " + level + " (" + error + ")");
 #ifdef _WIN32
         if (consumerResult == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          "generic-struct-only DLL contract executes to 42 at " + level);
+        }
 #endif
     }
 }
@@ -3127,25 +2939,20 @@ namespace SecondContract
         const auto secondLibrary = products / "SecondLibrary.lib";
         std::string output;
         std::string error;
-        const ExitCode firstResult = emitLibrary("--emit-project-oop-lib",
-                                                 first / "FirstLibrary.nsproj",
-                                                 firstLibrary,
-                                                 output,
-                                                 error,
-                                                 optimize);
+        const ExitCode firstResult =
+            emitLibrary("--emit-project-oop-lib", first / "FirstLibrary.nsproj", firstLibrary, output, error, optimize);
         tests.expect(firstResult == ExitCode::Success,
                      "first synthesized-symbol hygiene library emits at " + level + " (" + error + ")");
         output.clear();
         error.clear();
-        const ExitCode secondResult = emitLibrary("--emit-project-oop-lib",
-                                                  second / "SecondLibrary.nsproj",
-                                                  secondLibrary,
-                                                  output,
-                                                  error,
-                                                  optimize);
+        const ExitCode secondResult = emitLibrary("--emit-project-oop-lib", second / "SecondLibrary.nsproj",
+                                                  secondLibrary, output, error, optimize);
         tests.expect(secondResult == ExitCode::Success,
                      "second synthesized-symbol hygiene library emits at " + level + " (" + error + ")");
-        if (firstResult != ExitCode::Success || secondResult != ExitCode::Success) continue;
+        if (firstResult != ExitCode::Success || secondResult != ExitCode::Success)
+        {
+            continue;
+        }
 
         const auto consumer = hygieneRoot / ("Consumer" + level);
         writeFile(consumer / "Main.ns", R"NS(
@@ -3157,34 +2964,34 @@ public class Program
     }
 }
 )NS");
-        writeFile(consumer / "Consumer.nsproj",
-                  "<Project><PropertyGroup><Name>HygieneConsumer</Name>"
-                  "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-                  "<Compile Include=\"**/*.ns\"/>"
-                  "<LibraryReference Include=\"../Products" + level + "/FirstLibrary.lib\"/>"
-                  "<LibraryReference Include=\"../Products" + level + "/SecondLibrary.lib\"/>"
-                  "</ItemGroup></Project>");
+        writeFile(consumer / "Consumer.nsproj", "<Project><PropertyGroup><Name>HygieneConsumer</Name>"
+                                                "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                                "<Compile Include=\"**/*.ns\"/>"
+                                                "<LibraryReference Include=\"../Products" +
+                                                    level +
+                                                    "/FirstLibrary.lib\"/>"
+                                                    "<LibraryReference Include=\"../Products" +
+                                                    level +
+                                                    "/SecondLibrary.lib\"/>"
+                                                    "</ItemGroup></Project>");
         output.clear();
         error.clear();
         const auto executable = consumer / "Consumer.exe";
-        const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe",
-                                                     consumer / "Consumer.nsproj",
-                                                     executable,
-                                                     output,
-                                                     error,
-                                                     optimize);
+        const ExitCode consumerResult =
+            emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj", executable, output, error, optimize);
         tests.expect(consumerResult == ExitCode::Success,
                      "independent synthesized symbols link together at " + level + " (" + error + ")");
 #ifdef _WIN32
         if (consumerResult == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          "two libraries with static initialization and strings execute to 42 at " + level);
+        }
 #endif
     }
 }
 
-void testReusableTemplateClosureAcrossLibraries(TestContext& tests,
-                                                const std::filesystem::path& root)
+void testReusableTemplateClosureAcrossLibraries(TestContext& tests, const std::filesystem::path& root)
 {
     const auto closureRoot = root / "ReusableTemplateClosureAcrossLibraries";
     const auto dependency = closureRoot / "Dependency";
@@ -3212,12 +3019,11 @@ namespace Facade
     }
 }
 )NS");
-    writeFile(facade / "ClosureA.nsproj",
-              "<Project><PropertyGroup><Name>ClosureA</Name>"
-              "<OutputType>StaticLibrary</OutputType></PropertyGroup><ItemGroup>"
-              "<Compile Include=\"**/*.ns\"/>"
-              "<LibraryReference Include=\"../Dependency/ClosureB.lib\"/>"
-              "</ItemGroup></Project>");
+    writeFile(facade / "ClosureA.nsproj", "<Project><PropertyGroup><Name>ClosureA</Name>"
+                                          "<OutputType>StaticLibrary</OutputType></PropertyGroup><ItemGroup>"
+                                          "<Compile Include=\"**/*.ns\"/>"
+                                          "<LibraryReference Include=\"../Dependency/ClosureB.lib\"/>"
+                                          "</ItemGroup></Project>");
     writeFile(consumer / "Main.ns", R"NS(
 public struct ConsumerValue
 {
@@ -3234,72 +3040,55 @@ public class Program
     }
 }
 )NS");
-    writeFile(consumer / "Consumer.nsproj",
-              "<Project><PropertyGroup><Name>ClosureConsumer</Name>"
-              "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
-              "<Compile Include=\"**/*.ns\"/>"
-              "<LibraryReference Include=\"../Dependency/ClosureB.lib\"/>"
-              "<LibraryReference Include=\"../Facade/ClosureA.lib\"/>"
-              "</ItemGroup></Project>");
+    writeFile(consumer / "Consumer.nsproj", "<Project><PropertyGroup><Name>ClosureConsumer</Name>"
+                                            "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
+                                            "<Compile Include=\"**/*.ns\"/>"
+                                            "<LibraryReference Include=\"../Dependency/ClosureB.lib\"/>"
+                                            "<LibraryReference Include=\"../Facade/ClosureA.lib\"/>"
+                                            "</ItemGroup></Project>");
 
     std::string output;
     std::string error;
     const auto dependencyLibrary = dependency / "ClosureB.lib";
-    tests.expect(emitLibrary("--emit-project-oop-lib",
-                             dependency / "ClosureB.nsproj",
-                             dependencyLibrary,
-                             output,
-                             error,
+    tests.expect(emitLibrary("--emit-project-oop-lib", dependency / "ClosureB.nsproj", dependencyLibrary, output, error,
                              false) == ExitCode::Success,
-                 "dependency library publishes a public template and its private closure (" +
-                     error + ")");
+                 "dependency library publishes a public template and its private closure (" + error + ")");
     output.clear();
     error.clear();
     const auto facadeLibrary = facade / "ClosureA.lib";
-    tests.expect(emitLibrary("--emit-project-oop-lib",
-                             facade / "ClosureA.nsproj",
-                             facadeLibrary,
-                             output,
-                             error,
+    tests.expect(emitLibrary("--emit-project-oop-lib", facade / "ClosureA.nsproj", facadeLibrary, output, error,
                              false) == ExitCode::Success,
                  "facade library records a reusable template dependency owned by another "
-                 "NSMETA module (" + error + ")");
+                 "NSMETA module (" +
+                     error + ")");
     output.clear();
     error.clear();
-    tests.expect(verifyLibraryArtifacts(dependency / "ClosureB.nsmeta",
-                                        dependencyLibrary,
-                                        output,
-                                        error) == ExitCode::Success,
+    tests.expect(verifyLibraryArtifacts(dependency / "ClosureB.nsmeta", dependencyLibrary, output, error) ==
+                     ExitCode::Success,
                  "dependency template closure verifies before publication (" + error + ")");
     output.clear();
     error.clear();
-    tests.expect(verifyLibraryArtifacts(facade / "ClosureA.nsmeta",
-                                        facadeLibrary,
-                                        output,
-                                        error) == ExitCode::Success,
-                 "external template edge does not become a false same-module closure failure (" +
-                     error + ")");
+    tests.expect(verifyLibraryArtifacts(facade / "ClosureA.nsmeta", facadeLibrary, output, error) == ExitCode::Success,
+                 "external template edge does not become a false same-module closure failure (" + error + ")");
 
     for (const bool optimize : {false, true})
     {
         output.clear();
         error.clear();
         const auto executable = consumer / (optimize ? "ConsumerO2.exe" : "ConsumerO0.exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            consumer / "Consumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
+        const ExitCode result =
+            emitLibrary("--emit-project-oop-exe", consumer / "Consumer.nsproj", executable, output, error, optimize);
         tests.expect(result == ExitCode::Success,
                      std::string("consumer materializes A -> B -> private helper with a type "
                                  "declared only by the consumer at ") +
                          (optimize ? "O2 (" : "O0 (") + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          std::string("cross-library reusable template closure executes to 42 at ") +
                              (optimize ? "O2" : "O0"));
+        }
 #endif
     }
 }
@@ -3326,12 +3115,7 @@ namespace NativeSharp.Core
     std::string error;
     const auto objectLibrary = objectProducer / "ObjectProducer.lib";
     const ExitCode objectProducerResult = emitLibrary(
-        "--emit-project-oop-lib",
-        objectProducer / "ObjectProducer.nsproj",
-        objectLibrary,
-        output,
-        error,
-        false);
+        "--emit-project-oop-lib", objectProducer / "ObjectProducer.nsproj", objectLibrary, output, error, false);
     tests.expect(objectProducerResult == ExitCode::Success,
                  "precompiled Object-root producer emits its static archive and NSMETA (" + error + ")");
     writeFile(objectConsumer / "Main.ns", R"NS(
@@ -3353,19 +3137,17 @@ namespace Consumer
     error.clear();
     const auto objectExecutable = objectConsumer / "ObjectConsumer.exe";
     const ExitCode objectConsumerResult = emitLibrary(
-        "--emit-project-oop-exe",
-        objectConsumer / "ObjectConsumer.nsproj",
-        objectExecutable,
-        output,
-        error,
-        false);
+        "--emit-project-oop-exe", objectConsumer / "ObjectConsumer.nsproj", objectExecutable, output, error, false);
     tests.expect(objectConsumerResult == ExitCode::Success,
                  "consumer resolves its implicit precompiled Object base through the published "
-                 "descriptor accessor (" + error + ")");
+                 "descriptor accessor (" +
+                     error + ")");
 #ifdef _WIN32
     if (objectConsumerResult == ExitCode::Success)
+    {
         tests.expect(runExecutable(objectExecutable) == 42,
                      "consumer with an implicit precompiled Object base executes to 42");
+    }
 #endif
 
     const std::string producerSource = R"NS(
@@ -3588,31 +3370,27 @@ namespace Consumer
     const auto staticConsumer = staticRoot / "Consumer";
     writeProject(staticProducer, "StaticProducer", "StaticLibrary", producerSource);
     const auto staticLibrary = staticProducer / "NativeMath.lib";
-    tests.expect(
-        emitLibrary(
-            "--emit-project-oop-lib", staticProducer / "StaticProducer.nsproj", staticLibrary, output, error, true) ==
-            ExitCode::Success,
-        "1.0.1 precompiled static-library producer emits .lib and metadata (" + error + output + ")");
+    tests.expect(emitLibrary("--emit-project-oop-lib", staticProducer / "StaticProducer.nsproj", staticLibrary, output,
+                             error, true) == ExitCode::Success,
+                 "1.0.1 precompiled static-library producer emits .lib and metadata (" + error + output + ")");
     CoffArchiveVerifier precompiledArchiveVerifier;
     tests.expect(precompiledArchiveVerifier.verify(staticLibrary) &&
                      contains(precompiledArchiveVerifier.info().symbolNames, "Add"),
                  "COFF archive index exposes the C ABI symbol published by metadata");
     writeFile(staticConsumer / "Main.ns", consumerSource);
-    writeFile(staticConsumer / "StaticConsumer.nsproj",
-              "<Project><PropertyGroup><Name>StaticConsumer</"
-              "Name><OutputType>Exe</OutputType>"
-              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
-              "<LibraryReference Include=\"../Producer/NativeMath.lib\"/>"
-              "</ItemGroup></Project>");
+    writeFile(staticConsumer / "StaticConsumer.nsproj", "<Project><PropertyGroup><Name>StaticConsumer</"
+                                                        "Name><OutputType>Exe</OutputType>"
+                                                        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
+                                                        "<LibraryReference Include=\"../Producer/NativeMath.lib\"/>"
+                                                        "</ItemGroup></Project>");
     output.clear();
     error.clear();
     const auto staticExecutable = staticConsumer / "StaticConsumer.exe";
-    const ExitCode staticResult = emitLibrary(
-        "--emit-project-oop-exe", staticConsumer / "StaticConsumer.nsproj", staticExecutable, output, error, true);
-    tests.expect(staticResult == ExitCode::Success,
-                 "consumer links a NativeSharp static library from "
-                 "LibraryReference without --link-lib (" +
-                     error + ")");
+    const ExitCode staticResult = emitLibrary("--emit-project-oop-exe", staticConsumer / "StaticConsumer.nsproj",
+                                              staticExecutable, output, error, true);
+    tests.expect(staticResult == ExitCode::Success, "consumer links a NativeSharp static library from "
+                                                    "LibraryReference without --link-lib (" +
+                                                        error + ")");
     tests.expect(output.find("linked-libraries: 1") != std::string::npos,
                  "static consumer reports one validated project library reference");
 #ifdef _WIN32
@@ -3633,12 +3411,8 @@ namespace DuplicateContract
 )NS");
     output.clear();
     error.clear();
-    tests.expect(emitLibrary("--emit-project-oop-lib",
-                             duplicateModuleProducer / "StaticProducer.nsproj",
-                             duplicateModuleProducer / "DuplicateModule.lib",
-                             output,
-                             error,
-                             true) == ExitCode::Success,
+    tests.expect(emitLibrary("--emit-project-oop-lib", duplicateModuleProducer / "StaticProducer.nsproj",
+                             duplicateModuleProducer / "DuplicateModule.lib", output, error, true) == ExitCode::Success,
                  "P6 duplicate-module fixture emits a valid archive with an independently signed contract");
     const auto duplicateModuleConsumer = staticRoot / "DuplicateModuleConsumer";
     writeFile(duplicateModuleConsumer / "Main.ns", consumerSource);
@@ -3652,16 +3426,13 @@ namespace DuplicateContract
     output.clear();
     error.clear();
     const auto duplicateModuleExecutable = duplicateModuleConsumer / "DuplicateModuleConsumer.exe";
-    tests.expect(emitLibrary("--emit-project-oop-exe",
-                             duplicateModuleConsumer / "DuplicateModuleConsumer.nsproj",
-                             duplicateModuleExecutable,
-                             output,
-                             error,
-                             true) == ExitCode::CompilationError,
+    tests.expect(emitLibrary("--emit-project-oop-exe", duplicateModuleConsumer / "DuplicateModuleConsumer.nsproj",
+                             duplicateModuleExecutable, output, error, true) == ExitCode::CompilationError,
                  "P6 rejects two precompiled products with the same canonical module identity");
-    tests.expect(error.find("precompiled module 'StaticProducer' was explicitly referenced with incompatible artifacts") !=
-                     std::string::npos,
-                  "P6 duplicate-module diagnostic names the conflicting canonical identity and artifacts");
+    tests.expect(
+        error.find("precompiled module 'StaticProducer' was explicitly referenced with incompatible artifacts") !=
+            std::string::npos,
+        "P6 duplicate-module diagnostic names the conflicting canonical identity and artifacts");
     tests.expect(!std::filesystem::exists(duplicateModuleExecutable),
                  "P6 duplicate-module rejection leaves no partial executable");
 
@@ -3693,12 +3464,9 @@ namespace Consumer
     output.clear();
     error.clear();
     const auto automaticStaticExecutable = automaticStaticConsumer / "AutomaticConsumer.exe";
-    const ExitCode automaticStaticResult = emitLibrary("--emit-project-oop-exe",
-                                                       automaticStaticConsumer / "AutomaticConsumer.nsproj",
-                                                       automaticStaticExecutable,
-                                                       output,
-                                                       error,
-                                                       true);
+    const ExitCode automaticStaticResult =
+        emitLibrary("--emit-project-oop-exe", automaticStaticConsumer / "AutomaticConsumer.nsproj",
+                    automaticStaticExecutable, output, error, true);
     tests.expect(automaticStaticResult == ExitCode::Success,
                  "metadata-backed static consumer resolves overloads, defaults, "
                  "and ref/out/in without an "
@@ -3747,21 +3515,16 @@ namespace Consumer
               "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
               "<LibraryReference Include=\"../Producer/NativeMath.lib\"/>"
               "</ItemGroup></Project>");
-    for (const bool optimize : { false, true })
+    for (const bool optimize : {false, true})
     {
         output.clear();
         error.clear();
         const auto executable = nominalStaticConsumer / (optimize ? "NominalStaticO2.exe" : "NominalStaticO0.exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            nominalStaticConsumer / "NominalConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
-        tests.expect(result == ExitCode::Success,
-                     std::string("metadata-backed static consumer imports struct "
-                                 "layout and enum identity at ") +
-                         (optimize ? "O2 (" : "O0 (") + error + ")");
+        const ExitCode result = emitLibrary("--emit-project-oop-exe", nominalStaticConsumer / "NominalConsumer.nsproj",
+                                            executable, output, error, optimize);
+        tests.expect(result == ExitCode::Success, std::string("metadata-backed static consumer imports struct "
+                                                              "layout and enum identity at ") +
+                                                      (optimize ? "O2 (" : "O0 (") + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
         {
@@ -3821,8 +3584,8 @@ public class Program
                                   output, error) == ExitCode::CompilationError,
                  "consumer cannot instantiate a private materialization-only generic method");
     tests.expect(error.find("does not match any visible generic method declaration") != std::string::npos,
-                  "private generic method fails during generic selection, "
-                  "before name lookup or link");
+                 "private generic method fails during generic selection, "
+                 "before name lookup or link");
 
     const auto genericStaticConsumer = staticRoot / "GenericConsumer";
     writeFile(genericStaticConsumer / "Main.ns", R"NS(
@@ -3869,9 +3632,11 @@ namespace Consumer
                                                       (optimize ? "O2 (" : "O0 (") + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42, std::string("cross-library static generic specializations "
                                                                       "execute to 42 at ") +
                                                               (optimize ? "O2" : "O0"));
+        }
 #endif
     }
 
@@ -3922,19 +3687,21 @@ public class Program
     {
         output.clear();
         error.clear();
-        const auto executable = managedStaticConsumer /
-            (optimize ? "ManagedDelegateStaticO2.exe" : "ManagedDelegateStaticO0.exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            managedStaticConsumer / "ManagedDelegateConsumer.nsproj",
-                                            executable, output, error, optimize);
+        const auto executable =
+            managedStaticConsumer / (optimize ? "ManagedDelegateStaticO2.exe" : "ManagedDelegateStaticO0.exe");
+        const ExitCode result =
+            emitLibrary("--emit-project-oop-exe", managedStaticConsumer / "ManagedDelegateConsumer.nsproj", executable,
+                        output, error, optimize);
         tests.expect(result == ExitCode::Success,
                      std::string("ordinary delegates and closures cross a static-library boundary at ") +
                          (optimize ? "O2 (" : "O0 (") + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          std::string("static-library delegate code/context ABI executes to 42 at ") +
                              (optimize ? "O2" : "O0"));
+        }
 #endif
     }
 
@@ -3974,19 +3741,21 @@ public class Program
     {
         output.clear();
         error.clear();
-        const auto executable = exceptionStaticConsumer /
-            (optimize ? "ExceptionStaticO2.exe" : "ExceptionStaticO0.exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            exceptionStaticConsumer / "ExceptionConsumer.nsproj",
-                                            executable, output, error, optimize);
+        const auto executable =
+            exceptionStaticConsumer / (optimize ? "ExceptionStaticO2.exe" : "ExceptionStaticO0.exe");
+        const ExitCode result =
+            emitLibrary("--emit-project-oop-exe", exceptionStaticConsumer / "ExceptionConsumer.nsproj", executable,
+                        output, error, optimize);
         tests.expect(result == ExitCode::Success,
                      std::string("typed exceptions and finally cross a static-library boundary at ") +
                          (optimize ? "O2 (" : "O0 (") + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          std::string("static-library exception RTTI/finally executes to 42 at ") +
                              (optimize ? "O2" : "O0"));
+        }
 #endif
     }
     writeFile(callbackStaticConsumer / "CallbackConsumer.nsproj",
@@ -3995,27 +3764,23 @@ public class Program
               "<Compile Include=\"**/*.ns\"/>"
               "<LibraryReference Include=\"../Producer/NativeMath.lib\"/>"
               "</ItemGroup></Project>");
-    for (const bool optimize : { false, true })
+    for (const bool optimize : {false, true})
     {
         output.clear();
         error.clear();
-        const auto executable =
-            callbackStaticConsumer / (optimize ? "CallbackStaticO2.exe" : "CallbackStaticO0.exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            callbackStaticConsumer / "CallbackConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
-        tests.expect(result == ExitCode::Success,
-                     std::string("metadata-backed static consumer reconstructs an "
+        const auto executable = callbackStaticConsumer / (optimize ? "CallbackStaticO2.exe" : "CallbackStaticO0.exe");
+        const ExitCode result =
+            emitLibrary("--emit-project-oop-exe", callbackStaticConsumer / "CallbackConsumer.nsproj", executable,
+                        output, error, optimize);
+        tests.expect(result == ExitCode::Success, std::string("metadata-backed static consumer reconstructs an "
                                                               "extern C delegate callback at ") +
-                         (optimize ? "O2 (" : "O0 (") + error + ")");
+                                                      (optimize ? "O2 (" : "O0 (") + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
-                         std::string("static precompiled callback executes to 42 at ") +
-                             (optimize ? "O2" : "O0"));
+                         std::string("static precompiled callback executes to 42 at ") + (optimize ? "O2" : "O0"));
+        }
 #endif
     }
 
@@ -4055,30 +3820,25 @@ namespace Consumer
               "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
               "<LibraryReference Include=\"../Producer/NativeMath.lib\"/>"
               "</ItemGroup></Project>");
-    for (const bool optimize : { false, true })
+    for (const bool optimize : {false, true})
     {
         output.clear();
         error.clear();
         const auto executable =
             opaqueStaticConsumer / (optimize ? "OpaqueClassStaticO2.exe" : "OpaqueClassStaticO0.exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            opaqueStaticConsumer / "OpaqueClassConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
-        tests.expect(result == ExitCode::Success,
-                     std::string("metadata-backed static consumer constructs a "
+        const ExitCode result =
+            emitLibrary("--emit-project-oop-exe", opaqueStaticConsumer / "OpaqueClassConsumer.nsproj", executable,
+                        output, error, optimize);
+        tests.expect(result == ExitCode::Success, std::string("metadata-backed static consumer constructs a "
                                                               "precompiled class and calls a "
                                                               "concrete instance receiver at ") +
-                         (optimize ? "O2 (" : "O0 (") + error + ")");
+                                                      (optimize ? "O2 (" : "O0 (") + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
         {
-            tests.expect(runExecutable(executable) == 42,
-                         std::string("static precompiled construction and ownership "
+            tests.expect(runExecutable(executable) == 42, std::string("static precompiled construction and ownership "
                                                                       "execute to 42 at ") +
-                             (optimize ? "O2" : "O0"));
+                                                              (optimize ? "O2" : "O0"));
         }
 #endif
     }
@@ -4090,21 +3850,19 @@ namespace Consumer
     tests.expect(metadataCodec.read(staticProducer / "NativeMath.nsmeta", nominalMetadata, error),
                  "nominal ABI negative fixture reads the producer metadata");
 
-    const auto utilityType = std::ranges::find_if(nominalMetadata.types, [](const auto& type) {
-        return type.fullyQualifiedName == "Precompiled.Utility";
-    });
-    tests.expect(utilityType != nominalMetadata.types.end() &&
-                     (utilityType->flags & (1U << 3U)) != 0U &&
+    const auto utilityType = std::ranges::find_if(nominalMetadata.types,
+                                                  [](const auto& type)
+                                                  {
+                                                      return type.fullyQualifiedName == "Precompiled.Utility";
+                                                  });
+    tests.expect(utilityType != nominalMetadata.types.end() && (utilityType->flags & (1U << 3U)) != 0U &&
                      utilityType->baseTypeKey.empty() && utilityType->interfaceTypeKeys.empty(),
                  "a new producer serializes a static class without an instance hierarchy");
     output.clear();
     error.clear();
-    tests.expect(verifyLibraryArtifacts(staticProducer / "NativeMath.nsmeta",
-                                        staticLibrary,
-                                        output,
-                                        error) == ExitCode::Success,
-                 "a static class in current NSMETA materializes during artifact verification (" +
-                     error + ")");
+    tests.expect(verifyLibraryArtifacts(staticProducer / "NativeMath.nsmeta", staticLibrary, output, error) ==
+                     ExitCode::Success,
+                 "a static class in current NSMETA materializes during artifact verification (" + error + ")");
 
     const auto legacyStaticProducer = staticRoot / "LegacyStaticProducer";
     writeProject(legacyStaticProducer, "LegacyStaticProducer", "StaticLibrary", R"NS(
@@ -4122,35 +3880,35 @@ namespace Precompiled
     output.clear();
     error.clear();
     const bool emittedLegacyStaticProducer =
-        emitLibrary("--emit-project-oop-lib",
-                    legacyStaticProducer / "LegacyStaticProducer.nsproj",
-                    legacyStaticLibrary,
-                    output,
-                    error,
-                    false) == ExitCode::Success;
+        emitLibrary("--emit-project-oop-lib", legacyStaticProducer / "LegacyStaticProducer.nsproj", legacyStaticLibrary,
+                    output, error, false) == ExitCode::Success;
     tests.expect(emittedLegacyStaticProducer,
                  "dedicated static-hierarchy fixture emits a current library (" + error + ")");
 
     const auto legacyStaticRoot = staticRoot / "LegacyStaticHierarchy";
     LibraryMetadata legacyStaticMetadata;
     error.clear();
-    const bool readLegacyStaticMetadata = emittedLegacyStaticProducer &&
-        metadataCodec.read(
-            legacyStaticProducer / "NativeMath.nsmeta", legacyStaticMetadata, error);
-    tests.expect(readLegacyStaticMetadata,
-                 "dedicated static-hierarchy fixture reads current metadata (" + error + ")");
+    const bool readLegacyStaticMetadata =
+        emittedLegacyStaticProducer &&
+        metadataCodec.read(legacyStaticProducer / "NativeMath.nsmeta", legacyStaticMetadata, error);
+    tests.expect(readLegacyStaticMetadata, "dedicated static-hierarchy fixture reads current metadata (" + error + ")");
     nativesharp::tests::projectFixtureMetadata(legacyStaticMetadata, 0U);
-    const auto legacyUtilityType = std::ranges::find_if(
-        legacyStaticMetadata.types,
-        [](const auto& type) { return type.fullyQualifiedName == "Precompiled.Utility"; });
-    const auto legacyBaseType = std::ranges::find_if(
-        legacyStaticMetadata.types,
-        [](const auto& type) { return type.fullyQualifiedName == "Precompiled.Counter"; });
-    const auto legacyInterfaceType = std::ranges::find_if(
-        legacyStaticMetadata.types,
-        [](const auto& type) { return type.fullyQualifiedName == "Precompiled.IScore"; });
-    if (legacyUtilityType != legacyStaticMetadata.types.end() &&
-        legacyBaseType != legacyStaticMetadata.types.end() &&
+    const auto legacyUtilityType = std::ranges::find_if(legacyStaticMetadata.types,
+                                                        [](const auto& type)
+                                                        {
+                                                            return type.fullyQualifiedName == "Precompiled.Utility";
+                                                        });
+    const auto legacyBaseType = std::ranges::find_if(legacyStaticMetadata.types,
+                                                     [](const auto& type)
+                                                     {
+                                                         return type.fullyQualifiedName == "Precompiled.Counter";
+                                                     });
+    const auto legacyInterfaceType = std::ranges::find_if(legacyStaticMetadata.types,
+                                                          [](const auto& type)
+                                                          {
+                                                              return type.fullyQualifiedName == "Precompiled.IScore";
+                                                          });
+    if (legacyUtilityType != legacyStaticMetadata.types.end() && legacyBaseType != legacyStaticMetadata.types.end() &&
         legacyInterfaceType != legacyStaticMetadata.types.end())
     {
         legacyUtilityType->baseTypeKey = legacyBaseType->identityKey;
@@ -4159,21 +3917,18 @@ namespace Precompiled
     error.clear();
     const auto legacyStaticMetadataPath = legacyStaticRoot / "NativeMath.nsmeta";
     const bool wroteLegacyStaticMetadata =
-        legacyUtilityType != legacyStaticMetadata.types.end() &&
-        legacyBaseType != legacyStaticMetadata.types.end() &&
+        legacyUtilityType != legacyStaticMetadata.types.end() && legacyBaseType != legacyStaticMetadata.types.end() &&
         legacyInterfaceType != legacyStaticMetadata.types.end() &&
         metadataCodec.writeModel(legacyStaticMetadata, legacyStaticMetadataPath, error);
     tests.expect(wroteLegacyStaticMetadata,
-                 "legacy NSMETA fixture records the historical bogus static hierarchy (" +
-                     error + ")");
+                 "legacy NSMETA fixture records the historical bogus static hierarchy (" + error + ")");
     output.clear();
     error.clear();
-    tests.expect(verifyLibraryArtifacts(legacyStaticMetadataPath,
-                                        legacyStaticLibrary,
-                                        output,
-                                        error) == ExitCode::Success,
+    tests.expect(verifyLibraryArtifacts(legacyStaticMetadataPath, legacyStaticLibrary, output, error) ==
+                     ExitCode::Success,
                  "artifact verification ignores base classes and interfaces attached to a static "
-                 "class by a legacy NSMETA producer (" + error + ")");
+                 "class by a legacy NSMETA producer (" +
+                     error + ")");
     writeFile(legacyStaticRoot / "Main.ns", R"NS(
 public class Program
 {
@@ -4190,24 +3945,27 @@ public class Program
     output.clear();
     error.clear();
     const auto legacyStaticExecutable = legacyStaticRoot / "LegacyStaticHierarchy.exe";
-    const ExitCode legacyStaticResult = emitLibrary("--emit-project-oop-exe",
-                                                    legacyStaticRoot / "LegacyStaticHierarchy.nsproj",
-                                                    legacyStaticExecutable,
-                                                    output,
-                                                    error,
-                                                    false);
+    const ExitCode legacyStaticResult =
+        emitLibrary("--emit-project-oop-exe", legacyStaticRoot / "LegacyStaticHierarchy.nsproj", legacyStaticExecutable,
+                    output, error, false);
     tests.expect(legacyStaticResult == ExitCode::Success,
-                 "a consumer materializes and calls a static class from polluted NSMETA (" +
-                     error + ")");
+                 "a consumer materializes and calls a static class from polluted NSMETA (" + error + ")");
 #ifdef _WIN32
     if (legacyStaticResult == ExitCode::Success)
-        tests.expect(runExecutable(legacyStaticExecutable) == 42,
-                     "the legacy static-class consumer executes to 42");
+    {
+        tests.expect(runExecutable(legacyStaticExecutable) == 42, "the legacy static-class consumer executes to 42");
+    }
 #endif
 
-    const auto packetType = std::ranges::find_if(
-        nominalMetadata.types, [](const auto& type) { return type.fullyQualifiedName == "Precompiled.Packet"; });
-    if (packetType != nominalMetadata.types.end()) packetType->size = 12;
+    const auto packetType = std::ranges::find_if(nominalMetadata.types,
+                                                 [](const auto& type)
+                                                 {
+                                                     return type.fullyQualifiedName == "Precompiled.Packet";
+                                                 });
+    if (packetType != nominalMetadata.types.end())
+    {
+        packetType->size = 12;
+    }
     const auto badMetadata = badLayoutRoot / "NativeMath.nsmeta";
     tests.expect(packetType != nominalMetadata.types.end() &&
                      metadataCodec.writeModel(nominalMetadata, badMetadata, error),
@@ -4226,22 +3984,17 @@ public class Program
     }
 }
 )NS");
-    writeFile(badLayoutRoot / "BadNominalLayout.nsproj",
-              "<Project><PropertyGroup><Name>BadNominalLayout</"
-              "Name><OutputType>Exe</OutputType>"
-              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
-              "<LibraryReference Include=\"../Producer/NativeMath.lib\" "
-              "Metadata=\"NativeMath.nsmeta\"/>"
-              "</ItemGroup></Project>");
+    writeFile(badLayoutRoot / "BadNominalLayout.nsproj", "<Project><PropertyGroup><Name>BadNominalLayout</"
+                                                         "Name><OutputType>Exe</OutputType>"
+                                                         "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
+                                                         "<LibraryReference Include=\"../Producer/NativeMath.lib\" "
+                                                         "Metadata=\"NativeMath.nsmeta\"/>"
+                                                         "</ItemGroup></Project>");
     output.clear();
     error.clear();
     const auto badLayoutExecutable = badLayoutRoot / "BadNominalLayout.exe";
-    tests.expect(emitLibrary("--emit-project-oop-exe",
-                             badLayoutRoot / "BadNominalLayout.nsproj",
-                             badLayoutExecutable,
-                             output,
-                             error,
-                             true) == ExitCode::CompilationError,
+    tests.expect(emitLibrary("--emit-project-oop-exe", badLayoutRoot / "BadNominalLayout.nsproj", badLayoutExecutable,
+                             output, error, true) == ExitCode::CompilationError,
                  "consumer rejects self-consistent metadata whose nominal size "
                  "cannot be materialized");
     tests.expect(error.find("declares size(12)") != std::string::npos && error.find("13 bytes") != std::string::npos &&
@@ -4251,15 +4004,18 @@ public class Program
 
     const auto badReferenceRoot = staticRoot / "BadReferenceAbi";
     LibraryMetadata badReferenceMetadata = nominalMetadata;
-    const auto counterType = std::ranges::find_if(badReferenceMetadata.types, [](const auto& type) {
-        return type.fullyQualifiedName == "Precompiled.Counter";
-    });
-    if (counterType != badReferenceMetadata.types.end()) counterType->referenceSize = 4;
+    const auto counterType = std::ranges::find_if(badReferenceMetadata.types,
+                                                  [](const auto& type)
+                                                  {
+                                                      return type.fullyQualifiedName == "Precompiled.Counter";
+                                                  });
+    if (counterType != badReferenceMetadata.types.end())
+    {
+        counterType->referenceSize = 4;
+    }
     error.clear();
     tests.expect(counterType != badReferenceMetadata.types.end() &&
-                     metadataCodec.writeModel(badReferenceMetadata,
-                                              badReferenceRoot / "NativeMath.nsmeta",
-                                              error),
+                     metadataCodec.writeModel(badReferenceMetadata, badReferenceRoot / "NativeMath.nsmeta", error),
                  "negative fixture recomputes a valid fingerprint for a false "
                  "class reference carrier");
     writeFile(badReferenceRoot / "Main.ns", R"NS(
@@ -4275,31 +4031,27 @@ public class Program
 )NS");
     writeFile(badReferenceRoot / "BadReferenceAbi.nsproj", "<Project><PropertyGroup><Name>BadReferenceAbi</"
                                                            "Name><OutputType>Exe</OutputType>"
-              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
+                                                           "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
                                                            "<LibraryReference Include=\"../Producer/NativeMath.lib\" "
                                                            "Metadata=\"NativeMath.nsmeta\"/>"
-              "</ItemGroup></Project>");
+                                                           "</ItemGroup></Project>");
     output.clear();
     error.clear();
-    tests.expect(emitLibrary("--emit-project-oop-exe",
-                             badReferenceRoot / "BadReferenceAbi.nsproj",
-                             badReferenceRoot / "BadReferenceAbi.exe",
-                             output,
-                             error,
+    tests.expect(emitLibrary("--emit-project-oop-exe", badReferenceRoot / "BadReferenceAbi.nsproj",
+                             badReferenceRoot / "BadReferenceAbi.exe", output, error,
                              true) == ExitCode::CompilationError &&
-                     error.find("reference ABI") != std::string::npos &&
-                     error.find("4/8") != std::string::npos && error.find("8/8") != std::string::npos,
+                     error.find("reference ABI") != std::string::npos && error.find("4/8") != std::string::npos &&
+                     error.find("8/8") != std::string::npos,
                  "consumer rejects a self-consistent class reference ABI "
                  "mismatch before link");
 
     output.clear();
     error.clear();
-    tests.expect(
-        runProjectAction("--dump-project-names", automaticStaticConsumer / "AutomaticConsumer.nsproj", output, error) ==
-                ExitCode::Success &&
-            output.find("StaticProducer::Precompiled.Math") != std::string::npos,
-        "metadata type enters name lookup with the producer's canonical module "
-        "identity");
+    tests.expect(runProjectAction("--dump-project-names", automaticStaticConsumer / "AutomaticConsumer.nsproj", output,
+                                  error) == ExitCode::Success &&
+                     output.find("StaticProducer::Precompiled.Math") != std::string::npos,
+                 "metadata type enters name lookup with the producer's canonical module "
+                 "identity");
 
     const auto hiddenConsumer = staticRoot / "HiddenConsumer";
     writeFile(hiddenConsumer / "Main.ns", R"NS(
@@ -4311,24 +4063,18 @@ namespace Consumer
     }
 }
 )NS");
-    writeFile(hiddenConsumer / "HiddenConsumer.nsproj",
-              "<Project><PropertyGroup><Name>HiddenConsumer</"
-              "Name><OutputType>Exe</OutputType>"
-              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
-              "<LibraryReference Include=\"../Producer/NativeMath.lib\"/>"
-              "</ItemGroup></Project>");
+    writeFile(hiddenConsumer / "HiddenConsumer.nsproj", "<Project><PropertyGroup><Name>HiddenConsumer</"
+                                                        "Name><OutputType>Exe</OutputType>"
+                                                        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
+                                                        "<LibraryReference Include=\"../Producer/NativeMath.lib\"/>"
+                                                        "</ItemGroup></Project>");
     output.clear();
     error.clear();
-    tests.expect(emitLibrary("--emit-project-oop-exe",
-                             hiddenConsumer / "HiddenConsumer.nsproj",
-                             hiddenConsumer / "HiddenConsumer.exe",
-                             output,
-                             error,
-                             true) == ExitCode::CompilationError,
+    tests.expect(emitLibrary("--emit-project-oop-exe", hiddenConsumer / "HiddenConsumer.nsproj",
+                             hiddenConsumer / "HiddenConsumer.exe", output, error, true) == ExitCode::CompilationError,
                  "metadata-backed consumer cannot call a method that was not published");
-    tests.expect(error.find("Hidden") != std::string::npos,
-                 "unpublished-member diagnostic names the inaccessible API "
-                 "requested by the consumer");
+    tests.expect(error.find("Hidden") != std::string::npos, "unpublished-member diagnostic names the inaccessible API "
+                                                            "requested by the consumer");
 
     const auto ambiguousProducer = staticRoot / "AmbiguousProducer";
     writeProject(ambiguousProducer, "OtherMath", "StaticLibrary", R"NS(
@@ -4343,12 +4089,10 @@ namespace Precompiled
     output.clear();
     error.clear();
     const auto ambiguousLibrary = ambiguousProducer / "OtherMath.lib";
-    tests.expect(
-        emitLibrary(
-            "--emit-project-oop-lib", ambiguousProducer / "OtherMath.nsproj", ambiguousLibrary, output, error, true) ==
-            ExitCode::Success,
-        "ambiguity fixture emits a second module with the same public "
-        "type spelling");
+    tests.expect(emitLibrary("--emit-project-oop-lib", ambiguousProducer / "OtherMath.nsproj", ambiguousLibrary, output,
+                             error, true) == ExitCode::Success,
+                 "ambiguity fixture emits a second module with the same public "
+                 "type spelling");
 
     const auto ambiguousConsumer = staticRoot / "AmbiguousConsumer";
     writeFile(ambiguousConsumer / "Main.ns", R"NS(
@@ -4378,11 +4122,8 @@ namespace Consumer
               "</ItemGroup></Project>");
     output.clear();
     error.clear();
-    tests.expect(emitLibrary("--emit-project-oop-exe",
-                             ambiguousConsumer / "AmbiguousConsumer.nsproj",
-                             ambiguousConsumer / "AmbiguousConsumer.exe",
-                             output,
-                             error,
+    tests.expect(emitLibrary("--emit-project-oop-exe", ambiguousConsumer / "AmbiguousConsumer.nsproj",
+                             ambiguousConsumer / "AmbiguousConsumer.exe", output, error,
                              true) == ExitCode::CompilationError,
                  "two referenced modules with the same public type spelling are "
                  "rejected as ambiguous");
@@ -4458,12 +4199,9 @@ namespace Precompiled
     output.clear();
     error.clear();
     const auto compositeLibrary = compositeProducer / "Composite.lib";
-    const ExitCode compositeResult = emitLibrary("--emit-project-oop-lib",
-                                                 compositeProducer / "CompositeProducer.nsproj",
-                                                 compositeLibrary,
-                                                 output,
-                                                 error,
-                                                 true);
+    const ExitCode compositeResult =
+        emitLibrary("--emit-project-oop-lib", compositeProducer / "CompositeProducer.nsproj", compositeLibrary, output,
+                    error, true);
     tests.expect(compositeResult == ExitCode::Success,
                  "static producer records its validated external LibraryReference (" + error + ")");
     CoffArchiveVerifier compositeVerifier;
@@ -4492,15 +4230,11 @@ namespace Consumer
     output.clear();
     error.clear();
     const auto compositeExecutable = compositeConsumer / "CompositeConsumer.exe";
-    const ExitCode compositeConsumerResult = emitLibrary("--emit-project-oop-exe",
-                                                         compositeConsumer / "CompositeConsumer.nsproj",
-                                                         compositeExecutable,
-                                                         output,
-                                                         error,
-                                                         true);
+    const ExitCode compositeConsumerResult =
+        emitLibrary("--emit-project-oop-exe", compositeConsumer / "CompositeConsumer.nsproj", compositeExecutable,
+                    output, error, true);
     tests.expect(compositeConsumerResult == ExitCode::Success,
-                 "metadata consumer links the static product with its explicit dependency (" +
-                     error + ")");
+                 "metadata consumer links the static product with its explicit dependency (" + error + ")");
 #ifdef _WIN32
     if (compositeConsumerResult == ExitCode::Success)
     {
@@ -4533,12 +4267,8 @@ namespace Consumer
     output.clear();
     error.clear();
     const auto badSignatureExecutable = badSignatureConsumer / "BadSignatureConsumer.exe";
-    tests.expect(emitLibrary("--emit-project-oop-exe",
-                             badSignatureConsumer / "BadSignatureConsumer.nsproj",
-                             badSignatureExecutable,
-                             output,
-                             error,
-                             true) == ExitCode::CompilationError,
+    tests.expect(emitLibrary("--emit-project-oop-exe", badSignatureConsumer / "BadSignatureConsumer.nsproj",
+                             badSignatureExecutable, output, error, true) == ExitCode::CompilationError,
                  "LibraryReference rejects an extern C declaration with an "
                  "ABI-incompatible signature");
     tests.expect(error.find("does not match the metadata signature published by module "
@@ -4560,11 +4290,8 @@ namespace Consumer
               "</ItemGroup></Project>");
     output.clear();
     error.clear();
-    tests.expect(emitLibrary("--emit-project-oop-exe",
-                             wrongArchiveConsumer / "WrongArchiveConsumer.nsproj",
-                             wrongArchiveConsumer / "WrongArchiveConsumer.exe",
-                             output,
-                             error,
+    tests.expect(emitLibrary("--emit-project-oop-exe", wrongArchiveConsumer / "WrongArchiveConsumer.nsproj",
+                             wrongArchiveConsumer / "WrongArchiveConsumer.exe", output, error,
                              true) == ExitCode::CompilationError,
                  "LibraryReference rejects metadata paired with a different "
                  "static archive");
@@ -4584,13 +4311,12 @@ namespace Consumer
                      ExitCode::Success,
                  "1.0.1 precompiled DLL producer emits DLL, import .lib, and metadata");
     writeFile(dllConsumer / "Main.ns", consumerSource);
-    writeFile(dllConsumer / "DllConsumer.nsproj",
-              "<Project><PropertyGroup><Name>DllConsumer</Name><OutputType>Exe</"
-              "OutputType>"
-              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
-              "<LibraryReference Include=\"../Producer/NativeMath.lib\" "
-              "Runtime=\"../Producer/NativeMath.dll\"/>"
-              "</ItemGroup></Project>");
+    writeFile(dllConsumer / "DllConsumer.nsproj", "<Project><PropertyGroup><Name>DllConsumer</Name><OutputType>Exe</"
+                                                  "OutputType>"
+                                                  "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
+                                                  "<LibraryReference Include=\"../Producer/NativeMath.lib\" "
+                                                  "Runtime=\"../Producer/NativeMath.dll\"/>"
+                                                  "</ItemGroup></Project>");
     output.clear();
     error.clear();
     // Put the consumer beside the runtime DLL so the Windows loader resolves the
@@ -4598,10 +4324,9 @@ namespace Consumer
     const auto dllExecutable = dllProducer / "DllConsumer.exe";
     const ExitCode dllResult =
         emitLibrary("--emit-project-oop-exe", dllConsumer / "DllConsumer.nsproj", dllExecutable, output, error, true);
-    tests.expect(dllResult == ExitCode::Success,
-                 "consumer links a DLL import library from LibraryReference "
-                 "without --link-lib (" +
-                     error + ")");
+    tests.expect(dllResult == ExitCode::Success, "consumer links a DLL import library from LibraryReference "
+                                                 "without --link-lib (" +
+                                                     error + ")");
     tests.expect(output.find("linked-libraries: 1") != std::string::npos,
                  "DLL consumer reports one validated project library reference");
     PeExecutableVerifier consumerVerifier;
@@ -4661,9 +4386,11 @@ namespace Consumer
                                                       (optimize ? "O2 (" : "O0 (") + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          std::string("cross-library DLL generic specializations execute to 42 at ") +
                              (optimize ? "O2" : "O0"));
+        }
 #endif
     }
 
@@ -4695,28 +4422,22 @@ namespace Consumer
     }
 }
 )NS");
-    writeFile(nominalDllConsumer / "NominalConsumer.nsproj",
-              "<Project><PropertyGroup><Name>NominalDllConsumer</"
-              "Name><OutputType>Exe</OutputType>"
-              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
-              "<LibraryReference Include=\"../Producer/NativeMath.lib\" "
-              "Runtime=\"../Producer/NativeMath.dll\"/>"
-              "</ItemGroup></Project>");
-    for (const bool optimize : { false, true })
+    writeFile(nominalDllConsumer / "NominalConsumer.nsproj", "<Project><PropertyGroup><Name>NominalDllConsumer</"
+                                                             "Name><OutputType>Exe</OutputType>"
+                                                             "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
+                                                             "<LibraryReference Include=\"../Producer/NativeMath.lib\" "
+                                                             "Runtime=\"../Producer/NativeMath.dll\"/>"
+                                                             "</ItemGroup></Project>");
+    for (const bool optimize : {false, true})
     {
         output.clear();
         error.clear();
         const auto executable = dllProducer / (optimize ? "NominalDllO2.exe" : "NominalDllO0.exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            nominalDllConsumer / "NominalConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
-        tests.expect(result == ExitCode::Success,
-                     std::string("metadata-backed DLL consumer imports struct "
-                                 "layout and enum identity at ") +
-                         (optimize ? "O2 (" : "O0 (") + error + ")");
+        const ExitCode result = emitLibrary("--emit-project-oop-exe", nominalDllConsumer / "NominalConsumer.nsproj",
+                                            executable, output, error, optimize);
+        tests.expect(result == ExitCode::Success, std::string("metadata-backed DLL consumer imports struct "
+                                                              "layout and enum identity at ") +
+                                                      (optimize ? "O2 (" : "O0 (") + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
         {
@@ -4749,26 +4470,22 @@ namespace Consumer
               "<LibraryReference Include=\"../Producer/NativeMath.lib\" "
               "Runtime=\"../Producer/NativeMath.dll\"/>"
               "</ItemGroup></Project>");
-    for (const bool optimize : { false, true })
+    for (const bool optimize : {false, true})
     {
         output.clear();
         error.clear();
         const auto executable = dllProducer / (optimize ? "CallbackDllO2.exe" : "CallbackDllO0.exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            callbackDllConsumer / "CallbackConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
-        tests.expect(result == ExitCode::Success,
-                     std::string("metadata-backed DLL consumer reconstructs an "
+        const ExitCode result = emitLibrary("--emit-project-oop-exe", callbackDllConsumer / "CallbackConsumer.nsproj",
+                                            executable, output, error, optimize);
+        tests.expect(result == ExitCode::Success, std::string("metadata-backed DLL consumer reconstructs an "
                                                               "extern C delegate callback at ") +
-                         (optimize ? "O2 (" : "O0 (") + error + ")");
+                                                      (optimize ? "O2 (" : "O0 (") + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
-                         std::string("DLL precompiled callback executes to 42 at ") +
-                             (optimize ? "O2" : "O0"));
+                         std::string("DLL precompiled callback executes to 42 at ") + (optimize ? "O2" : "O0"));
+        }
 #endif
     }
 
@@ -4800,19 +4517,20 @@ public class Program
     {
         output.clear();
         error.clear();
-        const auto executable = dllProducer /
-            (optimize ? "ManagedDelegateDllO2.exe" : "ManagedDelegateDllO0.exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            managedDllConsumer / "ManagedDelegateConsumer.nsproj",
-                                            executable, output, error, optimize);
+        const auto executable = dllProducer / (optimize ? "ManagedDelegateDllO2.exe" : "ManagedDelegateDllO0.exe");
+        const ExitCode result =
+            emitLibrary("--emit-project-oop-exe", managedDllConsumer / "ManagedDelegateConsumer.nsproj", executable,
+                        output, error, optimize);
         tests.expect(result == ExitCode::Success,
                      std::string("ordinary delegates and closures cross a DLL boundary at ") +
                          (optimize ? "O2 (" : "O0 (") + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          std::string("DLL delegate code/context/destructor ABI executes to 42 at ") +
                              (optimize ? "O2" : "O0"));
+        }
 #endif
     }
 
@@ -4853,19 +4571,19 @@ public class Program
     {
         output.clear();
         error.clear();
-        const auto executable = dllProducer /
-            (optimize ? "ExceptionDllO2.exe" : "ExceptionDllO0.exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            exceptionDllConsumer / "ExceptionConsumer.nsproj",
+        const auto executable = dllProducer / (optimize ? "ExceptionDllO2.exe" : "ExceptionDllO0.exe");
+        const ExitCode result = emitLibrary("--emit-project-oop-exe", exceptionDllConsumer / "ExceptionConsumer.nsproj",
                                             executable, output, error, optimize);
         tests.expect(result == ExitCode::Success,
                      std::string("typed exceptions, RTTI and finally cross a DLL boundary at ") +
                          (optimize ? "O2 (" : "O0 (") + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
+        {
             tests.expect(runExecutable(executable) == 42,
                          std::string("DLL exception identity and cleanup execute to 42 at ") +
                              (optimize ? "O2" : "O0"));
+        }
 #endif
     }
 
@@ -4920,22 +4638,17 @@ namespace Consumer
               "<LibraryReference Include=\"../Producer/NativeMath.lib\" "
               "Runtime=\"../Producer/NativeMath.dll\"/>"
               "</ItemGroup></Project>");
-    for (const bool optimize : { false, true })
+    for (const bool optimize : {false, true})
     {
         output.clear();
         error.clear();
         const auto executable = dllProducer / (optimize ? "OpaqueClassDllO2.exe" : "OpaqueClassDllO0.exe");
-        const ExitCode result = emitLibrary("--emit-project-oop-exe",
-                                            opaqueDllConsumer / "OpaqueClassConsumer.nsproj",
-                                            executable,
-                                            output,
-                                            error,
-                                            optimize);
-        tests.expect(result == ExitCode::Success,
-                     std::string("metadata-backed DLL consumer constructs a "
+        const ExitCode result = emitLibrary("--emit-project-oop-exe", opaqueDllConsumer / "OpaqueClassConsumer.nsproj",
+                                            executable, output, error, optimize);
+        tests.expect(result == ExitCode::Success, std::string("metadata-backed DLL consumer constructs a "
                                                               "precompiled class and calls a "
-                                 "concrete instance receiver at ") +
-                         (optimize ? "O2 (" : "O0 (") + error + ")");
+                                                              "concrete instance receiver at ") +
+                                                      (optimize ? "O2 (" : "O0 (") + error + ")");
 #ifdef _WIN32
         if (result == ExitCode::Success)
         {
@@ -4966,16 +4679,12 @@ namespace Consumer
     output.clear();
     error.clear();
     const auto automaticDllExecutable = dllProducer / "AutomaticConsumer.exe";
-    const ExitCode automaticDllResult = emitLibrary("--emit-project-oop-exe",
-                                                    automaticDllConsumer / "AutomaticConsumer.nsproj",
-                                                    automaticDllExecutable,
-                                                    output,
-                                                    error,
-                                                    true);
-    tests.expect(automaticDllResult == ExitCode::Success,
-                 "metadata-backed DLL consumer resolves NativeSharp overloads "
-                 "without an extern C redeclaration (" +
-                     error + ")");
+    const ExitCode automaticDllResult =
+        emitLibrary("--emit-project-oop-exe", automaticDllConsumer / "AutomaticConsumer.nsproj", automaticDllExecutable,
+                    output, error, true);
+    tests.expect(automaticDllResult == ExitCode::Success, "metadata-backed DLL consumer resolves NativeSharp overloads "
+                                                          "without an extern C redeclaration (" +
+                                                              error + ")");
 #ifdef _WIN32
     if (automaticDllResult == ExitCode::Success)
     {
@@ -5010,25 +4719,19 @@ namespace Precompiled
     output.clear();
     error.clear();
     const auto compositeDll = compositeDllProducer / "CompositeNative.dll";
-    const ExitCode compositeDllResult = emitLibrary("--emit-project-oop-dll",
-                                                    compositeDllProducer / "CompositeDllProducer.nsproj",
-                                                    compositeDll,
-                                                    output,
-                                                    error,
-                                                    true);
-    tests.expect(compositeDllResult == ExitCode::Success,
-                 "DLL producer consumes a dynamic nominal dependency without "
-                 "source sharing (" +
-                     error + ")");
+    const ExitCode compositeDllResult =
+        emitLibrary("--emit-project-oop-dll", compositeDllProducer / "CompositeDllProducer.nsproj", compositeDll,
+                    output, error, true);
+    tests.expect(compositeDllResult == ExitCode::Success, "DLL producer consumes a dynamic nominal dependency without "
+                                                          "source sharing (" +
+                                                              error + ")");
     tests.expect(std::filesystem::exists(compositeDllProducer / "NativeMath.dll"),
                  "DLL packaging places the explicitly imported producer runtime beside the dependent DLL");
     LibraryMetadata compositeDllMetadata;
     std::string compositeMetadataError;
     tests.expect(compositeDllResult == ExitCode::Success &&
-                     LibraryMetadataCodec{}.read(
-                         compositeDllProducer / "CompositeNative.nsmeta",
-                         compositeDllMetadata,
-                         compositeMetadataError) &&
+                     LibraryMetadataCodec{}.read(compositeDllProducer / "CompositeNative.nsmeta", compositeDllMetadata,
+                                                 compositeMetadataError) &&
                      compositeDllMetadata.binaryDependencies.empty(),
                  "a linked DLL does not republish private inputs as static binary-closure edges");
 
@@ -5057,12 +4760,9 @@ namespace Precompiled
     output.clear();
     error.clear();
     const auto compositeSiblingDll = compositeSiblingProducer / "CompositeSibling.dll";
-    const ExitCode compositeSiblingResult = emitLibrary("--emit-project-oop-dll",
-                                                         compositeSiblingProducer / "CompositeSiblingProducer.nsproj",
-                                                         compositeSiblingDll,
-                                                         output,
-                                                         error,
-                                                         true);
+    const ExitCode compositeSiblingResult =
+        emitLibrary("--emit-project-oop-dll", compositeSiblingProducer / "CompositeSiblingProducer.nsproj",
+                    compositeSiblingDll, output, error, true);
     tests.expect(compositeSiblingResult == ExitCode::Success,
                  "a second DLL composes the same dynamic generic dependency without auxiliary symbol collisions (" +
                      error + ")");
@@ -5083,37 +4783,32 @@ public class Program
               "<LibraryReference Include=\"../CompositeProducer/CompositeNative.lib\" "
               "Runtime=\"../CompositeProducer/CompositeNative.dll\"/>"
               "</ItemGroup></Project>");
-    for (const bool optimize : { false, true })
+    for (const bool optimize : {false, true})
     {
         output.clear();
         error.clear();
-        const auto packageRoot = usesNsLinker()
-                                     ? root / "package_outside_checkout"
-                                     : root / std::filesystem::path(L"paquete_áé_运行");
+        const auto packageRoot =
+            usesNsLinker() ? root / "package_outside_checkout" : root / std::filesystem::path(L"paquete_áé_运行");
         const auto packageDirectory = packageRoot / (optimize ? "O2" : "O0");
         std::filesystem::create_directories(packageDirectory);
         const auto executable = packageDirectory / "CompositeConsumer.exe";
-        const ExitCode result = emitLibraryFreshProcess(
-            "--emit-project-oop-exe",
-            compositeDllConsumer / "CompositeDllConsumer.nsproj",
-            executable,
-            output,
-            error,
-            optimize);
-        tests.expect(result == ExitCode::Success,
-                     std::string("consumer links only the top-level DLL of a "
-                                 "nominal dependency chain at ") +
-                         (optimize ? "O2 (" : "O0 (") + error + ")");
+        const ExitCode result =
+            emitLibraryFreshProcess("--emit-project-oop-exe", compositeDllConsumer / "CompositeDllConsumer.nsproj",
+                                    executable, output, error, optimize);
+        tests.expect(result == ExitCode::Success, std::string("consumer links only the top-level DLL of a "
+                                                              "nominal dependency chain at ") +
+                                                      (optimize ? "O2 (" : "O0 (") + error + ")");
         PeExecutableVerifier compositeConsumerVerifier;
-        tests.expect(result == ExitCode::Success && compositeConsumerVerifier.verify(executable) &&
-                         contains(compositeConsumerVerifier.info().importedLibraries, "CompositeNative.dll") &&
-                         !contains(compositeConsumerVerifier.info().importedLibraries, "NativeMath.dll"),
-                     "the final PE imports only the top-level DLL while its private NativeMath dependency stays transitive");
-        tests.expect(result == ExitCode::Success &&
-                         std::filesystem::exists(packageDirectory / "CompositeNative.dll") &&
-                         std::filesystem::exists(packageDirectory / "NativeMath.dll"),
-                     std::string("runtime packaging follows the exact PE dependency closure into an out-of-checkout path at ") +
-                         (optimize ? "O2" : "O0"));
+        tests.expect(
+            result == ExitCode::Success && compositeConsumerVerifier.verify(executable) &&
+                contains(compositeConsumerVerifier.info().importedLibraries, "CompositeNative.dll") &&
+                !contains(compositeConsumerVerifier.info().importedLibraries, "NativeMath.dll"),
+            "the final PE imports only the top-level DLL while its private NativeMath dependency stays transitive");
+        tests.expect(
+            result == ExitCode::Success && std::filesystem::exists(packageDirectory / "CompositeNative.dll") &&
+                std::filesystem::exists(packageDirectory / "NativeMath.dll"),
+            std::string("runtime packaging follows the exact PE dependency closure into an out-of-checkout path at ") +
+                (optimize ? "O2" : "O0"));
 #ifdef _WIN32
         if (result == ExitCode::Success)
         {
@@ -5148,12 +4843,7 @@ public class Program
     output.clear();
     error.clear();
     const ExitCode diamondResult = emitLibraryFreshProcess(
-        "--emit-project-oop-exe",
-        diamondConsumer / "DiamondConsumer.nsproj",
-        diamondExecutable,
-        output,
-        error,
-        false);
+        "--emit-project-oop-exe", diamondConsumer / "DiamondConsumer.nsproj", diamondExecutable, output, error, false);
     PeExecutableVerifier diamondVerifier;
     tests.expect(diamondResult == ExitCode::Success && diamondVerifier.verify(diamondExecutable) &&
                      contains(diamondVerifier.info().importedLibraries, "CompositeNative.dll") &&
@@ -5164,20 +4854,24 @@ public class Program
     std::size_t nativeMathCopies = 0;
     if (std::filesystem::is_directory(diamondPackage))
     {
-        for (const std::filesystem::directory_entry &entry : std::filesystem::directory_iterator(diamondPackage))
+        for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(diamondPackage))
         {
-            if (entry.path().filename() == "NativeMath.dll") ++nativeMathCopies;
+            if (entry.path().filename() == "NativeMath.dll")
+            {
+                ++nativeMathCopies;
+            }
         }
     }
     tests.expect(diamondResult == ExitCode::Success &&
                      std::filesystem::exists(diamondPackage / "CompositeNative.dll") &&
-                     std::filesystem::exists(diamondPackage / "CompositeSibling.dll") &&
-                     nativeMathCopies == 1,
+                     std::filesystem::exists(diamondPackage / "CompositeSibling.dll") && nativeMathCopies == 1,
                  "O0 diamond packaging deduplicates byte-identical runtime DLLs reached through different paths");
 #ifdef _WIN32
     if (diamondResult == ExitCode::Success)
+    {
         tests.expect(runExecutable(diamondExecutable) == 42,
                      "O0 diamond DLL composition with shared generics, RTTI and runtime executes to 42");
+    }
 #endif
 
     const auto wrongProducer = dllRoot / "WrongProducer";
@@ -5190,10 +4884,9 @@ public class Other
     output.clear();
     error.clear();
     const auto wrongDll = wrongProducer / "Wrong.dll";
-    tests.expect(
-        emitLibrary("--emit-project-oop-dll", wrongProducer / "WrongProducer.nsproj", wrongDll, output, error, true) ==
-            ExitCode::Success,
-        "mismatched-runtime negative fixture builds its own valid DLL");
+    tests.expect(emitLibrary("--emit-project-oop-dll", wrongProducer / "WrongProducer.nsproj", wrongDll, output, error,
+                             true) == ExitCode::Success,
+                 "mismatched-runtime negative fixture builds its own valid DLL");
 
     const auto basenameProducer = dllRoot / "BasenameCollisionProducer";
     writeProject(basenameProducer, "BasenameCollisionProducer", "SharedLibrary", R"NS(
@@ -5208,12 +4901,8 @@ namespace Collision
     output.clear();
     error.clear();
     const auto collidingDll = basenameProducer / "NativeMath.dll";
-    tests.expect(emitLibrary("--emit-project-oop-dll",
-                             basenameProducer / "BasenameCollisionProducer.nsproj",
-                             collidingDll,
-                             output,
-                             error,
-                             true) == ExitCode::Success,
+    tests.expect(emitLibrary("--emit-project-oop-dll", basenameProducer / "BasenameCollisionProducer.nsproj",
+                             collidingDll, output, error, true) == ExitCode::Success,
                  "basename-collision fixture emits a second valid NativeMath.dll with a distinct module contract");
 
     const auto basenameConsumer = dllRoot / "BasenameCollisionConsumer";
@@ -5234,11 +4923,8 @@ public class Program
               "</ItemGroup></Project>");
     output.clear();
     error.clear();
-    tests.expect(emitLibrary("--emit-project-oop-exe",
-                             basenameConsumer / "BasenameCollisionConsumer.nsproj",
-                             basenameConsumer / "BasenameCollisionConsumer.exe",
-                             output,
-                             error,
+    tests.expect(emitLibrary("--emit-project-oop-exe", basenameConsumer / "BasenameCollisionConsumer.nsproj",
+                             basenameConsumer / "BasenameCollisionConsumer.exe", output, error,
                              true) == ExitCode::CompilationError,
                  "two module contracts cannot claim distinct runtime files with the same DLL basename");
     tests.expect(error.find("require different DLLs named 'NativeMath.dll'") != std::string::npos,
@@ -5261,11 +4947,8 @@ public class Program
               "</ItemGroup></Project>");
     output.clear();
     error.clear();
-    tests.expect(emitLibrary("--emit-project-oop-exe",
-                             wrongNativeArchiveConsumer / "WrongNativeArchiveConsumer.nsproj",
-                             wrongNativeArchiveConsumer / "WrongNativeArchiveConsumer.exe",
-                             output,
-                             error,
+    tests.expect(emitLibrary("--emit-project-oop-exe", wrongNativeArchiveConsumer / "WrongNativeArchiveConsumer.nsproj",
+                             wrongNativeArchiveConsumer / "WrongNativeArchiveConsumer.exe", output, error,
                              true) == ExitCode::CompilationError,
                  "a same-shaped C import library cannot impersonate a NativeSharp module");
     tests.expect(error.find("does not contain NativeSharp symbol") != std::string::npos,
@@ -5274,21 +4957,17 @@ public class Program
 
     const auto mismatchConsumer = dllRoot / "MismatchConsumer";
     writeFile(mismatchConsumer / "Main.ns", consumerSource);
-    writeFile(mismatchConsumer / "MismatchConsumer.nsproj",
-              "<Project><PropertyGroup><Name>MismatchConsumer</"
-              "Name><OutputType>Exe</OutputType>"
-              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
-              "<LibraryReference Include=\"../Producer/NativeMath.lib\" "
-              "Metadata=\"../Producer/NativeMath.nsmeta\" "
-              "Runtime=\"../WrongProducer/Wrong.dll\"/>"
-              "</ItemGroup></Project>");
+    writeFile(mismatchConsumer / "MismatchConsumer.nsproj", "<Project><PropertyGroup><Name>MismatchConsumer</"
+                                                            "Name><OutputType>Exe</OutputType>"
+                                                            "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
+                                                            "<LibraryReference Include=\"../Producer/NativeMath.lib\" "
+                                                            "Metadata=\"../Producer/NativeMath.nsmeta\" "
+                                                            "Runtime=\"../WrongProducer/Wrong.dll\"/>"
+                                                            "</ItemGroup></Project>");
     output.clear();
     error.clear();
-    tests.expect(emitLibrary("--emit-project-oop-exe",
-                             mismatchConsumer / "MismatchConsumer.nsproj",
-                             mismatchConsumer / "MismatchConsumer.exe",
-                             output,
-                             error,
+    tests.expect(emitLibrary("--emit-project-oop-exe", mismatchConsumer / "MismatchConsumer.nsproj",
+                             mismatchConsumer / "MismatchConsumer.exe", output, error,
                              true) == ExitCode::CompilationError,
                  "LibraryReference rejects a runtime DLL that does not match its "
                  "metadata");
@@ -5311,12 +4990,8 @@ class Program
 
     std::string output;
     std::string error;
-    tests.expect(emitLibrary("--emit-project-oop-lib",
-                             directory / "WrongKind.nsproj",
-                             directory / "WrongKind.lib",
-                             output,
-                             error,
-                             false) == ExitCode::CompilationError,
+    tests.expect(emitLibrary("--emit-project-oop-lib", directory / "WrongKind.nsproj", directory / "WrongKind.lib",
+                             output, error, false) == ExitCode::CompilationError,
                  "static-library emission rejects an Exe root project");
     tests.expect(error.find("requires root OutputType Library or StaticLibrary") != std::string::npos,
                  "wrong static-library project kind reports a precise Stage 46 "
@@ -5324,12 +4999,8 @@ class Program
 
     output.clear();
     error.clear();
-    tests.expect(emitLibrary("--emit-project-oop-dll",
-                             directory / "WrongKind.nsproj",
-                             directory / "WrongKind.dll",
-                             output,
-                             error,
-                             false) == ExitCode::CompilationError,
+    tests.expect(emitLibrary("--emit-project-oop-dll", directory / "WrongKind.nsproj", directory / "WrongKind.dll",
+                             output, error, false) == ExitCode::CompilationError,
                  "DLL emission rejects an Exe root project");
     tests.expect(error.find("requires root OutputType SharedLibrary") != std::string::npos,
                  "wrong DLL project kind reports a precise Stage 46 diagnostic");
@@ -5353,12 +5024,8 @@ namespace External
     std::string output;
     std::string error;
     const auto dependencyLibrary = dependency / "ExternalDependency.lib";
-    tests.expect(emitLibrary("--emit-project-oop-lib",
-                             dependency / "ExternalDependency.nsproj",
-                             dependencyLibrary,
-                             output,
-                             error,
-                             false) == ExitCode::Success,
+    tests.expect(emitLibrary("--emit-project-oop-lib", dependency / "ExternalDependency.nsproj", dependencyLibrary,
+                             output, error, false) == ExitCode::Success,
                  "dependency archive for external-reference ownership is emitted (" + error + ")");
 
     writeFile(producer / "Producer.ns", R"NS(
@@ -5372,37 +5039,39 @@ namespace Surface
     }
 }
 )NS");
-    writeFile(producer / "Producer.nsproj",
-              "<Project><PropertyGroup><Name>ExternalReferenceProducer</Name>"
-              "<OutputType>StaticLibrary</OutputType></PropertyGroup><ItemGroup>"
-              "<Compile Include=\"**/*.ns\"/>"
-              "<LibraryReference Include=\"../Dependency/ExternalDependency.lib\"/>"
-              "</ItemGroup></Project>");
+    writeFile(producer / "Producer.nsproj", "<Project><PropertyGroup><Name>ExternalReferenceProducer</Name>"
+                                            "<OutputType>StaticLibrary</OutputType></PropertyGroup><ItemGroup>"
+                                            "<Compile Include=\"**/*.ns\"/>"
+                                            "<LibraryReference Include=\"../Dependency/ExternalDependency.lib\"/>"
+                                            "</ItemGroup></Project>");
     output.clear();
     error.clear();
     const auto producerLibrary = producer / "ExternalReferenceProducer.lib";
-    tests.expect(emitLibrary("--emit-project-oop-lib",
-                             producer / "Producer.nsproj",
-                             producerLibrary,
-                             output,
-                             error,
+    tests.expect(emitLibrary("--emit-project-oop-lib", producer / "Producer.nsproj", producerLibrary, output, error,
                              false) == ExitCode::Success,
                  "producer archive keeps its LibraryReference as an external dependency (" + error + ")");
 
     CoffArchiveVerifier verifier;
     const bool archiveValid = verifier.verify(producerLibrary);
-    tests.expect(archiveValid,
-                 "producer archive without vendored references remains valid COFF");
-    if (!archiveValid) return;
+    tests.expect(archiveValid, "producer archive without vendored references remains valid COFF");
+    if (!archiveValid)
+    {
+        return;
+    }
     const auto& symbols = verifier.info().symbolNames;
-    const bool ownsProducerMethod = std::ranges::any_of(symbols, [](const std::string& symbol) {
-        return symbol.find("ExternalReferenceProducer$3A$3ASurface$2EApi__Read") != std::string::npos;
-    });
-    const bool vendorsDependencyMethod = std::ranges::any_of(symbols, [](const std::string& symbol) {
-        return symbol.find("ExternalDependency$3A$3AExternal$2EValueSource__Value") != std::string::npos;
-    });
-    tests.expect(ownsProducerMethod,
-                 "producer archive retains the root project's own public implementation");
+    const bool ownsProducerMethod = std::ranges::any_of(
+        symbols,
+        [](const std::string& symbol)
+        {
+            return symbol.find("ExternalReferenceProducer$3A$3ASurface$2EApi__Read") != std::string::npos;
+        });
+    const bool vendorsDependencyMethod = std::ranges::any_of(
+        symbols,
+        [](const std::string& symbol)
+        {
+            return symbol.find("ExternalDependency$3A$3AExternal$2EValueSource__Value") != std::string::npos;
+        });
+    tests.expect(ownsProducerMethod, "producer archive retains the root project's own public implementation");
     tests.expect(!vendorsDependencyMethod,
                  "producer archive does not flatten a LibraryReference implementation into itself");
 }
@@ -5444,18 +5113,17 @@ namespace GenericContracts
     std::string output;
     std::string error;
     const auto library = producer / "GenericInterfaceProducer.lib";
-    const ExitCode producerResult = emitLibrary(
-        "--emit-project-oop-lib", producer / "GenericInterfaceProducer.nsproj",
-        library, output, error, false);
+    const ExitCode producerResult = emitLibrary("--emit-project-oop-lib", producer / "GenericInterfaceProducer.nsproj",
+                                                library, output, error, false);
     tests.expect(producerResult == ExitCode::Success,
-        "O0 producer emits a generic interface hierarchy and constrained generic class (" + error + ")");
+                 "O0 producer emits a generic interface hierarchy and constrained generic class (" + error + ")");
     output.clear();
     error.clear();
     tests.expect(producerResult == ExitCode::Success &&
-                     verifyLibraryArtifacts(producer / "GenericInterfaceProducer.nsmeta",
-                         library, output, error) == ExitCode::Success,
-        "generic interface templates, inheritance, constraints, and physical identities verify in NSMETA (" +
-            error + ")");
+                     verifyLibraryArtifacts(producer / "GenericInterfaceProducer.nsmeta", library, output, error) ==
+                         ExitCode::Success,
+                 "generic interface templates, inheritance, constraints, and physical identities verify in NSMETA (" +
+                     error + ")");
 
     writeFile(consumer / "Main.ns", R"NS(
 using GenericContracts;
@@ -5471,23 +5139,24 @@ public class Program
 }
 )NS");
     writeFile(consumer / "GenericInterfaceConsumer.nsproj",
-        "<Project><PropertyGroup><Name>GenericInterfaceConsumer</Name><OutputType>Exe</OutputType>"
-        "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
-        "<LibraryReference Include=\"../Producer/GenericInterfaceProducer.lib\"/>"
-        "</ItemGroup></Project>");
+              "<Project><PropertyGroup><Name>GenericInterfaceConsumer</Name><OutputType>Exe</OutputType>"
+              "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\"/>"
+              "<LibraryReference Include=\"../Producer/GenericInterfaceProducer.lib\"/>"
+              "</ItemGroup></Project>");
     output.clear();
     error.clear();
     const auto executable = consumer / "GenericInterfaceConsumer.exe";
-    const ExitCode consumerResult = emitLibrary(
-        "--emit-project-oop-exe", consumer / "GenericInterfaceConsumer.nsproj",
-        executable, output, error, false);
+    const ExitCode consumerResult = emitLibrary("--emit-project-oop-exe", consumer / "GenericInterfaceConsumer.nsproj",
+                                                executable, output, error, false);
     tests.expect(consumerResult == ExitCode::Success,
-        "O0 source-free consumer closes public generic interfaces and their constraints from NSMETA (" +
-            error + ")");
+                 "O0 source-free consumer closes public generic interfaces and their constraints from NSMETA (" +
+                     error + ")");
 #ifdef _WIN32
     if (consumerResult == ExitCode::Success)
+    {
         tests.expect(runExecutable(executable) == 42,
-            "precompiled generic interface inheritance and dispatch execute to 42");
+                     "precompiled generic interface inheritance and dispatch execute to 42");
+    }
 #endif
 }
 } // namespace
@@ -5509,9 +5178,12 @@ int main(int argc, char** argv)
         std::string output;
         std::string error;
         const std::filesystem::path executable = argv[3];
-        const ExitCode result = emitLibraryFreshProcess(
-            "--emit-project-oop-exe", argv[2], executable, output, error, false);
-        if (result != ExitCode::Success) return 1;
+        const ExitCode result =
+            emitLibraryFreshProcess("--emit-project-oop-exe", argv[2], executable, output, error, false);
+        if (result != ExitCode::Success)
+        {
+            return 1;
+        }
 #ifdef _WIN32
         return runExecutable(executable) == 42 ? 0 : 2;
 #else

@@ -14,28 +14,25 @@
 
 namespace nativesharp::frontend
 {
-bool ProjectConstructionModel::build(
-    const ProjectNameLookup& nameLookup,
-    const ProjectMemberModel& memberModel,
-    const ProjectInheritanceModel& inheritanceModel,
-    const ProjectInterfaceModel& interfaceModel,
-    const ProjectMethodBodyModel& methodBodyModel,
-    const ProjectNamespaceFunctionModel& namespaceFunctionModel,
-    std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
-    diagnostics::DiagnosticEngine& diagnostics)
+bool ProjectConstructionModel::build(const ProjectNameLookup& nameLookup, const ProjectMemberModel& memberModel,
+                                     const ProjectInheritanceModel& inheritanceModel,
+                                     const ProjectInterfaceModel& interfaceModel,
+                                     const ProjectMethodBodyModel& methodBodyModel,
+                                     const ProjectNamespaceFunctionModel& namespaceFunctionModel,
+                                     std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
+                                     diagnostics::DiagnosticEngine& diagnostics)
 {
     if (built_)
     {
         return !diagnostics.hasErrors();
     }
-    if (!nameLookup.isBuilt() || !memberModel.isBuilt() || !inheritanceModel.isBuilt() ||
-        !interfaceModel.isBuilt() || !methodBodyModel.isBuilt())
+    if (!nameLookup.isBuilt() || !memberModel.isBuilt() || !inheritanceModel.isBuilt() || !interfaceModel.isBuilt() ||
+        !methodBodyModel.isBuilt())
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidCall,
-            diagnostics::DiagnosticSeverity::Error,
-            SourceRange(),
-            "project construction binding requires completed name, member, inheritance, interface and callable-body models");
+        diagnostics.report(diagnostics::DiagnosticId::InvalidCall, diagnostics::DiagnosticSeverity::Error,
+                           SourceRange(),
+                           "project construction binding requires completed name, member, inheritance, interface and "
+                           "callable-body models");
         built_ = true;
         return false;
     }
@@ -66,8 +63,7 @@ bool ProjectConstructionModel::build(
         //     was never analyzed; its initializer is not bound and cannot invalidate the type.
         // ES: Congelamiento (elemento 130a): un constructor de un tipo generico cerrado que nada
         //     eligio nunca se analizo; su inicializador no se enlaza y no puede invalidar el tipo.
-        if (constructor.kind == ClassMemberKind::Constructor &&
-            !constructor.isStatic &&
+        if (constructor.kind == ClassMemberKind::Constructor && !constructor.isStatic &&
             constructor.declaringTypeOrdinal < nameLookup.namedTypes().size() &&
             !nameLookup.namedTypes()[constructor.declaringTypeOrdinal].isPrecompiled &&
             !methodBodyModel.constructorBodyDeferred(memberOrdinal))
@@ -91,16 +87,15 @@ bool ProjectConstructionModel::build(
     {
         orderedSites.push_back(&site);
     }
-    std::ranges::sort(
-        orderedSites,
-        [](const ProjectConstructionSite* left, const ProjectConstructionSite* right)
-        {
-            if (left->callableOrdinal != right->callableOrdinal)
-            {
-                return left->callableOrdinal < right->callableOrdinal;
-            }
-            return left->sequenceWithinCallable < right->sequenceWithinCallable;
-        });
+    std::ranges::sort(orderedSites,
+                      [](const ProjectConstructionSite* left, const ProjectConstructionSite* right)
+                      {
+                          if (left->callableOrdinal != right->callableOrdinal)
+                          {
+                              return left->callableOrdinal < right->callableOrdinal;
+                          }
+                          return left->sequenceWithinCallable < right->sequenceWithinCallable;
+                      });
     for (const ProjectConstructionSite* site : orderedSites)
     {
         ++statistics_.typedSitesConsumed;
@@ -111,65 +106,91 @@ bool ProjectConstructionModel::build(
     {
         const auto types = nameLookup.namedTypes();
         std::vector<bool> hasUnprovenFields(types.size(), false);
-        const auto trivialFieldInitializerCall = [&](const ClassMemberSymbol& field,
-                                                       std::size_t fieldOrdinal)
+        const auto trivialFieldInitializerCall = [&](const ClassMemberSymbol& field, std::size_t fieldOrdinal)
         {
             const ast::AstNode* syntax = field.syntax != nullptr ? field.syntax->first() : nullptr;
-            if (syntax == nullptr || syntax->kind() != ast::AstNodeKind::CallExpression) return false;
+            if (syntax == nullptr || syntax->kind() != ast::AstNodeKind::CallExpression)
+            {
+                return false;
+            }
             const MethodCallBinding* call = methodBodyModel.callBinding(syntax, fieldOrdinal);
-            if (call == nullptr || call->resolution != MethodCallResolutionKind::Resolved ||
-                !call->staticCall || call->interfaceCall || !call->selectedMemberOrdinal.has_value() ||
+            if (call == nullptr || call->resolution != MethodCallResolutionKind::Resolved || !call->staticCall ||
+                call->interfaceCall || !call->selectedMemberOrdinal.has_value() ||
                 *call->selectedMemberOrdinal >= memberModel.members().size() ||
                 !call->selectedArgumentSyntaxes.empty() || !call->selectedDefaultArguments.empty() ||
-                call->selectedParameterPackOrdinal.has_value()) return false;
+                call->selectedParameterPackOrdinal.has_value())
+            {
+                return false;
+            }
             const ClassMemberSymbol& target = memberModel.members()[*call->selectedMemberOrdinal];
             if (target.kind != ClassMemberKind::Method || !target.isStatic || target.isPrecompiled ||
-                target.isExternC || target.isImportedC || target.isUnsafe || target.isAbstract ||
-                target.isVirtual || target.isOverride || !target.parameters.empty() ||
-                !target.declaredErrorTypeKey.empty() || target.effects.contains(sema::Effect::Throws) ||
-                classLocalCallableMaySuspend(target) ||
+                target.isExternC || target.isImportedC || target.isUnsafe || target.isAbstract || target.isVirtual ||
+                target.isOverride || !target.parameters.empty() || !target.declaredErrorTypeKey.empty() ||
+                target.effects.contains(sema::Effect::Throws) || classLocalCallableMaySuspend(target) ||
                 target.declaredTypeKey != field.declaredTypeKey || target.syntax == nullptr ||
                 target.syntax->first() == nullptr ||
                 target.syntax->first()->kind() != ast::AstNodeKind::BlockStatement ||
-                target.syntax->first()->children().size() != 1 ||
-                target.declaringTypeOrdinal >= types.size() || types[target.declaringTypeOrdinal].isPrecompiled ||
-                types[target.declaringTypeOrdinal].parts.empty())
+                target.syntax->first()->children().size() != 1 || target.declaringTypeOrdinal >= types.size() ||
+                types[target.declaringTypeOrdinal].isPrecompiled || types[target.declaringTypeOrdinal].parts.empty())
+            {
                 return false;
+            }
             for (const auto& part : types[target.declaringTypeOrdinal].parts)
-                if (part.isPrecompiled || part.syntax == nullptr) return false;
+            {
+                if (part.isPrecompiled || part.syntax == nullptr)
+                {
+                    return false;
+                }
+            }
             for (const std::size_t ordinal : memberModel.membersOfType(target.declaringTypeOrdinal))
             {
-                if (ordinal >= memberModel.members().size()) return false;
+                if (ordinal >= memberModel.members().size())
+                {
+                    return false;
+                }
                 const ClassMemberSymbol& member = memberModel.members()[ordinal];
-                if (member.declaringTypeOrdinal != target.declaringTypeOrdinal || !member.isStatic) continue;
+                if (member.declaringTypeOrdinal != target.declaringTypeOrdinal || !member.isStatic)
+                {
+                    continue;
+                }
                 if (member.kind == ClassMemberKind::Constructor ||
                     (member.kind == ClassMemberKind::Field && !member.isConst &&
-                        (member.isPrecompiled || member.syntax == nullptr || member.syntax->first() != nullptr)))
+                     (member.isPrecompiled || member.syntax == nullptr || member.syntax->first() != nullptr)))
+                {
                     return false;
+                }
             }
             const ast::AstNode* statement = target.syntax->first()->children().front();
             if (statement == nullptr || statement->kind() != ast::AstNodeKind::ReturnStatement ||
                 statement->isReference() || target.isReferenceReturn ||
-                !isClassLocalScalarLiteral(statement->first(), target.declaredTypeKey)) return false;
-            const auto* returnType = methodBodyModel.expressionTypeBinding(statement->first(), *call->selectedMemberOrdinal);
+                !isClassLocalScalarLiteral(statement->first(), target.declaredTypeKey))
+            {
+                return false;
+            }
+            const auto* returnType =
+                methodBodyModel.expressionTypeBinding(statement->first(), *call->selectedMemberOrdinal);
             const auto* initializerType = methodBodyModel.expressionTypeBinding(syntax, fieldOrdinal);
             return returnType != nullptr && initializerType != nullptr &&
-                returnType->typeKey == target.declaredTypeKey && initializerType->typeKey == field.declaredTypeKey;
+                   returnType->typeKey == target.declaredTypeKey && initializerType->typeKey == field.declaredTypeKey;
         };
         for (std::size_t memberOrdinal = 0; memberOrdinal < memberModel.members().size(); ++memberOrdinal)
         {
             const ClassMemberSymbol& member = memberModel.members()[memberOrdinal];
             const auto fieldType = member.kind == ClassMemberKind::Field && !member.isStatic
-                ? inheritanceModel.typeOrdinalForTypeKey(member.declaredTypeKey) : std::nullopt;
+                                       ? inheritanceModel.typeOrdinalForTypeKey(member.declaredTypeKey)
+                                       : std::nullopt;
             const bool fieldIsClass = fieldType && inheritanceModel.isClass(*fieldType);
             if (member.declaringTypeOrdinal < hasUnprovenFields.size() && !member.isStatic &&
                 (member.kind == ClassMemberKind::Event ||
-                    (member.kind == ClassMemberKind::Field && !isClassLocalScalarFieldCandidate(member) &&
-                     !isClassLocalEmptyNativeArrayField(member, ProjectTypeConversion::isNativeArray(member.declaredTypeKey)) &&
-                     !isClassLocalEmptyClassReferenceField(member, fieldIsClass) &&
-                     !isClassLocalNullOwnedClassField(member, fieldIsClass) &&
-                     !isClassLocalNewOwnedClassField(member, fieldIsClass))))
+                 (member.kind == ClassMemberKind::Field && !isClassLocalScalarFieldCandidate(member) &&
+                  !isClassLocalEmptyNativeArrayField(member,
+                                                     ProjectTypeConversion::isNativeArray(member.declaredTypeKey)) &&
+                  !isClassLocalEmptyClassReferenceField(member, fieldIsClass) &&
+                  !isClassLocalNullOwnedClassField(member, fieldIsClass) &&
+                  !isClassLocalNewOwnedClassField(member, fieldIsClass))))
+            {
                 hasUnprovenFields[member.declaringTypeOrdinal] = true;
+            }
             // EN: An owned child created in the field declaration must be a closed construction of the field's
             //     type or a derived class (M1-06, doc 15).
             // ES: Un hijo owned creado en la declaracion del campo debe ser una construccion cerrada del tipo
@@ -179,19 +200,29 @@ bool ProjectConstructionModel::build(
             {
                 const ObjectConstructionBinding* creation = nullptr;
                 for (const ObjectConstructionBinding& candidate : constructions_)
-                    if (candidate.syntax == member.syntax->first()) creation = &candidate;
+                {
+                    if (candidate.syntax == member.syntax->first())
+                    {
+                        creation = &candidate;
+                    }
+                }
                 const bool closed = creation != nullptr && fieldType.has_value() &&
-                    (creation->targetTypeOrdinal == *fieldType ||
-                     inheritanceModel.isDerivedFrom(creation->targetTypeOrdinal, *fieldType)) &&
-                    classLocalChildConstructionIsClosed(*creation);
-                if (!closed) hasUnprovenFields[member.declaringTypeOrdinal] = true;
+                                    (creation->targetTypeOrdinal == *fieldType ||
+                                     inheritanceModel.isDerivedFrom(creation->targetTypeOrdinal, *fieldType)) &&
+                                    classLocalChildConstructionIsClosed(*creation);
+                if (!closed)
+                {
+                    hasUnprovenFields[member.declaringTypeOrdinal] = true;
+                }
             }
             if (member.declaringTypeOrdinal < hasUnprovenFields.size() && !member.isStatic &&
                 member.kind == ClassMemberKind::Field && isClassLocalScalarFieldCandidate(member) &&
                 member.syntax->first() != nullptr &&
                 member.syntax->first()->kind() == ast::AstNodeKind::CallExpression &&
                 !trivialFieldInitializerCall(member, memberOrdinal))
+            {
                 hasUnprovenFields[member.declaringTypeOrdinal] = true;
+            }
             if (member.declaringTypeOrdinal < hasUnprovenFields.size() && !member.isStatic &&
                 member.kind == ClassMemberKind::Field && isClassLocalScalarFieldCandidate(member) &&
                 member.syntax->first() != nullptr &&
@@ -200,22 +231,37 @@ bool ProjectConstructionModel::build(
                 const MethodExpressionTypeBinding* type =
                     methodBodyModel.expressionTypeBinding(member.syntax->first(), memberOrdinal);
                 if (type == nullptr || type->typeKey != member.declaredTypeKey)
+                {
                     hasUnprovenFields[member.declaringTypeOrdinal] = true;
+                }
             }
             if (member.declaringTypeOrdinal >= hasUnprovenFields.size() || member.isStatic ||
                 member.kind != ClassMemberKind::Field || !isClassLocalPlainScalarField(member) ||
                 member.syntax->first() == nullptr ||
-                isClassLocalScalarLiteral(member.syntax->first(), member.declaredTypeKey)) continue;
+                isClassLocalScalarLiteral(member.syntax->first(), member.declaredTypeKey))
+            {
+                continue;
+            }
             std::vector<const ast::AstNode*> pending{member.syntax->first()};
             while (!pending.empty())
             {
                 const ast::AstNode* expression = pending.back();
                 pending.pop_back();
-                const MethodExpressionTypeBinding* type = methodBodyModel.expressionTypeBinding(expression, memberOrdinal);
+                const MethodExpressionTypeBinding* type =
+                    methodBodyModel.expressionTypeBinding(expression, memberOrdinal);
                 if (type == nullptr || type->typeKey != member.declaredTypeKey)
-                { hasUnprovenFields[member.declaringTypeOrdinal] = true; break; }
-                if (expression->first() != nullptr) pending.push_back(expression->first());
-                if (expression->second() != nullptr) pending.push_back(expression->second());
+                {
+                    hasUnprovenFields[member.declaringTypeOrdinal] = true;
+                    break;
+                }
+                if (expression->first() != nullptr)
+                {
+                    pending.push_back(expression->first());
+                }
+                if (expression->second() != nullptr)
+                {
+                    pending.push_back(expression->second());
+                }
             }
         }
         std::vector<bool> unclosedChildConstructor(memberModel.members().size(), false);
@@ -236,7 +282,11 @@ bool ProjectConstructionModel::build(
                 {
                     if (currentType >= types.size() || !visited.insert(currentType).second ||
                         types[currentType].kind != NamedTypeDeclarationKind::Class || hasUnprovenFields[currentType] ||
-                        currentConstructor >= memberModel.members().size()) { safeChain = false; break; }
+                        currentConstructor >= memberModel.members().size())
+                    {
+                        safeChain = false;
+                        break;
+                    }
                     const ClassMemberSymbol& constructor = memberModel.members()[currentConstructor];
                     if (types[currentType].isPrecompiled)
                     {
@@ -245,24 +295,37 @@ bool ProjectConstructionModel::build(
                         bool hasStorage = false;
                         for (const std::size_t memberOrdinal : memberModel.membersOfType(currentType))
                         {
-                            if (memberOrdinal >= memberModel.members().size()) { hasStorage = true; break; }
+                            if (memberOrdinal >= memberModel.members().size())
+                            {
+                                hasStorage = true;
+                                break;
+                            }
                             const auto& member = memberModel.members()[memberOrdinal];
-                            if (!member.isStatic && (member.kind == ClassMemberKind::Field ||
-                                member.kind == ClassMemberKind::Event)) { hasStorage = true; break; }
+                            if (!member.isStatic &&
+                                (member.kind == ClassMemberKind::Field || member.kind == ClassMemberKind::Event))
+                            {
+                                hasStorage = true;
+                                break;
+                            }
                         }
                         safeChain = !hasStorage && !inheritanceModel.baseTypeOrdinal(currentType).has_value() &&
-                            hasGuardedReceiverConstructor(currentType) && hasGuardedReceiverDestructor(currentType) &&
-                            constructor.isPrecompiled && constructor.kind == ClassMemberKind::Constructor &&
-                            constructor.declaringTypeOrdinal == currentType && constructor.parameters.empty();
+                                    hasGuardedReceiverConstructor(currentType) &&
+                                    hasGuardedReceiverDestructor(currentType) && constructor.isPrecompiled &&
+                                    constructor.kind == ClassMemberKind::Constructor &&
+                                    constructor.declaringTypeOrdinal == currentType && constructor.parameters.empty();
                         break;
                     }
                     const ClassReceiverEffects effect = methodBodyModel.classReceiverEffectSummary(currentConstructor);
-                    const ConstructorInitializerBinding* initializer = constructorInitializerBindingForMember(currentConstructor);
+                    const ConstructorInitializerBinding* initializer =
+                        constructorInitializerBindingForMember(currentConstructor);
                     if (constructor.declaringTypeOrdinal != currentType || constructor.isPrecompiled ||
                         !constructor.parameters.empty() || effect.unknown || effect.published || effect.returned ||
-                        unclosedChildConstructor[currentConstructor] ||
-                        initializer == nullptr || initializer->kind != ConstructorInitializerKind::ImplicitBase)
-                    { safeChain = false; break; }
+                        unclosedChildConstructor[currentConstructor] || initializer == nullptr ||
+                        initializer->kind != ConstructorInitializerKind::ImplicitBase)
+                    {
+                        safeChain = false;
+                        break;
+                    }
                     const auto nextBase = inheritanceModel.baseTypeOrdinal(currentType);
                     if (!nextBase.has_value())
                     {
@@ -272,8 +335,13 @@ bool ProjectConstructionModel::build(
                     if (initializer->resolution != ConstructorInitializerResolutionKind::ResolvedExplicit ||
                         initializer->targetTypeOrdinal != nextBase ||
                         !initializer->selectedConstructorMemberOrdinal.has_value() ||
-                        initializer->selectedEntryConstructorMemberOrdinal != initializer->selectedConstructorMemberOrdinal ||
-                        !initializer->selectedDefaultArguments.empty()) { safeChain = false; break; }
+                        initializer->selectedEntryConstructorMemberOrdinal !=
+                            initializer->selectedConstructorMemberOrdinal ||
+                        !initializer->selectedDefaultArguments.empty())
+                    {
+                        safeChain = false;
+                        break;
+                    }
                     currentType = *nextBase;
                     currentConstructor = *initializer->selectedConstructorMemberOrdinal;
                 }
@@ -293,17 +361,26 @@ bool ProjectConstructionModel::build(
                     types[rootType].kind != NamedTypeDeclarationKind::Class ||
                     inheritanceModel.baseTypeOrdinal(rootType).has_value() ||
                     !hasGuardedReceiverConstructor(rootType) || !hasGuardedReceiverDestructor(rootType) ||
-                    rootConstructor >= memberModel.members().size()) return false;
+                    rootConstructor >= memberModel.members().size())
+                {
+                    return false;
+                }
                 for (const std::size_t memberOrdinal : memberModel.membersOfType(rootType))
                 {
-                    if (memberOrdinal >= memberModel.members().size()) return false;
+                    if (memberOrdinal >= memberModel.members().size())
+                    {
+                        return false;
+                    }
                     const auto& member = memberModel.members()[memberOrdinal];
-                    if (!member.isStatic && (member.kind == ClassMemberKind::Field ||
-                        member.kind == ClassMemberKind::Event)) return false;
+                    if (!member.isStatic &&
+                        (member.kind == ClassMemberKind::Field || member.kind == ClassMemberKind::Event))
+                    {
+                        return false;
+                    }
                 }
                 const ClassMemberSymbol& constructor = memberModel.members()[rootConstructor];
                 return constructor.isPrecompiled && constructor.kind == ClassMemberKind::Constructor &&
-                    constructor.declaringTypeOrdinal == rootType && constructor.parameters.empty();
+                       constructor.declaringTypeOrdinal == rootType && constructor.parameters.empty();
             };
             const auto implicitDefaultChainProven = [&](std::size_t type)
             {
@@ -312,27 +389,37 @@ bool ProjectConstructionModel::build(
                 {
                     const ImplicitDefaultConstructorBinding* initializer =
                         implicitDefaultConstructorBindingForType(*chainType);
-                    if (initializer != nullptr && *chainType < hasUnprovenFields.size() &&
-                        *chainType < types.size() && !types[*chainType].isPrecompiled &&
-                        types[*chainType].kind == NamedTypeDeclarationKind::Class && !hasUnprovenFields[*chainType] &&
+                    if (initializer != nullptr && *chainType < hasUnprovenFields.size() && *chainType < types.size() &&
+                        !types[*chainType].isPrecompiled && types[*chainType].kind == NamedTypeDeclarationKind::Class &&
+                        !hasUnprovenFields[*chainType] &&
                         initializer->resolution ==
                             ImplicitDefaultConstructorResolutionKind::ResolvedExplicitBaseEntry &&
                         initializer->baseTypeOrdinal.has_value() &&
                         initializer->directBaseConstructorMemberOrdinal.has_value() &&
                         initializer->entryConstructorMemberOrdinal == initializer->directBaseConstructorMemberOrdinal)
+                    {
                         return precompiledRootProven(*initializer->baseTypeOrdinal,
-                            *initializer->directBaseConstructorMemberOrdinal);
+                                                     *initializer->directBaseConstructorMemberOrdinal);
+                    }
                     if (initializer == nullptr || *chainType >= hasUnprovenFields.size() ||
                         *chainType >= types.size() || types[*chainType].isPrecompiled ||
                         types[*chainType].kind != NamedTypeDeclarationKind::Class || hasUnprovenFields[*chainType] ||
                         initializer->directBaseConstructorMemberOrdinal.has_value() ||
                         (initializer->entryConstructorMemberOrdinal.has_value() &&
                          initializer->resolution !=
-                             ImplicitDefaultConstructorResolutionKind::ResolvedImplicitBaseChain)) return false;
+                             ImplicitDefaultConstructorResolutionKind::ResolvedImplicitBaseChain))
+                    {
+                        return false;
+                    }
                     if (initializer->resolution == ImplicitDefaultConstructorResolutionKind::NoBaseRequired &&
-                        !initializer->baseTypeOrdinal.has_value()) return true;
-                    if (initializer->resolution !=
-                        ImplicitDefaultConstructorResolutionKind::ResolvedImplicitBaseChain) return false;
+                        !initializer->baseTypeOrdinal.has_value())
+                    {
+                        return true;
+                    }
+                    if (initializer->resolution != ImplicitDefaultConstructorResolutionKind::ResolvedImplicitBaseChain)
+                    {
+                        return false;
+                    }
                     chainType = initializer->baseTypeOrdinal;
                 }
                 return false;
@@ -341,9 +428,10 @@ bool ProjectConstructionModel::build(
                 inheritanceModel.baseTypeOrdinal(binding.targetTypeOrdinal).has_value() &&
                 binding.resolution == ConstructionResolutionKind::ResolvedImplicitDefault &&
                 binding.selectedImplicitDefault)
+            {
                 initializationProvenSafe = implicitDefaultChainProven(binding.targetTypeOrdinal);
-            if (binding.targetTypeOrdinal < types.size() &&
-                !types[binding.targetTypeOrdinal].isPrecompiled &&
+            }
+            if (binding.targetTypeOrdinal < types.size() && !types[binding.targetTypeOrdinal].isPrecompiled &&
                 types[binding.targetTypeOrdinal].kind == NamedTypeDeclarationKind::Class &&
                 !inheritanceModel.baseTypeOrdinal(binding.targetTypeOrdinal).has_value())
             {
@@ -355,7 +443,8 @@ bool ProjectConstructionModel::build(
                         memberModel.members()[*binding.selectedConstructorMemberOrdinal];
                     const ConstructorInitializerBinding* initializer =
                         constructorInitializerBindingForMember(*binding.selectedConstructorMemberOrdinal);
-                    bool defaultsSafe = binding.selectedArgumentParameterOrdinals.empty() &&
+                    bool defaultsSafe =
+                        binding.selectedArgumentParameterOrdinals.empty() &&
                         binding.selectedDefaultArguments.size() == constructor.parameters.size() &&
                         binding.selectedDefaultArgumentParameterOrdinals.size() == constructor.parameters.size();
                     std::vector<bool> seen(constructor.parameters.size(), false);
@@ -363,21 +452,31 @@ bool ProjectConstructionModel::build(
                     {
                         const std::size_t parameterOrdinal = binding.selectedDefaultArgumentParameterOrdinals[i];
                         if (parameterOrdinal >= constructor.parameters.size() || seen[parameterOrdinal])
-                        { defaultsSafe = false; break; }
+                        {
+                            defaultsSafe = false;
+                            break;
+                        }
                         seen[parameterOrdinal] = true;
                         const MethodParameterSymbol& parameter = constructor.parameters[parameterOrdinal];
                         if ((parameter.typeKey != "builtin:int" && parameter.typeKey != "builtin:bool") ||
                             parameter.passKind != ParameterPassKind::Value ||
                             parameter.ownership != sema::OwnershipKind::None || parameter.isParameterPack ||
                             !isClassLocalScalarLiteral(binding.selectedDefaultArguments[i], parameter.typeKey))
+                        {
                             defaultsSafe = false;
+                        }
                         if (defaultsSafe && parameter.typeKey == "builtin:int")
                         {
-                            const auto value = ProjectIntegerEvaluator(nullptr).evaluate(binding.selectedDefaultArguments[i]);
-                            if (!value.has_value() || value->typeKey != parameter.typeKey) defaultsSafe = false;
+                            const auto value =
+                                ProjectIntegerEvaluator(nullptr).evaluate(binding.selectedDefaultArguments[i]);
+                            if (!value.has_value() || value->typeKey != parameter.typeKey)
+                            {
+                                defaultsSafe = false;
+                            }
                         }
                     }
-                    initializationProvenSafe = !hasUnprovenFields[binding.targetTypeOrdinal] &&
+                    initializationProvenSafe =
+                        !hasUnprovenFields[binding.targetTypeOrdinal] &&
                         !unclosedChildConstructor[*binding.selectedConstructorMemberOrdinal] &&
                         !constructor.isPrecompiled && defaultsSafe && initializer != nullptr &&
                         initializer->resolution == ConstructorInitializerResolutionKind::NoChainingRequired;
@@ -396,18 +495,25 @@ bool ProjectConstructionModel::build(
     if (!methodBodyModel.classReceiverEffectSummaries().empty())
     {
         for (std::size_t i = 0; i < constructions_.size(); ++i)
+        {
             indexClassLocalConstruction(i);
+        }
         const auto types = nameLookup.namedTypes();
         std::vector<bool> unsafeDestructor(types.size(), false);
         for (std::size_t ordinal = 0; ordinal < memberModel.members().size(); ++ordinal)
         {
             const ClassMemberSymbol& member = memberModel.members()[ordinal];
-            if (member.kind != ClassMemberKind::Destructor || member.declaringTypeOrdinal >= types.size()) continue;
+            if (member.kind != ClassMemberKind::Destructor || member.declaringTypeOrdinal >= types.size())
+            {
+                continue;
+            }
             const ClassReceiverEffects effect = methodBodyModel.classReceiverEffectSummary(ordinal);
             if (member.isPrecompiled || member.isVirtual || member.isOverride || member.isAbstract || member.isUnsafe ||
-                !member.declaredErrorTypeKey.empty() || classLocalCallableMaySuspend(member) ||
-                effect.unknown || effect.published || effect.returned)
+                !member.declaredErrorTypeKey.empty() || classLocalCallableMaySuspend(member) || effect.unknown ||
+                effect.published || effect.returned)
+            {
                 unsafeDestructor[member.declaringTypeOrdinal] = true;
+            }
         }
         // Every type is visited once. Cycles, missing bases and precompiled
         // entries fail closed; resolved parents are reused by later types.
@@ -415,15 +521,26 @@ bool ProjectConstructionModel::build(
         classLocalDestructionChainSafe_.assign(types.size(), false);
         for (std::size_t start = 0; start < types.size(); ++start)
         {
-            if (state[start] == 2) continue;
+            if (state[start] == 2)
+            {
+                continue;
+            }
             std::vector<std::size_t> path;
             std::optional<std::size_t> current = start;
             bool result = true;
             while (current.has_value())
             {
                 const std::size_t type = *current;
-                if (type >= types.size() || state[type] == 1) { result = false; break; }
-                if (state[type] == 2) { result = classLocalDestructionChainSafe_[type]; break; }
+                if (type >= types.size() || state[type] == 1)
+                {
+                    result = false;
+                    break;
+                }
+                if (state[type] == 2)
+                {
+                    result = classLocalDestructionChainSafe_[type];
+                    break;
+                }
                 state[type] = 1;
                 path.push_back(type);
                 if (types[type].isPrecompiled)
@@ -431,17 +548,29 @@ bool ProjectConstructionModel::build(
                     bool hasStorage = false;
                     for (const std::size_t memberOrdinal : memberModel.membersOfType(type))
                     {
-                        if (memberOrdinal >= memberModel.members().size()) { hasStorage = true; break; }
+                        if (memberOrdinal >= memberModel.members().size())
+                        {
+                            hasStorage = true;
+                            break;
+                        }
                         const auto& member = memberModel.members()[memberOrdinal];
-                        if (!member.isStatic && (member.kind == ClassMemberKind::Field ||
-                            member.kind == ClassMemberKind::Event)) { hasStorage = true; break; }
+                        if (!member.isStatic &&
+                            (member.kind == ClassMemberKind::Field || member.kind == ClassMemberKind::Event))
+                        {
+                            hasStorage = true;
+                            break;
+                        }
                     }
                     result = types[type].kind == NamedTypeDeclarationKind::Class && !hasStorage &&
-                        !inheritanceModel.baseTypeOrdinal(type).has_value() &&
-                        hasGuardedReceiverConstructor(type) && hasGuardedReceiverDestructor(type);
+                             !inheritanceModel.baseTypeOrdinal(type).has_value() &&
+                             hasGuardedReceiverConstructor(type) && hasGuardedReceiverDestructor(type);
                     break;
                 }
-                if (unsafeDestructor[type]) { result = false; break; }
+                if (unsafeDestructor[type])
+                {
+                    result = false;
+                    break;
+                }
                 current = inheritanceModel.baseTypeOrdinal(type);
             }
             for (auto i = path.rbegin(); i != path.rend(); ++i)
@@ -454,19 +583,28 @@ bool ProjectConstructionModel::build(
     std::unordered_map<std::size_t, std::vector<std::size_t>> implicitClassLocals;
     std::unordered_set<const ast::AstNode*> implicitClassSyntaxes;
     for (const ObjectConstructionBinding& binding : constructions_)
+    {
         if (!binding.targetIsStruct && binding.syntax != nullptr &&
             binding.syntax->kind() == ast::AstNodeKind::VariableDeclarationStatement &&
             binding.syntax->first() == nullptr)
+        {
             implicitClassSyntaxes.insert(binding.syntax);
+        }
+    }
     const auto localSymbols = methodBodyModel.locals();
     for (std::size_t i = 0; i < localSymbols.size(); ++i)
     {
         const MethodLocalSymbol& local = localSymbols[i];
         if (local.isScope && local.syntax != nullptr && implicitClassSyntaxes.contains(local.syntax))
+        {
             implicitClassLocals[local.methodMemberOrdinal].push_back(i);
+        }
     }
     std::vector<std::optional<bool>> classLocalSafety;
-    if (!implicitClassLocals.empty()) classLocalSafety.resize(localSymbols.size());
+    if (!implicitClassLocals.empty())
+    {
+        classLocalSafety.resize(localSymbols.size());
+    }
     for (const auto& [callable, ordinals] : implicitClassLocals)
     {
         (void)callable;
@@ -474,10 +612,12 @@ bool ProjectConstructionModel::build(
         for (std::size_t i = 0; i < ordinals.size(); ++i)
         {
             classLocalSafety[ordinals[i]] = safe[i];
-            if (!safe[i]) diagnostics.report(
-                diagnostics::DiagnosticId::InvalidOperand,
-                diagnostics::DiagnosticSeverity::Error, localSymbols[ordinals[i]].range,
-                "local class construction or destruction is not proven safe");
+            if (!safe[i])
+            {
+                diagnostics.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
+                                   localSymbols[ordinals[i]].range,
+                                   "local class construction or destruction is not proven safe");
+            }
         }
     }
     classLocalSafetyByOrdinal_ = std::move(classLocalSafety);
@@ -505,13 +645,23 @@ void ProjectConstructionModel::markUnprovenConstructorChildren(std::vector<bool>
     for (const ObjectConstructionBinding& binding : constructions_)
     {
         if (binding.callerMemberOrdinal >= memberModel_->members().size() ||
-            binding.callerMemberOrdinal >= unclosedChildConstructor.size()) continue;
-        const ClassMemberSymbol& caller = memberModel_->members()[binding.callerMemberOrdinal];
-        if (caller.kind != ClassMemberKind::Constructor || caller.isStatic) continue;
-        if (binding.syntax == nullptr || binding.syntax->kind() != ast::AstNodeKind::ObjectCreationExpression)
+            binding.callerMemberOrdinal >= unclosedChildConstructor.size())
+        {
             continue;
+        }
+        const ClassMemberSymbol& caller = memberModel_->members()[binding.callerMemberOrdinal];
+        if (caller.kind != ClassMemberKind::Constructor || caller.isStatic)
+        {
+            continue;
+        }
+        if (binding.syntax == nullptr || binding.syntax->kind() != ast::AstNodeKind::ObjectCreationExpression)
+        {
+            continue;
+        }
         if (!classLocalChildConstructionIsClosed(binding))
+        {
             unclosedChildConstructor[binding.callerMemberOrdinal] = true;
+        }
     }
 }
 
@@ -527,15 +677,28 @@ bool ProjectConstructionModel::classLocalChildConstructionIsClosed(const ObjectC
 {
     // EN: Arguments may only be closed scalars with built-in conversions (M1-06, docs 14 and 16).
     // ES: Los argumentos solo pueden ser escalares cerrados con conversiones integradas (M1-06, docs 14 y 16).
-    if (binding.syntax == nullptr || methodBodyModel_ == nullptr) return false;
+    if (binding.syntax == nullptr || methodBodyModel_ == nullptr)
+    {
+        return false;
+    }
     for (const ast::AstNode* argument : binding.syntax->children())
-        if (!methodBodyModel_->classLocalClosedScalarArgument(argument, binding.callerMemberOrdinal)) return false;
+    {
+        if (!methodBodyModel_->classLocalClosedScalarArgument(argument, binding.callerMemberOrdinal))
+        {
+            return false;
+        }
+    }
     for (const ProjectImplicitConversion& conversion : binding.selectedConversions)
+    {
         if (conversion.kind != ProjectConversionKind::Identity &&
             conversion.kind != ProjectConversionKind::IntegralPromotion &&
             conversion.kind != ProjectConversionKind::Numeric &&
             conversion.kind != ProjectConversionKind::ForeignNumeric &&
-            conversion.kind != ProjectConversionKind::ConstantInteger) return false;
+            conversion.kind != ProjectConversionKind::ConstantInteger)
+        {
+            return false;
+        }
+    }
     if (binding.targetIsStruct || binding.allocatorSelection ||
         (binding.resolution != ConstructionResolutionKind::ResolvedExplicit &&
          binding.resolution != ConstructionResolutionKind::ResolvedImplicitDefault) ||
@@ -543,29 +706,47 @@ bool ProjectConstructionModel::classLocalChildConstructionIsClosed(const ObjectC
         !binding.selectedDefaultArguments.empty() || binding.selectedParameterPackOrdinal.has_value() ||
         binding.selectedUsesExpandedParameterPack || binding.selectedSynthesizesEmptyParameterPack ||
         !binding.selectedOwnershipTransfers.empty() || !binding.selectedFullExpressionBorrowArgumentOrdinals.empty())
+    {
         return false;
+    }
     const std::optional<std::size_t> entry = binding.selectedConstructorMemberOrdinal.has_value()
-        ? binding.selectedConstructorMemberOrdinal : binding.implicitDefaultBaseConstructorMemberOrdinal;
+                                                 ? binding.selectedConstructorMemberOrdinal
+                                                 : binding.implicitDefaultBaseConstructorMemberOrdinal;
     if (entry.has_value())
     {
-        if (*entry >= memberModel_->members().size()) return false;
+        if (*entry >= memberModel_->members().size())
+        {
+            return false;
+        }
         const ClassMemberSymbol& constructor = memberModel_->members()[*entry];
         if (!constructor.declaredErrorTypeKey.empty() || constructor.effects.contains(sema::Effect::Throws) ||
-            classLocalCallableMaySuspend(constructor)) return false;
+            classLocalCallableMaySuspend(constructor))
+        {
+            return false;
+        }
     }
     std::unordered_set<std::size_t> visited;
     std::optional<std::size_t> type = binding.targetTypeOrdinal;
     while (type.has_value())
     {
         if (*type >= nameLookup_->namedTypes().size() || !visited.insert(*type).second ||
-            nameLookup_->namedTypes()[*type].kind != NamedTypeDeclarationKind::Class) return false;
+            nameLookup_->namedTypes()[*type].kind != NamedTypeDeclarationKind::Class)
+        {
+            return false;
+        }
         for (const std::size_t ordinal : memberModel_->membersOfType(*type))
         {
-            if (ordinal >= memberModel_->members().size()) return false;
+            if (ordinal >= memberModel_->members().size())
+            {
+                return false;
+            }
             const ClassMemberSymbol& member = memberModel_->members()[ordinal];
             if (member.kind == ClassMemberKind::Destructor && member.declaringTypeOrdinal == *type &&
                 (!member.declaredErrorTypeKey.empty() || member.effects.contains(sema::Effect::Throws) ||
-                 classLocalCallableMaySuspend(member))) return false;
+                 classLocalCallableMaySuspend(member)))
+            {
+                return false;
+            }
         }
         type = inheritanceModel_->baseTypeOrdinal(*type);
     }
@@ -584,23 +765,27 @@ void ProjectConstructionModel::reportUndemandedConstructors(diagnostics::Diagnos
     for (const ObjectConstructionBinding& construction : constructions_)
     {
         if (construction.selectedConstructorMemberOrdinal.has_value())
+        {
             selected.emplace_back(*construction.selectedConstructorMemberOrdinal, construction.syntax);
+        }
     }
     for (const ConstructorInitializerBinding& initializer : constructorInitializerBindings_)
     {
         if (initializer.selectedConstructorMemberOrdinal.has_value())
-            selected.emplace_back(
-                *initializer.selectedConstructorMemberOrdinal, initializer.initializerSyntax);
+        {
+            selected.emplace_back(*initializer.selectedConstructorMemberOrdinal, initializer.initializerSyntax);
+        }
     }
     for (const auto& [constructorOrdinal, syntax] : selected)
     {
-        if (!methodBodyModel_->constructorBodyDeferred(constructorOrdinal)) continue;
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidCall,
-            diagnostics::DiagnosticSeverity::Error,
-            syntax != nullptr ? syntax->range() : SourceRange(),
-            "internal: constructor '" + memberModel_->members()[constructorOrdinal].name +
-                "' of a closed generic type was selected but its body was never analyzed");
+        if (!methodBodyModel_->constructorBodyDeferred(constructorOrdinal))
+        {
+            continue;
+        }
+        diagnostics.report(diagnostics::DiagnosticId::InvalidCall, diagnostics::DiagnosticSeverity::Error,
+                           syntax != nullptr ? syntax->range() : SourceRange(),
+                           "internal: constructor '" + memberModel_->members()[constructorOrdinal].name +
+                               "' of a closed generic type was selected but its body was never analyzed");
     }
 }
 
@@ -609,8 +794,9 @@ std::span<const ObjectConstructionBinding> ProjectConstructionModel::constructio
     return constructions_;
 }
 
-const ObjectConstructionBinding* ProjectConstructionModel::uniqueClassLocalConstruction(
-    const ast::AstNode* syntax, std::size_t callableOrdinal) const noexcept
+const ObjectConstructionBinding*
+ProjectConstructionModel::uniqueClassLocalConstruction(const ast::AstNode* syntax,
+                                                       std::size_t callableOrdinal) const noexcept
 {
     const auto ordinal = classLocalConstructionIndex_.latest(syntax, callableOrdinal);
     return ordinal.has_value() && *ordinal < constructions_.size() ? &constructions_[*ordinal] : nullptr;
@@ -618,17 +804,23 @@ const ObjectConstructionBinding* ProjectConstructionModel::uniqueClassLocalConst
 
 void ProjectConstructionModel::indexClassLocalConstruction(std::size_t bindingOrdinal)
 {
-    if (bindingOrdinal >= constructions_.size()) return;
+    if (bindingOrdinal >= constructions_.size())
+    {
+        return;
+    }
     const ObjectConstructionBinding& binding = constructions_[bindingOrdinal];
     const auto previous = classLocalConstructionIndex_.latest(binding.syntax, binding.callerMemberOrdinal);
     // Ambiguous repeated bindings must not become a safety proof.
     classLocalConstructionIndex_.record(binding.callerMemberOrdinal, binding.syntax,
-        previous.has_value() ? constructions_.size() : bindingOrdinal);
+                                        previous.has_value() ? constructions_.size() : bindingOrdinal);
 }
 
 void ProjectConstructionModel::setVirtualDispatchModel(const ProjectVirtualDispatchModel* model) noexcept
 {
-    if (virtualDispatchModel_ != model) classLocalSafetyByOrdinal_.clear();
+    if (virtualDispatchModel_ != model)
+    {
+        classLocalSafetyByOrdinal_.clear();
+    }
     virtualDispatchModel_ = model;
 }
 
@@ -638,45 +830,69 @@ ProjectConstructionModel::classConstructorReceiverAssessments() const noexcept
     return classConstructorReceiverAssessments_;
 }
 
-std::vector<bool> ProjectConstructionModel::classLocalConstructionIsProvenSafe(
-    std::span<const std::size_t> localOrdinals) const
+std::vector<bool>
+ProjectConstructionModel::classLocalConstructionIsProvenSafe(std::span<const std::size_t> localOrdinals) const
 {
     std::vector<bool> rejected(localOrdinals.size(), false);
-    if (methodBodyModel_ == nullptr || memberModel_ == nullptr || nameLookup_ == nullptr || inheritanceModel_ == nullptr ||
-        classConstructorReceiverAssessments_.size() != constructions_.size() ||
-        methodBodyModel_->classReceiverEffectSummaries().empty()) return rejected;
+    if (methodBodyModel_ == nullptr || memberModel_ == nullptr || nameLookup_ == nullptr ||
+        inheritanceModel_ == nullptr || classConstructorReceiverAssessments_.size() != constructions_.size() ||
+        methodBodyModel_->classReceiverEffectSummaries().empty())
+    {
+        return rejected;
+    }
     bool allCached = !localOrdinals.empty();
     const auto cachedLocals = methodBodyModel_->locals();
     std::unordered_set<std::size_t> cachedOrdinals;
     const std::size_t cachedCallable = allCached && localOrdinals[0] < cachedLocals.size()
-        ? cachedLocals[localOrdinals[0]].methodMemberOrdinal : std::size_t(-1);
+                                           ? cachedLocals[localOrdinals[0]].methodMemberOrdinal
+                                           : std::size_t(-1);
     for (const std::size_t ordinal : localOrdinals)
+    {
         if (ordinal >= classLocalSafetyByOrdinal_.size() || ordinal >= cachedLocals.size() ||
             !classLocalSafetyByOrdinal_[ordinal].has_value() ||
             cachedLocals[ordinal].methodMemberOrdinal != cachedCallable || !cachedOrdinals.insert(ordinal).second)
+        {
             allCached = false;
+        }
+    }
     if (allCached)
     {
         std::vector<bool> result;
         result.reserve(localOrdinals.size());
-        for (const std::size_t ordinal : localOrdinals) result.push_back(*classLocalSafetyByOrdinal_[ordinal]);
+        for (const std::size_t ordinal : localOrdinals)
+        {
+            result.push_back(*classLocalSafetyByOrdinal_[ordinal]);
+        }
         return result;
     }
-    std::vector<bool> safe = methodBodyModel_->classLocalUsesAreProvenSafe(localOrdinals, virtualDispatchModel_, false, this);
+    std::vector<bool> safe =
+        methodBodyModel_->classLocalUsesAreProvenSafe(localOrdinals, virtualDispatchModel_, false, this);
     const auto locals = methodBodyModel_->locals();
     for (std::size_t i = 0; i < localOrdinals.size(); ++i)
     {
-        if (!safe[i] || localOrdinals[i] >= locals.size()) { safe[i] = false; continue; }
+        if (!safe[i] || localOrdinals[i] >= locals.size())
+        {
+            safe[i] = false;
+            continue;
+        }
         const MethodLocalSymbol& local = locals[localOrdinals[i]];
-        if (local.syntax == nullptr) { safe[i] = false; continue; }
+        if (local.syntax == nullptr)
+        {
+            safe[i] = false;
+            continue;
+        }
         const ast::AstNode* syntax = local.syntax->first() != nullptr ? local.syntax->first() : local.syntax;
         const auto found = classLocalConstructionIndex_.latest(syntax, local.methodMemberOrdinal);
-        if (!found.has_value() || *found >= constructions_.size()) { safe[i] = false; continue; }
+        if (!found.has_value() || *found >= constructions_.size())
+        {
+            safe[i] = false;
+            continue;
+        }
         const ObjectConstructionBinding& binding = constructions_[*found];
         safe[i] = binding.callerMemberOrdinal == local.methodMemberOrdinal &&
-            binding.targetTypeOrdinal < classLocalDestructionChainSafe_.size() &&
-            classLocalDestructionChainSafe_[binding.targetTypeOrdinal] &&
-            classConstructorReceiverAssessments_[*found] == ClassConstructorReceiverAssessment::NoEscape;
+                  binding.targetTypeOrdinal < classLocalDestructionChainSafe_.size() &&
+                  classLocalDestructionChainSafe_[binding.targetTypeOrdinal] &&
+                  classConstructorReceiverAssessments_[*found] == ClassConstructorReceiverAssessment::NoEscape;
     }
     return safe;
 }
@@ -686,8 +902,8 @@ std::span<const ConstructorInitializerBinding> ProjectConstructionModel::constru
     return constructorInitializerBindings_;
 }
 
-const ConstructorInitializerBinding* ProjectConstructionModel::constructorInitializerBindingForMember(
-    std::size_t memberOrdinal) const noexcept
+const ConstructorInitializerBinding*
+ProjectConstructionModel::constructorInitializerBindingForMember(std::size_t memberOrdinal) const noexcept
 {
     if (memberOrdinal >= initializerBindingByMember_.size() || !initializerBindingByMember_[memberOrdinal].has_value())
     {
@@ -704,18 +920,14 @@ ProjectConstructionModel::implicitDefaultConstructorBindings() const noexcept
 }
 
 const ImplicitDefaultConstructorBinding*
-ProjectConstructionModel::implicitDefaultConstructorBindingForType(
-    std::size_t typeOrdinal) const noexcept
+ProjectConstructionModel::implicitDefaultConstructorBindingForType(std::size_t typeOrdinal) const noexcept
 {
-    if (typeOrdinal >= implicitDefaultBindingByType_.size() ||
-        !implicitDefaultBindingByType_[typeOrdinal].has_value())
+    if (typeOrdinal >= implicitDefaultBindingByType_.size() || !implicitDefaultBindingByType_[typeOrdinal].has_value())
     {
         return nullptr;
     }
     const std::size_t index = *implicitDefaultBindingByType_[typeOrdinal];
-    return index < implicitDefaultConstructorBindings_.size()
-        ? &implicitDefaultConstructorBindings_[index]
-        : nullptr;
+    return index < implicitDefaultConstructorBindings_.size() ? &implicitDefaultConstructorBindings_[index] : nullptr;
 }
 
 const ProjectConstructionStatistics& ProjectConstructionModel::statistics() const noexcept
@@ -728,9 +940,8 @@ bool ProjectConstructionModel::isBuilt() const noexcept
     return built_;
 }
 
-void ProjectConstructionModel::scanUnsupportedContexts(
-    const ast::AstNode* node,
-    diagnostics::DiagnosticEngine& diagnostics)
+void ProjectConstructionModel::scanUnsupportedContexts(const ast::AstNode* node,
+                                                       diagnostics::DiagnosticEngine& diagnostics)
 {
     std::vector<const ast::AstNode*> work;
     if (node != nullptr)
@@ -756,11 +967,8 @@ void ProjectConstructionModel::scanUnsupportedContexts(
         if (current->kind() == ast::AstNodeKind::ObjectCreationExpression ||
             current->kind() == ast::AstNodeKind::PlacementConstructionExpression)
         {
-            diagnostics.report(
-                diagnostics::DiagnosticId::InvalidCall,
-                diagnostics::DiagnosticSeverity::Error,
-                current->range(),
-                "object construction is not valid in this declaration context");
+            diagnostics.report(diagnostics::DiagnosticId::InvalidCall, diagnostics::DiagnosticSeverity::Error,
+                               current->range(), "object construction is not valid in this declaration context");
             continue;
         }
 
@@ -779,12 +987,18 @@ const char* constructionResolutionKindName(ConstructionResolutionKind kind) noex
 {
     switch (kind)
     {
-        case ConstructionResolutionKind::ResolvedExplicit: return "resolved-explicit";
-        case ConstructionResolutionKind::ResolvedImplicitDefault: return "resolved-implicit-default";
-        case ConstructionResolutionKind::NoViableCandidate: return "no-viable-candidate";
-        case ConstructionResolutionKind::Ambiguous: return "ambiguous";
-        case ConstructionResolutionKind::Inaccessible: return "inaccessible";
-        case ConstructionResolutionKind::InvalidTarget: return "invalid-target";
+    case ConstructionResolutionKind::ResolvedExplicit:
+        return "resolved-explicit";
+    case ConstructionResolutionKind::ResolvedImplicitDefault:
+        return "resolved-implicit-default";
+    case ConstructionResolutionKind::NoViableCandidate:
+        return "no-viable-candidate";
+    case ConstructionResolutionKind::Ambiguous:
+        return "ambiguous";
+    case ConstructionResolutionKind::Inaccessible:
+        return "inaccessible";
+    case ConstructionResolutionKind::InvalidTarget:
+        return "invalid-target";
     }
     return "invalid-target";
 }
@@ -793,9 +1007,12 @@ const char* constructorInitializerKindName(ConstructorInitializerKind kind) noex
 {
     switch (kind)
     {
-        case ConstructorInitializerKind::ImplicitBase: return "implicit-base";
-        case ConstructorInitializerKind::ExplicitBase: return "explicit-base";
-        case ConstructorInitializerKind::ExplicitThis: return "explicit-this";
+    case ConstructorInitializerKind::ImplicitBase:
+        return "implicit-base";
+    case ConstructorInitializerKind::ExplicitBase:
+        return "explicit-base";
+    case ConstructorInitializerKind::ExplicitThis:
+        return "explicit-this";
     }
     return "unknown";
 }
@@ -804,29 +1021,42 @@ const char* constructorInitializerResolutionKindName(ConstructorInitializerResol
 {
     switch (kind)
     {
-        case ConstructorInitializerResolutionKind::NoChainingRequired: return "no-chaining-required";
-        case ConstructorInitializerResolutionKind::ResolvedExplicit: return "resolved-explicit";
-        case ConstructorInitializerResolutionKind::ResolvedImplicitDefault: return "resolved-implicit-default";
-        case ConstructorInitializerResolutionKind::NoViableCandidate: return "no-viable-candidate";
-        case ConstructorInitializerResolutionKind::Ambiguous: return "ambiguous";
-        case ConstructorInitializerResolutionKind::Inaccessible: return "inaccessible";
-        case ConstructorInitializerResolutionKind::Invalid: return "invalid";
-    }
-    return "invalid";
-}
-const char* implicitDefaultConstructorResolutionKindName(
-    ImplicitDefaultConstructorResolutionKind kind) noexcept
-{
-    switch (kind)
-    {
-        case ImplicitDefaultConstructorResolutionKind::NoBaseRequired: return "no-base-required";
-        case ImplicitDefaultConstructorResolutionKind::ResolvedExplicitBaseEntry: return "resolved-explicit-base-entry";
-        case ImplicitDefaultConstructorResolutionKind::ResolvedImplicitBaseChain: return "resolved-implicit-base-chain";
-        case ImplicitDefaultConstructorResolutionKind::NoViableBaseConstructor: return "no-viable-base-constructor";
-        case ImplicitDefaultConstructorResolutionKind::InaccessibleBaseConstructor: return "inaccessible-base-constructor";
-        case ImplicitDefaultConstructorResolutionKind::Invalid: return "invalid";
+    case ConstructorInitializerResolutionKind::NoChainingRequired:
+        return "no-chaining-required";
+    case ConstructorInitializerResolutionKind::ResolvedExplicit:
+        return "resolved-explicit";
+    case ConstructorInitializerResolutionKind::ResolvedImplicitDefault:
+        return "resolved-implicit-default";
+    case ConstructorInitializerResolutionKind::NoViableCandidate:
+        return "no-viable-candidate";
+    case ConstructorInitializerResolutionKind::Ambiguous:
+        return "ambiguous";
+    case ConstructorInitializerResolutionKind::Inaccessible:
+        return "inaccessible";
+    case ConstructorInitializerResolutionKind::Invalid:
+        return "invalid";
     }
     return "invalid";
 }
 
+const char* implicitDefaultConstructorResolutionKindName(ImplicitDefaultConstructorResolutionKind kind) noexcept
+{
+    switch (kind)
+    {
+    case ImplicitDefaultConstructorResolutionKind::NoBaseRequired:
+        return "no-base-required";
+    case ImplicitDefaultConstructorResolutionKind::ResolvedExplicitBaseEntry:
+        return "resolved-explicit-base-entry";
+    case ImplicitDefaultConstructorResolutionKind::ResolvedImplicitBaseChain:
+        return "resolved-implicit-base-chain";
+    case ImplicitDefaultConstructorResolutionKind::NoViableBaseConstructor:
+        return "no-viable-base-constructor";
+    case ImplicitDefaultConstructorResolutionKind::InaccessibleBaseConstructor:
+        return "inaccessible-base-constructor";
+    case ImplicitDefaultConstructorResolutionKind::Invalid:
+        return "invalid";
+    }
+    return "invalid";
 }
+
+} // namespace nativesharp::frontend

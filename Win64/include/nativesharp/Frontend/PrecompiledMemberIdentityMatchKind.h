@@ -8,4 +8,4 @@ enum class PrecompiledMemberIdentityMatchKind
     Unique,
     Ambiguous
 };
-}
+} // namespace nativesharp::frontend

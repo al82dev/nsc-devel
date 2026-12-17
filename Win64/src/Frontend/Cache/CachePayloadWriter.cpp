@@ -10,13 +10,17 @@ void CachePayloadWriter::byte(std::string& out, std::uint8_t value)
 void CachePayloadWriter::u32(std::string& out, std::uint32_t value)
 {
     for (unsigned shift = 0; shift < 32U; shift += 8U)
+    {
         out.push_back(static_cast<char>((value >> shift) & 0xFFu));
+    }
 }
 
 void CachePayloadWriter::u64(std::string& out, std::uint64_t value)
 {
     for (unsigned shift = 0; shift < 64U; shift += 8U)
+    {
         out.push_back(static_cast<char>((value >> shift) & 0xFFu));
+    }
 }
 
 void CachePayloadWriter::string(std::string& out, std::string_view value)
@@ -25,35 +29,39 @@ void CachePayloadWriter::string(std::string& out, std::string_view value)
     out.append(value);
 }
 
-void CachePayloadWriter::stringVector(
-    std::string& out,
-    const std::vector<std::string>& values)
+void CachePayloadWriter::stringVector(std::string& out, const std::vector<std::string>& values)
 {
     u32(out, static_cast<std::uint32_t>(values.size()));
-    for (const std::string& value : values) string(out, value);
+    for (const std::string& value : values)
+    {
+        string(out, value);
+    }
 }
 
-void CachePayloadWriter::sizeVector(
-    std::string& out,
-    const std::vector<std::size_t>& values)
+void CachePayloadWriter::sizeVector(std::string& out, const std::vector<std::size_t>& values)
 {
     u32(out, static_cast<std::uint32_t>(values.size()));
-    for (const std::size_t value : values) u64(out, static_cast<std::uint64_t>(value));
+    for (const std::size_t value : values)
+    {
+        u64(out, static_cast<std::uint64_t>(value));
+    }
 }
 
-void CachePayloadWriter::int64Vector(
-    std::string& out,
-    const std::vector<std::int64_t>& values)
+void CachePayloadWriter::int64Vector(std::string& out, const std::vector<std::int64_t>& values)
 {
     u32(out, static_cast<std::uint32_t>(values.size()));
-    for (const std::int64_t value : values) u64(out, static_cast<std::uint64_t>(value));
+    for (const std::int64_t value : values)
+    {
+        u64(out, static_cast<std::uint64_t>(value));
+    }
 }
 
-void CachePayloadWriter::u32Vector(
-    std::string& out,
-    const std::vector<std::uint32_t>& values)
+void CachePayloadWriter::u32Vector(std::string& out, const std::vector<std::uint32_t>& values)
 {
     u32(out, static_cast<std::uint32_t>(values.size()));
-    for (const std::uint32_t value : values) u32(out, value);
+    for (const std::uint32_t value : values)
+    {
+        u32(out, value);
+    }
 }
-}
+} // namespace nativesharp::frontend::internal

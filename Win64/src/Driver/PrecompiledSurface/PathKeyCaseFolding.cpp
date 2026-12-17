@@ -18,12 +18,16 @@ std::wstring upperCasePathText(std::wstring text)
 {
 #if defined(_WIN32)
     if (text.empty() || text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+    {
         return text;
+    }
     std::wstring upper(text.size(), L'\0');
     const int length = static_cast<int>(text.size());
     if (LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, text.data(), length, upper.data(), length, nullptr,
                       nullptr, 0) == length)
+    {
         return upper;
+    }
 #endif
     return text;
 }

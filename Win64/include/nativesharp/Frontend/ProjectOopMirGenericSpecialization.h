@@ -22,7 +22,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 // Item 398: a single MIR-owned catalogue of every closed generic identity.  Consumers no longer
@@ -35,4 +34,4 @@ struct ProjectOopMirGenericSpecialization final
     std::vector<std::size_t> staticFieldIndices;
     std::vector<std::size_t> dispatchTableIndices;
 };
-}
+} // namespace nativesharp::frontend

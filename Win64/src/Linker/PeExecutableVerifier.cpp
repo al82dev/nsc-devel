@@ -35,21 +35,20 @@ constexpr std::uint32_t kImageDebugTypeCodeView = 2;
 std::uint16_t readU16(const std::vector<unsigned char>& bytes, std::size_t offset)
 {
     return static_cast<std::uint16_t>(bytes[offset]) |
-        static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
+           static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
 }
 
 std::uint32_t readU32(const std::vector<unsigned char>& bytes, std::size_t offset)
 {
-    return static_cast<std::uint32_t>(bytes[offset]) |
-        (static_cast<std::uint32_t>(bytes[offset + 1]) << 8U) |
-        (static_cast<std::uint32_t>(bytes[offset + 2]) << 16U) |
-        (static_cast<std::uint32_t>(bytes[offset + 3]) << 24U);
+    return static_cast<std::uint32_t>(bytes[offset]) | (static_cast<std::uint32_t>(bytes[offset + 1]) << 8U) |
+           (static_cast<std::uint32_t>(bytes[offset + 2]) << 16U) |
+           (static_cast<std::uint32_t>(bytes[offset + 3]) << 24U);
 }
 
 std::uint64_t readU64(const std::vector<unsigned char>& bytes, std::size_t offset)
 {
     return static_cast<std::uint64_t>(readU32(bytes, offset)) |
-        (static_cast<std::uint64_t>(readU32(bytes, offset + 4)) << 32U);
+           (static_cast<std::uint64_t>(readU32(bytes, offset + 4)) << 32U);
 }
 
 bool rangeFits(std::size_t offset, std::size_t size, std::size_t total)
@@ -57,10 +56,8 @@ bool rangeFits(std::size_t offset, std::size_t size, std::size_t total)
     return offset <= total && size <= total - offset;
 }
 
-std::optional<std::size_t> rvaToOffset(
-    std::uint32_t rva,
-    const std::vector<SectionView>& sections,
-    std::size_t fileSize)
+std::optional<std::size_t> rvaToOffset(std::uint32_t rva, const std::vector<SectionView>& sections,
+                                       std::size_t fileSize)
 {
     for (const SectionView& section : sections)
     {
@@ -74,8 +71,7 @@ std::optional<std::size_t> rvaToOffset(
         {
             continue;
         }
-        const std::uint64_t offset =
-            static_cast<std::uint64_t>(section.rawOffset) + relative;
+        const std::uint64_t offset = static_cast<std::uint64_t>(section.rawOffset) + relative;
         if (offset >= fileSize || offset > std::numeric_limits<std::size_t>::max())
         {
             return std::nullopt;
@@ -85,9 +81,7 @@ std::optional<std::size_t> rvaToOffset(
     return std::nullopt;
 }
 
-std::optional<std::string> readCString(
-    const std::vector<unsigned char>& bytes,
-    std::size_t offset)
+std::optional<std::string> readCString(const std::vector<unsigned char>& bytes, std::size_t offset)
 {
     if (offset >= bytes.size())
     {
@@ -109,10 +103,7 @@ std::optional<std::string> readCString(
     return std::nullopt;
 }
 
-bool readPeBytes(
-    const std::filesystem::path& path,
-    std::vector<unsigned char>& bytes,
-    std::string& error)
+bool readPeBytes(const std::filesystem::path& path, std::vector<unsigned char>& bytes, std::string& error)
 {
     std::ifstream stream(path, std::ios::binary);
     if (!stream)
@@ -122,8 +113,7 @@ bool readPeBytes(
     }
     stream.seekg(0, std::ios::end);
     const std::streamoff fileSize = stream.tellg();
-    if (fileSize < 0 || static_cast<std::uintmax_t>(fileSize) >
-            std::numeric_limits<std::size_t>::max())
+    if (fileSize < 0 || static_cast<std::uintmax_t>(fileSize) > std::numeric_limits<std::size_t>::max())
     {
         error = "could not read PE executable";
         return false;
@@ -139,9 +129,7 @@ bool readPeBytes(
     for (std::size_t offset = 0; offset < bytes.size(); offset += ReadBlockSize)
     {
         const std::size_t blockSize = std::min(ReadBlockSize, bytes.size() - offset);
-        stream.read(
-            reinterpret_cast<char*>(bytes.data() + offset),
-            static_cast<std::streamsize>(blockSize));
+        stream.read(reinterpret_cast<char*>(bytes.data() + offset), static_cast<std::streamsize>(blockSize));
         if (stream.gcount() != static_cast<std::streamsize>(blockSize))
         {
             error = "could not read PE executable";
@@ -161,12 +149,8 @@ bool readPeBytes(
     return true;
 }
 
-bool readPeCoffHeader(
-    const std::vector<unsigned char>& bytes,
-    PeExecutableInfo& info,
-    std::size_t& optionalOffset,
-    std::uint16_t& optionalHeaderSize,
-    std::string& error)
+bool readPeCoffHeader(const std::vector<unsigned char>& bytes, PeExecutableInfo& info, std::size_t& optionalOffset,
+                      std::uint16_t& optionalHeaderSize, std::string& error)
 {
     const std::size_t peOffset = static_cast<std::size_t>(readU32(bytes, kDosPeOffsetField));
     if (!rangeFits(peOffset, kPeSignatureSize + kCoffHeaderSize, bytes.size()))
@@ -174,8 +158,7 @@ bool readPeCoffHeader(
         error = "PE header offset points outside the file";
         return false;
     }
-    if (bytes[peOffset] != 'P' || bytes[peOffset + 1] != 'E' ||
-        bytes[peOffset + 2] != 0 || bytes[peOffset + 3] != 0)
+    if (bytes[peOffset] != 'P' || bytes[peOffset + 1] != 'E' || bytes[peOffset + 2] != 0 || bytes[peOffset + 3] != 0)
     {
         error = "PE executable does not contain the PE\\0\\0 signature";
         return false;
@@ -202,8 +185,7 @@ bool readPeCoffHeader(
     }
     optionalOffset = coffOffset + kCoffHeaderSize;
     const std::size_t minimumOptionalSize = kPe32PlusDataDirectoryOffset + ((kClrDirectoryIndex + 1) * 8);
-    if (optionalHeaderSize < minimumOptionalSize ||
-        !rangeFits(optionalOffset, optionalHeaderSize, bytes.size()))
+    if (optionalHeaderSize < minimumOptionalSize || !rangeFits(optionalOffset, optionalHeaderSize, bytes.size()))
     {
         error = "PE32+ optional header is truncated";
         return false;
@@ -211,10 +193,8 @@ bool readPeCoffHeader(
     return true;
 }
 
-void readPeOptionalHeader(
-    const std::vector<unsigned char>& bytes,
-    const std::size_t optionalOffset,
-    PeExecutableInfo& info)
+void readPeOptionalHeader(const std::vector<unsigned char>& bytes, const std::size_t optionalOffset,
+                          PeExecutableInfo& info)
 {
     info.optionalHeaderMagic = readU16(bytes, optionalOffset);
     info.entryPointRva = readU32(bytes, optionalOffset + 16);
@@ -231,10 +211,7 @@ void readPeOptionalHeader(
     info.clrDirectoryRva = readU32(bytes, directories + (kClrDirectoryIndex * 8));
 }
 
-bool validatePeImageKind(
-    const bool dynamicLibrary,
-    const PeExecutableInfo& info,
-    std::string& error)
+bool validatePeImageKind(const bool dynamicLibrary, const PeExecutableInfo& info, std::string& error)
 {
     if (info.optionalHeaderMagic != kPe32PlusMagic)
     {
@@ -285,13 +262,9 @@ bool validatePeImageKind(
     return true;
 }
 
-bool readPeSections(
-    const std::vector<unsigned char>& bytes,
-    const std::size_t optionalOffset,
-    const std::uint16_t optionalHeaderSize,
-    const PeExecutableInfo& info,
-    std::vector<SectionView>& sections,
-    std::string& error)
+bool readPeSections(const std::vector<unsigned char>& bytes, const std::size_t optionalOffset,
+                    const std::uint16_t optionalHeaderSize, const PeExecutableInfo& info,
+                    std::vector<SectionView>& sections, std::string& error)
 {
     const std::size_t sectionTable = optionalOffset + optionalHeaderSize;
     const std::size_t sectionTableSize = static_cast<std::size_t>(info.sectionCount) * kSectionHeaderSize;
@@ -304,22 +277,19 @@ bool readPeSections(
     for (std::uint16_t index = 0; index < info.sectionCount; ++index)
     {
         const std::size_t offset = sectionTable + (static_cast<std::size_t>(index) * kSectionHeaderSize);
-        sections.push_back(SectionView{
-            readU32(bytes, offset + 12),
-            readU32(bytes, offset + 8),
-            readU32(bytes, offset + 16),
-            readU32(bytes, offset + 20)});
+        sections.push_back(SectionView{readU32(bytes, offset + 12), readU32(bytes, offset + 8),
+                                       readU32(bytes, offset + 16), readU32(bytes, offset + 20)});
     }
     return true;
 }
 
-bool readPeExports(
-    const std::vector<unsigned char>& bytes,
-    const std::vector<SectionView>& sections,
-    PeExecutableInfo& info,
-    std::string& error)
+bool readPeExports(const std::vector<unsigned char>& bytes, const std::vector<SectionView>& sections,
+                   PeExecutableInfo& info, std::string& error)
 {
-    if (info.exportDirectoryRva == 0) return true;
+    if (info.exportDirectoryRva == 0)
+    {
+        return true;
+    }
     const auto exportOffset = rvaToOffset(info.exportDirectoryRva, sections, bytes.size());
     if (!exportOffset.has_value() || !rangeFits(*exportOffset, 40, bytes.size()))
     {
@@ -333,7 +303,10 @@ bool readPeExports(
         error = "PE export directory contains an unreasonable number of names";
         return false;
     }
-    if (nameCount == 0) return true;
+    if (nameCount == 0)
+    {
+        return true;
+    }
     const auto namesOffset = rvaToOffset(addressOfNamesRva, sections, bytes.size());
     if (!namesOffset.has_value() || !rangeFits(*namesOffset, static_cast<std::size_t>(nameCount) * 4, bytes.size()))
     {
@@ -360,13 +333,13 @@ bool readPeExports(
     return true;
 }
 
-bool readPeDebugDirectory(
-    const std::vector<unsigned char>& bytes,
-    const std::vector<SectionView>& sections,
-    PeExecutableInfo& info,
-    std::string& error)
+bool readPeDebugDirectory(const std::vector<unsigned char>& bytes, const std::vector<SectionView>& sections,
+                          PeExecutableInfo& info, std::string& error)
 {
-    if (info.debugDirectoryRva == 0 && info.debugDirectorySize == 0) return true;
+    if (info.debugDirectoryRva == 0 && info.debugDirectorySize == 0)
+    {
+        return true;
+    }
     if (info.debugDirectoryRva == 0 || info.debugDirectorySize == 0 ||
         info.debugDirectorySize % kDebugDirectoryEntrySize != 0)
     {
@@ -383,7 +356,10 @@ bool readPeDebugDirectory(
     for (std::size_t index = 0; index < entryCount; ++index)
     {
         const std::size_t entryOffset = *debugOffset + (index * kDebugDirectoryEntrySize);
-        if (readU32(bytes, entryOffset + 12) != kImageDebugTypeCodeView) continue;
+        if (readU32(bytes, entryOffset + 12) != kImageDebugTypeCodeView)
+        {
+            continue;
+        }
         const std::uint32_t dataSize = readU32(bytes, entryOffset + 16);
         const std::uint32_t dataOffset = readU32(bytes, entryOffset + 24);
         if (dataSize < 25 || !rangeFits(dataOffset, dataSize, bytes.size()))
@@ -391,9 +367,11 @@ bool readPeDebugDirectory(
             error = "PE CodeView debug record is truncated";
             return false;
         }
-        if (bytes[dataOffset] != 'R' || bytes[dataOffset + 1] != 'S' ||
-            bytes[dataOffset + 2] != 'D' || bytes[dataOffset + 3] != 'S')
+        if (bytes[dataOffset] != 'R' || bytes[dataOffset + 1] != 'S' || bytes[dataOffset + 2] != 'D' ||
+            bytes[dataOffset + 3] != 'S')
+        {
             continue;
+        }
         if (info.hasCodeViewRsds)
         {
             error = "PE contains more than one RSDS CodeView record";
@@ -413,13 +391,9 @@ bool readPeDebugDirectory(
     return true;
 }
 
-bool readPeImportThunks(
-    const std::vector<unsigned char>& bytes,
-    const std::vector<SectionView>& sections,
-    const std::uint32_t thunkRva,
-    const std::string& libraryName,
-    PeExecutableInfo& info,
-    std::string& error)
+bool readPeImportThunks(const std::vector<unsigned char>& bytes, const std::vector<SectionView>& sections,
+                        const std::uint32_t thunkRva, const std::string& libraryName, PeExecutableInfo& info,
+                        std::string& error)
 {
     const auto thunkOffset = rvaToOffset(thunkRva, sections, bytes.size());
     if (!thunkOffset.has_value())
@@ -437,8 +411,14 @@ bool readPeImportThunks(
             return false;
         }
         const std::uint64_t thunk = readU64(bytes, entryOffset);
-        if (thunk == 0) break;
-        if ((thunk & kImportByOrdinal64) != 0) continue;
+        if (thunk == 0)
+        {
+            break;
+        }
+        if ((thunk & kImportByOrdinal64) != 0)
+        {
+            continue;
+        }
         if (thunk > std::numeric_limits<std::uint32_t>::max())
         {
             error = "PE import-by-name RVA exceeds the PE32+ address range";
@@ -468,14 +448,13 @@ bool readPeImportThunks(
 //     acepta, y es la forma que hace que el cargador inicialice el TLS estatico de una DLL sin dependencias
 //     (T08-D04b). Un ejecutable construido por NSC siempre importa bibliotecas; ahi la tabla vacia sigue siendo
 //     un error.
-bool readPeImports(
-    const std::vector<unsigned char>& bytes,
-    const std::vector<SectionView>& sections,
-    PeExecutableInfo& info,
-    const bool allowEmptyTable,
-    std::string& error)
+bool readPeImports(const std::vector<unsigned char>& bytes, const std::vector<SectionView>& sections,
+                   PeExecutableInfo& info, const bool allowEmptyTable, std::string& error)
 {
-    if (info.importDirectoryRva == 0) return true;
+    if (info.importDirectoryRva == 0)
+    {
+        return true;
+    }
     const auto importOffset = rvaToOffset(info.importDirectoryRva, sections, bytes.size());
     if (!importOffset.has_value())
     {
@@ -495,9 +474,10 @@ bool readPeImports(
         const std::uint32_t forwarderChain = readU32(bytes, descriptorOffset + 8);
         const std::uint32_t nameRva = readU32(bytes, descriptorOffset + 12);
         const std::uint32_t firstThunk = readU32(bytes, descriptorOffset + 16);
-        if (originalFirstThunk == 0 && timeDateStamp == 0 && forwarderChain == 0 &&
-            nameRva == 0 && firstThunk == 0)
+        if (originalFirstThunk == 0 && timeDateStamp == 0 && forwarderChain == 0 && nameRva == 0 && firstThunk == 0)
+        {
             break;
+        }
         const auto nameOffset = rvaToOffset(nameRva, sections, bytes.size());
         if (!nameOffset.has_value())
         {
@@ -512,7 +492,10 @@ bool readPeImports(
         }
         info.importedLibraries.push_back(*libraryName);
         const std::uint32_t thunkRva = originalFirstThunk != 0 ? originalFirstThunk : firstThunk;
-        if (!readPeImportThunks(bytes, sections, thunkRva, *libraryName, info, error)) return false;
+        if (!readPeImportThunks(bytes, sections, thunkRva, *libraryName, info, error))
+        {
+            return false;
+        }
         descriptorOffset += kImportDescriptorSize;
     }
     if (info.importedLibraries.empty() && !allowEmptyTable)
@@ -522,7 +505,7 @@ bool readPeImports(
     }
     return true;
 }
-}
+} // namespace
 
 bool PeExecutableVerifier::verify(const std::filesystem::path& path)
 {
@@ -534,23 +517,39 @@ bool PeExecutableVerifier::verifyDynamicLibrary(const std::filesystem::path& pat
     return verifyImage(path, true);
 }
 
-bool PeExecutableVerifier::verifyImage(
-    const std::filesystem::path& path,
-    const bool dynamicLibrary)
+bool PeExecutableVerifier::verifyImage(const std::filesystem::path& path, const bool dynamicLibrary)
 {
     info_ = {};
     error_.clear();
     std::vector<unsigned char> bytes;
-    if (!readPeBytes(path, bytes, error_)) return false;
+    if (!readPeBytes(path, bytes, error_))
+    {
+        return false;
+    }
     std::size_t optionalOffset = 0;
     std::uint16_t optionalHeaderSize = 0;
-    if (!readPeCoffHeader(bytes, info_, optionalOffset, optionalHeaderSize, error_)) return false;
+    if (!readPeCoffHeader(bytes, info_, optionalOffset, optionalHeaderSize, error_))
+    {
+        return false;
+    }
     readPeOptionalHeader(bytes, optionalOffset, info_);
-    if (!validatePeImageKind(dynamicLibrary, info_, error_)) return false;
+    if (!validatePeImageKind(dynamicLibrary, info_, error_))
+    {
+        return false;
+    }
     std::vector<SectionView> sections;
-    if (!readPeSections(bytes, optionalOffset, optionalHeaderSize, info_, sections, error_)) return false;
-    if (!readPeExports(bytes, sections, info_, error_)) return false;
-    if (!readPeDebugDirectory(bytes, sections, info_, error_)) return false;
+    if (!readPeSections(bytes, optionalOffset, optionalHeaderSize, info_, sections, error_))
+    {
+        return false;
+    }
+    if (!readPeExports(bytes, sections, info_, error_))
+    {
+        return false;
+    }
+    if (!readPeDebugDirectory(bytes, sections, info_, error_))
+    {
+        return false;
+    }
     return readPeImports(bytes, sections, info_, dynamicLibrary, error_);
 }
 
@@ -563,4 +562,4 @@ const std::string& PeExecutableVerifier::error() const noexcept
 {
     return error_;
 }
-}
+} // namespace nativesharp::linker

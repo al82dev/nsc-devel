@@ -12,15 +12,11 @@ namespace
 {
 using StringCallLowering = HirCoreOperandCallPlan;
 
-std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup02(
-    MethodCoreOperationKind kind);
-std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup03(
-    MethodCoreOperationKind kind);
-std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup04(
-    MethodCoreOperationKind kind);
+std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup02(MethodCoreOperationKind kind);
+std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup03(MethodCoreOperationKind kind);
+std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup04(MethodCoreOperationKind kind);
 
-std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup01(
-    MethodCoreOperationKind kind)
+std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup01(MethodCoreOperationKind kind)
 {
     switch (kind)
     {
@@ -110,8 +106,7 @@ std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup01(
     return std::nullopt;
 }
 
-std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup02(
-    MethodCoreOperationKind kind)
+std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup02(MethodCoreOperationKind kind)
 {
     switch (kind)
     {
@@ -234,8 +229,7 @@ std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup02(
     return std::nullopt;
 }
 
-std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup03(
-    MethodCoreOperationKind kind)
+std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup03(MethodCoreOperationKind kind)
 {
     switch (kind)
     {
@@ -365,103 +359,102 @@ std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup03(
     return std::nullopt;
 }
 
-std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup04(
-    MethodCoreOperationKind kind)
+std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup04(MethodCoreOperationKind kind)
 {
     switch (kind)
     {
-        // The earlier groups own these plans. Re-listing their labels here keeps this final
-        // switch exhaustive without a default, so a new MethodCoreOperationKind still fails
-        // compilation until its lowering route is selected.
-        case MethodCoreOperationKind::BitByteSwap:
-        case MethodCoreOperationKind::BitLeadingZeroCount:
-        case MethodCoreOperationKind::BitPopulationCount:
-        case MethodCoreOperationKind::BitRotateLeft:
-        case MethodCoreOperationKind::BitRotateRight:
-        case MethodCoreOperationKind::BitTrailingZeroCount:
-        case MethodCoreOperationKind::CpuPause:
-        case MethodCoreOperationKind::SharedDestroyObject:
-        case MethodCoreOperationKind::SharedInstanceSize:
-        case MethodCoreOperationKind::SharedInstanceAlignment:
-        case MethodCoreOperationKind::CpuPrefetchRead:
-        case MethodCoreOperationKind::CpuReadTimestamp:
-        case MethodCoreOperationKind::DebugOutputStringRaw:
-        case MethodCoreOperationKind::DirectoryCreate:
-        case MethodCoreOperationKind::DirectoryDelete:
-        case MethodCoreOperationKind::DirectoryExists:
-        case MethodCoreOperationKind::DirectoryGetDirectories:
-        case MethodCoreOperationKind::DirectoryGetDirectoryCount:
-        case MethodCoreOperationKind::DirectoryGetFileCount:
-        case MethodCoreOperationKind::DirectoryGetFiles:
-        case MethodCoreOperationKind::DirectoryMoveRaw:
-        case MethodCoreOperationKind::EnvironmentGetCommandLineArgs:
-        case MethodCoreOperationKind::EnvironmentGetVariable:
-        case MethodCoreOperationKind::EnvironmentSetVariable:
-        case MethodCoreOperationKind::EventClose:
-        case MethodCoreOperationKind::EventCreate:
-        case MethodCoreOperationKind::EventCreateNamed:
-        case MethodCoreOperationKind::EventReset:
-        case MethodCoreOperationKind::EventSet:
-        case MethodCoreOperationKind::EventWait:
-        case MethodCoreOperationKind::FileAppendAllText:
-        case MethodCoreOperationKind::FileCopyRaw:
-        case MethodCoreOperationKind::FileDelete:
-        case MethodCoreOperationKind::FileExists:
-        case MethodCoreOperationKind::FileGetSize:
-        case MethodCoreOperationKind::FileMoveRaw:
-        case MethodCoreOperationKind::FileReadAllBytes:
-        case MethodCoreOperationKind::FileReadAllText:
-        case MethodCoreOperationKind::FileReadBytes:
-        case MethodCoreOperationKind::FileWriteAllBytes:
-        case MethodCoreOperationKind::FileWriteAllText:
-        case MethodCoreOperationKind::HalfFromFloat:
-        case MethodCoreOperationKind::HalfToFloat:
-        case MethodCoreOperationKind::MutexClose:
-        case MethodCoreOperationKind::MutexCreate:
-        case MethodCoreOperationKind::MutexCreateNamed:
-        case MethodCoreOperationKind::MutexLock:
-        case MethodCoreOperationKind::MutexUnlock:
-        case MethodCoreOperationKind::ObjectReferenceHash:
-        case MethodCoreOperationKind::ObjectTypeName:
-        case MethodCoreOperationKind::PathGetFullPath:
-        case MethodCoreOperationKind::ProcessRun:
-        case MethodCoreOperationKind::ProcessSetPriorityClassRaw:
-        case MethodCoreOperationKind::SemaphoreClose:
-        case MethodCoreOperationKind::SemaphoreCreate:
-        case MethodCoreOperationKind::SemaphoreCreateNamed:
-        case MethodCoreOperationKind::SemaphoreRelease:
-        case MethodCoreOperationKind::SemaphoreWait:
-        case MethodCoreOperationKind::SimdFloat256Add:
-        case MethodCoreOperationKind::SimdFloat256Multiply:
-        case MethodCoreOperationKind::SimdFloat256Subtract:
-        case MethodCoreOperationKind::SimdFloat32x4Add:
-        case MethodCoreOperationKind::SimdFloat32x4Multiply:
-        case MethodCoreOperationKind::SimdFloat32x4Subtract:
-        case MethodCoreOperationKind::SimdFusedMultiplyAdd:
-        case MethodCoreOperationKind::SimdInt128Add:
-        case MethodCoreOperationKind::SimdInt128Multiply:
-        case MethodCoreOperationKind::SimdInt128Subtract:
-        case MethodCoreOperationKind::SimdInt256Add:
-        case MethodCoreOperationKind::SimdInt256Multiply:
-        case MethodCoreOperationKind::SimdInt256Subtract:
-        case MethodCoreOperationKind::SimdLoadAligned128:
-        case MethodCoreOperationKind::SimdLoadUnaligned128:
-        case MethodCoreOperationKind::SimdReciprocalSqrt:
-        case MethodCoreOperationKind::SimdShuffleLowHigh:
-        case MethodCoreOperationKind::SimdSqrt:
-        case MethodCoreOperationKind::SimdStoreAligned128:
-        case MethodCoreOperationKind::SimdStoreUnaligned128:
-        case MethodCoreOperationKind::SimdSwizzleWzyx:
-        case MethodCoreOperationKind::StringCharacterPointer:
-        case MethodCoreOperationKind::StringConcat:
-        case MethodCoreOperationKind::StringEquals:
-        case MethodCoreOperationKind::StringFromCharArray:
-        case MethodCoreOperationKind::StringSubstring:
-        case MethodCoreOperationKind::ThreadCreate:
-        case MethodCoreOperationKind::ThreadDetach:
-        case MethodCoreOperationKind::ThreadJoin:
-        case MethodCoreOperationKind::ThreadSleepRaw:
-            return hirCoreOperandCallPlanGroup01(kind);
+    // The earlier groups own these plans. Re-listing their labels here keeps this final
+    // switch exhaustive without a default, so a new MethodCoreOperationKind still fails
+    // compilation until its lowering route is selected.
+    case MethodCoreOperationKind::BitByteSwap:
+    case MethodCoreOperationKind::BitLeadingZeroCount:
+    case MethodCoreOperationKind::BitPopulationCount:
+    case MethodCoreOperationKind::BitRotateLeft:
+    case MethodCoreOperationKind::BitRotateRight:
+    case MethodCoreOperationKind::BitTrailingZeroCount:
+    case MethodCoreOperationKind::CpuPause:
+    case MethodCoreOperationKind::SharedDestroyObject:
+    case MethodCoreOperationKind::SharedInstanceSize:
+    case MethodCoreOperationKind::SharedInstanceAlignment:
+    case MethodCoreOperationKind::CpuPrefetchRead:
+    case MethodCoreOperationKind::CpuReadTimestamp:
+    case MethodCoreOperationKind::DebugOutputStringRaw:
+    case MethodCoreOperationKind::DirectoryCreate:
+    case MethodCoreOperationKind::DirectoryDelete:
+    case MethodCoreOperationKind::DirectoryExists:
+    case MethodCoreOperationKind::DirectoryGetDirectories:
+    case MethodCoreOperationKind::DirectoryGetDirectoryCount:
+    case MethodCoreOperationKind::DirectoryGetFileCount:
+    case MethodCoreOperationKind::DirectoryGetFiles:
+    case MethodCoreOperationKind::DirectoryMoveRaw:
+    case MethodCoreOperationKind::EnvironmentGetCommandLineArgs:
+    case MethodCoreOperationKind::EnvironmentGetVariable:
+    case MethodCoreOperationKind::EnvironmentSetVariable:
+    case MethodCoreOperationKind::EventClose:
+    case MethodCoreOperationKind::EventCreate:
+    case MethodCoreOperationKind::EventCreateNamed:
+    case MethodCoreOperationKind::EventReset:
+    case MethodCoreOperationKind::EventSet:
+    case MethodCoreOperationKind::EventWait:
+    case MethodCoreOperationKind::FileAppendAllText:
+    case MethodCoreOperationKind::FileCopyRaw:
+    case MethodCoreOperationKind::FileDelete:
+    case MethodCoreOperationKind::FileExists:
+    case MethodCoreOperationKind::FileGetSize:
+    case MethodCoreOperationKind::FileMoveRaw:
+    case MethodCoreOperationKind::FileReadAllBytes:
+    case MethodCoreOperationKind::FileReadAllText:
+    case MethodCoreOperationKind::FileReadBytes:
+    case MethodCoreOperationKind::FileWriteAllBytes:
+    case MethodCoreOperationKind::FileWriteAllText:
+    case MethodCoreOperationKind::HalfFromFloat:
+    case MethodCoreOperationKind::HalfToFloat:
+    case MethodCoreOperationKind::MutexClose:
+    case MethodCoreOperationKind::MutexCreate:
+    case MethodCoreOperationKind::MutexCreateNamed:
+    case MethodCoreOperationKind::MutexLock:
+    case MethodCoreOperationKind::MutexUnlock:
+    case MethodCoreOperationKind::ObjectReferenceHash:
+    case MethodCoreOperationKind::ObjectTypeName:
+    case MethodCoreOperationKind::PathGetFullPath:
+    case MethodCoreOperationKind::ProcessRun:
+    case MethodCoreOperationKind::ProcessSetPriorityClassRaw:
+    case MethodCoreOperationKind::SemaphoreClose:
+    case MethodCoreOperationKind::SemaphoreCreate:
+    case MethodCoreOperationKind::SemaphoreCreateNamed:
+    case MethodCoreOperationKind::SemaphoreRelease:
+    case MethodCoreOperationKind::SemaphoreWait:
+    case MethodCoreOperationKind::SimdFloat256Add:
+    case MethodCoreOperationKind::SimdFloat256Multiply:
+    case MethodCoreOperationKind::SimdFloat256Subtract:
+    case MethodCoreOperationKind::SimdFloat32x4Add:
+    case MethodCoreOperationKind::SimdFloat32x4Multiply:
+    case MethodCoreOperationKind::SimdFloat32x4Subtract:
+    case MethodCoreOperationKind::SimdFusedMultiplyAdd:
+    case MethodCoreOperationKind::SimdInt128Add:
+    case MethodCoreOperationKind::SimdInt128Multiply:
+    case MethodCoreOperationKind::SimdInt128Subtract:
+    case MethodCoreOperationKind::SimdInt256Add:
+    case MethodCoreOperationKind::SimdInt256Multiply:
+    case MethodCoreOperationKind::SimdInt256Subtract:
+    case MethodCoreOperationKind::SimdLoadAligned128:
+    case MethodCoreOperationKind::SimdLoadUnaligned128:
+    case MethodCoreOperationKind::SimdReciprocalSqrt:
+    case MethodCoreOperationKind::SimdShuffleLowHigh:
+    case MethodCoreOperationKind::SimdSqrt:
+    case MethodCoreOperationKind::SimdStoreAligned128:
+    case MethodCoreOperationKind::SimdStoreUnaligned128:
+    case MethodCoreOperationKind::SimdSwizzleWzyx:
+    case MethodCoreOperationKind::StringCharacterPointer:
+    case MethodCoreOperationKind::StringConcat:
+    case MethodCoreOperationKind::StringEquals:
+    case MethodCoreOperationKind::StringFromCharArray:
+    case MethodCoreOperationKind::StringSubstring:
+    case MethodCoreOperationKind::ThreadCreate:
+    case MethodCoreOperationKind::ThreadDetach:
+    case MethodCoreOperationKind::ThreadJoin:
+    case MethodCoreOperationKind::ThreadSleepRaw:
+        return hirCoreOperandCallPlanGroup01(kind);
     // ---------------------------------------------------------------------------------------
     // NO PASAN POR ESTE BLOQUE, y estan listadas una por una a proposito: sin ellas el switch
     // necesitaria un `default`, y con un `default` el compilador ya no obliga a nadie a decidir
@@ -577,7 +570,6 @@ std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup04(
         return std::nullopt;
     case MethodCoreOperationKind::NullConditionalUserIndex:
         return std::nullopt;
-
     }
 
     // Inalcanzable: el switch de arriba cubre todos los enumeradores. Existe solo para callar el
@@ -585,16 +577,14 @@ std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup04(
     return std::nullopt;
 }
 
-std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanImpl(
-    MethodCoreOperationKind kind)
+std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanImpl(MethodCoreOperationKind kind)
 {
     return hirCoreOperandCallPlanGroup01(kind);
 }
 
-}
+} // namespace
 
-std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlan(
-    MethodCoreOperationKind kind)
+std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlan(MethodCoreOperationKind kind)
 {
     return hirCoreOperandCallPlanImpl(kind);
 }
@@ -602,56 +592,102 @@ std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlan(
 std::optional<HirAtomicCallPlan> hirAtomicCallPlan(MethodCoreOperationKind kind)
 {
     if (kind == MethodCoreOperationKind::AtomicLoadInt32)
+    {
         return HirAtomicCallPlan{0U, ProjectOopHirNodeKind::CoreAtomicLoadInt32};
+    }
     if (kind == MethodCoreOperationKind::AtomicStoreInt32)
+    {
         return HirAtomicCallPlan{1U, ProjectOopHirNodeKind::CoreAtomicStoreInt32};
+    }
     if (kind == MethodCoreOperationKind::InterlockedIncrementInt32)
+    {
         return HirAtomicCallPlan{0U, ProjectOopHirNodeKind::CoreInterlockedIncrementInt32};
+    }
     if (kind == MethodCoreOperationKind::InterlockedDecrementInt32)
+    {
         return HirAtomicCallPlan{0U, ProjectOopHirNodeKind::CoreInterlockedDecrementInt32};
+    }
     if (kind == MethodCoreOperationKind::InterlockedAddInt32)
+    {
         return HirAtomicCallPlan{1U, ProjectOopHirNodeKind::CoreInterlockedAddInt32};
+    }
     if (kind == MethodCoreOperationKind::InterlockedExchangeInt32)
+    {
         return HirAtomicCallPlan{1U, ProjectOopHirNodeKind::CoreInterlockedExchangeInt32};
+    }
     if (kind == MethodCoreOperationKind::InterlockedCompareExchangeInt32)
+    {
         return HirAtomicCallPlan{2U, ProjectOopHirNodeKind::CoreInterlockedCompareExchangeInt32};
+    }
     if (kind == MethodCoreOperationKind::AtomicLoadInt64)
+    {
         return HirAtomicCallPlan{0U, ProjectOopHirNodeKind::CoreAtomicLoadInt64};
+    }
     if (kind == MethodCoreOperationKind::AtomicStoreInt64)
+    {
         return HirAtomicCallPlan{1U, ProjectOopHirNodeKind::CoreAtomicStoreInt64};
+    }
     if (kind == MethodCoreOperationKind::InterlockedIncrementInt64)
+    {
         return HirAtomicCallPlan{0U, ProjectOopHirNodeKind::CoreInterlockedIncrementInt64};
+    }
     if (kind == MethodCoreOperationKind::InterlockedDecrementInt64)
+    {
         return HirAtomicCallPlan{0U, ProjectOopHirNodeKind::CoreInterlockedDecrementInt64};
+    }
     if (kind == MethodCoreOperationKind::InterlockedAddInt64)
+    {
         return HirAtomicCallPlan{1U, ProjectOopHirNodeKind::CoreInterlockedAddInt64};
+    }
     if (kind == MethodCoreOperationKind::InterlockedExchangeInt64)
+    {
         return HirAtomicCallPlan{1U, ProjectOopHirNodeKind::CoreInterlockedExchangeInt64};
+    }
     if (kind == MethodCoreOperationKind::InterlockedCompareExchangeInt64)
+    {
         return HirAtomicCallPlan{2U, ProjectOopHirNodeKind::CoreInterlockedCompareExchangeInt64};
+    }
     if (kind == MethodCoreOperationKind::AtomicLoadPointer)
+    {
         return HirAtomicCallPlan{0U, ProjectOopHirNodeKind::CoreAtomicLoadPointer};
+    }
     if (kind == MethodCoreOperationKind::AtomicStorePointer)
+    {
         return HirAtomicCallPlan{1U, ProjectOopHirNodeKind::CoreAtomicStorePointer};
+    }
     if (kind == MethodCoreOperationKind::InterlockedExchangePointer)
+    {
         return HirAtomicCallPlan{1U, ProjectOopHirNodeKind::CoreInterlockedExchangePointer};
+    }
     if (kind == MethodCoreOperationKind::InterlockedCompareExchangePointer)
+    {
         return HirAtomicCallPlan{2U, ProjectOopHirNodeKind::CoreInterlockedCompareExchangePointer};
+    }
     return std::nullopt;
 }
 
 std::optional<HirMonitorCallPlan> hirMonitorCallPlan(MethodCoreOperationKind kind)
 {
     if (kind == MethodCoreOperationKind::MonitorEnter)
+    {
         return HirMonitorCallPlan{ProjectOopHirNodeKind::CoreMonitorEnter, false};
+    }
     if (kind == MethodCoreOperationKind::MonitorExit)
+    {
         return HirMonitorCallPlan{ProjectOopHirNodeKind::CoreMonitorExit, false};
+    }
     if (kind == MethodCoreOperationKind::MonitorWait)
+    {
         return HirMonitorCallPlan{ProjectOopHirNodeKind::CoreMonitorWait, true};
+    }
     if (kind == MethodCoreOperationKind::MonitorPulse)
+    {
         return HirMonitorCallPlan{ProjectOopHirNodeKind::CoreMonitorPulse, false};
+    }
     if (kind == MethodCoreOperationKind::MonitorPulseAll)
+    {
         return HirMonitorCallPlan{ProjectOopHirNodeKind::CoreMonitorPulseAll, false};
+    }
     return std::nullopt;
 }
 
@@ -659,114 +695,100 @@ namespace
 {
 bool isAssertionCoreCall(MethodCoreOperationKind kind) noexcept
 {
-    return kind == MethodCoreOperationKind::Assert ||
-        kind == MethodCoreOperationKind::Unreachable ||
-        kind == MethodCoreOperationKind::Assume ||
-        kind == MethodCoreOperationKind::Panic;
+    return kind == MethodCoreOperationKind::Assert || kind == MethodCoreOperationKind::Unreachable ||
+           kind == MethodCoreOperationKind::Assume || kind == MethodCoreOperationKind::Panic;
 }
 
 // L-062: C variadic argument access.
 bool isVariadicCoreCall(MethodCoreOperationKind kind) noexcept
 {
     return kind == MethodCoreOperationKind::VaStart || kind == MethodCoreOperationKind::VaEnd ||
-        kind == MethodCoreOperationKind::VaCopy || kind == MethodCoreOperationKind::VaArg;
+           kind == MethodCoreOperationKind::VaCopy || kind == MethodCoreOperationKind::VaArg;
 }
 
 bool isIteratorCoreCall(MethodCoreOperationKind kind) noexcept
 {
     return isVariadicCoreCall(kind) || kind == MethodCoreOperationKind::IteratorMoveNext ||
-        kind == MethodCoreOperationKind::IteratorGetEnumerator ||
-        kind == MethodCoreOperationKind::IteratorDrop ||
-        kind == MethodCoreOperationKind::IteratorMoveNextAsync ||
-        kind == MethodCoreOperationKind::IteratorCancel;
+           kind == MethodCoreOperationKind::IteratorGetEnumerator || kind == MethodCoreOperationKind::IteratorDrop ||
+           kind == MethodCoreOperationKind::IteratorMoveNextAsync || kind == MethodCoreOperationKind::IteratorCancel;
 }
 
 bool isViewCoreCall(MethodCoreOperationKind kind) noexcept
 {
-    return kind == MethodCoreOperationKind::StringViewFromString ||
-        kind == MethodCoreOperationKind::SpanFromArray ||
-        kind == MethodCoreOperationKind::ReadOnlySpanFromArray ||
-        kind == MethodCoreOperationKind::SpanFromFixedArray ||
-        kind == MethodCoreOperationKind::ReadOnlySpanFromFixedArray;
+    return kind == MethodCoreOperationKind::StringViewFromString || kind == MethodCoreOperationKind::SpanFromArray ||
+           kind == MethodCoreOperationKind::ReadOnlySpanFromArray ||
+           kind == MethodCoreOperationKind::SpanFromFixedArray ||
+           kind == MethodCoreOperationKind::ReadOnlySpanFromFixedArray;
 }
 
 bool isAtomicFenceCoreCall(MethodCoreOperationKind kind) noexcept
 {
-    return kind == MethodCoreOperationKind::AtomicThreadFence ||
-        kind == MethodCoreOperationKind::AtomicCompilerFence;
+    return kind == MethodCoreOperationKind::AtomicThreadFence || kind == MethodCoreOperationKind::AtomicCompilerFence;
 }
 
 bool isConsoleCoreCall(MethodCoreOperationKind kind) noexcept
 {
-    return kind == MethodCoreOperationKind::ConsoleWriteLine ||
-        kind == MethodCoreOperationKind::ConsoleWrite ||
-        kind == MethodCoreOperationKind::ConsoleErrorWriteLine ||
-        kind == MethodCoreOperationKind::ConsoleErrorWrite ||
-        kind == MethodCoreOperationKind::ConsoleReadLine;
+    return kind == MethodCoreOperationKind::ConsoleWriteLine || kind == MethodCoreOperationKind::ConsoleWrite ||
+           kind == MethodCoreOperationKind::ConsoleErrorWriteLine ||
+           kind == MethodCoreOperationKind::ConsoleErrorWrite || kind == MethodCoreOperationKind::ConsoleReadLine;
 }
 
 bool isStructCoreCall(MethodCoreOperationKind kind) noexcept
 {
-    return kind == MethodCoreOperationKind::StructToString ||
-        kind == MethodCoreOperationKind::StructClone ||
-        kind == MethodCoreOperationKind::StructEquals ||
-        kind == MethodCoreOperationKind::StructHashCode;
+    return kind == MethodCoreOperationKind::StructToString || kind == MethodCoreOperationKind::StructClone ||
+           kind == MethodCoreOperationKind::StructEquals || kind == MethodCoreOperationKind::StructHashCode;
 }
 
 bool isClockCoreCall(MethodCoreOperationKind kind) noexcept
 {
-    return kind == MethodCoreOperationKind::ClockQueryCounter ||
-        kind == MethodCoreOperationKind::ClockQueryFrequency ||
-        kind == MethodCoreOperationKind::ClockQuerySystemFileTime;
+    return kind == MethodCoreOperationKind::ClockQueryCounter || kind == MethodCoreOperationKind::ClockQueryFrequency ||
+           kind == MethodCoreOperationKind::ClockQuerySystemFileTime;
 }
 
 bool isEnvironmentQueryCoreCall(MethodCoreOperationKind kind) noexcept
 {
     return kind == MethodCoreOperationKind::EnvironmentTickCount64 ||
-        kind == MethodCoreOperationKind::EnvironmentProcessorCount ||
-        // Stage 53.5 "Command-line arguments": GetCommandLineArgCount joins this same
-        // zero-argument bucket -- it takes no operands either, just like TickCount64/
-        // ProcessorCount, and returns builtin:int like ProcessorCount does.
-        kind == MethodCoreOperationKind::EnvironmentGetCommandLineArgCount ||
-        // Bloque 4, fase A: CurrentDirectory tambien es de cero argumentos, pero su
-        // resultado es builtin:string -- el primer tipo de salida no numerico de este
-        // bucket, de ahi el tercer caso en la cadena de abajo.
-        kind == MethodCoreOperationKind::EnvironmentCurrentDirectory;
+           kind == MethodCoreOperationKind::EnvironmentProcessorCount ||
+           // Stage 53.5 "Command-line arguments": GetCommandLineArgCount joins this same
+           // zero-argument bucket -- it takes no operands either, just like TickCount64/
+           // ProcessorCount, and returns builtin:int like ProcessorCount does.
+           kind == MethodCoreOperationKind::EnvironmentGetCommandLineArgCount ||
+           // Bloque 4, fase A: CurrentDirectory tambien es de cero argumentos, pero su
+           // resultado es builtin:string -- el primer tipo de salida no numerico de este
+           // bucket, de ahi el tercer caso en la cadena de abajo.
+           kind == MethodCoreOperationKind::EnvironmentCurrentDirectory;
 }
 
 bool isProcessQueryCoreCall(MethodCoreOperationKind kind) noexcept
 {
     return kind == MethodCoreOperationKind::ProcessGetCurrentProcessIdRaw ||
-        kind == MethodCoreOperationKind::ProcessGetWorkingSetSizeRaw ||
-        kind == MethodCoreOperationKind::ProcessGetKernelTimeRaw ||
-        kind == MethodCoreOperationKind::ProcessGetUserTimeRaw ||
-        kind == MethodCoreOperationKind::ProcessGetPriorityClassRaw;
+           kind == MethodCoreOperationKind::ProcessGetWorkingSetSizeRaw ||
+           kind == MethodCoreOperationKind::ProcessGetKernelTimeRaw ||
+           kind == MethodCoreOperationKind::ProcessGetUserTimeRaw ||
+           kind == MethodCoreOperationKind::ProcessGetPriorityClassRaw;
 }
 
 bool isSystemInfoCoreCall(MethodCoreOperationKind kind) noexcept
 {
     return kind == MethodCoreOperationKind::SystemInfoGetPageSizeRaw ||
-        kind == MethodCoreOperationKind::SystemInfoGetProcessorArchitectureRaw ||
-        kind == MethodCoreOperationKind::SystemInfoGetAllocationGranularityRaw ||
-        kind == MethodCoreOperationKind::SystemInfoGetTotalPhysicalMemoryBytesRaw ||
-        kind == MethodCoreOperationKind::SystemInfoGetAvailablePhysicalMemoryBytesRaw ||
-        kind == MethodCoreOperationKind::SystemInfoGetMemoryLoadPercentRaw;
+           kind == MethodCoreOperationKind::SystemInfoGetProcessorArchitectureRaw ||
+           kind == MethodCoreOperationKind::SystemInfoGetAllocationGranularityRaw ||
+           kind == MethodCoreOperationKind::SystemInfoGetTotalPhysicalMemoryBytesRaw ||
+           kind == MethodCoreOperationKind::SystemInfoGetAvailablePhysicalMemoryBytesRaw ||
+           kind == MethodCoreOperationKind::SystemInfoGetMemoryLoadPercentRaw;
 }
 
 bool isDebugCoreCall(MethodCoreOperationKind kind) noexcept
 {
     return kind == MethodCoreOperationKind::DebugIsDebuggerPresentRaw ||
-        kind == MethodCoreOperationKind::DebugCaptureStackFrameCountRaw;
+           kind == MethodCoreOperationKind::DebugCaptureStackFrameCountRaw;
 }
-}
+} // namespace
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEventBackingField(
-    [[maybe_unused]] const ast::AstNode* expression,
-    std::size_t memberOrdinal,
-    std::string& error,
-    const MethodEventBinding* binding,
-    bool address,
-    std::unique_ptr<ProjectOopHirNode> preloweredReceiver)
+std::unique_ptr<ProjectOopHirNode>
+ProjectOopHirModel::lowerEventBackingField([[maybe_unused]] const ast::AstNode* expression, std::size_t memberOrdinal,
+                                           std::string& error, const MethodEventBinding* binding, bool address,
+                                           std::unique_ptr<ProjectOopHirNode> preloweredReceiver)
 {
     if (binding == nullptr || memberModel_ == nullptr ||
         binding->backingMemberOrdinal >= memberModel_->members().size())
@@ -775,32 +797,33 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEventBackingField(
         return nullptr;
     }
     const ClassMemberSymbol& backing = memberModel_->members()[binding->backingMemberOrdinal];
-    auto node = makeNode(
-        binding->staticEvent
-            ? (address ? ProjectOopHirNodeKind::StaticFieldAddress : ProjectOopHirNodeKind::StaticFieldValue)
-            : (address ? ProjectOopHirNodeKind::FieldAddress : ProjectOopHirNodeKind::FieldValue),
-        expression, backing.declaredTypeKey);
+    auto node =
+        makeNode(binding->staticEvent
+                     ? (address ? ProjectOopHirNodeKind::StaticFieldAddress : ProjectOopHirNodeKind::StaticFieldValue)
+                     : (address ? ProjectOopHirNodeKind::FieldAddress : ProjectOopHirNodeKind::FieldValue),
+                 expression, backing.declaredTypeKey);
     node->memberOrdinal = binding->backingMemberOrdinal;
     if (!binding->staticEvent)
     {
         auto receiver = std::move(preloweredReceiver);
         if (receiver == nullptr)
-            receiver = lowerReceiver(
-                binding->receiverSyntax, binding->receiverTypeKey, memberOrdinal, error);
-        if (receiver == nullptr) return nullptr;
+        {
+            receiver = lowerReceiver(binding->receiverSyntax, binding->receiverTypeKey, memberOrdinal, error);
+        }
+        if (receiver == nullptr)
+        {
+            return nullptr;
+        }
         node->children.push_back(std::move(receiver));
     }
     return node;
 }
 
-ProjectOopHirModel::BoundCallTarget ProjectOopHirModel::resolveBoundCallTarget(
-    const MethodCallBinding& binding) const noexcept
+ProjectOopHirModel::BoundCallTarget
+ProjectOopHirModel::resolveBoundCallTarget(const MethodCallBinding& binding) const noexcept
 {
-    BoundCallTarget target{
-        *binding.selectedMemberOrdinal,
-        binding.receiverSyntax,
-        binding.receiverTypeKey,
-        binding.interfaceCall};
+    BoundCallTarget target{*binding.selectedMemberOrdinal, binding.receiverSyntax, binding.receiverTypeKey,
+                           binding.interfaceCall};
     // A cast of a fresh concrete object has one exact dynamic type. Preserve the historical
     // interface-slot devirtualization before an iterative frame chooses which receiver to visit.
     if (!target.interfaceDispatch || interfaceModel_ == nullptr || memberModel_ == nullptr ||
@@ -816,23 +839,24 @@ ProjectOopHirModel::BoundCallTarget ProjectOopHirModel::resolveBoundCallTarget(
 
     const ast::AstNode* concreteReceiver = target.receiverSyntax->first();
     const MethodExpressionTypeBinding* concreteType = expressionType(concreteReceiver);
-    const std::optional<std::size_t> concreteTypeOrdinal = concreteType != nullptr
-        ? interfaceModel_->typeOrdinalForTypeKey(concreteType->typeKey)
-        : std::nullopt;
-    const ClassInterfaceTablePlan* plan = concreteTypeOrdinal.has_value()
-        ? interfaceModel_->tablePlan(*concreteTypeOrdinal, *binding.receiverTypeOrdinal)
-        : nullptr;
-    if (plan == nullptr) return target;
+    const std::optional<std::size_t> concreteTypeOrdinal =
+        concreteType != nullptr ? interfaceModel_->typeOrdinalForTypeKey(concreteType->typeKey) : std::nullopt;
+    const ClassInterfaceTablePlan* plan =
+        concreteTypeOrdinal.has_value() ? interfaceModel_->tablePlan(*concreteTypeOrdinal, *binding.receiverTypeOrdinal)
+                                        : nullptr;
+    if (plan == nullptr)
+    {
+        return target;
+    }
 
-    const auto contract = std::find(
-        plan->interfaceMethodMemberOrdinals.begin(),
-        plan->interfaceMethodMemberOrdinals.end(),
-        target.memberOrdinal);
-    if (contract == plan->interfaceMethodMemberOrdinals.end()) return target;
-    const std::size_t slot = static_cast<std::size_t>(
-        contract - plan->interfaceMethodMemberOrdinals.begin());
-    if (slot >= plan->implementationMemberOrdinals.size() ||
-        !plan->implementationMemberOrdinals[slot].has_value())
+    const auto contract = std::find(plan->interfaceMethodMemberOrdinals.begin(),
+                                    plan->interfaceMethodMemberOrdinals.end(), target.memberOrdinal);
+    if (contract == plan->interfaceMethodMemberOrdinals.end())
+    {
+        return target;
+    }
+    const std::size_t slot = static_cast<std::size_t>(contract - plan->interfaceMethodMemberOrdinals.begin());
+    if (slot >= plan->implementationMemberOrdinals.size() || !plan->implementationMemberOrdinals[slot].has_value())
     {
         return target;
     }
@@ -843,57 +867,55 @@ ProjectOopHirModel::BoundCallTarget ProjectOopHirModel::resolveBoundCallTarget(
     return target;
 }
 
-bool ProjectOopHirModel::boundCallArgumentNeedsAddress(
-    std::size_t selectedMemberOrdinal,
-    std::size_t argumentIndex) const noexcept
+bool ProjectOopHirModel::boundCallArgumentNeedsAddress(std::size_t selectedMemberOrdinal,
+                                                       std::size_t argumentIndex) const noexcept
 {
     const ClassMemberSymbol* target = callableSymbol(selectedMemberOrdinal);
     return target != nullptr && argumentIndex < target->parameters.size() &&
-        target->parameters[argumentIndex].passKind != ParameterPassKind::Value;
+           target->parameters[argumentIndex].passKind != ParameterPassKind::Value;
 }
 
 // EN: OC1. The selected conversion of a C++ operator's operand is an arithmetic one (see CallAnalyzer OC1).
 // ES: OC1. La conversion seleccionada del operando de un operador C++ es aritmetica (ver OC1 en CallAnalyzer).
 static bool cppArithmeticOperandConversion(const MethodCallBinding& binding, std::size_t argumentIndex)
 {
-    if (argumentIndex >= binding.selectedConversions.size()) return false;
+    if (argumentIndex >= binding.selectedConversions.size())
+    {
+        return false;
+    }
     const ProjectImplicitConversion& conversion = binding.selectedConversions[argumentIndex];
     return conversion.targetTypeKey.starts_with("builtin:") && !conversion.targetTypeKey.ends_with('*') &&
-        (conversion.kind == ProjectConversionKind::IntegralPromotion ||
-         conversion.kind == ProjectConversionKind::ConstantInteger ||
-         conversion.kind == ProjectConversionKind::Numeric ||
-         conversion.kind == ProjectConversionKind::ForeignNumeric);
+           (conversion.kind == ProjectConversionKind::IntegralPromotion ||
+            conversion.kind == ProjectConversionKind::ConstantInteger ||
+            conversion.kind == ProjectConversionKind::Numeric ||
+            conversion.kind == ProjectConversionKind::ForeignNumeric);
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
-    const MethodCallBinding& binding,
-    std::size_t selectedMemberOrdinal,
-    std::size_t argumentIndex,
-    const ast::AstNode* argumentSyntax,
-    std::unique_ptr<ProjectOopHirNode> argument,
-    bool& hasOwnedTemporary)
+std::unique_ptr<ProjectOopHirNode>
+ProjectOopHirModel::prepareBoundCallArgument(const MethodCallBinding& binding, std::size_t selectedMemberOrdinal,
+                                             std::size_t argumentIndex, const ast::AstNode* argumentSyntax,
+                                             std::unique_ptr<ProjectOopHirNode> argument, bool& hasOwnedTemporary)
 {
     const ClassMemberSymbol* target = callableSymbol(selectedMemberOrdinal);
     // EN: OC1. A converted arithmetic value for a C++ operator's `const T&` operand is converted first and the
     //     converted value is materialized, whether or not the source is a place (C++ binds a temporary).
     // ES: OC1. Un valor aritmetico convertido para un operando `const T&` de un operador C++ se convierte primero y
     //     se materializa el valor convertido, sea o no un lugar el origen (C++ enlaza un temporal).
-    const bool cppArithmeticTarget = target != nullptr &&
-        (target->isUserOperator || (target->isCppExternal && target->isIndexerAccessor));
-    const bool arithmeticOperandConversion = argument != nullptr && cppArithmeticTarget &&
-        argumentIndex < target->parameters.size() &&
+    const bool cppArithmeticTarget =
+        target != nullptr && (target->isUserOperator || (target->isCppExternal && target->isIndexerAccessor));
+    const bool arithmeticOperandConversion =
+        argument != nullptr && cppArithmeticTarget && argumentIndex < target->parameters.size() &&
         target->parameters[argumentIndex].passKind == ParameterPassKind::In &&
-        target->parameters[argumentIndex].cppConstReference &&
-        cppArithmeticOperandConversion(binding, argumentIndex);
-    const bool cppConvertingOperand = argument != nullptr && target != nullptr &&
-        target->isCppExternal && target->isIndexerAccessor &&
+        target->parameters[argumentIndex].cppConstReference && cppArithmeticOperandConversion(binding, argumentIndex);
+    const bool cppConvertingOperand =
+        argument != nullptr && target != nullptr && target->isCppExternal && target->isIndexerAccessor &&
         argumentIndex < target->parameters.size() &&
-        (target->parameters[argumentIndex].cppConstReference ||
-         target->parameters[argumentIndex].cppRvalueReference) &&
+        (target->parameters[argumentIndex].cppConstReference || target->parameters[argumentIndex].cppRvalueReference) &&
         argumentIndex < binding.selectedConversions.size() &&
         binding.selectedConversions[argumentIndex].kind == ProjectConversionKind::UserDefinedImplicit;
-    const bool cppDerivedToBaseValueOperand = argument != nullptr && target != nullptr &&
-        target->isUserOperator && argumentIndex < target->parameters.size() &&
+    const bool cppDerivedToBaseValueOperand =
+        argument != nullptr && target != nullptr && target->isUserOperator &&
+        argumentIndex < target->parameters.size() &&
         target->parameters[argumentIndex].passKind == ParameterPassKind::In &&
         argumentIndex < binding.selectedConversions.size() &&
         binding.selectedConversions[argumentIndex].kind == ProjectConversionKind::CppPointerUpcast &&
@@ -901,19 +923,20 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
     const bool preConvertedOperand =
         arithmeticOperandConversion || cppConvertingOperand || cppDerivedToBaseValueOperand;
     if (preConvertedOperand)
-        argument = wrapImplicitConversion(
-            std::move(argument), binding.selectedConversions[argumentIndex], argumentSyntax);
-    if (argument != nullptr && target != nullptr &&
-        (target->isUserOperator || preConvertedOperand) &&
+    {
+        argument =
+            wrapImplicitConversion(std::move(argument), binding.selectedConversions[argumentIndex], argumentSyntax);
+    }
+    if (argument != nullptr && target != nullptr && (target->isUserOperator || preConvertedOperand) &&
         argumentIndex < target->parameters.size() &&
         (target->parameters[argumentIndex].passKind == ParameterPassKind::In ||
          (cppConvertingOperand && target->parameters[argumentIndex].cppRvalueReference)) &&
         (!isNaturallyAddressable(argumentSyntax) || preConvertedOperand))
     {
         const bool needsDrop = memberModel_ != nullptr && memberModel_->typeRequiresValueDrop(argument->typeKey);
-        auto temporary = makeNode(
-            needsDrop ? ProjectOopHirNodeKind::OwnedTemporaryBorrow : ProjectOopHirNodeKind::TemporaryAddress,
-            argumentSyntax, argument->typeKey);
+        auto temporary =
+            makeNode(needsDrop ? ProjectOopHirNodeKind::OwnedTemporaryBorrow : ProjectOopHirNodeKind::TemporaryAddress,
+                     argumentSyntax, argument->typeKey);
         temporary->elementTypeKey = argument->typeKey;
         if (needsDrop)
         {
@@ -936,8 +959,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
         target->parameters[argumentIndex].passKind != ParameterPassKind::Value &&
         argumentIndex < binding.selectedConversions.size() &&
         binding.selectedConversions[argumentIndex].kind == ProjectConversionKind::CppPointerUpcast &&
-        binding.selectedConversions[argumentIndex].sourceTypeKey.ends_with('*') &&
-        !argument->typeKey.ends_with('*'))
+        binding.selectedConversions[argumentIndex].sourceTypeKey.ends_with('*') && !argument->typeKey.ends_with('*'))
     {
         auto address = makeNode(ProjectOopHirNodeKind::AddressValue, argumentSyntax,
                                 binding.selectedConversions[argumentIndex].sourceTypeKey);
@@ -946,47 +968,37 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
     }
     // BR1: a place bound by address with CppPointerUpcast takes its address before applying the upcast in
     //     HirCallFrameLowering; skip wrapping the unaddressed place here.
-    const bool placeReferenceUpcast = !target->isUserOperator && argumentIndex < binding.selectedConversions.size() &&
+    const bool placeReferenceUpcast =
+        !target->isUserOperator && argumentIndex < binding.selectedConversions.size() &&
         binding.selectedConversions[argumentIndex].kind == ProjectConversionKind::CppPointerUpcast &&
         std::find(binding.placeReferenceArgumentSyntaxes.begin(), binding.placeReferenceArgumentSyntaxes.end(),
                   argumentSyntax) != binding.placeReferenceArgumentSyntaxes.end();
     if (!preConvertedOperand && !placeReferenceUpcast && argumentIndex < binding.selectedConversions.size() &&
         binding.selectedConversions[argumentIndex].kind != ProjectConversionKind::Identity)
     {
-        argument = wrapImplicitConversion(
-            std::move(argument), binding.selectedConversions[argumentIndex], argumentSyntax);
+        argument =
+            wrapImplicitConversion(std::move(argument), binding.selectedConversions[argumentIndex], argumentSyntax);
     }
-    argument = wrapCallArgumentBorrow(
-        std::move(argument), argumentSyntax, selectedMemberOrdinal,
-        argumentIndex, hasOwnedTemporary);
-    const bool ownedParameter = memberModel_ != nullptr &&
-        selectedMemberOrdinal < memberModel_->members().size() &&
+    argument = wrapCallArgumentBorrow(std::move(argument), argumentSyntax, selectedMemberOrdinal, argumentIndex,
+                                      hasOwnedTemporary);
+    const bool ownedParameter =
+        memberModel_ != nullptr && selectedMemberOrdinal < memberModel_->members().size() &&
         argumentIndex < memberModel_->members()[selectedMemberOrdinal].parameters.size() &&
         ownedValueParameter(memberModel_->members()[selectedMemberOrdinal].parameters[argumentIndex]);
     return wrapOwnedArgumentTransfer(std::move(argument), argumentSyntax, ownedParameter, hasOwnedTemporary);
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishBoundCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    std::string& error,
-    const MethodExpressionTypeBinding* typeBinding,
-    const MethodCallBinding& binding,
-    const BoundCallTarget& target,
-    std::size_t explicitArgumentCount,
-    bool nullConditional,
-    std::unique_ptr<ProjectOopHirNode> receiver,
-    std::vector<std::unique_ptr<ProjectOopHirNode>> arguments,
-    bool hasOwnedTemporary)
+std::unique_ptr<ProjectOopHirNode>
+ProjectOopHirModel::finishBoundCall(const ast::AstNode* expression, bool addressContext, std::string& error,
+                                    const MethodExpressionTypeBinding* typeBinding, const MethodCallBinding& binding,
+                                    const BoundCallTarget& target, std::size_t explicitArgumentCount,
+                                    bool nullConditional, std::unique_ptr<ProjectOopHirNode> receiver,
+                                    std::vector<std::unique_ptr<ProjectOopHirNode>> arguments, bool hasOwnedTemporary)
 {
     const std::size_t selectedMemberOrdinal = target.memberOrdinal;
-    auto node = makeNode(
-        binding.staticCall ? ProjectOopHirNodeKind::StaticCall :
-            ProjectOopHirNodeKind::InstanceCall,
-        expression,
-        binding.resultTypeKey);
-    if (binding.staticCall && memberModel_ != nullptr &&
-        selectedMemberOrdinal >= memberModel_->members().size())
+    auto node = makeNode(binding.staticCall ? ProjectOopHirNodeKind::StaticCall : ProjectOopHirNodeKind::InstanceCall,
+                         expression, binding.resultTypeKey);
+    if (binding.staticCall && memberModel_ != nullptr && selectedMemberOrdinal >= memberModel_->members().size())
     {
         node->namespaceFunctionOrdinal = selectedMemberOrdinal - memberModel_->members().size();
         node->memberOrdinal.reset();
@@ -999,14 +1011,20 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishBoundCall(
     node->interfaceDispatch = target.interfaceDispatch;
     node->nullConditionalCall = nullConditional;
     node->booleanValue = typeBinding != nullptr && typeBinding->flowActiveVariantCase.has_value();
-    if (target.interfaceDispatch) node->targetTypeOrdinal = binding.receiverTypeOrdinal;
+    if (target.interfaceDispatch)
+    {
+        node->targetTypeOrdinal = binding.receiverTypeOrdinal;
+    }
     if (!binding.staticCall)
     {
-        receiver = wrapCppInterfaceReceiverIfNeeded(
-            memberModel_, nameLookup_, inheritanceModel_, std::move(receiver), selectedMemberOrdinal);
+        receiver = wrapCppInterfaceReceiverIfNeeded(memberModel_, nameLookup_, inheritanceModel_, std::move(receiver),
+                                                    selectedMemberOrdinal);
         node->children.push_back(std::move(receiver));
     }
-    for (auto& argument : arguments) node->children.push_back(std::move(argument));
+    for (auto& argument : arguments)
+    {
+        node->children.push_back(std::move(argument));
+    }
 
     const ClassMemberSymbol* selectedMemberPtr = callableSymbol(selectedMemberOrdinal);
     if (selectedMemberPtr == nullptr)
@@ -1023,38 +1041,36 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishBoundCall(
             error = "NSC-LIMIT-020 selected default argument has no matching parameter";
             return nullptr;
         }
-        auto argument = lowerDefaultArgument(
-            binding.selectedDefaultArguments[index],
-            selectedMember.parameters[parameterIndex].typeKey,
-            error);
-        if (argument == nullptr) return nullptr;
+        auto argument = lowerDefaultArgument(binding.selectedDefaultArguments[index],
+                                             selectedMember.parameters[parameterIndex].typeKey, error);
+        if (argument == nullptr)
+        {
+            return nullptr;
+        }
         node->children.push_back(std::move(argument));
     }
     const auto* providerOwner = lookupSource_ ? lookupSource_ : this;
     if (providerOwner->methodBodyModel_ && !selectedMember.cppObjectSizeModes.empty())
+    {
         internal::foldCppObjectSizeIndices(*node, selectedMember.cppObjectSizeModes,
                                            providerOwner->methodBodyModel_->locals(), binding.staticCall ? 0 : 1);
+    }
     node->referenceResult = selectedMember.isReferenceReturn;
-    auto loweredCall = wrapFullExpressionCleanup(
-        std::move(node), expression, hasOwnedTemporary);
-    if (!selectedMember.isReferenceReturn || addressContext) return loweredCall;
-    auto load = makeNode(
-        ProjectOopHirNodeKind::PointerLoad, expression, selectedMember.declaredTypeKey);
+    auto loweredCall = wrapFullExpressionCleanup(std::move(node), expression, hasOwnedTemporary);
+    if (!selectedMember.isReferenceReturn || addressContext)
+    {
+        return loweredCall;
+    }
+    auto load = makeNode(ProjectOopHirNodeKind::PointerLoad, expression, selectedMember.declaredTypeKey);
     load->children.push_back(std::move(loweredCall));
     return load;
 }
 
 std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerBoundCall(
-    const ast::AstNode* expression,
-    std::size_t memberOrdinal,
-    bool addressContext,
-    std::string& error,
-    const MethodExpressionTypeBinding* typeBinding,
-    const MethodCallBinding* binding,
-    const std::vector<const ast::AstNode*>& argumentSyntaxes,
-    std::unique_ptr<ProjectOopHirNode> preloweredLast,
-    bool nullConditional,
-    std::unique_ptr<ProjectOopHirNode> preloweredReceiver,
+    const ast::AstNode* expression, std::size_t memberOrdinal, bool addressContext, std::string& error,
+    const MethodExpressionTypeBinding* typeBinding, const MethodCallBinding* binding,
+    const std::vector<const ast::AstNode*>& argumentSyntaxes, std::unique_ptr<ProjectOopHirNode> preloweredLast,
+    bool nullConditional, std::unique_ptr<ProjectOopHirNode> preloweredReceiver,
     std::vector<std::unique_ptr<ProjectOopHirNode>>* preloweredArguments)
 {
     if (binding == nullptr || binding->resolution != MethodCallResolutionKind::Resolved ||
@@ -1069,10 +1085,12 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerBoundCall(
     if (!binding->staticCall)
     {
         receiver = preloweredReceiver != nullptr
-            ? std::move(preloweredReceiver)
-            : lowerReceiver(
-                target.receiverSyntax, target.receiverTypeKey, memberOrdinal, error);
-        if (receiver == nullptr) return nullptr;
+                       ? std::move(preloweredReceiver)
+                       : lowerReceiver(target.receiverSyntax, target.receiverTypeKey, memberOrdinal, error);
+        if (receiver == nullptr)
+        {
+            return nullptr;
+        }
     }
     bool hasOwnedTemporary = false;
     std::vector<std::unique_ptr<ProjectOopHirNode>> arguments;
@@ -1081,77 +1099,60 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerBoundCall(
     {
         const ast::AstNode* argumentSyntax = argumentSyntaxes[index];
         const ClassMemberSymbol* argumentTarget = callableSymbol(selectedMemberOrdinal);
-        const bool temporaryIn = argumentTarget != nullptr &&
-            index < argumentTarget->parameters.size() &&
-            ((argumentTarget->isUserOperator &&
-              argumentTarget->parameters[index].passKind == ParameterPassKind::In &&
+        const bool temporaryIn =
+            argumentTarget != nullptr && index < argumentTarget->parameters.size() &&
+            ((argumentTarget->isUserOperator && argumentTarget->parameters[index].passKind == ParameterPassKind::In &&
               !isNaturallyAddressable(argumentSyntax)) ||
              (argumentTarget->isCppExternal && argumentTarget->isIndexerAccessor &&
               (argumentTarget->parameters[index].cppConstReference ||
                argumentTarget->parameters[index].cppRvalueReference) &&
               index < binding->selectedConversions.size() &&
               binding->selectedConversions[index].kind == ProjectConversionKind::UserDefinedImplicit));
-        auto argument = preloweredArguments != nullptr
-            ? std::move((*preloweredArguments)[index])
+        auto argument =
+            preloweredArguments != nullptr ? std::move((*preloweredArguments)[index])
             : preloweredLast != nullptr && index + 1 == argumentSyntaxes.size()
                 ? std::move(preloweredLast)
-                : lowerExpression(
-                    argumentSyntax,
-                    memberOrdinal,
-                    boundCallArgumentNeedsAddress(selectedMemberOrdinal, index) && !temporaryIn,
-                    error);
-        if (argument == nullptr) return nullptr;
-        arguments.push_back(prepareBoundCallArgument(
-            *binding,
-            selectedMemberOrdinal,
-            index,
-            argumentSyntax,
-            std::move(argument),
-            hasOwnedTemporary));
+                : lowerExpression(argumentSyntax, memberOrdinal,
+                                  boundCallArgumentNeedsAddress(selectedMemberOrdinal, index) && !temporaryIn, error);
+        if (argument == nullptr)
+        {
+            return nullptr;
+        }
+        arguments.push_back(prepareBoundCallArgument(*binding, selectedMemberOrdinal, index, argumentSyntax,
+                                                     std::move(argument), hasOwnedTemporary));
     }
-    return finishBoundCall(
-        expression,
-        addressContext,
-        error,
-        typeBinding,
-        *binding,
-        target,
-        argumentSyntaxes.size(),
-        nullConditional,
-        std::move(receiver),
-        std::move(arguments),
-        hasOwnedTemporary);
+    return finishBoundCall(expression, addressContext, error, typeBinding, *binding, target, argumentSyntaxes.size(),
+                           nullConditional, std::move(receiver), std::move(arguments), hasOwnedTemporary);
 }
 
-bool ProjectOopHirModel::validateNoHeapDirectCall(
-    std::size_t callerMemberOrdinal,
-    const MethodCallBinding& binding,
-    std::string& error) const
+bool ProjectOopHirModel::validateNoHeapDirectCall(std::size_t callerMemberOrdinal, const MethodCallBinding& binding,
+                                                  std::string& error) const
 {
     // Recursive lowering used to run this check once for every nested getter. An explicit frame
     // must do the same instead of validating only the outermost expression after unwinding.
     if (memberModel_ == nullptr || callerMemberOrdinal >= memberModel_->members().size())
+    {
         return true;
+    }
     const ClassMemberSymbol& caller = memberModel_->members()[callerMemberOrdinal];
     if (!sema::EffectContext(caller.effects).allows(sema::Effect::NoHeap) ||
-        binding.resolution != MethodCallResolutionKind::Resolved ||
-        !binding.selectedMemberOrdinal.has_value() ||
+        binding.resolution != MethodCallResolutionKind::Resolved || !binding.selectedMemberOrdinal.has_value() ||
         *binding.selectedMemberOrdinal >= memberModel_->members().size())
     {
         return true;
     }
-    const ClassMemberSymbol& callee =
-        memberModel_->members()[*binding.selectedMemberOrdinal];
-    if (callee.isNoHeap) return true;
-    error = "NS3030: noheap callable '" + caller.signatureKey +
-        "' cannot call non-noheap callable '" + callee.signatureKey + "'";
+    const ClassMemberSymbol& callee = memberModel_->members()[*binding.selectedMemberOrdinal];
+    if (callee.isNoHeap)
+    {
+        return true;
+    }
+    error = "NS3030: noheap callable '" + caller.signatureKey + "' cannot call non-noheap callable '" +
+            callee.signatureKey + "'";
     return false;
 }
 
-bool ProjectOopHirModel::validateNoHeapIndirectInvocation(
-    std::size_t callerMemberOrdinal,
-    std::string_view delegateTypeKey,
-    std::string& error) const
+bool ProjectOopHirModel::validateNoHeapIndirectInvocation(std::size_t callerMemberOrdinal,
+                                                          std::string_view delegateTypeKey, std::string& error) const
 {
     // EN: LKF-378: the statement-root check saw only an invocation that was the whole statement, so
     //     `return 40 + f();` escaped it. Every delegate, function-pointer and event invocation frame
@@ -1160,112 +1161,96 @@ bool ProjectOopHirModel::validateNoHeapIndirectInvocation(
     //     sentencia, así que `return 40 + f();` escapaba. Todo frame de invocación de delegate, puntero a
     //     función o evento pregunta aquí; un tipo función declarado `noheap` conserva el contrato.
     if (memberModel_ == nullptr || callerMemberOrdinal >= memberModel_->members().size())
+    {
         return true;
+    }
     const ClassMemberSymbol& caller = memberModel_->members()[callerMemberOrdinal];
-    if (!sema::EffectContext(caller.effects).allows(sema::Effect::NoHeap)) return true;
+    if (!sema::EffectContext(caller.effects).allows(sema::Effect::NoHeap))
+    {
+        return true;
+    }
     const auto functionType = language::parseFunctionTypeIdentity(delegateTypeKey);
-    if (functionType.has_value() && functionType->isNoHeap) return true;
+    if (functionType.has_value() && functionType->isNoHeap)
+    {
+        return true;
+    }
     error = "NS3030: noheap callable '" + caller.signatureKey +
-        "' cannot invoke an indirect target without a noheap contract";
+            "' cannot invoke an indirect target without a noheap contract";
     return false;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerPropertyGetterWithReceiver(
-    const ast::AstNode* expression,
-    std::size_t memberOrdinal,
-    bool addressContext,
-    std::string& error,
-    const MethodCallBinding& binding,
-    bool nullConditional,
-    bool flowProvenNonNull,
-    std::unique_ptr<ProjectOopHirNode> receiver)
+std::unique_ptr<ProjectOopHirNode>
+ProjectOopHirModel::lowerPropertyGetterWithReceiver(const ast::AstNode* expression, std::size_t memberOrdinal,
+                                                    bool addressContext, std::string& error,
+                                                    const MethodCallBinding& binding, bool nullConditional,
+                                                    bool flowProvenNonNull, std::unique_ptr<ProjectOopHirNode> receiver)
 {
-    auto call = lowerBoundCall(
-        expression,
-        memberOrdinal,
-        addressContext,
-        error,
-        expressionType(expression),
-        &binding,
-        {},
-        nullptr,
-        nullConditional,
-        std::move(receiver));
+    auto call = lowerBoundCall(expression, memberOrdinal, addressContext, error, expressionType(expression), &binding,
+                               {}, nullptr, nullConditional, std::move(receiver));
     if (call == nullptr || !validateNoHeapDirectCall(memberOrdinal, binding, error))
+    {
         return nullptr;
-    if (flowProvenNonNull) call->stringValue = "flow-nonnull";
+    }
+    if (flowProvenNonNull)
+    {
+        call->stringValue = "flow-nonnull";
+    }
     return call;
 }
 
 std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerIndexerGetterWithOperands(
-    const ast::AstNode* expression,
-    std::size_t memberOrdinal,
-    bool addressContext,
-    std::string& error,
-    const MethodCallBinding& binding,
-    const std::vector<const ast::AstNode*>& argumentSyntaxes,
-    bool nullConditional,
-    std::unique_ptr<ProjectOopHirNode> receiver,
-    std::vector<std::unique_ptr<ProjectOopHirNode>> arguments)
+    const ast::AstNode* expression, std::size_t memberOrdinal, bool addressContext, std::string& error,
+    const MethodCallBinding& binding, const std::vector<const ast::AstNode*>& argumentSyntaxes, bool nullConditional,
+    std::unique_ptr<ProjectOopHirNode> receiver, std::vector<std::unique_ptr<ProjectOopHirNode>> arguments)
 {
-    auto call = lowerBoundCall(
-        expression,
-        memberOrdinal,
-        addressContext,
-        error,
-        expressionType(expression),
-        &binding,
-        argumentSyntaxes,
-        nullptr,
-        nullConditional,
-        std::move(receiver),
-        &arguments);
+    auto call = lowerBoundCall(expression, memberOrdinal, addressContext, error, expressionType(expression), &binding,
+                               argumentSyntaxes, nullptr, nullConditional, std::move(receiver), &arguments);
     if (call == nullptr || !validateNoHeapDirectCall(memberOrdinal, binding, error))
+    {
         return nullptr;
+    }
     return call;
 }
 
-std::optional<bool> ProjectOopHirModel::extensionPropertyReceiverAddress(
-    const NamespaceFunctionCallBinding& binding) const noexcept
+std::optional<bool>
+ProjectOopHirModel::extensionPropertyReceiverAddress(const NamespaceFunctionCallBinding& binding) const noexcept
 {
-    if (binding.resolution != MethodCallResolutionKind::Resolved ||
-        !binding.selectedFunctionOrdinal.has_value() || namespaceFunctionModel_ == nullptr ||
-        *binding.selectedFunctionOrdinal >= namespaceFunctionModel_->functions().size() ||
-        !binding.forwardedReceiver || binding.receiverSyntax == nullptr ||
-        binding.selectedArgumentParameterOrdinals.empty())
+    if (binding.resolution != MethodCallResolutionKind::Resolved || !binding.selectedFunctionOrdinal.has_value() ||
+        namespaceFunctionModel_ == nullptr ||
+        *binding.selectedFunctionOrdinal >= namespaceFunctionModel_->functions().size() || !binding.forwardedReceiver ||
+        binding.receiverSyntax == nullptr || binding.selectedArgumentParameterOrdinals.empty())
     {
         return std::nullopt;
     }
-    const NamespaceFunctionSymbol& target =
-        namespaceFunctionModel_->functions()[*binding.selectedFunctionOrdinal];
+    const NamespaceFunctionSymbol& target = namespaceFunctionModel_->functions()[*binding.selectedFunctionOrdinal];
     const std::size_t parameterOrdinal = binding.selectedArgumentParameterOrdinals.front();
     if (target.parameters.empty() || parameterOrdinal >= target.parameters.size())
+    {
         return std::nullopt;
+    }
     return target.parameters[parameterOrdinal].passKind != ParameterPassKind::Value;
 }
 
-std::unique_ptr<ProjectOopHirNode>
-ProjectOopHirModel::lowerExtensionPropertyGetterWithReceiver(
-    const ast::AstNode* expression,
-    std::size_t memberOrdinal,
-    std::string& error,
-    const NamespaceFunctionCallBinding& binding,
-    std::unique_ptr<ProjectOopHirNode> receiver)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerExtensionPropertyGetterWithReceiver(
+    const ast::AstNode* expression, std::size_t memberOrdinal, std::string& error,
+    const NamespaceFunctionCallBinding& binding, std::unique_ptr<ProjectOopHirNode> receiver)
 {
-    if (binding.resolution != MethodCallResolutionKind::Resolved ||
-        !binding.selectedFunctionOrdinal.has_value() || namespaceFunctionModel_ == nullptr ||
+    if (binding.resolution != MethodCallResolutionKind::Resolved || !binding.selectedFunctionOrdinal.has_value() ||
+        namespaceFunctionModel_ == nullptr ||
         *binding.selectedFunctionOrdinal >= namespaceFunctionModel_->functions().size())
     {
         error = "extension property getter reached HIR without a resolved target";
         return nullptr;
     }
     const std::size_t functionOrdinal = *binding.selectedFunctionOrdinal;
-    const NamespaceFunctionSymbol& target =
-        namespaceFunctionModel_->functions()[functionOrdinal];
+    const NamespaceFunctionSymbol& target = namespaceFunctionModel_->functions()[functionOrdinal];
     auto node = makeNode(ProjectOopHirNodeKind::StaticCall, expression, binding.resultTypeKey);
     node->namespaceFunctionOrdinal = functionOrdinal;
     node->stringValue = target.mangledName;
-    if (!binding.forwardedReceiver) return node;
+    if (!binding.forwardedReceiver)
+    {
+        return node;
+    }
 
     if (binding.receiverSyntax == nullptr || target.parameters.empty() ||
         binding.selectedArgumentParameterOrdinals.empty())
@@ -1279,37 +1264,38 @@ ProjectOopHirModel::lowerExtensionPropertyGetterWithReceiver(
         error = "extension receiver has no matching parameter";
         return nullptr;
     }
-    const bool addressReceiver =
-        target.parameters[parameterOrdinal].passKind != ParameterPassKind::Value;
+    const bool addressReceiver = target.parameters[parameterOrdinal].passKind != ParameterPassKind::Value;
     if (receiver == nullptr)
+    {
         receiver = lowerExpression(binding.receiverSyntax, memberOrdinal, addressReceiver, error);
-    if (receiver == nullptr) return nullptr;
+    }
+    if (receiver == nullptr)
+    {
+        return nullptr;
+    }
     if (!addressReceiver && !binding.selectedConversions.empty() &&
         binding.selectedConversions.front().kind != ProjectConversionKind::Identity)
     {
-        receiver = wrapImplicitConversion(
-            std::move(receiver), binding.selectedConversions.front(), binding.receiverSyntax);
+        receiver =
+            wrapImplicitConversion(std::move(receiver), binding.selectedConversions.front(), binding.receiverSyntax);
     }
     const std::size_t targetCallableOrdinal =
         (memberModel_ != nullptr ? memberModel_->members().size() : 0) + functionOrdinal;
     bool hasOwnedTemporary = false;
-    receiver = wrapCallArgumentBorrow(
-        std::move(receiver), binding.receiverSyntax,
-        targetCallableOrdinal, parameterOrdinal, hasOwnedTemporary);
+    receiver = wrapCallArgumentBorrow(std::move(receiver), binding.receiverSyntax, targetCallableOrdinal,
+                                      parameterOrdinal, hasOwnedTemporary);
     node->children.push_back(std::move(receiver));
     node->argumentParameterOrdinals.push_back(parameterOrdinal);
     node->argumentTypeKeys.push_back(target.parameters[parameterOrdinal].typeKey);
     return node;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishNamespaceCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    std::string& error,
-    const NamespaceFunctionCallBinding& binding,
-    const NamespaceFunctionSymbol& target,
-    std::unique_ptr<ProjectOopHirNode> node,
-    bool hasOwnedTemporary)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishNamespaceCall(const ast::AstNode* expression,
+                                                                           bool addressContext, std::string& error,
+                                                                           const NamespaceFunctionCallBinding& binding,
+                                                                           const NamespaceFunctionSymbol& target,
+                                                                           std::unique_ptr<ProjectOopHirNode> node,
+                                                                           bool hasOwnedTemporary)
 {
     for (std::size_t index = 0; index < binding.selectedDefaultArguments.size(); ++index)
     {
@@ -1318,18 +1304,18 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishNamespaceCall(
             error = "namespace function default argument has no parameter ordinal";
             return nullptr;
         }
-        const std::size_t parameterOrdinal =
-            binding.selectedDefaultArgumentParameterOrdinals[index];
+        const std::size_t parameterOrdinal = binding.selectedDefaultArgumentParameterOrdinals[index];
         if (parameterOrdinal >= target.parameters.size())
         {
             error = "namespace function default argument has no matching parameter";
             return nullptr;
         }
-        auto argument = lowerDefaultArgument(
-            binding.selectedDefaultArguments[index],
-            target.parameters[parameterOrdinal].typeKey,
-            error);
-        if (argument == nullptr) return nullptr;
+        auto argument = lowerDefaultArgument(binding.selectedDefaultArguments[index],
+                                             target.parameters[parameterOrdinal].typeKey, error);
+        if (argument == nullptr)
+        {
+            return nullptr;
+        }
         node->children.push_back(std::move(argument));
         node->argumentParameterOrdinals.push_back(parameterOrdinal);
         node->argumentTypeKeys.push_back(target.parameters[parameterOrdinal].typeKey);
@@ -1343,17 +1329,14 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishNamespaceCall(
             return nullptr;
         }
         const std::size_t parameterOrdinal = *binding.selectedParameterPackOrdinal;
-        const std::string& elementType =
-            target.parameters[parameterOrdinal].parameterPackElementTypeKey;
+        const std::string& elementType = target.parameters[parameterOrdinal].parameterPackElementTypeKey;
         if (elementType.empty())
         {
             error = "T01-F02 empty namespace parameter pack lost its element type";
             return nullptr;
         }
-        auto pack = makeNode(
-            ProjectOopHirNodeKind::ParameterPack,
-            expression,
-            target.parameters[parameterOrdinal].typeKey);
+        auto pack =
+            makeNode(ProjectOopHirNodeKind::ParameterPack, expression, target.parameters[parameterOrdinal].typeKey);
         pack->elementTypeKey = elementType;
         node->children.push_back(std::move(pack));
         node->argumentParameterOrdinals.push_back(parameterOrdinal);
@@ -1367,32 +1350,49 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishNamespaceCall(
     if (providerOwner->methodBodyModel_ && !target.cppObjectSizeModes.empty())
     {
         const auto locals = providerOwner->methodBodyModel_->locals();
-        for (std::size_t argument = 0; argument < node->children.size() &&
-             argument < node->argumentParameterOrdinals.size(); ++argument)
+        for (std::size_t argument = 0;
+             argument < node->children.size() && argument < node->argumentParameterOrdinals.size(); ++argument)
         {
             const auto parameter = node->argumentParameterOrdinals[argument];
-            if (parameter >= target.cppObjectSizeModes.size()) continue;
+            if (parameter >= target.cppObjectSizeModes.size())
+            {
+                continue;
+            }
             const auto mode = target.cppObjectSizeModes[parameter];
-            if (!mode || ((mode - 1) % 4 != 1 && (mode - 1) % 4 != 3)) continue;
+            if (!mode || ((mode - 1) % 4 != 1 && (mode - 1) % 4 != 3))
+            {
+                continue;
+            }
             auto* address = node->children[argument].get();
-            if (!address || address->kind != ProjectOopHirNodeKind::AddressValue ||
-                address->children.size() != 1 || !address->children[0]) continue;
+            if (!address || address->kind != ProjectOopHirNodeKind::AddressValue || address->children.size() != 1 ||
+                !address->children[0])
+            {
+                continue;
+            }
             auto* element = address->children[0].get();
-            if (element->kind != ProjectOopHirNodeKind::RawElementAddress ||
-                element->children.size() != 2 || !element->children[1]) continue;
+            if (element->kind != ProjectOopHirNodeKind::RawElementAddress || element->children.size() != 2 ||
+                !element->children[1])
+            {
+                continue;
+            }
             auto* index = element->children[1].get();
             if (index->kind != ProjectOopHirNodeKind::LocalValue || !index->localOrdinal ||
-                *index->localOrdinal >= locals.size()) continue;
+                *index->localOrdinal >= locals.size())
+            {
+                continue;
+            }
             const auto& local = locals[*index->localOrdinal];
             if (!local.isConst || local.isVolatile || local.isReference || local.isStatic ||
-                !local.constantIntegerValue || *local.constantIntegerValue < 0) continue;
+                !local.constantIntegerValue || *local.constantIntegerValue < 0)
+            {
+                continue;
+            }
             index->kind = ProjectOopHirNodeKind::IntegerConstant;
             index->integerValue = static_cast<std::uint64_t>(*local.constantIntegerValue);
             index->localOrdinal.reset();
         }
     }
-    if (target.isVariadic && target.cppCallingConvention == "sysv_abi" &&
-        providerOwner->cppVariadicCallPlanProvider_ &&
+    if (target.isVariadic && target.cppCallingConvention == "sysv_abi" && providerOwner->cppVariadicCallPlanProvider_ &&
         node->argumentTypeKeys.size() == node->argumentParameterOrdinals.size() &&
         node->argumentTypeKeys.size() >= target.parameters.size())
     {
@@ -1404,14 +1404,26 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishNamespaceCall(
         for (std::size_t i = 0; i < count; ++i)
         {
             const auto ordinal = node->argumentParameterOrdinals[i];
-            if (ordinal >= count || seen[ordinal]) { complete = false; break; }
+            if (ordinal >= count || seen[ordinal])
+            {
+                complete = false;
+                break;
+            }
             seen[ordinal] = true;
-            if (ordinal >= fixed) optional[ordinal - fixed] = node->argumentTypeKeys[i];
+            if (ordinal >= fixed)
+            {
+                optional[ordinal - fixed] = node->argumentTypeKeys[i];
+            }
         }
-        if (complete) node->cppVariadicCallPlan = providerOwner->cppVariadicCallPlanProvider_(target, optional);
-        const bool hasRecord = std::ranges::any_of(optional, [](const std::string& key) {
-            return key.starts_with("type:") && !key.ends_with('*');
-        });
+        if (complete)
+        {
+            node->cppVariadicCallPlan = providerOwner->cppVariadicCallPlanProvider_(target, optional);
+        }
+        const bool hasRecord = std::ranges::any_of(optional,
+                                                   [](const std::string& key)
+                                                   {
+                                                       return key.starts_with("type:") && !key.ends_with('*');
+                                                   });
         if (hasRecord && (!complete || !node->cppVariadicCallPlan))
         {
             error = "sysv_abi variadic argument type is not yet supported";
@@ -1419,34 +1431,36 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishNamespaceCall(
         }
     }
     node->referenceResult = target.isReferenceReturn;
-    auto loweredCall = wrapFullExpressionCleanup(
-        std::move(node), expression, hasOwnedTemporary);
-    if (!target.isReferenceReturn || addressContext) return loweredCall;
-    auto load = makeNode(
-        ProjectOopHirNodeKind::PointerLoad,
-        expression,
-        target.declaredTypeKey);
+    auto loweredCall = wrapFullExpressionCleanup(std::move(node), expression, hasOwnedTemporary);
+    if (!target.isReferenceReturn || addressContext)
+    {
+        return loweredCall;
+    }
+    auto load = makeNode(ProjectOopHirNodeKind::PointerLoad, expression, target.declaredTypeKey);
     load->children.push_back(std::move(loweredCall));
     return load;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishDelegateInvoke(
-    const ast::AstNode* expression,
-    std::string& error,
-    const MethodDelegateBinding& binding,
-    std::unique_ptr<ProjectOopHirNode> node)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishDelegateInvoke(const ast::AstNode* expression,
+                                                                            std::string& error,
+                                                                            const MethodDelegateBinding& binding,
+                                                                            std::unique_ptr<ProjectOopHirNode> node)
 {
     const auto* providerOwner = lookupSource_ ? lookupSource_ : this;
     const auto functionType = language::parseFunctionTypeIdentity(binding.delegateTypeKey);
-    const auto recordValue = [](std::string_view key) { return key.starts_with("type:") && !key.ends_with('*'); };
-    const bool hasRecord = functionType && (recordValue(functionType->result) ||
-        std::any_of(functionType->parameters.begin(), functionType->parameters.end(), recordValue));
+    const auto recordValue = [](std::string_view key)
+    {
+        return key.starts_with("type:") && !key.ends_with('*');
+    };
+    const bool hasRecord =
+        functionType && (recordValue(functionType->result) ||
+                         std::any_of(functionType->parameters.begin(), functionType->parameters.end(), recordValue));
     if (functionType && (hasRecord || functionType->callingConvention == language::CallingConvention::PreserveNone) &&
         (functionType->callingConvention == language::CallingConvention::SysV ||
-                      functionType->callingConvention == language::CallingConvention::RegCall ||
-                      functionType->callingConvention == language::CallingConvention::PreserveNone) &&
-        !functionType->variadic && providerOwner->cppFunctionPointerPlanProvider_ &&
-        providerOwner->methodBodyModel_ && providerOwner->nameLookup_ && expression && expression->first())
+         functionType->callingConvention == language::CallingConvention::RegCall ||
+         functionType->callingConvention == language::CallingConvention::PreserveNone) &&
+        !functionType->variadic && providerOwner->cppFunctionPointerPlanProvider_ && providerOwner->methodBodyModel_ &&
+        providerOwner->nameLookup_ && expression && expression->first())
     {
         const auto* callee = nameBinding(expression->first());
         const auto locals = providerOwner->methodBodyModel_->locals();
@@ -1456,33 +1470,46 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishDelegateInvoke(
             const auto* typeSyntax = local.syntax ? local.syntax->typeSyntax() : nullptr;
             const CppImportedTypeAlias* alias = nullptr;
             for (const auto& typeBinding : providerOwner->nameLookup_->bindings())
+            {
                 if (typeSyntax && typeBinding.syntax == typeSyntax && typeBinding.expandedCppAlias)
                 {
-                    if (alias) { alias = nullptr; break; }
+                    if (alias)
+                    {
+                        alias = nullptr;
+                        break;
+                    }
                     alias = typeBinding.expandedCppAlias;
                 }
-            if (alias) node->cppFunctionPointerPlan =
-                providerOwner->cppFunctionPointerPlanProvider_(*alias, binding.delegateTypeKey);
+            }
+            if (alias)
+            {
+                node->cppFunctionPointerPlan =
+                    providerOwner->cppFunctionPointerPlanProvider_(*alias, binding.delegateTypeKey);
+            }
         }
     }
     for (std::size_t index = 0; index < binding.selectedDefaultArguments.size(); ++index)
     {
-        const std::string& targetTypeKey =
-            index < binding.selectedDefaultArgumentTypeKeys.size()
-            ? binding.selectedDefaultArgumentTypeKeys[index] : std::string{};
-        auto argument = lowerDefaultArgument(
-            binding.selectedDefaultArguments[index], targetTypeKey, error);
-        if (argument == nullptr) return nullptr;
+        const std::string& targetTypeKey = index < binding.selectedDefaultArgumentTypeKeys.size()
+                                               ? binding.selectedDefaultArgumentTypeKeys[index]
+                                               : std::string{};
+        auto argument = lowerDefaultArgument(binding.selectedDefaultArguments[index], targetTypeKey, error);
+        if (argument == nullptr)
+        {
+            return nullptr;
+        }
         node->argumentTypeKeys.push_back(targetTypeKey);
         node->children.push_back(std::move(argument));
     }
-    if (functionType && functionType->variadic && functionType->callingConvention == language::CallingConvention::SysV &&
+    if (functionType && functionType->variadic &&
+        functionType->callingConvention == language::CallingConvention::SysV &&
         providerOwner->cppVariadicFunctionPointerPlanProvider_ && providerOwner->methodBodyModel_ &&
         providerOwner->nameLookup_ && expression && expression->first() &&
         node->argumentTypeKeys.size() == expression->children().size() + binding.selectedDefaultArguments.size() &&
         node->argumentTypeKeys.size() >= functionType->parameters.size())
     {
-        const auto optional = std::span<const std::string>(node->argumentTypeKeys).subspan(functionType->parameters.size());
+        const auto optional =
+            std::span<const std::string>(node->argumentTypeKeys).subspan(functionType->parameters.size());
         if (std::any_of(optional.begin(), optional.end(), recordValue))
         {
             const auto* callee = nameBinding(expression->first());
@@ -1493,41 +1520,46 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishDelegateInvoke(
                 const auto* typeSyntax = local.syntax ? local.syntax->typeSyntax() : nullptr;
                 const CppImportedTypeAlias* alias = nullptr;
                 for (const auto& typeBinding : providerOwner->nameLookup_->bindings())
+                {
                     if (typeSyntax && typeBinding.syntax == typeSyntax && typeBinding.expandedCppAlias)
                     {
-                        if (alias) { alias = nullptr; break; }
+                        if (alias)
+                        {
+                            alias = nullptr;
+                            break;
+                        }
                         alias = typeBinding.expandedCppAlias;
                     }
-                if (alias) node->cppVariadicCallPlan = providerOwner->cppVariadicFunctionPointerPlanProvider_(
-                    *alias, binding.delegateTypeKey, optional);
+                }
+                if (alias)
+                {
+                    node->cppVariadicCallPlan = providerOwner->cppVariadicFunctionPointerPlanProvider_(
+                        *alias, binding.delegateTypeKey, optional);
+                }
             }
         }
     }
-    node->argumentCount =
-        expression->children().size() + binding.selectedDefaultArguments.size();
+    node->argumentCount = expression->children().size() + binding.selectedDefaultArguments.size();
     return node;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAssertionCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAssertionCoreCall(const ast::AstNode* expression,
+                                                                              bool addressContext,
+                                                                              const MethodCoreBinding& binding,
+                                                                              std::string& error)
 {
     if (addressContext)
     {
-        error = std::string(methodCoreOperationKindName(binding.kind)) +
-            "() has no addressable result";
+        error = std::string(methodCoreOperationKindName(binding.kind)) + "() has no addressable result";
         return nullptr;
     }
 
-    const bool hasCondition = binding.kind == MethodCoreOperationKind::Assert ||
-        binding.kind == MethodCoreOperationKind::Assume;
+    const bool hasCondition =
+        binding.kind == MethodCoreOperationKind::Assert || binding.kind == MethodCoreOperationKind::Assume;
     const bool isPanic = binding.kind == MethodCoreOperationKind::Panic;
     const std::size_t expectedArguments = hasCondition ? 1U : 0U;
-    const bool invalidArity = isPanic
-        ? expression->children().size() > 1U
-        : expression->children().size() != expectedArguments;
+    const bool invalidArity =
+        isPanic ? expression->children().size() > 1U : expression->children().size() != expectedArguments;
     const std::string_view expectedType = hasCondition ? "builtin:void" : "builtin:never";
     if (invalidArity || binding.resultTypeKey != expectedType)
     {
@@ -1535,19 +1567,19 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAssertionCoreCall(
         return nullptr;
     }
 
-    const ProjectOopHirNodeKind kind = binding.kind == MethodCoreOperationKind::Assert
-        ? ProjectOopHirNodeKind::Assert
-        : binding.kind == MethodCoreOperationKind::Unreachable
-            ? ProjectOopHirNodeKind::Unreachable
-            : binding.kind == MethodCoreOperationKind::Assume
-                ? ProjectOopHirNodeKind::Assume
-                : ProjectOopHirNodeKind::Panic;
+    const ProjectOopHirNodeKind kind = binding.kind == MethodCoreOperationKind::Assert ? ProjectOopHirNodeKind::Assert
+                                       : binding.kind == MethodCoreOperationKind::Unreachable
+                                           ? ProjectOopHirNodeKind::Unreachable
+                                       : binding.kind == MethodCoreOperationKind::Assume ? ProjectOopHirNodeKind::Assume
+                                                                                         : ProjectOopHirNodeKind::Panic;
     auto node = makeNode(kind, expression, std::string(expectedType));
     if (binding.kind == MethodCoreOperationKind::Panic)
     {
         node->cleanupContinuationKind = MethodCleanupContinuationKind::Exception;
         for (std::size_t index = activeHirCleanupRegions_.size(); index > 0; --index)
+        {
             node->cleanupRegionOrdinals.push_back(activeHirCleanupRegions_[index - 1]);
+        }
     }
     if (hasCondition || (isPanic && !expression->children().empty()))
     {
@@ -1557,31 +1589,27 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAssertionCoreCall(
     return node;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerIteratorCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerIteratorCoreCall(const ast::AstNode* expression,
+                                                                             bool addressContext,
+                                                                             const MethodCoreBinding& binding,
+                                                                             std::string& error)
 {
-    if (!isVariadicCoreCall(binding.kind) && (addressContext || !expression->children().empty() ||
-        expression->first() == nullptr || expression->first()->first() == nullptr))
+    if (!isVariadicCoreCall(binding.kind) &&
+        (addressContext || !expression->children().empty() || expression->first() == nullptr ||
+         expression->first()->first() == nullptr))
     {
-        error = std::string(methodCoreOperationKindName(binding.kind)) +
-            "() has an invalid call shape";
+        error = std::string(methodCoreOperationKindName(binding.kind)) + "() has an invalid call shape";
         return nullptr;
     }
     error = "Stage 34 iterator core call escaped iterative lowering";
     return nullptr;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerNamespaceFunctionCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const NamespaceFunctionCallBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode>
+ProjectOopHirModel::lowerNamespaceFunctionCall(const ast::AstNode* expression, bool addressContext,
+                                               const NamespaceFunctionCallBinding& binding, std::string& error)
 {
-    if (binding.resolution != MethodCallResolutionKind::Resolved ||
-        !binding.selectedFunctionOrdinal.has_value() ||
+    if (binding.resolution != MethodCallResolutionKind::Resolved || !binding.selectedFunctionOrdinal.has_value() ||
         namespaceFunctionModel_ == nullptr ||
         *binding.selectedFunctionOrdinal >= namespaceFunctionModel_->functions().size())
     {
@@ -1605,32 +1633,30 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerNamespaceFunctionCal
     auto node = makeNode(ProjectOopHirNodeKind::StaticCall, expression, binding.resultTypeKey);
     node->namespaceFunctionOrdinal = functionOrdinal;
     node->stringValue = target.mangledName;
-    return finishNamespaceCall(
-        expression, addressContext, error, binding, target, std::move(node), false);
+    return finishNamespaceCall(expression, addressContext, error, binding, target, std::move(node), false);
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEventInvocation(
-    const ast::AstNode* expression,
-    std::size_t memberOrdinal,
-    bool addressContext,
-    const MethodEventBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode>
+ProjectOopHirModel::lowerEventInvocation(const ast::AstNode* expression, std::size_t memberOrdinal, bool addressContext,
+                                         const MethodEventBinding& binding, std::string& error)
 {
     if (addressContext)
     {
         error = "Stage 42 event invocation is not addressable";
         return nullptr;
     }
-    const bool iterativeReceiver = !binding.staticEvent &&
-        binding.receiverSyntax != nullptr &&
-        binding.receiverSyntax->kind() != ast::AstNodeKind::BaseExpression;
+    const bool iterativeReceiver = !binding.staticEvent && binding.receiverSyntax != nullptr &&
+                                   binding.receiverSyntax->kind() != ast::AstNodeKind::BaseExpression;
     if (iterativeReceiver || !expression->children().empty())
     {
         error = "Stage 34 event invocation escaped iterative lowering";
         return nullptr;
     }
     auto head = lowerEventBackingField(expression, memberOrdinal, error, &binding, false);
-    if (head == nullptr) return nullptr;
+    if (head == nullptr)
+    {
+        return nullptr;
+    }
     auto node = makeNode(ProjectOopHirNodeKind::EventInvoke, expression, binding.resultTypeKey);
     node->elementTypeKey = binding.delegateTypeKey;
     node->memberOrdinal = binding.backingMemberOrdinal;
@@ -1639,19 +1665,17 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEventInvocation(
     return node;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerDelegateInvocation(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodDelegateBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerDelegateInvocation(const ast::AstNode* expression,
+                                                                               bool addressContext,
+                                                                               const MethodDelegateBinding& binding,
+                                                                               std::string& error)
 {
     if (addressContext)
     {
         error = "Stage 42 delegate invocation is not addressable";
         return nullptr;
     }
-    const bool lowersCallee = binding.directLambdaName.empty() ||
-        binding.directLambdaUsesEnvironment;
+    const bool lowersCallee = binding.directLambdaName.empty() || binding.directLambdaUsesEnvironment;
     if (lowersCallee || !expression->children().empty())
     {
         error = "Stage 34 delegate invocation escaped iterative lowering";
@@ -1664,11 +1688,9 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerDelegateInvocation(
     return finishDelegateInvoke(expression, error, binding, std::move(node));
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerViewCoreCall(
-    [[maybe_unused]] const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode>
+ProjectOopHirModel::lowerViewCoreCall([[maybe_unused]] const ast::AstNode* expression, bool addressContext,
+                                      const MethodCoreBinding& binding, std::string& error)
 {
     // NS304-T03-F03: list-pattern rest capture over a native string synthesizes a
     // StringView view directly (no Slice method). Receiver + start + length.
@@ -1692,13 +1714,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerViewCoreCall(
     return nullptr;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerOperandCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::size_t operandCount,
-    ProjectOopHirNodeKind hirKind,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode>
+ProjectOopHirModel::lowerOperandCoreCall(const ast::AstNode* expression, bool addressContext,
+                                         const MethodCoreBinding& binding, std::size_t operandCount,
+                                         ProjectOopHirNodeKind hirKind, std::string& error)
 {
     if (addressContext)
     {
@@ -1751,11 +1770,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerOperandCoreCall(
     return makeNode(hirKind, expression, binding.resultTypeKey);
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAtomicFenceCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAtomicFenceCoreCall(const ast::AstNode* expression,
+                                                                                bool addressContext,
+                                                                                const MethodCoreBinding& binding,
+                                                                                std::string& error)
 {
     // Item 307: AtomicFence has one syntactic argument, but that MemoryOrder was folded
     // already and is metadata rather than an executable operand.
@@ -1769,20 +1787,18 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAtomicFenceCoreCall(
         error = "AtomicFence requires exactly one validated compile-time MemoryOrder";
         return nullptr;
     }
-    const ProjectOopHirNodeKind kind =
-        binding.kind == MethodCoreOperationKind::AtomicThreadFence
-            ? ProjectOopHirNodeKind::CoreAtomicThreadFence
-            : ProjectOopHirNodeKind::CoreAtomicCompilerFence;
+    const ProjectOopHirNodeKind kind = binding.kind == MethodCoreOperationKind::AtomicThreadFence
+                                           ? ProjectOopHirNodeKind::CoreAtomicThreadFence
+                                           : ProjectOopHirNodeKind::CoreAtomicCompilerFence;
     auto node = makeNode(kind, expression, binding.resultTypeKey);
     node->integerValue = static_cast<std::uint64_t>(*binding.atomicMemoryOrder) + 1U;
     return node;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rejectEscapedAtomicCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding&,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rejectEscapedAtomicCoreCall(const ast::AstNode* expression,
+                                                                                   bool addressContext,
+                                                                                   const MethodCoreBinding&,
+                                                                                   std::string& error)
 {
     // Stage 54.2/Item 311 atomics have one of two source-level locations. The wrapper API
     // (AtomicInt32/AtomicInt64/AtomicPointer) supplies a receiver and HIR synthesizes the
@@ -1805,30 +1821,28 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rejectEscapedAtomicCoreCa
     return nullptr;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rejectEscapedMonitorCoreCall(
-    const ast::AstNode*,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::rejectEscapedMonitorCoreCall(const ast::AstNode*,
+                                                                                    bool addressContext,
+                                                                                    const MethodCoreBinding& binding,
+                                                                                    std::string& error)
 {
     // H02S14J owns all five Monitor operations in the iterative expression machine. This
     // residual guard proves that no recursive receiver/timeout lowering can silently return.
     if (addressContext)
     {
         error = binding.kind == MethodCoreOperationKind::MonitorWait
-            ? "Stage 54.4 Monitor.Wait result is not addressable"
-            : "Stage 54.4 Monitor operation result is not addressable";
+                    ? "Stage 54.4 Monitor.Wait result is not addressable"
+                    : "Stage 54.4 Monitor operation result is not addressable";
         return nullptr;
     }
     error = "Stage 34 monitor core call escaped iterative lowering";
     return nullptr;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerConsoleCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerConsoleCoreCall(const ast::AstNode* expression,
+                                                                            bool addressContext,
+                                                                            const MethodCoreBinding& binding,
+                                                                            std::string& error)
 {
     if (binding.kind == MethodCoreOperationKind::ConsoleReadLine)
     {
@@ -1866,11 +1880,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerConsoleCoreCall(
     return nullptr;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEnumToStringCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEnumToStringCoreCall(const ast::AstNode* expression,
+                                                                                 bool addressContext,
+                                                                                 const MethodCoreBinding& binding,
+                                                                                 std::string& error)
 {
     // ID 129. `ToString()` sobre un ENUM devuelve el NOMBRE del enumerador.
     //
@@ -1901,8 +1914,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEnumToStringCoreCall
         error = "ID 129 enum ToString() has no address";
         return nullptr;
     }
-    const ast::AstNode* receiverSyntax = expression->first() != nullptr
-        ? expression->first()->first() : nullptr;
+    const ast::AstNode* receiverSyntax = expression->first() != nullptr ? expression->first()->first() : nullptr;
     if (receiverSyntax == nullptr)
     {
         error = "ID 129 enum ToString() has no receiver";
@@ -1918,8 +1930,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEnumToStringCoreCall
     std::optional<std::size_t> enumOrdinal;
     if (binding.elementTypeKey.starts_with("type:"))
     {
-        const std::string_view identity =
-            std::string_view(binding.elementTypeKey).substr(5);
+        const std::string_view identity = std::string_view(binding.elementTypeKey).substr(5);
         enumOrdinal = nameLookup_->typeOrdinalForIdentity(identity);
     }
     if (!enumOrdinal.has_value())
@@ -1932,11 +1943,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEnumToStringCoreCall
     return nullptr;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerStructCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerStructCoreCall(const ast::AstNode* expression,
+                                                                           bool addressContext,
+                                                                           const MethodCoreBinding& binding,
+                                                                           std::string& error)
 {
     // C8 "type root", struct half. ToString on a struct is a COMPILE-TIME constant -- a
     // struct is resolved on its static type, so the answer is known here -- and therefore
@@ -1959,8 +1969,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerStructCoreCall(
             error = "NativeSharp record Clone() received an invalid operand count";
             return nullptr;
         }
-        const ast::AstNode* receiverSyntax = expression->first() != nullptr
-            ? expression->first()->first() : nullptr;
+        const ast::AstNode* receiverSyntax = expression->first() != nullptr ? expression->first()->first() : nullptr;
         if (receiverSyntax == nullptr)
         {
             error = "NativeSharp record Clone() has no receiver";
@@ -1978,8 +1987,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerStructCoreCall(
     }
     // Operand order: the receiver first, then Equals' argument. argumentCount is what
     // separates them from the leaf descriptors that follow.
-    const ast::AstNode* receiverSyntax = expression->first() != nullptr
-        ? expression->first()->first() : nullptr;
+    const ast::AstNode* receiverSyntax = expression->first() != nullptr ? expression->first()->first() : nullptr;
     if (receiverSyntax == nullptr)
     {
         error = "C8 struct root member has no receiver";
@@ -1989,11 +1997,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerStructCoreCall(
     return nullptr;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerClockCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerClockCoreCall(const ast::AstNode* expression,
+                                                                          bool addressContext,
+                                                                          const MethodCoreBinding& binding,
+                                                                          std::string& error)
 {
     // Stage 53.1 "Time": all three NativeClock raw wrappers take zero arguments and
     // return a plain builtin:long -- no operand lowering, no implicit conversion to
@@ -2016,11 +2023,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerClockCoreCall(
     return makeNode(kind, expression, "builtin:long");
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEnvironmentQueryCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEnvironmentQueryCoreCall(const ast::AstNode* expression,
+                                                                                     bool addressContext,
+                                                                                     const MethodCoreBinding& binding,
+                                                                                     std::string& error)
 {
     // Stage 53.2 "Environment": same zero-argument shape as the NativeClock trio
     // just above -- the only difference is the result type, "builtin:long" for
@@ -2052,11 +2058,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEnvironmentQueryCore
     return makeNode(kind, expression, resultTypeKey);
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerProcessQueryCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerProcessQueryCoreCall(const ast::AstNode* expression,
+                                                                                 bool addressContext,
+                                                                                 const MethodCoreBinding& binding,
+                                                                                 std::string& error)
 {
     // Stage 55.1 "Process": same zero-argument shape as the NativeClock trio above --
     // all five results are builtin:long. The Win32 process HANDLE is obtained inside
@@ -2086,11 +2091,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerProcessQueryCoreCall
     return makeNode(kind, expression, "builtin:long");
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerSystemInfoCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerSystemInfoCoreCall(const ast::AstNode* expression,
+                                                                               bool addressContext,
+                                                                               const MethodCoreBinding& binding,
+                                                                               std::string& error)
 {
     // Stage 55.2 "Hardware / System Info": same zero-argument shape, all six results
     // are builtin:long. Both GetSystemInfo and GlobalMemoryStatusEx fill an in-memory
@@ -2125,11 +2129,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerSystemInfoCoreCall(
     return makeNode(kind, expression, "builtin:long");
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerDebugCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerDebugCoreCall(const ast::AstNode* expression,
+                                                                          bool addressContext,
+                                                                          const MethodCoreBinding& binding,
+                                                                          std::string& error)
 {
     // Stage 55.3 "Diagnostics": same zero-argument shape, both results are
     // builtin:long (IsDebuggerPresentRaw's Win32 0/1 becomes a real bool in Debug.ns).
@@ -2146,11 +2149,10 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerDebugCoreCall(
     return makeNode(kind, expression, "builtin:long");
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEnvironmentExitCoreCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCoreBinding&,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEnvironmentExitCoreCall(const ast::AstNode* expression,
+                                                                                    bool addressContext,
+                                                                                    const MethodCoreBinding&,
+                                                                                    std::string& error)
 {
     // Stage 53.2 "Environment": same one-argument/void shape as
     // Console.WriteLine above, just with a builtin:int argument instead of a
@@ -2165,11 +2167,9 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerEnvironmentExitCoreC
     return nullptr;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerCallExpression(
-    const ast::AstNode* expression,
-    std::size_t memberOrdinal,
-    bool addressContext,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerCallExpression(const ast::AstNode* expression,
+                                                                           std::size_t memberOrdinal,
+                                                                           bool addressContext, std::string& error)
 {
     if (const MethodCoreBinding* intrinsic = coreBinding(expression);
         intrinsic != nullptr && isAssertionCoreCall(intrinsic->kind))
@@ -2181,8 +2181,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerCallExpression(
     {
         return lowerIteratorCoreCall(expression, addressContext, *iteratorCore, error);
     }
-    const NamespaceFunctionCallBinding* namespaceCall =
-        namespaceFunctionCallBinding(expression);
+    const NamespaceFunctionCallBinding* namespaceCall = namespaceFunctionCallBinding(expression);
     // C3-09: a C11 fence call is an AtomicFence. / Una llamada a una barrera C11 es un AtomicFence.
     if (const MethodCoreBinding* fence = coreBinding(expression);
         namespaceCall != nullptr && fence != nullptr && isAtomicFenceCoreCall(fence->kind))
@@ -2192,10 +2191,14 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerCallExpression(
         if (fence->atomicMemoryOrder == kDynamicCFenceOrder && !addressContext && expression->children().size() == 1U)
         {
             auto order = lowerExpression(expression->children()[0], memberOrdinal, false, error);
-            if (order == nullptr) return nullptr;
+            if (order == nullptr)
+            {
+                return nullptr;
+            }
             auto node = makeNode(fence->kind == MethodCoreOperationKind::AtomicThreadFence
-                    ? ProjectOopHirNodeKind::CoreAtomicThreadFence : ProjectOopHirNodeKind::CoreAtomicCompilerFence,
-                expression, fence->resultTypeKey);
+                                     ? ProjectOopHirNodeKind::CoreAtomicThreadFence
+                                     : ProjectOopHirNodeKind::CoreAtomicCompilerFence,
+                                 expression, fence->resultTypeKey);
             node->integerValue = 0U;
             node->children.push_back(std::move(order));
             return node;
@@ -2209,8 +2212,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerCallExpression(
     const MethodEventBinding* stage42Event = eventBinding(expression);
     if (stage42Event != nullptr && stage42Event->kind == MethodEventOperationKind::Invoke)
     {
-        return lowerEventInvocation(
-            expression, memberOrdinal, addressContext, *stage42Event, error);
+        return lowerEventInvocation(expression, memberOrdinal, addressContext, *stage42Event, error);
     }
 
     const MethodDelegateBinding* invoke = delegateBinding(expression);
@@ -2231,13 +2233,8 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerCallExpression(
         core != nullptr ? hirCoreOperandCallPlan(core->kind) : std::nullopt;
     if (coreLowering.has_value())
     {
-        return lowerOperandCoreCall(
-            expression,
-            addressContext,
-            *core,
-            coreLowering->operandCount,
-            coreLowering->hirKind,
-            error);
+        return lowerOperandCoreCall(expression, addressContext, *core, coreLowering->operandCount,
+                                    coreLowering->hirKind, error);
     }
     if (core != nullptr && isAtomicFenceCoreCall(core->kind))
     {
@@ -2302,95 +2299,86 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerCallExpression(
 
 namespace
 {
-bool ordinaryInterfaceDispatchCandidate(
-    const MethodCallBinding& binding,
-    const ProjectInterfaceModel* interfaceModel,
-    const ProjectMemberModel* memberModel,
-    const ast::AstNode* receiverSyntax,
-    bool interfaceDispatch)
+bool ordinaryInterfaceDispatchCandidate(const MethodCallBinding& binding, const ProjectInterfaceModel* interfaceModel,
+                                        const ProjectMemberModel* memberModel, const ast::AstNode* receiverSyntax,
+                                        bool interfaceDispatch)
 {
-    return interfaceDispatch && !binding.forwardedReceiver && interfaceModel != nullptr &&
-        memberModel != nullptr && binding.receiverTypeOrdinal.has_value() &&
-        receiverSyntax != nullptr &&
-        (receiverSyntax->kind() == ast::AstNodeKind::CastExpression ||
-         receiverSyntax->kind() == ast::AstNodeKind::SafeCastExpression) &&
-        receiverSyntax->first() != nullptr &&
-        (receiverSyntax->first()->kind() == ast::AstNodeKind::NewExpression ||
-         receiverSyntax->first()->kind() == ast::AstNodeKind::ObjectCreationExpression);
+    return interfaceDispatch && !binding.forwardedReceiver && interfaceModel != nullptr && memberModel != nullptr &&
+           binding.receiverTypeOrdinal.has_value() && receiverSyntax != nullptr &&
+           (receiverSyntax->kind() == ast::AstNodeKind::CastExpression ||
+            receiverSyntax->kind() == ast::AstNodeKind::SafeCastExpression) &&
+           receiverSyntax->first() != nullptr &&
+           (receiverSyntax->first()->kind() == ast::AstNodeKind::NewExpression ||
+            receiverSyntax->first()->kind() == ast::AstNodeKind::ObjectCreationExpression);
 }
 
-void resolveOrdinaryInterfaceDispatch(
-    const MethodCallBinding& binding,
-    const ProjectInterfaceModel* interfaceModel,
-    const MethodExpressionTypeBinding* concreteType,
-    std::size_t& selectedMemberOrdinal,
-    const ast::AstNode*& receiverSyntax,
-    std::string_view& receiverTypeKey,
-    bool& interfaceDispatch)
+void resolveOrdinaryInterfaceDispatch(const MethodCallBinding& binding, const ProjectInterfaceModel* interfaceModel,
+                                      const MethodExpressionTypeBinding* concreteType,
+                                      std::size_t& selectedMemberOrdinal, const ast::AstNode*& receiverSyntax,
+                                      std::string_view& receiverTypeKey, bool& interfaceDispatch)
 {
-    const std::optional<std::size_t> concreteTypeOrdinal = concreteType != nullptr
-        ? interfaceModel->typeOrdinalForTypeKey(concreteType->typeKey)
-        : std::nullopt;
-    const ClassInterfaceTablePlan* plan = concreteTypeOrdinal.has_value()
-        ? interfaceModel->tablePlan(*concreteTypeOrdinal, *binding.receiverTypeOrdinal)
-        : nullptr;
-    if (plan == nullptr) return;
-    const auto contract = std::find(
-        plan->interfaceMethodMemberOrdinals.begin(),
-        plan->interfaceMethodMemberOrdinals.end(),
-        selectedMemberOrdinal);
-    if (contract == plan->interfaceMethodMemberOrdinals.end()) return;
-    const std::size_t slot = static_cast<std::size_t>(
-        contract - plan->interfaceMethodMemberOrdinals.begin());
-    if (slot >= plan->implementationMemberOrdinals.size() ||
-        !plan->implementationMemberOrdinals[slot].has_value())
+    const std::optional<std::size_t> concreteTypeOrdinal =
+        concreteType != nullptr ? interfaceModel->typeOrdinalForTypeKey(concreteType->typeKey) : std::nullopt;
+    const ClassInterfaceTablePlan* plan =
+        concreteTypeOrdinal.has_value() ? interfaceModel->tablePlan(*concreteTypeOrdinal, *binding.receiverTypeOrdinal)
+                                        : nullptr;
+    if (plan == nullptr)
+    {
         return;
+    }
+    const auto contract = std::find(plan->interfaceMethodMemberOrdinals.begin(),
+                                    plan->interfaceMethodMemberOrdinals.end(), selectedMemberOrdinal);
+    if (contract == plan->interfaceMethodMemberOrdinals.end())
+    {
+        return;
+    }
+    const std::size_t slot = static_cast<std::size_t>(contract - plan->interfaceMethodMemberOrdinals.begin());
+    if (slot >= plan->implementationMemberOrdinals.size() || !plan->implementationMemberOrdinals[slot].has_value())
+    {
+        return;
+    }
     selectedMemberOrdinal = *plan->implementationMemberOrdinals[slot];
     receiverSyntax = receiverSyntax->first();
     receiverTypeKey = concreteType->typeKey;
     interfaceDispatch = false;
 }
 
-void configureOrdinaryNullFlow(
-    ProjectOopHirNode& node,
-    bool writtenNullConditional,
-    bool provenNonNull)
+void configureOrdinaryNullFlow(ProjectOopHirNode& node, bool writtenNullConditional, bool provenNonNull)
 {
     node.nullConditionalCall = writtenNullConditional && !provenNonNull;
-    if (writtenNullConditional && provenNonNull) node.stringValue = "flow-nonnull";
+    if (writtenNullConditional && provenNonNull)
+    {
+        node.stringValue = "flow-nonnull";
+    }
 }
 
-void configureOrdinaryCallNode(
-    ProjectOopHirNode& node,
-    const MethodCallBinding& binding,
-    std::size_t selectedMemberOrdinal,
-    bool interfaceDispatch,
-    const MethodExpressionTypeBinding* callType)
+void configureOrdinaryCallNode(ProjectOopHirNode& node, const MethodCallBinding& binding,
+                               std::size_t selectedMemberOrdinal, bool interfaceDispatch,
+                               const MethodExpressionTypeBinding* callType)
 {
     node.booleanValue = callType != nullptr && callType->flowActiveVariantCase.has_value();
     node.memberOrdinal = selectedMemberOrdinal;
     node.baseReceiver = binding.baseReceiver;
     node.interfaceDispatch = interfaceDispatch;
-    if (interfaceDispatch) node.targetTypeOrdinal = binding.receiverTypeOrdinal;
+    if (interfaceDispatch)
+    {
+        node.targetTypeOrdinal = binding.receiverTypeOrdinal;
+    }
 }
 
-const ClassMemberSymbol* ordinarySelectedMember(
-    const ProjectMemberModel* memberModel,
-    std::size_t selectedMemberOrdinal,
-    std::string& error)
+const ClassMemberSymbol* ordinarySelectedMember(const ProjectMemberModel* memberModel,
+                                                std::size_t selectedMemberOrdinal, std::string& error)
 {
     if (memberModel != nullptr && selectedMemberOrdinal < memberModel->members().size())
+    {
         return &memberModel->members()[selectedMemberOrdinal];
+    }
     error = "NSC-LIMIT-020 selected call has no callable metadata";
     return nullptr;
 }
 
-bool resolveEmptyOrdinaryParameterPack(
-    const MethodCallBinding& binding,
-    const ClassMemberSymbol& selectedMember,
-    std::size_t& parameterIndex,
-    const std::string*& elementType,
-    std::string& error)
+bool resolveEmptyOrdinaryParameterPack(const MethodCallBinding& binding, const ClassMemberSymbol& selectedMember,
+                                       std::size_t& parameterIndex, const std::string*& elementType, std::string& error)
 {
     if (!binding.selectedParameterPackOrdinal.has_value() ||
         *binding.selectedParameterPackOrdinal >= selectedMember.parameters.size())
@@ -2400,18 +2388,17 @@ bool resolveEmptyOrdinaryParameterPack(
     }
     parameterIndex = *binding.selectedParameterPackOrdinal;
     elementType = &selectedMember.parameters[parameterIndex].parameterPackElementTypeKey;
-    if (!elementType->empty()) return true;
+    if (!elementType->empty())
+    {
+        return true;
+    }
     error = "T01-F02 empty method parameter pack lost its element type";
     return false;
 }
 
-bool resolveOrdinaryDefaultArgument(
-    const MethodCallBinding& binding,
-    const ClassMemberSymbol& selectedMember,
-    std::size_t index,
-    std::size_t& parameterIndex,
-    std::string_view& parameterTypeKey,
-    std::string& error)
+bool resolveOrdinaryDefaultArgument(const MethodCallBinding& binding, const ClassMemberSymbol& selectedMember,
+                                    std::size_t index, std::size_t& parameterIndex, std::string_view& parameterTypeKey,
+                                    std::string& error)
 {
     if (index >= binding.selectedDefaultArgumentParameterOrdinals.size())
     {
@@ -2427,49 +2414,35 @@ bool resolveOrdinaryDefaultArgument(
     parameterTypeKey = selectedMember.parameters[parameterIndex].typeKey;
     return true;
 }
-}
+} // namespace
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerOrdinaryCall(
-    const ast::AstNode* expression,
-    bool addressContext,
-    const MethodCallBinding& binding,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerOrdinaryCall(const ast::AstNode* expression,
+                                                                         bool addressContext,
+                                                                         const MethodCallBinding& binding,
+                                                                         std::string& error)
 {
     std::size_t selectedMemberOrdinal = *binding.selectedMemberOrdinal;
     const ast::AstNode* receiverSyntax = binding.receiverSyntax;
     std::string_view receiverTypeKey = binding.receiverTypeKey;
     bool interfaceDispatch = binding.interfaceCall;
-    if (ordinaryInterfaceDispatchCandidate(
-            binding, interfaceModel_, memberModel_, receiverSyntax, interfaceDispatch))
+    if (ordinaryInterfaceDispatchCandidate(binding, interfaceModel_, memberModel_, receiverSyntax, interfaceDispatch))
     {
         const MethodExpressionTypeBinding* concreteType = expressionType(receiverSyntax->first());
-        resolveOrdinaryInterfaceDispatch(
-            binding,
-            interfaceModel_,
-            concreteType,
-            selectedMemberOrdinal,
-            receiverSyntax,
-            receiverTypeKey,
-            interfaceDispatch);
+        resolveOrdinaryInterfaceDispatch(binding, interfaceModel_, concreteType, selectedMemberOrdinal, receiverSyntax,
+                                         receiverTypeKey, interfaceDispatch);
     }
-    auto node = makeNode(
-        binding.staticCall ? ProjectOopHirNodeKind::StaticCall : ProjectOopHirNodeKind::InstanceCall,
-        expression,
-        binding.resultTypeKey);
-    const bool writtenNullConditional = expression->first() != nullptr &&
+    auto node = makeNode(binding.staticCall ? ProjectOopHirNodeKind::StaticCall : ProjectOopHirNodeKind::InstanceCall,
+                         expression, binding.resultTypeKey);
+    const bool writtenNullConditional =
+        expression->first() != nullptr &&
         expression->first()->kind() == ast::AstNodeKind::NullConditionalMemberExpression;
     const MethodExpressionTypeBinding* receiverFlow = expressionType(receiverSyntax);
     const bool provenNonNull = receiverFlow != nullptr && receiverFlow->flowProvenNonNull;
     configureOrdinaryNullFlow(*node, writtenNullConditional, provenNonNull);
     const MethodExpressionTypeBinding* callType = expressionType(expression);
-    configureOrdinaryCallNode(
-        *node,
-        binding,
-        selectedMemberOrdinal,
-        interfaceDispatch,
-        callType);
-    const bool explicitReceiver = !binding.staticCall && receiverSyntax != nullptr &&
-        receiverSyntax->kind() != ast::AstNodeKind::BaseExpression;
+    configureOrdinaryCallNode(*node, binding, selectedMemberOrdinal, interfaceDispatch, callType);
+    const bool explicitReceiver =
+        !binding.staticCall && receiverSyntax != nullptr && receiverSyntax->kind() != ast::AstNodeKind::BaseExpression;
     if (binding.forwardedReceiver || explicitReceiver || !expression->children().empty())
     {
         error = "Stage 34 ordinary call escaped iterative lowering";
@@ -2478,46 +2451,44 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerOrdinaryCall(
     if (!binding.staticCall)
     {
         auto receiver = lowerImplicitReceiver(receiverSyntax, receiverTypeKey, error);
-        if (receiver == nullptr) return nullptr;
-        receiver = wrapCppInterfaceReceiverIfNeeded(
-            memberModel_, nameLookup_, inheritanceModel_, std::move(receiver), selectedMemberOrdinal);
+        if (receiver == nullptr)
+        {
+            return nullptr;
+        }
+        receiver = wrapCppInterfaceReceiverIfNeeded(memberModel_, nameLookup_, inheritanceModel_, std::move(receiver),
+                                                    selectedMemberOrdinal);
         node->children.push_back(std::move(receiver));
     }
-    const ClassMemberSymbol* selectedMember = ordinarySelectedMember(
-        memberModel_, selectedMemberOrdinal, error);
-    if (selectedMember == nullptr) return nullptr;
-    bool hasOwnedTemporary = false;
-    if (!appendOrdinaryDefaultArguments(
-            *node, expression, binding, *selectedMember, error))
+    const ClassMemberSymbol* selectedMember = ordinarySelectedMember(memberModel_, selectedMemberOrdinal, error);
+    if (selectedMember == nullptr)
+    {
         return nullptr;
-    return finishOrdinaryCall(
-        std::move(node),
-        expression,
-        addressContext,
-        *selectedMember,
-        hasOwnedTemporary,
-        error);
+    }
+    bool hasOwnedTemporary = false;
+    if (!appendOrdinaryDefaultArguments(*node, expression, binding, *selectedMember, error))
+    {
+        return nullptr;
+    }
+    return finishOrdinaryCall(std::move(node), expression, addressContext, *selectedMember, hasOwnedTemporary, error);
 }
 
-bool ProjectOopHirModel::appendOrdinaryDefaultArguments(
-    ProjectOopHirNode& node,
-    const ast::AstNode* expression,
-    const MethodCallBinding& binding,
-    const ClassMemberSymbol& selectedMember,
-    std::string& error)
+bool ProjectOopHirModel::appendOrdinaryDefaultArguments(ProjectOopHirNode& node, const ast::AstNode* expression,
+                                                        const MethodCallBinding& binding,
+                                                        const ClassMemberSymbol& selectedMember, std::string& error)
 {
     for (std::size_t index = 0; index < binding.selectedDefaultArguments.size(); ++index)
     {
         std::size_t parameterIndex = 0;
         std::string_view parameterTypeKey;
-        if (!resolveOrdinaryDefaultArgument(
-                binding, selectedMember, index, parameterIndex, parameterTypeKey, error))
+        if (!resolveOrdinaryDefaultArgument(binding, selectedMember, index, parameterIndex, parameterTypeKey, error))
+        {
             return false;
-        auto argument = lowerDefaultArgument(
-            binding.selectedDefaultArguments[index],
-            parameterTypeKey,
-            error);
-        if (argument == nullptr) return false;
+        }
+        auto argument = lowerDefaultArgument(binding.selectedDefaultArguments[index], parameterTypeKey, error);
+        if (argument == nullptr)
+        {
+            return false;
+        }
         node.children.push_back(std::move(argument));
         node.argumentParameterOrdinals.push_back(parameterIndex);
     }
@@ -2525,13 +2496,12 @@ bool ProjectOopHirModel::appendOrdinaryDefaultArguments(
     {
         std::size_t parameterIndex = 0;
         const std::string* elementType = nullptr;
-        if (!resolveEmptyOrdinaryParameterPack(
-                binding, selectedMember, parameterIndex, elementType, error))
+        if (!resolveEmptyOrdinaryParameterPack(binding, selectedMember, parameterIndex, elementType, error))
+        {
             return false;
-        auto pack = makeNode(
-            ProjectOopHirNodeKind::ParameterPack,
-            expression,
-            selectedMember.parameters[parameterIndex].typeKey);
+        }
+        auto pack = makeNode(ProjectOopHirNodeKind::ParameterPack, expression,
+                             selectedMember.parameters[parameterIndex].typeKey);
         pack->elementTypeKey = *elementType;
         node.children.push_back(std::move(pack));
         node.argumentParameterOrdinals.push_back(parameterIndex);
@@ -2539,13 +2509,11 @@ bool ProjectOopHirModel::appendOrdinaryDefaultArguments(
     return true;
 }
 
-std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishOrdinaryCall(
-    std::unique_ptr<ProjectOopHirNode> node,
-    const ast::AstNode* expression,
-    bool addressContext,
-    const ClassMemberSymbol& selectedMember,
-    bool hasOwnedTemporary,
-    std::string& error)
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishOrdinaryCall(std::unique_ptr<ProjectOopHirNode> node,
+                                                                          const ast::AstNode* expression,
+                                                                          bool addressContext,
+                                                                          const ClassMemberSymbol& selectedMember,
+                                                                          bool hasOwnedTemporary, std::string& error)
 {
     if (addressContext && !selectedMember.isReferenceReturn)
     {
@@ -2554,14 +2522,18 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishOrdinaryCall(
     }
     const auto* providerOwner = lookupSource_ ? lookupSource_ : this;
     if (providerOwner->methodBodyModel_ && !selectedMember.cppObjectSizeModes.empty())
+    {
         internal::foldCppObjectSizeIndices(*node, selectedMember.cppObjectSizeModes,
                                            providerOwner->methodBodyModel_->locals(), selectedMember.isStatic ? 0 : 1);
+    }
     node->referenceResult = selectedMember.isReferenceReturn;
     auto loweredCall = wrapFullExpressionCleanup(std::move(node), expression, hasOwnedTemporary);
-    if (!selectedMember.isReferenceReturn || addressContext) return loweredCall;
-    auto load = makeNode(
-        ProjectOopHirNodeKind::PointerLoad, expression, selectedMember.declaredTypeKey);
+    if (!selectedMember.isReferenceReturn || addressContext)
+    {
+        return loweredCall;
+    }
+    auto load = makeNode(ProjectOopHirNodeKind::PointerLoad, expression, selectedMember.declaredTypeKey);
     load->children.push_back(std::move(loweredCall));
     return load;
 }
-}
+} // namespace nativesharp::frontend

@@ -13,4 +13,4 @@ struct MirFunctionKey final
     std::string errorTypeKey;
     std::vector<std::string> parameterTypeKeys;
 };
-}
+} // namespace nativesharp::frontend::internal

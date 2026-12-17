@@ -7,13 +7,8 @@ namespace nativesharp::parser
 class Parser::PatternLoweringMachine final
 {
 public:
-    PatternLoweringMachine(
-        Parser& parser,
-        const Pattern& root,
-        PatternExpressionFactory source,
-        ast::AstNode* continuation,
-        std::string_view temporaryPrefix,
-        bool emitBindings);
+    PatternLoweringMachine(Parser& parser, const Pattern& root, PatternExpressionFactory source,
+                           ast::AstNode* continuation, std::string_view temporaryPrefix, bool emitBindings);
 
     ast::AstNode* run();
 
@@ -65,48 +60,27 @@ private:
     };
 
     void schedule(Work work);
-    void scheduleBuild(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        ast::AstNode* continuation);
+    void scheduleBuild(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* continuation);
     void dispatch(Work work);
     ast::AstNode* takeValue();
-    std::size_t addSourcePlan(
-        std::size_t parent,
-        SourceKind kind,
-        SourceRange range,
-        std::string text);
+    std::size_t addSourcePlan(std::size_t parent, SourceKind kind, SourceRange range, std::string text);
     ast::AstNode* evaluateSource(std::size_t sourcePlan);
     PatternExpressionFactory makeSourceFactory(std::size_t sourcePlan);
     bool isConditionOnly(const Pattern& pattern);
-    void finishClassification(
-        std::vector<ClassificationFrame>& frames,
-        bool value);
+    void finishClassification(std::vector<ClassificationFrame>& frames, bool value);
     void build(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* continuation);
-    void buildBinding(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        ast::AstNode* continuation);
+    void buildBinding(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* continuation);
     void startOr(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* continuation);
     void continueOr(Work work);
     void finishOrChild(Work work);
-    void startSequential(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        ast::AstNode* continuation);
+    void startSequential(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* continuation);
     void initializeDeconstruction(Work& work);
     void continueSequential(Work work);
     void finishSequential(Work work);
     void buildList(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* continuation);
-    void startVariant(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        ast::AstNode* continuation);
+    void startVariant(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* continuation);
     void finishVariant(Work work);
-    void buildConditional(
-        const Pattern& pattern,
-        std::size_t sourcePlan,
-        ast::AstNode* continuation);
+    void buildConditional(const Pattern& pattern, std::size_t sourcePlan, ast::AstNode* continuation);
 
     Parser& parser_;
     const Pattern& root_;
@@ -119,4 +93,4 @@ private:
     std::vector<ast::AstNode*> values_;
     std::unordered_map<const Pattern*, bool> conditionOnly_;
 };
-}
+} // namespace nativesharp::parser

@@ -27,4 +27,4 @@ struct PrecompiledSemanticSnapshot final
     std::string nodeKindDigest;
     std::vector<PrecompiledSnapshotSection> sections;
 };
-}
+} // namespace nativesharp::compilation

@@ -24,4 +24,4 @@ private:
     void dumpTypeArguments(const TypeSyntax* typeSyntax, std::ostream& output) const;
     void dumpTypeModifiers(const TypeSyntax* typeSyntax, std::ostream& output) const;
 };
-}
+} // namespace nativesharp::ast

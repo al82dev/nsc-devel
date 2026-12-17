@@ -10,4 +10,4 @@ struct BinaryModuleContract final
     std::string abiFingerprint;
     bool structurallyValid = true;
 };
-}
+} // namespace nativesharp::language

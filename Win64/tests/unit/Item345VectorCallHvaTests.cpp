@@ -35,16 +35,13 @@ ExitCode run(std::span<const std::string_view> arguments, std::string& outText, 
     return result;
 }
 
-bool compileAndRun(
-    const std::filesystem::path& project,
-    const std::filesystem::path& executable,
-    std::string_view optimization,
-    std::string& diagnostic)
+bool compileAndRun(const std::filesystem::path& project, const std::filesystem::path& executable,
+                   std::string_view optimization, std::string& diagnostic)
 {
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, optimization, "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, optimization, "-o",
+                                                       executableText};
     std::string out;
     std::string err;
     if (run(arguments, out, err) != ExitCode::Success)
@@ -60,25 +57,24 @@ bool compileAndRun(
     }
     return true;
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "item345_vectorcall_hva";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "item345_vectorcall_hva";
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
 
     const std::string coreProject =
-        (std::filesystem::path(NSC_SOURCE_DIR) / "lib/NativeSharp.Core/NativeSharp.Core.nsproj")
-            .generic_string();
-    writeFile(root / "VectorCallHva.nsproj",
-        "<Project><PropertyGroup><Name>VectorCallHva</Name></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\"/>"
-        "<ProjectReference Include=\"" + coreProject + "\"/>"
-        "</ItemGroup></Project>");
+        (std::filesystem::path(NSC_SOURCE_DIR) / "lib/NativeSharp.Core/NativeSharp.Core.nsproj").generic_string();
+    writeFile(root / "VectorCallHva.nsproj", "<Project><PropertyGroup><Name>VectorCallHva</Name></PropertyGroup>"
+                                             "<ItemGroup><Compile Include=\"**/*.ns\"/>"
+                                             "<ProjectReference Include=\"" +
+                                                 coreProject +
+                                                 "\"/>"
+                                                 "</ItemGroup></Project>");
     writeFile(root / "Main.ns", R"NS(
 using NativeSharp.Core.Numerics;
 
@@ -121,30 +117,25 @@ public class Program
 )NS");
 
     std::string diagnostic;
-    tests.expect(compileAndRun(
-        root / "VectorCallHva.nsproj", root / "VectorCallHvaO0.exe", "-O0", diagnostic),
-        "vector and HVA returns execute at O0 (" + diagnostic + ")");
+    tests.expect(compileAndRun(root / "VectorCallHva.nsproj", root / "VectorCallHvaO0.exe", "-O0", diagnostic),
+                 "vector and HVA returns execute at O0 (" + diagnostic + ")");
     diagnostic.clear();
-    tests.expect(compileAndRun(
-        root / "VectorCallHva.nsproj", root / "VectorCallHvaO2.exe", "-O2", diagnostic),
-        "vector and HVA returns execute at O2 (" + diagnostic + ")");
+    tests.expect(compileAndRun(root / "VectorCallHva.nsproj", root / "VectorCallHvaO2.exe", "-O2", diagnostic),
+                 "vector and HVA returns execute at O2 (" + diagnostic + ")");
 
     const std::string projectText = (root / "VectorCallHva.nsproj").string();
-    const std::array<std::string_view, 2> irArguments = {
-        "--dump-project-oop-llvm", projectText};
+    const std::array<std::string_view, 2> irArguments = {"--dump-project-oop-llvm", projectText};
     std::string out;
     std::string err;
     const bool dumped = run(irArguments, out, err) == ExitCode::Success;
-    tests.expect(dumped &&
-            out.find("x86_vectorcallcc <4 x float>") != std::string::npos,
-        "Float32x4 crosses vectorcall directly in XMM form (" + err + ")");
-    tests.expect(dumped &&
-            out.find("{ <4 x float>, <4 x float> }") != std::string::npos &&
-            out.find("inreg") != std::string::npos,
-        "two-member HVA is direct and carries Microsoft's inreg contract");
+    tests.expect(dumped && out.find("x86_vectorcallcc <4 x float>") != std::string::npos,
+                 "Float32x4 crosses vectorcall directly in XMM form (" + err + ")");
+    tests.expect(dumped && out.find("{ <4 x float>, <4 x float> }") != std::string::npos &&
+                     out.find("inreg") != std::string::npos,
+                 "two-member HVA is direct and carries Microsoft's inreg contract");
     tests.expect(dumped && out.find("vectorcall.return.bridge") != std::string::npos &&
-            out.find("vectorcall.carrier.value") != std::string::npos,
-        "vectorcall thunks bridge external vectors and stable internal carriers");
+                     out.find("vectorcall.carrier.value") != std::string::npos,
+                 "vectorcall thunks bridge external vectors and stable internal carriers");
 
     std::filesystem::remove_all(root, filesystemError);
     return tests.result();

@@ -6,4 +6,4 @@ enum class ObjectFormat
 {
     COFF
 };
-}
+} // namespace nativesharp::target

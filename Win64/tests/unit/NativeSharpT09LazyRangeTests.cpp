@@ -27,26 +27,19 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& directory,
-    std::string_view name,
-    std::string_view source,
-    std::string_view edition = "legacy-a")
+std::filesystem::path writeProject(const std::filesystem::path& directory, std::string_view name,
+                                   std::string_view source, std::string_view edition = "legacy-a")
 {
     const std::filesystem::path project = directory / (std::string(name) + ".nsproj");
-    writeFile(project,
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-        "</Name><Language>" + std::string(edition) +
-        "</Language><OutputType>Exe</OutputType></PropertyGroup>"
-        "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(project, "<Project><PropertyGroup><Name>" + std::string(name) + "</Name><Language>" +
+                           std::string(edition) +
+                           "</Language><OutputType>Exe</OutputType></PropertyGroup>"
+                           "<ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return project;
 }
 
-ExitCode runDriver(
-    std::span<const std::string_view> arguments,
-    std::string& output,
-    std::string& error)
+ExitCode runDriver(std::span<const std::string_view> arguments, std::string& output, std::string& error)
 {
     Driver driver;
     std::ostringstream out;
@@ -59,12 +52,11 @@ ExitCode runDriver(
 
 bool compileAndRun(const std::filesystem::path& project, int expected, std::string& diagnostic)
 {
-    const std::filesystem::path executable = project.parent_path() /
-        (project.stem().string() + ".exe");
+    const std::filesystem::path executable = project.parent_path() / (project.stem().string() + ".exe");
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, "-O0", "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, "-O0", "-o",
+                                                       executableText};
     std::string output;
     std::string error;
     const ExitCode result = runDriver(arguments, output, error);
@@ -75,20 +67,18 @@ bool compileAndRun(const std::filesystem::path& project, int expected, std::stri
         return false;
     }
     const int observed = std::system(("\"" + executableText + "\"").c_str());
-    if (observed == expected) return true;
-    diagnostic += "process exit code " + std::to_string(observed) +
-        ", expected " + std::to_string(expected);
+    if (observed == expected)
+    {
+        return true;
+    }
+    diagnostic += "process exit code " + std::to_string(observed) + ", expected " + std::to_string(expected);
     return false;
 }
 
-bool rejectedWith(
-    const std::filesystem::path& project,
-    std::string_view expected,
-    std::string& diagnostic)
+bool rejectedWith(const std::filesystem::path& project, std::string_view expected, std::string& diagnostic)
 {
     const std::string projectText = project.string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-method-bodies", projectText, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-method-bodies", projectText, "-O0"};
     std::string output;
     std::string error;
     const bool accepted = runDriver(arguments, output, error) == ExitCode::Success;
@@ -96,31 +86,25 @@ bool rejectedWith(
     return !accepted && diagnostic.find(expected) != std::string::npos;
 }
 
-bool dumpMir(
-    const std::filesystem::path& project,
-    std::string& output,
-    std::string& diagnostic)
+bool dumpMir(const std::filesystem::path& project, std::string& output, std::string& diagnostic)
 {
     const std::string projectText = project.string();
-    const std::array<std::string_view, 3> arguments = {
-        "--dump-project-oop-mir", projectText, "-O0"};
+    const std::array<std::string_view, 3> arguments = {"--dump-project-oop-mir", projectText, "-O0"};
     std::string error;
     const bool accepted = runDriver(arguments, output, error) == ExitCode::Success;
     diagnostic = error;
     return accepted;
 }
-}
+} // namespace
 
 int main()
 {
     nativesharp::tests::TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::path(NSC_BINARY_DIR) / "ns3-t09-f02-directed";
+    const std::filesystem::path root = std::filesystem::path(NSC_BINARY_DIR) / "ns3-t09-f02-directed";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     const std::string runtime =
-        (std::filesystem::path(NSC_BINARY_DIR) /
-            "generated/NativeSharp.Runtime.Win32.lib").string();
+        (std::filesystem::path(NSC_BINARY_DIR) / "generated/NativeSharp.Runtime.Win32.lib").string();
     _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", runtime.c_str());
 
     const std::filesystem::path values = writeProject(root / "values", "LazyRanges", R"NS(
@@ -141,8 +125,8 @@ public class Program
 )NS");
     std::string diagnostic;
     tests.expect(compileAndRun(values, 42, diagnostic),
-        "O0/NSLink executes exclusive, inclusive, descending, const and wide ranges in noheap (" +
-            diagnostic + ")");
+                 "O0/NSLink executes exclusive, inclusive, descending, const and wide ranges in noheap (" + diagnostic +
+                     ")");
 
     const std::filesystem::path order = writeProject(root / "order", "RangeOrder", R"NS(
 public class Program
@@ -161,7 +145,7 @@ public class Program
 )NS");
     diagnostic.clear();
     tests.expect(compileAndRun(order, 42, diagnostic),
-        "range bounds and step are evaluated exactly once from left to right (" + diagnostic + ")");
+                 "range bounds and step are evaluated exactly once from left to right (" + diagnostic + ")");
 
     const std::filesystem::path zero = writeProject(root / "zero", "RangeZero", R"NS(
 public class Program
@@ -175,7 +159,7 @@ public class Program
 )NS");
     diagnostic.clear();
     tests.expect(rejectedWith(zero, "range step cannot be zero", diagnostic),
-        "a constant zero step is diagnosed (" + diagnostic + ")");
+                 "a constant zero step is diagnosed (" + diagnostic + ")");
 
     const std::filesystem::path direction = writeProject(root / "direction", "RangeDirection", R"NS(
 public class Program
@@ -189,22 +173,21 @@ public class Program
 )NS");
     diagnostic.clear();
     tests.expect(rejectedWith(direction, "range step moves away from its end", diagnostic),
-        "a constant step with the wrong direction is diagnosed (" + diagnostic + ")");
+                 "a constant step with the wrong direction is diagnosed (" + diagnostic + ")");
 
     std::string rangeError;
-    tests.expect(!nativesharp::language::lazyRangeCount(
-            {std::numeric_limits<std::int64_t>::min(),
-             std::numeric_limits<std::int64_t>::max(), 1, true}, rangeError).has_value() &&
+    tests.expect(
+        !nativesharp::language::lazyRangeCount(
+             {std::numeric_limits<std::int64_t>::min(), std::numeric_limits<std::int64_t>::max(), 1, true}, rangeError)
+                .has_value() &&
             rangeError == "range element count overflows size_t",
         "an inclusive full-width range reports element-count overflow");
 
     std::string mir;
     diagnostic.clear();
-    tests.expect(dumpMir(values, mir, diagnostic) &&
-            !nativesharp::language::rangeMaterializesCollection() &&
-            mir.find("new-object") == std::string::npos &&
-            mir.find("array-new") == std::string::npos,
-        "lazy range lowering uses scalar state and no collection allocation (" + diagnostic + ")");
+    tests.expect(dumpMir(values, mir, diagnostic) && !nativesharp::language::rangeMaterializesCollection() &&
+                     mir.find("new-object") == std::string::npos && mir.find("array-new") == std::string::npos,
+                 "lazy range lowering uses scalar state and no collection allocation (" + diagnostic + ")");
 
     std::filesystem::remove_all(root, cleanupError);
     return tests.result();

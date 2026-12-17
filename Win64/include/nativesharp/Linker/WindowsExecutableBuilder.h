@@ -23,31 +23,17 @@ namespace nativesharp::linker
 class WindowsExecutableBuilder final
 {
 public:
-    bool build(
-        llvm_backend::LlvmModule& programModule,
-        const std::filesystem::path& outputPath,
-        std::string& error);
+    bool build(llvm_backend::LlvmModule& programModule, const std::filesystem::path& outputPath, std::string& error);
 
-    bool build(
-        llvm_backend::LlvmModule& programModule,
-        const std::filesystem::path& outputPath,
-        llvm_backend::LlvmOptimizationLevel optimizationLevel,
-        std::string& error);
+    bool build(llvm_backend::LlvmModule& programModule, const std::filesystem::path& outputPath,
+               llvm_backend::LlvmOptimizationLevel optimizationLevel, std::string& error);
 
-    bool build(
-        llvm_backend::LlvmModule& programModule,
-        const std::filesystem::path& outputPath,
-        llvm_backend::LlvmOptimizationLevel optimizationLevel,
-        std::string_view mainSymbol,
-        std::string& error);
+    bool build(llvm_backend::LlvmModule& programModule, const std::filesystem::path& outputPath,
+               llvm_backend::LlvmOptimizationLevel optimizationLevel, std::string_view mainSymbol, std::string& error);
 
-    bool buildObjects(
-        std::span<const std::filesystem::path> programObjects,
-        std::string_view programLlvmText,
-        const std::filesystem::path& outputPath,
-        llvm_backend::LlvmOptimizationLevel optimizationLevel,
-        std::string_view mainSymbol,
-        std::string& error);
+    bool buildObjects(std::span<const std::filesystem::path> programObjects, std::string_view programLlvmText,
+                      const std::filesystem::path& outputPath, llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                      std::string_view mainSymbol, std::string& error);
 
     const PeExecutableInfo& info() const noexcept;
 
@@ -95,4 +81,4 @@ private:
     bool crtStartup_ = false;
     bool reusedIncrementalLink_ = false;
 };
-}
+} // namespace nativesharp::linker

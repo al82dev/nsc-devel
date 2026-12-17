@@ -10,4 +10,4 @@ enum class DelegateInvokeFrameStage : std::uint8_t
     Arguments,
     Ready,
 };
-}
+} // namespace nativesharp::frontend::internal

@@ -26,17 +26,14 @@ public:
     void trackSourceDescriptors();
     bool sourceProjectUnchanged(const Project& project) const;
 
-    std::optional<ProjectBuildSettings> loadBuildSettings(
-        const std::filesystem::path& projectFile,
-        std::string& error) const;
+    std::optional<ProjectBuildSettings> loadBuildSettings(const std::filesystem::path& projectFile,
+                                                          std::string& error) const;
     std::optional<Project> load(const std::filesystem::path& projectFile, std::string& error) const;
-    std::optional<Project> load(
-        const std::filesystem::path& projectFile,
-        const ProjectLoadOptions& options,
-        std::string& error) const;
+    std::optional<Project> load(const std::filesystem::path& projectFile, const ProjectLoadOptions& options,
+                                std::string& error) const;
     ProjectLoaderStatistics statistics() const;
 
 private:
     std::shared_ptr<ProjectLoaderCache> cache_;
 };
-}
+} // namespace nativesharp::compilation

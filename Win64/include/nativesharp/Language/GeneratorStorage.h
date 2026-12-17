@@ -2,5 +2,11 @@
 
 namespace nativesharp::language
 {
-enum class GeneratorStorage { Stack, CallerProvided, Arena, ExplicitHeap };
-}
+enum class GeneratorStorage
+{
+    Stack,
+    CallerProvided,
+    Arena,
+    ExplicitHeap
+};
+} // namespace nativesharp::language

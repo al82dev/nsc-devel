@@ -6,23 +6,23 @@ namespace
 {
 // EN: The loaded digest of `moduleName`, or nullptr when the consumer does not load that module.
 // ES: El digest cargado de `moduleName`, o nullptr si el consumidor no carga ese módulo.
-const std::string* loadedDigest(
-    std::span<const compilation::PrecompiledSnapshotDependency> loadedDependencies,
-    const std::string& moduleName)
+const std::string* loadedDigest(std::span<const compilation::PrecompiledSnapshotDependency> loadedDependencies,
+                                const std::string& moduleName)
 {
     for (const compilation::PrecompiledSnapshotDependency& loaded : loadedDependencies)
     {
-        if (loaded.moduleName == moduleName) return &loaded.metadataDigest;
+        if (loaded.moduleName == moduleName)
+        {
+            return &loaded.metadataDigest;
+        }
     }
     return nullptr;
 }
-}
+} // namespace
 
-bool validatePrecompiledSnapshot(
-    const compilation::PrecompiledSemanticSnapshot& snapshot,
-    std::span<const compilation::PrecompiledSnapshotDependency> loadedDependencies,
-    const PrecompiledSyntaxNodeIndex& apiIndex,
-    std::string& reason)
+bool validatePrecompiledSnapshot(const compilation::PrecompiledSemanticSnapshot& snapshot,
+                                 std::span<const compilation::PrecompiledSnapshotDependency> loadedDependencies,
+                                 const PrecompiledSyntaxNodeIndex& apiIndex, std::string& reason)
 {
     for (const compilation::PrecompiledSnapshotDependency& dependency : snapshot.dependencies)
     {
@@ -51,4 +51,4 @@ bool validatePrecompiledSnapshot(
     reason.clear();
     return true;
 }
-}
+} // namespace nativesharp::frontend

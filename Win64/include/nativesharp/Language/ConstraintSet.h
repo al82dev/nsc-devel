@@ -10,4 +10,4 @@ struct ConstraintSet final
     std::vector<std::string> atoms;
     std::string canonical;
 };
-}
+} // namespace nativesharp::language

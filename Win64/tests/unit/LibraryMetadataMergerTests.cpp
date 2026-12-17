@@ -118,52 +118,41 @@ void testOrderIndependentMerge(TestContext& tests, const std::filesystem::path& 
     std::string error;
     const std::vector<LibraryMetadata> forwardFragments = {left, right};
     const std::vector<LibraryMetadata> reverseFragments = {right, left};
-    tests.expect(merger.merge(forwardFragments, forward, error),
-        "worker fragments merge in forward completion order");
+    tests.expect(merger.merge(forwardFragments, forward, error), "worker fragments merge in forward completion order");
     error.clear();
-    tests.expect(merger.merge(reverseFragments, reverse, error),
-        "worker fragments merge in reverse completion order");
+    tests.expect(merger.merge(reverseFragments, reverse, error), "worker fragments merge in reverse completion order");
     tests.expect(forward.types.size() == 3 && reverse.types.size() == 3,
-        "exact duplicate records collapse across fragments");
-    tests.expect(forward.types[0].identityKey == "Merged::Alpha" &&
-            forward.types[1].identityKey == "Merged::Middle" &&
-            forward.types[2].identityKey == "Merged::Zulu",
-        "types publish by canonical identity rather than arrival order");
-    tests.expect(forward.members.size() == 2 &&
-            forward.members[0].declaringTypeKey == "type:Merged::Alpha",
-        "members publish by declaring type and signature");
-    tests.expect(forward.types[0].interfaceTypeKeys ==
-            std::vector<std::string>({"type:Alpha", "type:Zed"}),
-        "unordered nested type sets are sorted and deduplicated");
+                 "exact duplicate records collapse across fragments");
+    tests.expect(forward.types[0].identityKey == "Merged::Alpha" && forward.types[1].identityKey == "Merged::Middle" &&
+                     forward.types[2].identityKey == "Merged::Zulu",
+                 "types publish by canonical identity rather than arrival order");
+    tests.expect(forward.members.size() == 2 && forward.members[0].declaringTypeKey == "type:Merged::Alpha",
+                 "members publish by declaring type and signature");
+    tests.expect(forward.types[0].interfaceTypeKeys == std::vector<std::string>({"type:Alpha", "type:Zed"}),
+                 "unordered nested type sets are sorted and deduplicated");
     tests.expect(forward.genericTemplates[0].dependencies ==
-            std::vector<std::string>({"Merged::Alpha`1", "Merged::Zulu`1"}),
-        "generic dependency sets have canonical order");
-    tests.expect(forward.dispatchTables[0].interfaces[0].interfaceTypeKey ==
-            "type:Merged::IAlpha",
-        "dispatch interfaces have canonical order");
+                     std::vector<std::string>({"Merged::Alpha`1", "Merged::Zulu`1"}),
+                 "generic dependency sets have canonical order");
+    tests.expect(forward.dispatchTables[0].interfaces[0].interfaceTypeKey == "type:Merged::IAlpha",
+                 "dispatch interfaces have canonical order");
     tests.expect(forward.externalTypeKeys ==
-            std::vector<std::string>({"type:Foreign::Alpha", "type:Foreign::Middle",
-                "type:Foreign::Zed"}),
-        "external dependency union is sorted and duplicate-free");
-    tests.expect(forward.genericSpecializations.size() == 1 &&
-            forward.exports.size() == 1,
-        "specializations and C exports survive fragmented collection");
-    tests.expect(forward.binaryDependencies.size() == 1 &&
-            forward.binaryDependencies[0].moduleName == "Foundation" &&
-            forward.platformImports.size() == 2,
-        "binary closure and private platform imports merge canonically without duplicates");
+                     std::vector<std::string>({"type:Foreign::Alpha", "type:Foreign::Middle", "type:Foreign::Zed"}),
+                 "external dependency union is sorted and duplicate-free");
+    tests.expect(forward.genericSpecializations.size() == 1 && forward.exports.size() == 1,
+                 "specializations and C exports survive fragmented collection");
+    tests.expect(forward.binaryDependencies.size() == 1 && forward.binaryDependencies[0].moduleName == "Foundation" &&
+                     forward.platformImports.size() == 2,
+                 "binary closure and private platform imports merge canonically without duplicates");
 
     nativesharp::interop::LibraryMetadataCodec codec;
     const auto forwardPath = root / "forward.nsmeta";
     const auto reversePath = root / "reverse.nsmeta";
     error.clear();
-    tests.expect(codec.writeModel(forward, forwardPath, error),
-        "forward merged model serializes");
+    tests.expect(codec.writeModel(forward, forwardPath, error), "forward merged model serializes");
     error.clear();
-    tests.expect(codec.writeModel(reverse, reversePath, error),
-        "reverse merged model serializes");
+    tests.expect(codec.writeModel(reverse, reversePath, error), "reverse merged model serializes");
     tests.expect(readBytes(forwardPath) == readBytes(reversePath),
-        "fragment completion order produces byte-identical NSMETA");
+                 "fragment completion order produces byte-identical NSMETA");
 }
 
 void testDeterministicRejection(TestContext& tests)
@@ -177,25 +166,22 @@ void testDeterministicRejection(TestContext& tests)
     LibraryMetadata merged;
     std::string error;
     const std::vector<LibraryMetadata> fragments = {first, conflict};
-    tests.expect(!merger.merge(fragments, merged, error) &&
-            error == "NSMETA merge conflict for type 'Merged::Value'",
-        "conflicting duplicate identities fail with a stable diagnostic");
+    tests.expect(!merger.merge(fragments, merged, error) && error == "NSMETA merge conflict for type 'Merged::Value'",
+                 "conflicting duplicate identities fail with a stable diagnostic");
 
     conflict = header();
     conflict.moduleName = "Other";
     error.clear();
     const std::vector<LibraryMetadata> incompatible = {first, conflict};
-    tests.expect(!merger.merge(incompatible, merged, error) &&
-            error.find("fragment 1") != std::string::npos &&
-            error.find("module 'Merged'") != std::string::npos,
-        "incompatible fragment headers are rejected before publication");
+    tests.expect(!merger.merge(incompatible, merged, error) && error.find("fragment 1") != std::string::npos &&
+                     error.find("module 'Merged'") != std::string::npos,
+                 "incompatible fragment headers are rejected before publication");
 
     error.clear();
-    tests.expect(!merger.merge({}, merged, error) &&
-            error == "NSMETA merge requires at least one fragment",
-        "an empty merge cannot publish a metadata file");
+    tests.expect(!merger.merge({}, merged, error) && error == "NSMETA merge requires at least one fragment",
+                 "an empty merge cannot publish a metadata file");
 }
-}
+} // namespace
 
 int main()
 {

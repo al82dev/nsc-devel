@@ -20,4 +20,4 @@ public:
 private:
     std::vector<HirNode*> nodes_;
 };
-}
+} // namespace nativesharp::hir

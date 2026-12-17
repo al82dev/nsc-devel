@@ -4,7 +4,7 @@
 
 namespace nativesharp::frontend::internal
 {
-#if 0 // INSTRUMENTATION CODE: preserved diagnostic breadcrumbs; disabled in normal builds.
+#if 0  // INSTRUMENTATION CODE: preserved diagnostic breadcrumbs; disabled in normal builds.
 // Live progress has a different lifetime from timing telemetry: its opening event must be flushed
 // before the risky operation starts, while its closing event is deliberately absent if the process
 // dies inside that operation. This makes the last unmatched line a causal breadcrumb instead of a
@@ -37,4 +37,4 @@ std::string compactTraceText(std::string_view value);
 std::string genericNodeDetail(const ProjectSyntaxUnit& unit, const ast::AstNode& node);
 std::string genericTypeDetail(const ast::TypeSyntax& syntax);
 #endif // INSTRUMENTATION CODE
-}
+} // namespace nativesharp::frontend::internal

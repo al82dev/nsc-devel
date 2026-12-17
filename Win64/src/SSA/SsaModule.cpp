@@ -9,8 +9,15 @@ SsaModule::SsaModule(const mir::MirModule* sourceModule, mir::MirModule* module)
 {
 }
 
-const mir::MirModule* SsaModule::sourceModule() const noexcept { return sourceModule_; }
-mir::MirModule* SsaModule::module() const noexcept { return module_; }
+const mir::MirModule* SsaModule::sourceModule() const noexcept
+{
+    return sourceModule_;
+}
+
+mir::MirModule* SsaModule::module() const noexcept
+{
+    return module_;
+}
 
 void SsaModule::addFunction(SsaFunction* function)
 {
@@ -21,11 +28,14 @@ void SsaModule::addFunction(SsaFunction* function)
     }
 }
 
-const std::vector<SsaFunction*>& SsaModule::functions() const noexcept { return functions_; }
+const std::vector<SsaFunction*>& SsaModule::functions() const noexcept
+{
+    return functions_;
+}
 
 SsaFunction* SsaModule::findFunction(const mir::MirFunction* sourceFunction) const noexcept
 {
     const auto found = functionsBySource_.find(sourceFunction);
     return found == functionsBySource_.end() ? nullptr : found->second;
 }
-}
+} // namespace nativesharp::ssa

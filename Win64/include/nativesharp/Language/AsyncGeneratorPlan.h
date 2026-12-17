@@ -17,4 +17,4 @@ struct AsyncGeneratorPlan final
     bool explicitBackpressure = true;
     bool moveOnlyItems = false;
 };
-}
+} // namespace nativesharp::language

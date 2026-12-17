@@ -7,7 +7,7 @@ namespace nativesharp::cfg
 {
 class CfgFunction;
 class CfgModule;
-}
+} // namespace nativesharp::cfg
 
 namespace nativesharp::dominance
 {
@@ -28,4 +28,4 @@ private:
     std::vector<DominanceFunction*> functions_;
     std::unordered_map<const cfg::CfgFunction*, DominanceFunction*> functionsByCfg_;
 };
-}
+} // namespace nativesharp::dominance

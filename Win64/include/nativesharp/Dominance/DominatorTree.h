@@ -7,7 +7,7 @@ namespace nativesharp::cfg
 {
 class CfgFunction;
 class CfgNode;
-}
+} // namespace nativesharp::cfg
 
 namespace nativesharp::dominance
 {
@@ -31,9 +31,7 @@ public:
     bool strictlyDominates(const cfg::CfgNode* dominator, const cfg::CfgNode* node) const noexcept;
     const cfg::CfgNode* immediateDominator(const cfg::CfgNode* node) const noexcept;
     std::vector<const cfg::CfgNode*> dominators(const cfg::CfgNode* node) const;
-    const cfg::CfgNode* nearestCommonDominator(
-        const cfg::CfgNode* first,
-        const cfg::CfgNode* second) const noexcept;
+    const cfg::CfgNode* nearestCommonDominator(const cfg::CfgNode* first, const cfg::CfgNode* second) const noexcept;
 
 private:
     const cfg::CfgFunction* cfgFunction_;
@@ -41,4 +39,4 @@ private:
     std::unordered_map<const cfg::CfgNode*, DominatorTreeNode*> nodesByCfg_;
     DominatorTreeNode* root_ = nullptr;
 };
-}
+} // namespace nativesharp::dominance

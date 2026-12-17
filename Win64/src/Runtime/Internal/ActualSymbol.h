@@ -13,5 +13,5 @@ struct ActualSymbol
     RuntimeAbiSymbolKind kind;
     std::string llvmType;
 };
-}
-}
+} // namespace
+} // namespace nativesharp::runtime

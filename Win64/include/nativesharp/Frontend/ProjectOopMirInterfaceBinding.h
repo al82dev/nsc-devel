@@ -22,7 +22,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace nativesharp::frontend
 {
 // Item 398: the complete class/interface binding consumed by runtime metadata and interface
@@ -39,4 +38,4 @@ struct ProjectOopMirInterfaceBinding final
     std::vector<std::size_t> implementationMemberOrdinals;
     std::vector<std::string> calleeNames;
 };
-}
+} // namespace nativesharp::frontend

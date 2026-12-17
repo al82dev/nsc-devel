@@ -12,14 +12,14 @@ namespace nativesharp::cfg
 class CfgFunction;
 class CfgModule;
 class CfgNode;
-}
+} // namespace nativesharp::cfg
 
 namespace nativesharp::dominance
 {
 class DominanceFunction;
 class DominanceModule;
 class DominatorTreeNode;
-}
+} // namespace nativesharp::dominance
 
 namespace nativesharp::mir
 {
@@ -29,13 +29,13 @@ class MirGlobal;
 class MirInstruction;
 class MirModule;
 class MirValue;
-}
+} // namespace nativesharp::mir
 
 namespace nativesharp::sema
 {
 class Symbol;
 class Type;
-}
+} // namespace nativesharp::sema
 
 namespace nativesharp::ssa
 {
@@ -47,10 +47,8 @@ class SsaBuilder final
 public:
     explicit SsaBuilder(SsaArena& arena);
 
-    SsaModule* build(
-        const mir::MirModule* sourceModule,
-        const cfg::CfgModule* cfgModule,
-        const dominance::DominanceModule* dominanceModule);
+    SsaModule* build(const mir::MirModule* sourceModule, const cfg::CfgModule* cfgModule,
+                     const dominance::DominanceModule* dominanceModule);
 
     bool succeeded() const noexcept;
     const std::string& error() const noexcept;
@@ -74,12 +72,9 @@ private:
 
     bool cloneGlobal(const mir::MirGlobal* sourceGlobal, mir::MirModule* outputModule);
     bool clonePrototype(const mir::MirFunction* sourceFunction, mir::MirModule* outputModule);
-    bool buildFunction(
-        const mir::MirFunction* sourceFunction,
-        const cfg::CfgFunction* cfgFunction,
-        const dominance::DominanceFunction* dominanceFunction,
-        mir::MirModule* outputModule,
-        SsaModule* ssaModule);
+    bool buildFunction(const mir::MirFunction* sourceFunction, const cfg::CfgFunction* cfgFunction,
+                       const dominance::DominanceFunction* dominanceFunction, mir::MirModule* outputModule,
+                       SsaModule* ssaModule);
 
     void resetFunctionState();
     bool classifyVariables();
@@ -88,9 +83,7 @@ private:
     bool planSymbolPhis(sema::Symbol* symbol);
     bool planValuePhis(const mir::MirValue* value);
     bool materializePlannedPhis();
-    bool placePhiSpecs(
-        const std::vector<const cfg::CfgNode*>& definitionNodes,
-        PhiSpec spec);
+    bool placePhiSpecs(const std::vector<const cfg::CfgNode*>& definitionNodes, PhiSpec spec);
     void collectMultiDefinedValues();
     bool renameFunction();
     bool enterBlock(RenameFrame& frame);
@@ -104,9 +97,8 @@ private:
     mir::MirValue* resolveValue(const mir::MirValue* sourceValue);
     mir::MirValue* currentSymbolValue(const sema::Symbol* symbol);
     mir::MirValue* currentVirtualValue(const mir::MirValue* value);
-    mir::MirInstruction* cloneInstructionShell(
-        const mir::MirInstruction* sourceInstruction,
-        mir::MirBlock* outputBlock);
+    mir::MirInstruction* cloneInstructionShell(const mir::MirInstruction* sourceInstruction,
+                                               mir::MirBlock* outputBlock);
     mir::MirValue* makeResult(sema::Type* type);
 
     void pushSymbol(const sema::Symbol* symbol, mir::MirValue* value, RenameFrame* frame);
@@ -117,10 +109,7 @@ private:
     bool isReachableBlock(const mir::MirBlock* block) const noexcept;
     bool isPromotedSymbol(const sema::Symbol* symbol) const noexcept;
     bool isMultiDefinedValue(const mir::MirValue* value) const noexcept;
-    bool addPhiIncomingOnce(
-        mir::MirInstruction* phi,
-        mir::MirBlock* predecessor,
-        mir::MirValue* value);
+    bool addPhiIncomingOnce(mir::MirInstruction* phi, mir::MirBlock* predecessor, mir::MirValue* value);
     bool fail(std::string message);
 
     SsaArena& arena_;
@@ -149,4 +138,4 @@ private:
 
     std::string error_;
 };
-}
+} // namespace nativesharp::ssa

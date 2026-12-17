@@ -29,4 +29,4 @@ struct ThinLtoLibrarySidecar final
     // Native object bytes needed alongside the optimized bitcode units (v3).
     std::vector<std::string> nativeObjects;
 };
-}
+} // namespace nativesharp::llvm_backend

@@ -18,30 +18,21 @@
 
 namespace nativesharp::language
 {
-ModuleCompatibility classifyModuleCompatibility(
-    const BinaryModuleContract& producer,
-    const BinaryModuleContract& consumer) noexcept;
+ModuleCompatibility classifyModuleCompatibility(const BinaryModuleContract& producer,
+                                                const BinaryModuleContract& consumer) noexcept;
 
-bool validateCompilationPlan(
-    std::span<const CompilationUnitContract> units,
-    std::string& error);
-std::set<std::string> incrementalRebuildSet(
-    std::span<const CompilationUnitContract> previous,
-    std::span<const CompilationUnitContract> current);
+bool validateCompilationPlan(std::span<const CompilationUnitContract> units, std::string& error);
+std::set<std::string> incrementalRebuildSet(std::span<const CompilationUnitContract> previous,
+                                            std::span<const CompilationUnitContract> current);
 
 std::string_view migrationDiagnosticCode(MigrationIssue issue) noexcept;
 
 bool mayApplyAutomaticFix(const MigrationFix& fix) noexcept;
 
-CompatibilityClassification classifyApiChange(
-    bool signatureChanged,
-    bool layoutChanged,
-    bool effectStrengthened,
-    bool privateOnly) noexcept;
+CompatibilityClassification classifyApiChange(bool signatureChanged, bool layoutChanged, bool effectStrengthened,
+                                              bool privateOnly) noexcept;
 
 bool validateMigrationGuide(std::span<const MigrationChapter> chapters, std::string& error);
 
-bool removalAllowed(
-    bool securityOrUndefinedBehaviorFix,
-    bool previouslyDeprecated) noexcept;
-}
+bool removalAllowed(bool securityOrUndefinedBehaviorFix, bool previouslyDeprecated) noexcept;
+} // namespace nativesharp::language

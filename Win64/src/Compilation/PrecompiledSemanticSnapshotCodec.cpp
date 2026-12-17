@@ -25,7 +25,10 @@ using Writer = frontend::internal::CachePayloadWriter;
 bool readDependencies(Reader& reader, std::vector<PrecompiledSnapshotDependency>& dependencies)
 {
     std::uint32_t count = 0;
-    if (!reader.u32(count)) return false;
+    if (!reader.u32(count))
+    {
+        return false;
+    }
     for (std::uint32_t index = 0; index < count; ++index)
     {
         PrecompiledSnapshotDependency dependency;
@@ -44,24 +47,29 @@ bool readDependencies(Reader& reader, std::vector<PrecompiledSnapshotDependency>
 bool readSections(Reader& reader, std::vector<PrecompiledSnapshotSection>& sections)
 {
     std::uint32_t count = 0;
-    if (!reader.u32(count)) return false;
+    if (!reader.u32(count))
+    {
+        return false;
+    }
     for (std::uint32_t index = 0; index < count; ++index)
     {
         PrecompiledSnapshotSection section;
-        if (!reader.string(section.model) || !reader.string(section.payload) ||
-            section.model.empty())
+        if (!reader.string(section.model) || !reader.string(section.payload) || section.model.empty())
         {
             return false;
         }
         for (const PrecompiledSnapshotSection& previous : sections)
         {
-            if (previous.model == section.model) return false;
+            if (previous.model == section.model)
+            {
+                return false;
+            }
         }
         sections.push_back(std::move(section));
     }
     return true;
 }
-}
+} // namespace
 
 std::string PrecompiledSemanticSnapshotCodec::encode(const PrecompiledSemanticSnapshot& snapshot)
 {
@@ -85,10 +93,8 @@ std::string PrecompiledSemanticSnapshotCodec::encode(const PrecompiledSemanticSn
     return bytes;
 }
 
-bool PrecompiledSemanticSnapshotCodec::decode(
-    std::string_view bytes,
-    PrecompiledSemanticSnapshot& snapshot,
-    std::string& error)
+bool PrecompiledSemanticSnapshotCodec::decode(std::string_view bytes, PrecompiledSemanticSnapshot& snapshot,
+                                              std::string& error)
 {
     Reader reader(bytes);
     std::string schema;
@@ -105,8 +111,7 @@ bool PrecompiledSemanticSnapshotCodec::decode(
     }
     if (!readDependencies(reader, decoded.dependencies) || !reader.u64(decoded.nodeCount) ||
         !reader.u64(decoded.typeCount) || !reader.string(decoded.nodeKindDigest) ||
-        decoded.nodeKindDigest.size() != 64U || !readSections(reader, decoded.sections) ||
-        !reader.remaining().empty())
+        decoded.nodeKindDigest.size() != 64U || !readSections(reader, decoded.sections) || !reader.remaining().empty())
     {
         error = "precompiled semantic snapshot is truncated or malformed";
         return false;
@@ -115,4 +120,4 @@ bool PrecompiledSemanticSnapshotCodec::decode(
     error.clear();
     return true;
 }
-}
+} // namespace nativesharp::compilation

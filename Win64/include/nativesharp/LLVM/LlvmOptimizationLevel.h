@@ -18,4 +18,4 @@ std::string_view llvmOptimizationLevelName(LlvmOptimizationLevel level) noexcept
 std::string_view llvmOptimizationPipelineName(LlvmOptimizationLevel level) noexcept;
 std::uint32_t llvmOptimizationPipelineVersion(LlvmOptimizationLevel level) noexcept;
 std::string llvmOptimizationContractManifest();
-}
+} // namespace nativesharp::llvm_backend

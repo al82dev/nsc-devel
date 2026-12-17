@@ -18,4 +18,4 @@ private:
     CoffObjectInfo info_;
     std::string error_;
 };
-}
+} // namespace nativesharp::llvm_backend

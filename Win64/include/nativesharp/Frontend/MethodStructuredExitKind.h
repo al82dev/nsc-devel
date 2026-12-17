@@ -45,4 +45,4 @@ enum class MethodStructuredExitKind
     Break,
     Continue
 };
-}
+} // namespace nativesharp::frontend

@@ -57,19 +57,18 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-std::filesystem::path writeProject(
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view outputType = {})
+std::filesystem::path writeProject(const std::filesystem::path& root, std::string_view name, std::string_view source,
+                                   std::string_view outputType = {})
 {
     const auto directory = root / std::string(name);
     std::string properties = "<Name>" + std::string(name) + "</Name>";
-    if (!outputType.empty()) properties += "<OutputType>" + std::string(outputType) + "</OutputType>";
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup>" + properties +
-            "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    if (!outputType.empty())
+    {
+        properties += "<OutputType>" + std::string(outputType) + "</OutputType>";
+    }
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup>" + properties +
+                  "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
     writeFile(directory / "Main.ns", source);
     return directory / (std::string(name) + ".nsproj");
 }
@@ -81,16 +80,24 @@ bool commandAvailable(std::string_view command)
 
 std::string wineCommand()
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        return "/usr/lib/wine/wine64";
+    }
+    if (commandAvailable("wine64"))
+    {
+        return "wine64";
+    }
+    if (commandAvailable("wine"))
+    {
+        return "wine";
+    }
     return {};
 }
 
 int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
 {
-    const std::string command =
-        "WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1";
+    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1";
     const int raw = std::system(command.c_str());
 #ifdef WIFEXITED
     return WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
@@ -99,51 +106,43 @@ int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
 #endif
 }
 
-std::string dumpAction(
-    TestContext& tests,
-    std::string_view action,
-    const std::filesystem::path& projectPath,
-    std::string_view label)
+std::string dumpAction(TestContext& tests, std::string_view action, const std::filesystem::path& projectPath,
+                       std::string_view label)
 {
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const std::string projectText = projectPath.string();
     const std::array<std::string_view, 2> args = {action, projectText};
-    tests.expect(
-        driver.run(args, out, err) == ExitCode::Success,
-        std::string(label) + ": " + std::string(action) + " succeeds (" + err.str() + ")");
+    tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                 std::string(label) + ": " + std::string(action) + " succeeds (" + err.str() + ")");
     return out.str();
 }
 
-void expectContains(
-    TestContext& tests, const std::string& text, std::string_view needle, std::string_view label)
+void expectContains(TestContext& tests, const std::string& text, std::string_view needle, std::string_view label)
 {
-    tests.expect(
-        text.find(std::string(needle)) != std::string::npos,
-        std::string(label) + ": output contains '" + std::string(needle) + "'");
+    tests.expect(text.find(std::string(needle)) != std::string::npos,
+                 std::string(label) + ": output contains '" + std::string(needle) + "'");
 }
 
-void compileAndRun(
-    TestContext& tests,
-    const std::filesystem::path& projectPath,
-    std::string_view optimizationFlag,
-    std::string_view label,
-    int expected)
+void compileAndRun(TestContext& tests, const std::filesystem::path& projectPath, std::string_view optimizationFlag,
+                   std::string_view label, int expected)
 {
-    const auto exePath =
-        projectPath.parent_path() / (std::string(optimizationFlag.substr(1)) + ".exe");
+    const auto exePath = projectPath.parent_path() / (std::string(optimizationFlag.substr(1)) + ".exe");
     const std::string projectText = projectPath.string();
     const std::string exeText = exePath.string();
-    const std::array<std::string_view, 5> args = {
-        "--emit-project-oop-exe", projectText, optimizationFlag, "-o", exeText};
+    const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, optimizationFlag, "-o",
+                                                  exeText};
 
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode result = driver.run(args, out, err);
     tests.expect(result == ExitCode::Success, std::string(label) + ": compiles (" + err.str() + ")");
-    if (result != ExitCode::Success) return;
+    if (result != ExitCode::Success)
+    {
+        return;
+    }
 
     const std::string wine = wineCommand();
     if (wine.empty())
@@ -151,29 +150,20 @@ void compileAndRun(
         tests.expect(true, std::string(label) + ": Wine unavailable -- execution skipped");
         return;
     }
-    tests.expect(
-        runUnderWine(wine, exePath) == expected,
-        std::string(label) + ": exits with " + std::to_string(expected));
+    tests.expect(runUnderWine(wine, exePath) == expected,
+                 std::string(label) + ": exits with " + std::to_string(expected));
 }
 
-void runBoth(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    int expected)
+void runBoth(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view source,
+             int expected)
 {
     const auto projectPath = writeProject(root, name, source);
     compileAndRun(tests, projectPath, "-O0", std::string(name) + " [-O0]", expected);
     compileAndRun(tests, projectPath, "-O2", std::string(name) + " [-O2]", expected);
 }
 
-void reject(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source,
-    std::string_view expectedFragment)
+void reject(TestContext& tests, const std::filesystem::path& root, std::string_view name, std::string_view source,
+            std::string_view expectedFragment)
 {
     const auto projectPath = writeProject(root, name, source);
     const std::string projectText = projectPath.string();
@@ -181,14 +171,11 @@ void reject(
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
-    tests.expect(
-        driver.run(args, out, err) != ExitCode::Success,
-        std::string(name) + ": is rejected at compile time");
+    tests.expect(driver.run(args, out, err) != ExitCode::Success, std::string(name) + ": is rejected at compile time");
     const std::string diagnostics = err.str() + out.str();
-    tests.expect(
-        diagnostics.find(std::string(expectedFragment)) != std::string::npos,
-        std::string(name) + ": diagnostic mentions '" + std::string(expectedFragment) +
-            "' (got: " + diagnostics.substr(0, 240) + ")");
+    tests.expect(diagnostics.find(std::string(expectedFragment)) != std::string::npos,
+                 std::string(name) + ": diagnostic mentions '" + std::string(expectedFragment) +
+                     "' (got: " + diagnostics.substr(0, 240) + ")");
 }
 
 // --- C2.1: fixed arrays -------------------------------------------------------------------------
@@ -211,9 +198,8 @@ namespace proj {
 }
 )NS";
     runBoth(tests, root, "FixedArrayField", source, 42);
-    const std::string layout = dumpAction(
-        tests, "--dump-project-layouts", root / "FixedArrayField" / "FixedArrayField.nsproj",
-        "FixedArrayField");
+    const std::string layout = dumpAction(tests, "--dump-project-layouts",
+                                          root / "FixedArrayField" / "FixedArrayField.nsproj", "FixedArrayField");
     // The layout a C compiler would give the same declaration: 4 floats end to end, then the int.
     // The type key carries the COUNT now ("builtin:float[4]"), which is what made the element
     // access below expressible at all -- it used to be an opaque fingerprint of the count's syntax.
@@ -256,9 +242,7 @@ namespace proj {
     }
 }
 )NS";
-    reject(
-        tests, root, "FixedArrayParameter", source,
-        "an inline array cannot be passed by value");
+    reject(tests, root, "FixedArrayParameter", source, "an inline array cannot be passed by value");
 }
 
 // --- C2.2: union and explicit layout ------------------------------------------------------------
@@ -289,9 +273,8 @@ namespace proj {
 }
 )NS";
     runBoth(tests, root, "UnionAndLayout", source, 42);
-    const std::string layout = dumpAction(
-        tests, "--dump-project-layouts", root / "UnionAndLayout" / "UnionAndLayout.nsproj",
-        "UnionAndLayout");
+    const std::string layout = dumpAction(tests, "--dump-project-layouts",
+                                          root / "UnionAndLayout" / "UnionAndLayout.nsproj", "UnionAndLayout");
     // Each of these numbers is what a C compiler produces for the same declaration -- and the
     // header scenario below has clang confirm exactly that, rather than leaving it asserted here.
     expectContains(tests, layout, "proj.Val size=4 align=4", "UnionAndLayout");
@@ -303,38 +286,34 @@ namespace proj {
     expectContains(tests, layout, "name=c type=builtin:long offset=8", "UnionAndLayout");
 }
 
-void testLayoutModifiersAreRefusedWhereTheyMeanNothing(
-    TestContext& tests, const std::filesystem::path& root)
+void testLayoutModifiersAreRefusedWhereTheyMeanNothing(TestContext& tests, const std::filesystem::path& root)
 {
     // A class is a heap object with a header this compiler owns; there is no field placement to
     // negotiate, so accepting the modifier there would make it a decoration nobody honours.
-    reject(
-        tests, root, "PackOnClass",
-        R"NS(
+    reject(tests, root, "PackOnClass",
+           R"NS(
 namespace proj {
     public pack(1) class Bad { public int x; }
     class Program { public static int Main() { return 0; } }
 }
 )NS",
-        // El mensaje enumera los modificadores, asi que crece cuando se anade uno: desde que
-        // existe `size(N)` dice "pack/align/size". Se comprueba el trozo estable --lo que la regla
-        // AFIRMA-- y no la lista, para que anadir un cuarto modificador no vuelva a poner roja
-        // esta prueba sin que nada este mal.
-        "layout modifiers apply only to struct and union declarations");
+           // El mensaje enumera los modificadores, asi que crece cuando se anade uno: desde que
+           // existe `size(N)` dice "pack/align/size". Se comprueba el trozo estable --lo que la regla
+           // AFIRMA-- y no la lista, para que anadir un cuarto modificador no vuelva a poner roja
+           // esta prueba sin que nada este mal.
+           "layout modifiers apply only to struct and union declarations");
 
-    reject(
-        tests, root, "OffsetOnStaticField",
-        R"NS(
+    reject(tests, root, "OffsetOnStaticField",
+           R"NS(
 namespace proj {
     public struct Bad { public at(4) static int x; }
     class Program { public static int Main() { return 0; } }
 }
 )NS",
-        "an explicit field offset applies only to an instance field");
+           "an explicit field offset applies only to an instance field");
 }
 
-void testGeneratedHostHeaderMatchesClangForEveryLayoutShape(
-    TestContext& tests, const std::filesystem::path& root)
+void testGeneratedHostHeaderMatchesClangForEveryLayoutShape(TestContext& tests, const std::filesystem::path& root)
 {
     // THE certification for C2, and the reason this suite is not a set of assertions about itself:
     // NativeSharp emits the C declaration of each aggregate together with NS_STATIC_ASSERTs for
@@ -367,14 +346,12 @@ namespace proj {
     const auto headerPath = directory / "hostlayout.h";
     const std::string projectText = projectPath.string();
     const std::string headerText = headerPath.string();
-    const std::array<std::string_view, 4> args = {
-        "--emit-project-host-header", projectText, "-o", headerText};
+    const std::array<std::string_view, 4> args = {"--emit-project-host-header", projectText, "-o", headerText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
-    tests.expect(
-        driver.run(args, out, err) == ExitCode::Success,
-        "HostHeaderLayout: header generation succeeds (" + err.str() + ")");
+    tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                 "HostHeaderLayout: header generation succeeds (" + err.str() + ")");
     if (!std::filesystem::exists(headerPath))
     {
         tests.expect(false, "HostHeaderLayout: header file exists");
@@ -394,15 +371,13 @@ namespace proj {
     writeFile(directory / "host.c", "#include \"hostlayout.h\"\nint main(void) { return 0; }\n");
     const std::string command =
         "clang --target=x86_64-pc-windows-msvc -ffreestanding -std=c11 -Wall -Wextra -Werror -c \"" +
-        (directory / "host.c").string() + "\" -o \"" + (directory / "host.obj").string() +
-        "\" -I \"" + directory.string() + "\" > \"" + (directory / "clang.log").string() + "\" 2>&1";
-    tests.expect(
-        std::system(command.c_str()) == 0,
-        "HostHeaderLayout: clang agrees with every size/alignment/offset assertion (MSVC ABI, -Werror)");
+        (directory / "host.c").string() + "\" -o \"" + (directory / "host.obj").string() + "\" -I \"" +
+        directory.string() + "\" > \"" + (directory / "clang.log").string() + "\" 2>&1";
+    tests.expect(std::system(command.c_str()) == 0,
+                 "HostHeaderLayout: clang agrees with every size/alignment/offset assertion (MSVC ABI, -Werror)");
 }
 
-void testExplicitOffsetsAreRefusedAtTheHostBoundary(
-    TestContext& tests, const std::filesystem::path& root)
+void testExplicitOffsetsAreRefusedAtTheHostBoundary(TestContext& tests, const std::filesystem::path& root)
 {
     // A plain C struct declaration cannot express overlapping fields, so emitting one would
     // produce a header whose own assertions fail on the host. Refusing it here, with the reason
@@ -416,17 +391,13 @@ namespace proj {
     const auto projectPath = writeProject(root, "HostHeaderOverlap", source, "StaticLibrary");
     const std::string projectText = projectPath.string();
     const std::string headerText = (projectPath.parent_path() / "overlap.h").string();
-    const std::array<std::string_view, 4> args = {
-        "--emit-project-host-header", projectText, "-o", headerText};
+    const std::array<std::string_view, 4> args = {"--emit-project-host-header", projectText, "-o", headerText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
-    tests.expect(
-        driver.run(args, out, err) != ExitCode::Success,
-        "HostHeaderOverlap: explicit offsets are refused at the C boundary");
-    expectContains(
-        tests, err.str() + out.str(), "expose it as a union across the C boundary",
-        "HostHeaderOverlap");
+    tests.expect(driver.run(args, out, err) != ExitCode::Success,
+                 "HostHeaderOverlap: explicit offsets are refused at the C boundary");
+    expectContains(tests, err.str() + out.str(), "expose it as a union across the C boundary", "HostHeaderOverlap");
 }
 
 // --- C5: the foreign-ABI size matrix --------------------------------------------------------------
@@ -476,39 +447,37 @@ namespace proj {
     const auto directory = projectPath.parent_path();
     const std::string projectText = projectPath.string();
     const std::string headerText = (directory / "abi.h").string();
-    const std::array<std::string_view, 4> args = {
-        "--emit-project-host-header", projectText, "-o", headerText};
+    const std::array<std::string_view, 4> args = {"--emit-project-host-header", projectText, "-o", headerText};
     Driver driver;
     std::ostringstream out;
     std::ostringstream err;
-    tests.expect(
-        driver.run(args, out, err) == ExitCode::Success,
-        "ForeignAbiMatrix: header generation succeeds (" + err.str() + ")");
-    if (!std::filesystem::exists(headerText)) return;
+    tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                 "ForeignAbiMatrix: header generation succeeds (" + err.str() + ")");
+    if (!std::filesystem::exists(headerText))
+    {
+        return;
+    }
 
     // The sizes are asserted from the C side too, so a header that silently stopped emitting a
     // struct could not pass by omission.
-    writeFile(
-        directory / "abi.c",
-        "#include \"abi.h\"\n"
-        "_Static_assert(sizeof(NS_S1) == 1, \"S1\");\n"
-        "_Static_assert(sizeof(NS_S2) == 2, \"S2\");\n"
-        "_Static_assert(sizeof(NS_S3) == 3, \"S3\");\n"
-        "_Static_assert(sizeof(NS_S4) == 4, \"S4\");\n"
-        "_Static_assert(sizeof(NS_S8) == 8, \"S8\");\n"
-        "_Static_assert(sizeof(NS_S12) == 12, \"S12\");\n"
-        "_Static_assert(sizeof(NS_S16) == 16, \"S16\");\n"
-        "_Static_assert(sizeof(NS_S24) == 24, \"S24\");\n"
-        "_Static_assert(sizeof(NS_S64) == 64, \"S64\");\n"
-        "_Static_assert(sizeof(NS_S80) == 80, \"S80\");\n"
-        "int main(void) { return 0; }\n");
+    writeFile(directory / "abi.c", "#include \"abi.h\"\n"
+                                   "_Static_assert(sizeof(NS_S1) == 1, \"S1\");\n"
+                                   "_Static_assert(sizeof(NS_S2) == 2, \"S2\");\n"
+                                   "_Static_assert(sizeof(NS_S3) == 3, \"S3\");\n"
+                                   "_Static_assert(sizeof(NS_S4) == 4, \"S4\");\n"
+                                   "_Static_assert(sizeof(NS_S8) == 8, \"S8\");\n"
+                                   "_Static_assert(sizeof(NS_S12) == 12, \"S12\");\n"
+                                   "_Static_assert(sizeof(NS_S16) == 16, \"S16\");\n"
+                                   "_Static_assert(sizeof(NS_S24) == 24, \"S24\");\n"
+                                   "_Static_assert(sizeof(NS_S64) == 64, \"S64\");\n"
+                                   "_Static_assert(sizeof(NS_S80) == 80, \"S80\");\n"
+                                   "int main(void) { return 0; }\n");
     const std::string command =
         "clang --target=x86_64-pc-windows-msvc -ffreestanding -std=c11 -Wall -Wextra -Werror -c \"" +
-        (directory / "abi.c").string() + "\" -o \"" + (directory / "abi.obj").string() +
-        "\" -I \"" + directory.string() + "\" > \"" + (directory / "clang.log").string() + "\" 2>&1";
-    tests.expect(
-        std::system(command.c_str()) == 0,
-        "ForeignAbiMatrix: clang agrees on 1/2/3/4/8/12/16/24/64/80-byte aggregates (MSVC ABI)");
+        (directory / "abi.c").string() + "\" -o \"" + (directory / "abi.obj").string() + "\" -I \"" +
+        directory.string() + "\" > \"" + (directory / "clang.log").string() + "\" 2>&1";
+    tests.expect(std::system(command.c_str()) == 0,
+                 "ForeignAbiMatrix: clang agrees on 1/2/3/4/8/12/16/24/64/80-byte aggregates (MSVC ABI)");
 }
 
 // --- C3: FFI aliases ------------------------------------------------------------------------------
@@ -547,8 +516,8 @@ namespace proj {
 }
 )NS";
     runBoth(tests, root, "FfiAliases", source, 42);
-    const std::string members = dumpAction(
-        tests, "--dump-project-members", root / "FfiAliases" / "FfiAliases.nsproj", "FfiAliases");
+    const std::string members =
+        dumpAction(tests, "--dump-project-members", root / "FfiAliases" / "FfiAliases.nsproj", "FfiAliases");
     // An alias is a typedef, not a distinct type: by the time anything downstream looks, the
     // field's type IS what the alias named. That is why nothing else in the compiler needed to
     // learn about aliases.
@@ -579,13 +548,12 @@ namespace proj {
 
 void testUnknownAliasTargetIsReported(TestContext& tests, const std::filesystem::path& root)
 {
-    reject(
-        tests, root, "UnknownAliasTarget",
-        R"NS(
+    reject(tests, root, "UnknownAliasTarget",
+           R"NS(
 using Missing = NotAType;
 namespace proj { class Program { public static int Main() { return 0; } } }
 )NS",
-        "does not name a visible namespace or type");
+           "does not name a visible namespace or type");
 }
 
 // --- C4: ref / out / in ---------------------------------------------------------------------------
@@ -617,9 +585,9 @@ namespace proj {
 }
 )NS";
     runBoth(tests, root, "ByReferenceParameters", source, 42);
-    const std::string ir = dumpAction(
-        tests, "--dump-project-oop-llvm",
-        root / "ByReferenceParameters" / "ByReferenceParameters.nsproj", "ByReferenceParameters");
+    const std::string ir =
+        dumpAction(tests, "--dump-project-oop-llvm", root / "ByReferenceParameters" / "ByReferenceParameters.nsproj",
+                   "ByReferenceParameters");
     // Nothing new reaches the backend: a by-reference parameter is a pointer parameter, which is
     // machinery C1 already certified end to end. `ref`/`out`/`in` are rules on top of it.
     expectContains(tests, ir, "pointer.load", "ByReferenceParameters");
@@ -629,55 +597,50 @@ void testTheKeywordIsRequiredAndExact(TestContext& tests, const std::filesystem:
 {
     // A reader of a call must be able to see that the argument can change, without going to read
     // the signature. So the keyword is required where the parameter declares one...
-    reject(
-        tests, root, "MissingRefKeyword",
-        R"NS(
+    reject(tests, root, "MissingRefKeyword",
+           R"NS(
 namespace proj { class Program {
     public static void Bump(ref int value) { value = value + 1; }
     public static int Main() { int a = 1; Bump(a); return a; }
 } }
 )NS",
-        "must be passed with 'ref'");
+           "must be passed with 'ref'");
 
     // ...and refused where none is.
-    reject(
-        tests, root, "UnexpectedRefKeyword",
-        R"NS(
+    reject(tests, root, "UnexpectedRefKeyword",
+           R"NS(
 namespace proj { class Program {
     public static void Take(int value) { }
     public static int Main() { int a = 1; Take(ref a); return 0; }
 } }
 )NS",
-        "is not declared 'ref'");
+           "is not declared 'ref'");
 }
 
 void testInIsReadOnlyAndOutIsAnObligation(TestContext& tests, const std::filesystem::path& root)
 {
     // `in` exists to avoid a copy, not to open a channel back to the caller.
-    reject(
-        tests, root, "WriteThroughIn",
-        R"NS(
+    reject(tests, root, "WriteThroughIn",
+           R"NS(
 namespace proj { class Program {
     public static void Bad(in int value) { value = 5; }
     public static int Main() { int a = 1; Bad(in a); return a; }
 } }
 )NS",
-        "not assignable");
+           "not assignable");
 
     // `out` is why a caller may pass an uninitialized variable: the callee promises to fill it.
-    reject(
-        tests, root, "OutNeverAssigned",
-        R"NS(
+    reject(tests, root, "OutNeverAssigned",
+           R"NS(
 namespace proj { class Program {
     public static void Bad(out int value) { int other = 1; }
     public static int Main() { int a; Bad(out a); return a; }
 } }
 )NS",
-        "is never assigned in the body of");
+           "is never assigned in the body of");
 }
 
-void testForwardedOutSatisfiesOnlyAnOutObligation(
-    TestContext& tests, const std::filesystem::path& root)
+void testForwardedOutSatisfiesOnlyAnOutObligation(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string source = R"NS(
 namespace proj {
@@ -712,42 +675,38 @@ namespace proj {
 )NS";
     runBoth(tests, root, "ForwardedOut", source, 42);
 
-    reject(
-        tests, root, "ForwardedRefIsNotOut",
-        R"NS(
+    reject(tests, root, "ForwardedRefIsNotOut",
+           R"NS(
 namespace proj { class Program {
     private static void Touch(ref int value) { value = 42; }
     private static void Bad(out int value) { Touch(ref value); }
     public static int Main() { int value; Bad(out value); return value; }
 } }
 )NS",
-        "is never assigned in the body of");
+           "is never assigned in the body of");
 
-    reject(
-        tests, root, "PassedByValueIsNotOut",
-        R"NS(
+    reject(tests, root, "PassedByValueIsNotOut",
+           R"NS(
 namespace proj { class Program {
     private static void Observe(int value) { }
     private static void Bad(out int value) { Observe(value); }
     public static int Main() { int value; Bad(out value); return value; }
 } }
 )NS",
-        "is never assigned in the body of");
+           "is never assigned in the body of");
 
-    reject(
-        tests, root, "OutSyntaxToRefIsNotOut",
-        R"NS(
+    reject(tests, root, "OutSyntaxToRefIsNotOut",
+           R"NS(
 namespace proj { class Program {
     private static void Touch(ref int value) { value = 42; }
     private static void Bad(out int value) { Touch(out value); }
     public static int Main() { int value; Bad(out value); return value; }
 } }
 )NS",
-        "is never assigned in the body of");
+           "is never assigned in the body of");
 }
 
-void testRefNessParticipatesInOverloadResolution(
-    TestContext& tests, const std::filesystem::path& root)
+void testRefNessParticipatesInOverloadResolution(TestContext& tests, const std::filesystem::path& root)
 {
     // `F(int)` and `F(ref int)` are different members -- of the language and of the emitted
     // module. They lower to the same machine signature, so both the signature key and the mangled
@@ -772,16 +731,11 @@ namespace proj {
 
 void testInteropContractFixturesCompile(TestContext& tests)
 {
-    const std::filesystem::path contractRoot =
-        std::filesystem::path(NSC_SOURCE_DIR) / "tests" / "interop_contract";
-    const std::array<std::string_view, 3> fixtures = {
-        "c2_11_fixed_field_array",
-        "c2_12_union",
-        "c4_ref_out_in"};
+    const std::filesystem::path contractRoot = std::filesystem::path(NSC_SOURCE_DIR) / "tests" / "interop_contract";
+    const std::array<std::string_view, 3> fixtures = {"c2_11_fixed_field_array", "c2_12_union", "c4_ref_out_in"};
     for (const std::string_view fixture : fixtures)
     {
-        const auto projectPath =
-            contractRoot / std::string(fixture) / (std::string(fixture) + ".nsproj");
+        const auto projectPath = contractRoot / std::string(fixture) / (std::string(fixture) + ".nsproj");
         if (!std::filesystem::exists(projectPath))
         {
             tests.expect(false, "contract fixture present: " + std::string(fixture));
@@ -792,16 +746,15 @@ void testInteropContractFixturesCompile(TestContext& tests)
         std::ostringstream err;
         const std::string projectText = projectPath.string();
         const std::array<std::string_view, 2> args = {"--verify-project-oop-llvm", projectText};
-        tests.expect(
-            driver.run(args, out, err) == ExitCode::Success,
-            "contract fixture lowers and verifies: " + std::string(fixture) + " (" + err.str() + ")");
+        tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                     "contract fixture lowers and verifies: " + std::string(fixture) + " (" + err.str() + ")");
     }
 }
 
 void testPackagedExampleCompiles(TestContext& tests)
 {
-    const auto projectPath = std::filesystem::path(NSC_SOURCE_DIR) / "examples" /
-        "project_stage56_c2c4" / "Stage56C2C4LanguageCompletion.nsproj";
+    const auto projectPath = std::filesystem::path(NSC_SOURCE_DIR) / "examples" / "project_stage56_c2c4" /
+                             "Stage56C2C4LanguageCompletion.nsproj";
     if (!std::filesystem::exists(projectPath))
     {
         tests.expect(false, "examples/project_stage56_c2c4 exists in the source tree");
@@ -815,27 +768,22 @@ void testPackagedExampleCompiles(TestContext& tests)
     {
         const std::string projectText = projectPath.string();
         const std::string exeText = (root / (std::string(level.substr(1)) + ".exe")).string();
-        const std::array<std::string_view, 5> args = {
-            "--emit-project-oop-exe", projectText, level, "-o", exeText};
+        const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", projectText, level, "-o", exeText};
         Driver driver;
         std::ostringstream out;
         std::ostringstream err;
-        tests.expect(
-            driver.run(args, out, err) == ExitCode::Success,
-            "packaged example compiles [" + std::string(level) + "] (" + err.str() + ")");
+        tests.expect(driver.run(args, out, err) == ExitCode::Success,
+                     "packaged example compiles [" + std::string(level) + "] (" + err.str() + ")");
         const std::string wine = wineCommand();
         if (wine.empty())
         {
-            tests.expect(
-                true, "packaged example [" + std::string(level) + "]: Wine unavailable -- execution skipped");
+            tests.expect(true, "packaged example [" + std::string(level) + "]: Wine unavailable -- execution skipped");
             continue;
         }
-        tests.expect(
-            runUnderWine(wine, exeText) == 0,
-            "packaged example runs clean [" + std::string(level) + "]");
+        tests.expect(runUnderWine(wine, exeText) == 0, "packaged example runs clean [" + std::string(level) + "]");
     }
 }
-}
+} // namespace
 
 int main()
 {

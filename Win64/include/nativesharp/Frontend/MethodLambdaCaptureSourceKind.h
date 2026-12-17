@@ -48,4 +48,4 @@ enum class MethodLambdaCaptureSourceKind
     ParentParameter,
     ParentCapture
 };
-}
+} // namespace nativesharp::frontend

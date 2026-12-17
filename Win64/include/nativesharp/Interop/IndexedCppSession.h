@@ -27,25 +27,24 @@ namespace nativesharp::interop
 class IndexedCppSession final : public CppInteropSession
 {
 public:
-    IndexedCppSession(CppSessionOptions options,
-                      CppHeaderIndexReader reader,
-                      std::filesystem::path indexPath,
+    IndexedCppSession(CppSessionOptions options, CppHeaderIndexReader reader, std::filesystem::path indexPath,
                       std::optional<std::filesystem::path> pchPath,
-                      std::optional<std::filesystem::path> incrementalCachePath,
-                      basic::Sha256Digest configHash,
+                      std::optional<std::filesystem::path> incrementalCachePath, basic::Sha256Digest configHash,
                       std::shared_ptr<CppInteropSessionFactory> fallbackFactory);
 
     // Cold-run recording constructor: wraps an already-open live ClangSession so specializations,
     // positive deductions, and describeRecordSpecialization answers are persisted on the first build too.
-    IndexedCppSession(CppSessionOptions options,
-                      std::unique_ptr<CppInteropSession> liveSession,
-                      std::filesystem::path indexPath,
-                      std::optional<std::filesystem::path> incrementalCachePath,
+    IndexedCppSession(CppSessionOptions options, std::unique_ptr<CppInteropSession> liveSession,
+                      std::filesystem::path indexPath, std::optional<std::filesystem::path> incrementalCachePath,
                       basic::Sha256Digest configHash);
 
     ~IndexedCppSession() override;
 
-    const CppHeaderIndexReader& indexReader() const noexcept { return reader_; }
+    const CppHeaderIndexReader& indexReader() const noexcept
+    {
+        return reader_;
+    }
+
     bool isClangMaterialized() const noexcept;
     std::string activeSpecializationDigest() const override;
 
@@ -60,14 +59,18 @@ public:
     std::optional<std::vector<CppFunctionDeclaration>> freeFunctionsSnapshot() const override;
     std::shared_ptr<const std::vector<CppFunctionDeclaration>> freeFunctionsSnapshotShared() const override;
 
-    std::optional<abi_plan::Plan> cFunctionAbiPlan(std::string_view name, std::string_view canonicalType) const override;
-    std::optional<abi_plan::Plan> cFunctionPointerAbiPlan(std::string_view name, std::string_view canonicalType) const override;
-    std::optional<abi_plan::Plan> cppFunctionPointerAbiPlan(
-        std::string_view qualifiedName, std::string_view usr, std::string_view canonicalPointerType) const override;
-    std::optional<abi_plan::VariadicCallPlan> cVariadicCallAbiPlan(
-        std::string_view name, std::string_view canonicalType, const std::vector<CppType>& promotedArgs) const override;
-    std::optional<abi_plan::VariadicCallPlan> cVariadicFunctionPointerCallAbiPlan(
-        std::string_view name, std::string_view canonicalType, const std::vector<CppType>& promotedArgs) const override;
+    std::optional<abi_plan::Plan> cFunctionAbiPlan(std::string_view name,
+                                                   std::string_view canonicalType) const override;
+    std::optional<abi_plan::Plan> cFunctionPointerAbiPlan(std::string_view name,
+                                                          std::string_view canonicalType) const override;
+    std::optional<abi_plan::Plan> cppFunctionPointerAbiPlan(std::string_view qualifiedName, std::string_view usr,
+                                                            std::string_view canonicalPointerType) const override;
+    std::optional<abi_plan::VariadicCallPlan>
+    cVariadicCallAbiPlan(std::string_view name, std::string_view canonicalType,
+                         const std::vector<CppType>& promotedArgs) const override;
+    std::optional<abi_plan::VariadicCallPlan>
+    cVariadicFunctionPointerCallAbiPlan(std::string_view name, std::string_view canonicalType,
+                                        const std::vector<CppType>& promotedArgs) const override;
 
     std::optional<std::vector<CppRecordDeclaration>> recordsSnapshot() const override;
     std::shared_ptr<const std::vector<CppRecordDeclaration>> recordsSnapshotShared() const override;
@@ -82,45 +85,46 @@ public:
     std::optional<std::vector<CppEnumDeclaration>> enumsSnapshot() const override;
     std::shared_ptr<const std::vector<CppEnumDeclaration>> enumsSnapshotShared() const override;
 
-    std::optional<std::vector<CppImplicitLifetimeDeclaration>> implicitLifetimeDeclarations(
-        std::string_view name) const override;
+    std::optional<std::vector<CppImplicitLifetimeDeclaration>>
+    implicitLifetimeDeclarations(std::string_view name) const override;
     std::optional<CppRecordValueOperations> recordValueOperations(std::string_view name) const override;
 
-    std::optional<std::string> emitImplicitLifetimeIR(
-        std::string_view name, CppImplicitLifetimeKind kind) const override;
+    std::optional<std::string> emitImplicitLifetimeIR(std::string_view name,
+                                                      CppImplicitLifetimeKind kind) const override;
     // AB0 S5 (T076): delegates to the materialized Clang session.
-    std::optional<std::string> emitImplicitLifetimeIRBatch(
-        std::span<const CppImplicitLifetimeIRRequest> requests) const override;
+    std::optional<std::string>
+    emitImplicitLifetimeIRBatch(std::span<const CppImplicitLifetimeIRRequest> requests) const override;
     std::optional<std::string> emitCTranslationUnitIR() const override;
-    std::optional<std::string> emitCStaticInlineIR(
-        const std::vector<CppCInlineIRExport>& functions,
-        const std::vector<CppCInlineIRExport>& globals) const override;
-    std::optional<std::string> emitCppInlineIR(
-        const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
-        CppDebugInformation debugInformation) const override;
+    std::optional<std::string> emitCStaticInlineIR(const std::vector<CppCInlineIRExport>& functions,
+                                                   const std::vector<CppCInlineIRExport>& globals) const override;
+    std::optional<std::string> emitCppInlineIR(const std::vector<std::string>& symbols,
+                                               std::vector<std::string>& emitted,
+                                               CppDebugInformation debugInformation) const override;
 
-    bool supportsBitcodeEmission() const noexcept override { return true; }
-    bool emitCppInlineBitcodeChunks(
-        const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
-        CppDebugInformation debugInformation, const CppBitcodeChunkCallback& callback,
-        std::string& error, std::size_t maxSymbolsPerChunk) const override;
-    bool emitCppMemberThunkBitcodeChunks(
-        const std::vector<std::string>& symbols, std::vector<std::string>& emitted, bool allMembers,
-        const CppBitcodeChunkCallback& callback, std::string& error,
-        std::size_t maxSymbolsPerChunk) const override;
+    bool supportsBitcodeEmission() const noexcept override
+    {
+        return true;
+    }
+
+    bool emitCppInlineBitcodeChunks(const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
+                                    CppDebugInformation debugInformation, const CppBitcodeChunkCallback& callback,
+                                    std::string& error, std::size_t maxSymbolsPerChunk) const override;
+    bool emitCppMemberThunkBitcodeChunks(const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
+                                         bool allMembers, const CppBitcodeChunkCallback& callback, std::string& error,
+                                         std::size_t maxSymbolsPerChunk) const override;
 
     std::vector<CppInstantiationFailure> cppInstantiationFailures() const override;
-    std::vector<std::string> emitCppMemberThunkIR(
-        const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
-        bool allMembers) const override;
-    std::optional<std::string> emitCppInterfaceAdapterIR(
-        const CppInterfaceAdapterRequest& request, std::string& error) const override;
-    std::optional<std::vector<std::uint8_t>> emitCppInterfaceAdapterBitcode(
-        const CppInterfaceAdapterRequest& request, std::string& error) const override;
+    std::vector<std::string> emitCppMemberThunkIR(const std::vector<std::string>& symbols,
+                                                  std::vector<std::string>& emitted, bool allMembers) const override;
+    std::optional<std::string> emitCppInterfaceAdapterIR(const CppInterfaceAdapterRequest& request,
+                                                         std::string& error) const override;
+    std::optional<std::vector<std::uint8_t>> emitCppInterfaceAdapterBitcode(const CppInterfaceAdapterRequest& request,
+                                                                            std::string& error) const override;
     // AB0 V1 (C1): forwarded to the live session, which is materialized for it. The index cannot
     //     generate code.
-    std::optional<std::vector<std::uint8_t>> emitCppInterfaceAdapterBatchBitcode(
-        std::span<const CppInterfaceAdapterRequest> requests, std::string& error) const override;
+    std::optional<std::vector<std::uint8_t>>
+    emitCppInterfaceAdapterBatchBitcode(std::span<const CppInterfaceAdapterRequest> requests,
+                                        std::string& error) const override;
 
     std::vector<CppTemplateName> templatesSnapshot() const override;
     bool recordHasMemberTemplates(std::string_view usr) const override;
@@ -131,38 +135,37 @@ public:
     std::vector<CppMacroName> macrosSnapshot() const override;
     std::optional<std::string> identifierMacroExpansion(std::string_view name) const override;
     std::optional<CppGlobalDeclaration> evaluateObjectMacroConstant(std::string_view name) const override;
-    std::vector<std::optional<CppGlobalDeclaration>> evaluateObjectMacroConstantsBatch(
-        std::span<const std::string> names) const override;
-    std::optional<std::pair<std::uint64_t, bool>> evaluateIntegerConstantExpression(
-        std::string_view expression) const override;
+    std::vector<std::optional<CppGlobalDeclaration>>
+    evaluateObjectMacroConstantsBatch(std::span<const std::string> names) const override;
+    std::optional<std::pair<std::uint64_t, bool>>
+    evaluateIntegerConstantExpression(std::string_view expression) const override;
     std::optional<std::string> declareVariableTemplateAccessor(std::string_view expression) const override;
 
-    std::optional<CppTemplateInstantiation> instantiateTemplate(
-        std::string_view name, bool isFunction,
-        std::span<const CppTemplateArgument> arguments) const override;
-    std::optional<CppTemplateInstantiation> instantiateMakeSharedClass(
-        const CppNativeStruct& structure) const override;
+    std::optional<CppTemplateInstantiation>
+    instantiateTemplate(std::string_view name, bool isFunction,
+                        std::span<const CppTemplateArgument> arguments) const override;
+    std::optional<CppTemplateInstantiation> instantiateMakeSharedClass(const CppNativeStruct& structure) const override;
     bool instantiateRecordAliasTarget(std::string_view aliasName) const override;
-    std::optional<CppTemplateInstantiation> deduceClassTemplate(
-        std::string_view name, std::span<const CppTemplateArgument> arguments) const override;
+    std::optional<CppTemplateInstantiation>
+    deduceClassTemplate(std::string_view name, std::span<const CppTemplateArgument> arguments) const override;
     std::optional<CppRecordSpecialization> describeRecordSpecialization(std::string_view usr) const override;
-    std::optional<CppTemplateInstantiation> deduceFunctionTemplateCall(
-        std::string_view name, std::span<const CppTemplateArgument> arguments) const override;
-    std::optional<CppTemplateInstantiation> deduceFunctionTemplateCallWithExplicit(
-        std::string_view name, std::span<const CppTemplateArgument> arguments,
-        std::span<const CppTemplateArgument> explicitArguments) const override;
-    std::optional<CppTemplateInstantiation> deduceFunctionMacroCall(
-        std::string_view name, std::span<const CppTemplateArgument> arguments,
-        const CppMacroCallSite& site) const override;
-    std::vector<std::optional<CppTemplateInstantiation>> deduceFunctionMacroCallsBatch(
-        std::span<const CppMacroCallRequest> requests) const override;
+    std::optional<CppTemplateInstantiation>
+    deduceFunctionTemplateCall(std::string_view name, std::span<const CppTemplateArgument> arguments) const override;
+    std::optional<CppTemplateInstantiation>
+    deduceFunctionTemplateCallWithExplicit(std::string_view name, std::span<const CppTemplateArgument> arguments,
+                                           std::span<const CppTemplateArgument> explicitArguments) const override;
+    std::optional<CppTemplateInstantiation> deduceFunctionMacroCall(std::string_view name,
+                                                                    std::span<const CppTemplateArgument> arguments,
+                                                                    const CppMacroCallSite& site) const override;
+    std::vector<std::optional<CppTemplateInstantiation>>
+    deduceFunctionMacroCallsBatch(std::span<const CppMacroCallRequest> requests) const override;
 
     std::optional<std::string> macroDefinitionProvenance(std::string_view name) const override;
     std::optional<std::string> functionTemplateProvenance(std::string_view name) const override;
-    std::optional<bool> structurallyEquivalentRecord(
-        const CppInteropSession& other, std::string_view name) const override;
-    std::optional<bool> structurallyEquivalentRecordFromIndex(
-        const CppInteropSession& other, std::string_view name) const override;
+    std::optional<bool> structurallyEquivalentRecord(const CppInteropSession& other,
+                                                     std::string_view name) const override;
+    std::optional<bool> structurallyEquivalentRecordFromIndex(const CppInteropSession& other,
+                                                              std::string_view name) const override;
     std::optional<bool> declaresRecordUsr(std::string_view usr) const override;
     std::optional<std::string> cppExceptionTypeDescriptor(std::string_view usr) const override;
 
@@ -191,7 +194,15 @@ private:
 
     struct DeferredReplayRequest
     {
-        enum class Kind { Instantiate, InstantiateAlias, DeduceClass, DeduceFn, DeduceFnExplicit, DeduceMacro };
+        enum class Kind
+        {
+            Instantiate,
+            InstantiateAlias,
+            DeduceClass,
+            DeduceFn,
+            DeduceFnExplicit,
+            DeduceMacro
+        };
         Kind kind = Kind::Instantiate;
         std::string name;
         bool isFunction = false;
@@ -211,17 +222,11 @@ private:
         std::vector<CppNativeStructLayout> newLayouts;
     };
 
-    std::vector<CppNativeStructLayout> captureNewNativeLayoutsLocked(
-        const CppInteropSession& clang,
-        const CppTemplateInstantiation* inst) const;
-    void recordPendingLiveCaptureLocked(
-        std::string key,
-        bool captureRecords,
-        bool captureFunctions,
-        const CppInteropSession& clang,
-        const CppTemplateInstantiation* inst,
-        std::string_view requestName,
-        MutationRecord mutation) const;
+    std::vector<CppNativeStructLayout> captureNewNativeLayoutsLocked(const CppInteropSession& clang,
+                                                                     const CppTemplateInstantiation* inst) const;
+    void recordPendingLiveCaptureLocked(std::string key, bool captureRecords, bool captureFunctions,
+                                        const CppInteropSession& clang, const CppTemplateInstantiation* inst,
+                                        std::string_view requestName, MutationRecord mutation) const;
     void materializePendingLiveCapturesLocked() const;
     void applyOverlayDeltaLocked(std::string_view key,
                                  const CppIncrementalTemplateCache::InstantiationDelta& delta) const;
@@ -244,16 +249,21 @@ private:
 
     // Overlay state served from verified specializations.nscppinc deltas without materializing Clang.
     mutable std::vector<CppRecordDeclaration> overlayRecords_;
-    mutable std::unordered_map<std::string, std::size_t, basic::TransparentStringHash, std::equal_to<>> overlayRecordByUsr_;
-    mutable std::unordered_map<std::string, std::size_t, basic::TransparentStringHash, std::equal_to<>> overlayRecordByName_;
-    mutable std::unordered_map<std::string, CppHeaderIndexRecordExtra, basic::TransparentStringHash, std::equal_to<>> overlayRecordExtras_;
+    mutable std::unordered_map<std::string, std::size_t, basic::TransparentStringHash, std::equal_to<>>
+        overlayRecordByUsr_;
+    mutable std::unordered_map<std::string, std::size_t, basic::TransparentStringHash, std::equal_to<>>
+        overlayRecordByName_;
+    mutable std::unordered_map<std::string, CppHeaderIndexRecordExtra, basic::TransparentStringHash, std::equal_to<>>
+        overlayRecordExtras_;
     mutable std::vector<CppFunctionDeclaration> overlayFunctions_;
     mutable std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> overlayFunctionKeys_;
-    mutable std::unordered_map<std::string, std::size_t, basic::TransparentStringHash, std::equal_to<>> overlayFunctionByUsr_;
+    mutable std::unordered_map<std::string, std::size_t, basic::TransparentStringHash, std::equal_to<>>
+        overlayFunctionByUsr_;
     mutable std::vector<CppTypeAliasDeclaration> overlayTypeAliases_;
     mutable std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> overlayTypeAliasKeys_;
     mutable std::vector<CppNativeStructLayout> overlayNativeLayouts_;
-    mutable std::unordered_map<std::string, CppRecordSpecialization, basic::TransparentStringHash, std::equal_to<>> overlayRecordSpecs_;
+    mutable std::unordered_map<std::string, CppRecordSpecialization, basic::TransparentStringHash, std::equal_to<>>
+        overlayRecordSpecs_;
     mutable std::vector<DeferredReplayRequest> deferredReplays_;
     mutable std::vector<std::string> appliedDeltaKeys_;
 
@@ -267,7 +277,8 @@ private:
     mutable std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> memberTemplateUsrs_;
     mutable std::unordered_map<std::string, std::string, basic::TransparentStringHash, std::equal_to<>> idMacroMap_;
     mutable std::unordered_map<std::string, std::string, basic::TransparentStringHash, std::equal_to<>> macroProvMap_;
-    mutable std::unordered_map<std::string, std::string, basic::TransparentStringHash, std::equal_to<>> fnTemplateProvMap_;
+    mutable std::unordered_map<std::string, std::string, basic::TransparentStringHash, std::equal_to<>>
+        fnTemplateProvMap_;
 
     mutable std::shared_ptr<const std::vector<CppFunctionDeclaration>> freeFunctionsCache_;
     mutable std::shared_ptr<const std::vector<CppRecordDeclaration>> recordsCache_;
@@ -279,4 +290,4 @@ private:
     mutable std::optional<std::vector<CppTemplateName>> templatesCache_;
     mutable std::optional<std::vector<CppSourceFileContent>> depsCache_;
 };
-}
+} // namespace nativesharp::interop

@@ -56,15 +56,20 @@ struct OopLlvmCoroutineState final
     std::unordered_map<const frontend::ProjectOopMirNode*, std::int64_t> suspensionIds;
     std::int64_t nextSuspensionId = 1;
     std::vector<std::unordered_map<std::int64_t, std::int64_t>> cleanupSuspensionIds;
+
     std::int64_t emittedSuspensionId(std::int64_t id) const noexcept
     {
         for (auto scope = cleanupSuspensionIds.rbegin(); scope != cleanupSuspensionIds.rend(); ++scope)
         {
             const auto found = scope->find(id);
-            if (found != scope->end()) return found->second;
+            if (found != scope->end())
+            {
+                return found->second;
+            }
         }
         return id;
     }
+
     std::unordered_map<const frontend::ProjectOopMirNode*, LLVMValueRef> catchOwnerSlots;
     std::unordered_map<const frontend::ProjectOopMirNode*, LLVMValueRef> finallyOwnerSlots;
     // EN: Every node whose subtree holds suspension points, with their ids.
@@ -95,4 +100,4 @@ struct OopLlvmCoroutineState final
     std::unordered_map<const frontend::ProjectOopMirNode*, std::vector<std::int64_t>> replayIds;
     std::unordered_set<const frontend::ProjectOopMirNode*> replayEntered;
 };
-}
+} // namespace nativesharp::llvm_backend

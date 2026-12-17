@@ -20,4 +20,4 @@ struct OrdinaryCallFrameState final
     bool receiverNeedsAddress = false;
     bool hasOwnedTemporary = false;
 };
-}
+} // namespace nativesharp::frontend::internal

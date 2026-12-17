@@ -29,16 +29,12 @@ std::vector<std::uint8_t> readBytes(const std::filesystem::path& path)
 bool writeBytes(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes)
 {
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
-    stream.write(reinterpret_cast<const char*>(bytes.data()),
-        static_cast<std::streamsize>(bytes.size()));
+    stream.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     return stream.good();
 }
 
-void expectReadable(
-    TestContext& tests,
-    const LibraryMetadataCodec& codec,
-    const std::filesystem::path& path,
-    std::string_view description)
+void expectReadable(TestContext& tests, const LibraryMetadataCodec& codec, const std::filesystem::path& path,
+                    std::string_view description)
 {
     LibraryMetadata decoded;
     std::string error;
@@ -46,13 +42,12 @@ void expectReadable(
     const bool compatible = readable && codec.verifyCurrentCompiler(decoded, error);
     tests.expect(compatible, std::string(description) + " (" + error + ")");
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const std::filesystem::path root =
-        std::filesystem::current_path() / "_targeted" / "nsmeta-header-tolerance";
+    const std::filesystem::path root = std::filesystem::current_path() / "_targeted" / "nsmeta-header-tolerance";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);
@@ -65,8 +60,7 @@ int main()
     LibraryMetadataCodec codec;
     std::string error;
     const std::filesystem::path currentPath = root / "current.nsmeta";
-    tests.expect(codec.writeModel(model, currentPath, error),
-        "current metadata fixture writes (" + error + ")");
+    tests.expect(codec.writeModel(model, currentPath, error), "current metadata fixture writes (" + error + ")");
     expectReadable(tests, codec, currentPath, "current metadata is readable");
 
     LibraryMetadata withTraitImpl = model;
@@ -86,7 +80,7 @@ int main()
     const std::filesystem::path traitPath = root / "current-trait-impl.nsmeta";
     error.clear();
     tests.expect(codec.writeModel(withTraitImpl, traitPath, error),
-        "current metadata with a 1.40 trait implementation writes (" + error + ")");
+                 "current metadata with a 1.40 trait implementation writes (" + error + ")");
     LibraryMetadata currentDecoded;
     LibraryMetadata traitDecoded;
     error.clear();
@@ -98,19 +92,18 @@ int main()
         relabeled.payloadDecodedByCurrentReader = false;
         error.clear();
         tests.expect(codec.verifyCurrentCompiler(relabeled, error),
-            "verification depends on content and ABI, not labels (" + error + ")");
+                     "verification depends on content and ABI, not labels (" + error + ")");
         relabeled.pointerSize = 0;
         error.clear();
         tests.expect(!codec.verifyCurrentCompiler(relabeled, error) &&
-                error.find("target ABI mismatch") != std::string::npos,
-            "verification still rejects an actual incompatible target");
+                         error.find("target ABI mismatch") != std::string::npos,
+                     "verification still rejects an actual incompatible target");
     }
     tests.expect(currentRead && traitRead && traitDecoded.traitImpls.size() == 1U &&
-            traitDecoded.traitImpls.front().methods.size() == 1U,
-        "the 1.40 trait-implementation section remains serialized and readable (" + error + ")");
-    tests.expect(currentRead && traitRead &&
-            currentDecoded.abiFingerprint != traitDecoded.abiFingerprint,
-        "the 1.40 trait-implementation contract participates in the ABI fingerprint");
+                     traitDecoded.traitImpls.front().methods.size() == 1U,
+                 "the 1.40 trait-implementation section remains serialized and readable (" + error + ")");
+    tests.expect(currentRead && traitRead && currentDecoded.abiFingerprint != traitDecoded.abiFingerprint,
+                 "the 1.40 trait-implementation contract participates in the ABI fingerprint");
 
     LibraryMetadata relabeledTraitModel = withTraitImpl;
     const std::filesystem::path relabeledTraitPath = root / "trait-relabeled-model.nsmeta";
@@ -118,36 +111,32 @@ int main()
     const bool wroteRelabeledTrait = codec.writeModel(relabeledTraitModel, relabeledTraitPath, error);
     LibraryMetadata readRelabeledTrait;
     tests.expect(wroteRelabeledTrait && codec.read(relabeledTraitPath, readRelabeledTrait, error) &&
-            readRelabeledTrait.traitImpls.size() == 1U &&
-            readRelabeledTrait.traitImpls.front().methods.size() == 1U,
-        "writing preserves actual trait content regardless of model labels (" + error + ")");
+                     readRelabeledTrait.traitImpls.size() == 1U &&
+                     readRelabeledTrait.traitImpls.front().methods.size() == 1U,
+                 "writing preserves actual trait content regardless of model labels (" + error + ")");
 
-    const std::filesystem::path archivedPath =
-        std::filesystem::path(__FILE__).parent_path().parent_path() / "fixtures" / "nsmeta" /
-        "archived-unreadable-record.nsmeta";
-    tests.expect(std::filesystem::is_regular_file(archivedPath),
-        "the immutable malformed metadata fixture exists");
+    const std::filesystem::path archivedPath = std::filesystem::path(__FILE__).parent_path().parent_path() /
+                                               "fixtures" / "nsmeta" / "archived-unreadable-record.nsmeta";
+    tests.expect(std::filesystem::is_regular_file(archivedPath), "the immutable malformed metadata fixture exists");
     LibraryMetadata archivedModel;
     error.clear();
     const bool archivedRead = codec.read(archivedPath, archivedModel, error);
     const std::string archivedError = error;
     tests.expect(!archivedRead && !archivedError.empty(),
-        "content that the general reader cannot interpret is rejected");
+                 "content that the general reader cannot interpret is rejected");
     LibraryMetadata incompatibleAbi = model;
     incompatibleAbi.objectAbiVersion = 0;
     error.clear();
-    tests.expect(!codec.verifyCurrentCompiler(incompatibleAbi, error) &&
-            error.find("object ABI") != std::string::npos,
-        "an incompatible object ABI remains rejected based on its actual contract");
+    tests.expect(!codec.verifyCurrentCompiler(incompatibleAbi, error) && error.find("object ABI") != std::string::npos,
+                 "an incompatible object ABI remains rejected based on its actual contract");
 
     const std::vector<std::uint8_t> current = readBytes(currentPath);
     tests.expect(current.size() >= 12U, "metadata fixture contains the fixed header");
     if (current.size() >= 12U)
     {
-        tests.expect(current[6] == 0U && current[7] == 0U,
-            "metadata signature contains no format number");
+        tests.expect(current[6] == 0U && current[7] == 0U, "metadata signature contains no format number");
         tests.expect(current[8] == 0U && current[9] == 0U && current[10] == 0U && current[11] == 0U,
-            "reserved header bytes contain no format label");
+                     "reserved header bytes contain no format label");
         bool allReservedBytesReadable = true;
         for (unsigned value = 0; value <= 255U; ++value)
         {
@@ -161,21 +150,20 @@ int main()
                 break;
             }
         }
-        tests.expect(allReservedBytesReadable,
-            "every reserved signature byte accepts valid content (" + error + ")");
+        tests.expect(allReservedBytesReadable, "every reserved signature byte accepts valid content (" + error + ")");
         std::vector<std::uint8_t> invalidTerminator = current;
         invalidTerminator[7] = 1U;
         LibraryMetadata invalidSignature;
         error.clear();
         tests.expect(!codec.read(invalidTerminator, invalidSignature, error) &&
-                error.find("invalid NativeSharp metadata magic") != std::string::npos,
-            "signature terminator corruption remains invalid");
+                         error.find("invalid NativeSharp metadata magic") != std::string::npos,
+                     "signature terminator corruption remains invalid");
         LibraryMetadata arbitraryModel = model;
         const std::filesystem::path arbitraryModelPath = root / "arbitrary-model.nsmeta";
         error.clear();
         const bool wroteModel = codec.writeModel(arbitraryModel, arbitraryModelPath, error);
         tests.expect(wroteModel && readBytes(arbitraryModelPath) == current,
-            "writing the same metadata content does not depend on model labels (" + error + ")");
+                     "writing the same metadata content does not depend on model labels (" + error + ")");
 
         std::vector<std::uint8_t> arbitraryHeader = current;
         arbitraryHeader[8] = 0x37U;
@@ -185,21 +173,20 @@ int main()
         const std::filesystem::path arbitraryPath = root / "arbitrary-header.nsmeta";
         tests.expect(writeBytes(arbitraryPath, arbitraryHeader), "arbitrary-header fixture writes");
         expectReadable(tests, codec, arbitraryPath,
-            "compatible metadata content is readable regardless of header labels");
+                       "compatible metadata content is readable regardless of header labels");
         LibraryMetadata authenticated;
         error.clear();
         tests.expect(codec.readAuthenticated(arbitraryHeader, authenticated, error) &&
-                codec.verifyCurrentCompiler(authenticated, error),
-            "authenticated content is readable regardless of header labels (" + error + ")");
+                         codec.verifyCurrentCompiler(authenticated, error),
+                     "authenticated content is readable regardless of header labels (" + error + ")");
         if (current.size() > 12U)
         {
             std::vector<std::uint8_t> corrupted = current;
             corrupted.back() ^= 1U;
             LibraryMetadata rejected;
             error.clear();
-            tests.expect(!codec.read(corrupted, rejected, error) &&
-                    error.find("checksum") != std::string::npos,
-                "changed payload bytes still fail integrity validation");
+            tests.expect(!codec.read(corrupted, rejected, error) && error.find("checksum") != std::string::npos,
+                         "changed payload bytes still fail integrity validation");
         }
         if (current.size() >= 68U)
         {
@@ -208,8 +195,8 @@ int main()
             LibraryMetadata rejected;
             error.clear();
             tests.expect(!codec.read(invalidAbiFingerprint, rejected, error) &&
-                    error.find("ABI fingerprint") != std::string::npos,
-                "changed ABI fingerprint is rejected even with an intact payload");
+                             error.find("ABI fingerprint") != std::string::npos,
+                         "changed ABI fingerprint is rejected even with an intact payload");
         }
 
         std::vector<std::uint8_t> firstReservedSample = current;
@@ -217,8 +204,7 @@ int main()
         firstReservedSample[9] = 0U;
         const std::filesystem::path firstSamplePath = root / "reserved-first.nsmeta";
         tests.expect(writeBytes(firstSamplePath, firstReservedSample), "first reserved-byte fixture writes");
-        expectReadable(tests, codec, firstSamplePath,
-            "a compatible payload is readable with varied reserved bytes");
+        expectReadable(tests, codec, firstSamplePath, "a compatible payload is readable with varied reserved bytes");
 
         std::vector<std::uint8_t> secondReservedSample = current;
         const std::uint16_t reservedBytes = 0xbeefU;
@@ -226,8 +212,7 @@ int main()
         secondReservedSample[11] = static_cast<std::uint8_t>(reservedBytes >> 8U);
         const std::filesystem::path secondSamplePath = root / "reserved-second.nsmeta";
         tests.expect(writeBytes(secondSamplePath, secondReservedSample), "second reserved-byte fixture writes");
-        expectReadable(tests, codec, secondSamplePath,
-            "a compatible payload is readable with other reserved bytes");
+        expectReadable(tests, codec, secondSamplePath, "a compatible payload is readable with other reserved bytes");
     }
 
     std::vector<std::uint8_t> archived = readBytes(archivedPath);
@@ -243,27 +228,26 @@ int main()
         error.clear();
         const bool relabeledRead = codec.read(archivedRelabeled, relabeledModel, error);
         tests.expect(relabeledRead == archivedRead && error == archivedError,
-            "unreadable content fails identically regardless of header labels (" + error + ")");
+                     "unreadable content fails identically regardless of header labels (" + error + ")");
     }
 
     model.producerVersion = "0.2.0-dev-old";
     error.clear();
     tests.expect(codec.verifyCurrentCompiler(model, error),
-        "producer identity does not override compatible metadata contents (" + error + ")");
+                 "producer identity does not override compatible metadata contents (" + error + ")");
     model.producerVersion = "0.9.0";
     error.clear();
     tests.expect(codec.verifyCurrentCompiler(model, error),
-        "a historical producer label does not override compatible metadata contents (" + error + ")");
+                 "a historical producer label does not override compatible metadata contents (" + error + ")");
     model.producerVersion = "1.0.1";
     error.clear();
     tests.expect(codec.verifyCurrentCompiler(model, error),
-        "a previous producer label does not override compatible metadata contents (" + error + ")");
+                 "a previous producer label does not override compatible metadata contents (" + error + ")");
 
     std::string explanation;
-    tests.expect(nativesharp::driver::checkCompilerCompatibility(
-                     "99.37-experimental", explanation, error) &&
+    tests.expect(nativesharp::driver::checkCompilerCompatibility("99.37-experimental", explanation, error) &&
                      explanation.find("informational") != std::string::npos,
-        "compiler release labels do not override capability validation");
+                 "compiler release labels do not override capability validation");
 
     LibraryMetadata withPrivateDependency = currentDecoded;
     nativesharp::interop::LibraryMetadataBinaryDependency dependency;
@@ -275,11 +259,11 @@ int main()
     LibraryMetadata dependencyDecoded;
     error.clear();
     const bool dependencyRoundTrip = codec.writeModel(withPrivateDependency, dependencyPath, error) &&
-        codec.read(dependencyPath, dependencyDecoded, error);
+                                     codec.read(dependencyPath, dependencyDecoded, error);
     tests.expect(dependencyRoundTrip && dependencyDecoded.binaryDependencies.size() == 1U,
-        "private binary dependency is preserved in metadata (" + error + ")");
+                 "private binary dependency is preserved in metadata (" + error + ")");
     tests.expect(dependencyRoundTrip && dependencyDecoded.abiFingerprint == currentDecoded.abiFingerprint,
-        "private binary dependency does not change the public ABI fingerprint");
+                 "private binary dependency does not change the public ABI fingerprint");
 
     LibraryMetadata withType = model;
     nativesharp::interop::LibraryMetadataType type;
@@ -316,18 +300,17 @@ int main()
     }
     LibraryMetadata decodedType;
     const bool readType = wroteType && codec.read(typeBytes, decodedType, error);
-    tests.expect(readType && decodedType.types.size() == 1U &&
-            decodedType.types.front().fields.size() == 1U &&
-            decodedType.types.front().fields.front().ownership ==
-                nativesharp::interop::LibraryMetadataOwnershipKind::Borrowed &&
-            decodedType.types.front().fields.front().bitOffset == 3U &&
-            decodedType.types.front().fields.front().bitWidth == 5U,
-        "type fields retain their content when header labels change (" + error + ")");
+    tests.expect(readType && decodedType.types.size() == 1U && decodedType.types.front().fields.size() == 1U &&
+                     decodedType.types.front().fields.front().ownership ==
+                         nativesharp::interop::LibraryMetadataOwnershipKind::Borrowed &&
+                     decodedType.types.front().fields.front().bitOffset == 3U &&
+                     decodedType.types.front().fields.front().bitWidth == 5U,
+                 "type fields retain their content when header labels change (" + error + ")");
     tests.expect(readType && decodedType.namespaceFunctions.size() == 1U &&
-            decodedType.namespaceFunctions.front().parameters.size() == 1U &&
-            decodedType.namespaceFunctions.front().parameters.front().isParameterPack &&
-            decodedType.namespaceFunctions.front().parameters.front().isDynamicTrait,
-        "namespace function parameters retain their contracts when header labels change (" + error + ")");
+                     decodedType.namespaceFunctions.front().parameters.size() == 1U &&
+                     decodedType.namespaceFunctions.front().parameters.front().isParameterPack &&
+                     decodedType.namespaceFunctions.front().parameters.front().isDynamicTrait,
+                 "namespace function parameters retain their contracts when header labels change (" + error + ")");
 
     LibraryMetadata fragment = model;
     LibraryMetadata relabeledFragment = fragment;
@@ -337,13 +320,13 @@ int main()
     LibraryMetadata merged;
     error.clear();
     tests.expect(merger.merge(fragments, merged, error),
-        "merging identical content ignores producer and model labels (" + error + ")");
+                 "merging identical content ignores producer and model labels (" + error + ")");
     LibraryMetadata incompatibleFragment = fragment;
     incompatibleFragment.pointerSize += 1U;
     const std::array<LibraryMetadata, 2> incompatibleFragments = {fragment, incompatibleFragment};
     error.clear();
     tests.expect(!merger.merge(incompatibleFragments, merged, error),
-        "merging still rejects conflicting target contracts");
+                 "merging still rejects conflicting target contracts");
 
     return tests.resultKeeping(root);
 }

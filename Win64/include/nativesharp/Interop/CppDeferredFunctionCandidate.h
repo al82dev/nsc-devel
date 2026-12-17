@@ -8,7 +8,10 @@
 #include <string>
 #include <vector>
 
-namespace nativesharp::ast { class AstNode; }
+namespace nativesharp::ast
+{
+class AstNode;
+}
 
 namespace nativesharp::interop
 {
@@ -34,4 +37,4 @@ struct CppDeferredFunctionCandidate
     std::string reason;
     std::vector<CppConflictingFunctionOrigin> conflictingOrigins;
 };
-}
+} // namespace nativesharp::interop

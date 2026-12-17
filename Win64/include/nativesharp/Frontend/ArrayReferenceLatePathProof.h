@@ -4,9 +4,15 @@
 #include <span>
 #include <vector>
 
-namespace nativesharp::ast { class AstNode; }
+namespace nativesharp::ast
+{
+class AstNode;
+}
 
-namespace nativesharp::diagnostics { class DiagnosticEngine; }
+namespace nativesharp::diagnostics
+{
+class DiagnosticEngine;
+}
 
 namespace nativesharp::frontend
 {
@@ -16,23 +22,33 @@ struct ArrayReferenceReplayObservation;
 struct ArrayReferenceForObservation;
 
 // The parameter has no other use that could constrain or modify its value.
-[[nodiscard]] bool isUnconstrainedArrayIndexParameter(
-    const ProjectMethodBodyModel& model, const ast::AstNode* syntax, std::size_t callableOrdinal);
+[[nodiscard]] bool isUnconstrainedArrayIndexParameter(const ProjectMethodBodyModel& model, const ast::AstNode* syntax,
+                                                      std::size_t callableOrdinal);
 
 // Evaluates a replay observation without modifying it. Unknown includes every
 // operation that the late proof cannot establish.
-enum class ArrayReferenceLatePathResult { Unknown, ProvenDeadPath };
+enum class ArrayReferenceLatePathResult
+{
+    Unknown,
+    ProvenDeadPath
+};
 
-[[nodiscard]] ArrayReferenceLatePathResult evaluateArrayReferenceLatePath(
-    const ProjectCompilation& project, const ArrayReferenceReplayObservation& observation);
+[[nodiscard]] ArrayReferenceLatePathResult
+evaluateArrayReferenceLatePath(const ProjectCompilation& project, const ArrayReferenceReplayObservation& observation);
 
 // Called after the construction model is built; reports only proven paths.
 // A request that ends at method-body analysis does not run this later check.
 void reportArrayReferenceLatePaths(const ProjectCompilation& project,
-    std::span<const ArrayReferenceReplayObservation> observations,
-    diagnostics::DiagnosticEngine& diagnostics);
+                                   std::span<const ArrayReferenceReplayObservation> observations,
+                                   diagnostics::DiagnosticEngine& diagnostics);
 
-enum class ExperimentalForFirstCondition { Unknown, False, True };
+enum class ExperimentalForFirstCondition
+{
+    Unknown,
+    False,
+    True
+};
+
 struct ExperimentalForFacts final
 {
     ExperimentalForFirstCondition firstCondition = ExperimentalForFirstCondition::Unknown;
@@ -42,8 +58,9 @@ struct ExperimentalForFacts final
 
 // Observation only: no reachability or termination conclusion is inferred
 // from a first condition or the existence of a break.
-[[nodiscard]] ExperimentalForFacts inspectExperimentalForFirstEvaluation(
-    const ProjectCompilation& project, const ArrayReferenceForObservation& observation);
+[[nodiscard]] ExperimentalForFacts
+inspectExperimentalForFirstEvaluation(const ProjectCompilation& project,
+                                      const ArrayReferenceForObservation& observation);
 
 struct ExperimentalForBreakPath final
 {
@@ -55,8 +72,9 @@ struct ExperimentalForBreakPath final
     // proves only the path from loop entry, not how entry was reached.
     std::vector<const ast::AstNode*> destroyedOwners;
 };
-[[nodiscard]] ExperimentalForBreakPath inspectExperimentalForBreakPath(
-    const ProjectCompilation& project, const ArrayReferenceForObservation& observation);
+
+[[nodiscard]] ExperimentalForBreakPath inspectExperimentalForBreakPath(const ProjectCompilation& project,
+                                                                       const ArrayReferenceForObservation& observation);
 
 struct ExperimentalForReadPath final
 {
@@ -65,6 +83,7 @@ struct ExperimentalForReadPath final
     bool provenFromCallableEntry = false;
     const ast::AstNode* receiver = nullptr;
 };
-[[nodiscard]] ExperimentalForReadPath inspectExperimentalForReadPath(
-    const ProjectCompilation& project, const ArrayReferenceForObservation& observation);
-}
+
+[[nodiscard]] ExperimentalForReadPath inspectExperimentalForReadPath(const ProjectCompilation& project,
+                                                                     const ArrayReferenceForObservation& observation);
+} // namespace nativesharp::frontend

@@ -15,4 +15,4 @@ struct LibraryMetadataDispatchInterface final
     std::vector<std::string> implementationSignatures;
     std::vector<std::string> calleeNames;
 };
-}
+} // namespace nativesharp::interop

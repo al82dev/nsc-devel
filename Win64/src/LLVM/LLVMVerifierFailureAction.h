@@ -8,4 +8,4 @@ enum LLVMVerifierFailureAction
     LLVMPrintMessageAction = 1,
     LLVMReturnStatusAction = 2
 };
-}
+} // namespace nativesharp::llvm_api

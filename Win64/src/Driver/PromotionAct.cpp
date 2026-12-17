@@ -8,19 +8,18 @@ namespace nativesharp::driver
 {
 namespace
 {
-constexpr const char* kAct =
-    "NSPROMOTION 1\n"
-    "release=1.0.0\n"
-    "channel=development\n"
-    "predecessor=none\n"
-    "candidate=1.0.0-rc.1\n"
-    "compiler_identity=1.0.0+build.<UTC>.<id>\n"
-    "compiler_stage=70\n"
-    "breaking_change_ledger=NSBREAKING 1\n"
-    "migration_guide=NSMIGRATION-GUIDE 1\n"
-    "compatibility_matrix=NSCOMPAT-MATRIX 1\n"
-    "final_baseline_contract=NSFINALBASELINE 1\n"
-    "decision=pending-final-baseline\n";
+constexpr const char* kAct = "NSPROMOTION 1\n"
+                             "release=1.0.0\n"
+                             "channel=development\n"
+                             "predecessor=none\n"
+                             "candidate=1.0.0-rc.1\n"
+                             "compiler_identity=1.0.0+build.<UTC>.<id>\n"
+                             "compiler_stage=70\n"
+                             "breaking_change_ledger=NSBREAKING 1\n"
+                             "migration_guide=NSMIGRATION-GUIDE 1\n"
+                             "compatibility_matrix=NSCOMPAT-MATRIX 1\n"
+                             "final_baseline_contract=NSFINALBASELINE 1\n"
+                             "decision=pending-final-baseline\n";
 }
 
 std::string currentPromotionAct()

@@ -21,59 +21,59 @@ namespace
 bool isProjectBuildAction(std::span<const std::string_view> arguments) noexcept
 {
     return arguments.size() >= 2U &&
-        (arguments[0] == "--emit-project-oop-obj" ||
-         arguments[0] == "--emit-project-oop-exe" ||
-         arguments[0] == "--emit-project-oop-lib" ||
-         arguments[0] == "--emit-project-oop-dll");
+           (arguments[0] == "--emit-project-oop-obj" || arguments[0] == "--emit-project-oop-exe" ||
+            arguments[0] == "--emit-project-oop-lib" || arguments[0] == "--emit-project-oop-dll");
 }
 
 bool isProjectSettingsAction(std::span<const std::string_view> arguments)
 {
-    return arguments.size() >= 2U &&
-        std::filesystem::path(std::string(arguments[1])).extension() == ".nsproj";
+    return arguments.size() >= 2U && std::filesystem::path(std::string(arguments[1])).extension() == ".nsproj";
 }
 
-void applyProjectOptimization(
-    const compilation::ProjectBuildSettings& settings,
-    CompilerInvocation& invocation)
+void applyProjectOptimization(const compilation::ProjectBuildSettings& settings, CompilerInvocation& invocation)
 {
     if (invocation.optimizationLevelSeen || invocation.compilationProfileSeen ||
         !settings.optimizationLevel.has_value())
+    {
         return;
+    }
     switch (*settings.optimizationLevel)
     {
-        case 0U:
-            invocation.optimizationLevel = llvm_backend::LlvmOptimizationLevel::O0;
-            break;
-        case 1U:
-            invocation.optimizationLevel = llvm_backend::LlvmOptimizationLevel::O1;
-            break;
-        case 2U:
-            invocation.optimizationLevel = llvm_backend::LlvmOptimizationLevel::O2;
-            break;
-        case 3U:
-            invocation.optimizationLevel = llvm_backend::LlvmOptimizationLevel::O3;
-            break;
-        default: break;
+    case 0U:
+        invocation.optimizationLevel = llvm_backend::LlvmOptimizationLevel::O0;
+        break;
+    case 1U:
+        invocation.optimizationLevel = llvm_backend::LlvmOptimizationLevel::O1;
+        break;
+    case 2U:
+        invocation.optimizationLevel = llvm_backend::LlvmOptimizationLevel::O2;
+        break;
+    case 3U:
+        invocation.optimizationLevel = llvm_backend::LlvmOptimizationLevel::O3;
+        break;
+    default:
+        break;
     }
     invocation.optimizationLevelSeen = true;
 }
 
 void applyEnvironmentLibraryRoot(CompilerInvocation& invocation)
 {
-    if (invocation.libraryReferenceRootSeen ||
-        invocation.projectLoadOptions.libraryReferenceRoot.has_value())
+    if (invocation.libraryReferenceRootSeen || invocation.projectLoadOptions.libraryReferenceRoot.has_value())
+    {
         return;
+    }
 #if defined(_WIN32)
     char* environmentRoot = nullptr;
     std::size_t environmentRootLength = 0;
-    if (_dupenv_s(&environmentRoot, &environmentRootLength, "NS_LIB_ROOT") == 0 &&
-        environmentRoot != nullptr && *environmentRoot != '\0')
+    if (_dupenv_s(&environmentRoot, &environmentRootLength, "NS_LIB_ROOT") == 0 && environmentRoot != nullptr &&
+        *environmentRoot != '\0')
     {
         const std::filesystem::path root{environmentRoot};
         if (root.is_absolute())
-            invocation.projectLoadOptions.libraryReferenceFallbackRoot =
-                root.lexically_normal();
+        {
+            invocation.projectLoadOptions.libraryReferenceFallbackRoot = root.lexically_normal();
+        }
     }
     std::free(environmentRoot);
 #else
@@ -82,57 +82,60 @@ void applyEnvironmentLibraryRoot(CompilerInvocation& invocation)
     {
         const std::filesystem::path root{environmentRoot};
         if (root.is_absolute())
-            invocation.projectLoadOptions.libraryReferenceFallbackRoot =
-                root.lexically_normal();
+        {
+            invocation.projectLoadOptions.libraryReferenceFallbackRoot = root.lexically_normal();
+        }
     }
 #endif
 }
 
-void applyProjectSettings(
-    const compilation::ProjectBuildSettings& settings,
-    CompilerInvocation& invocation)
+void applyProjectSettings(const compilation::ProjectBuildSettings& settings, CompilerInvocation& invocation)
 {
     applyProjectOptimization(settings, invocation);
     if (!invocation.cpuLevelSeen && settings.cpuLevel.has_value())
+    {
         invocation.cpuLevel = settings.cpuLevel;
+    }
     if (!invocation.jobCountSeen && settings.compilerJobs.has_value())
+    {
         invocation.requestedJobs = settings.compilerJobs;
+    }
     if (!invocation.libraryReferenceRootSeen && settings.libraryReferenceRoot.has_value())
     {
-        invocation.projectLoadOptions.libraryReferenceRoot =
-            settings.libraryReferenceRoot->lexically_normal();
+        invocation.projectLoadOptions.libraryReferenceRoot = settings.libraryReferenceRoot->lexically_normal();
     }
     else
+    {
         applyEnvironmentLibraryRoot(invocation);
-    if (!invocation.genericInstantiationDepthSeen &&
-        settings.genericInstantiationDepth.has_value())
-    {
-        invocation.projectLoadOptions.genericInstantiationDepth =
-            settings.genericInstantiationDepth;
     }
-    if (!invocation.genericInstantiationCountSeen &&
-        settings.genericInstantiationCount.has_value())
+    if (!invocation.genericInstantiationDepthSeen && settings.genericInstantiationDepth.has_value())
     {
-        invocation.projectLoadOptions.genericInstantiationCount =
-            settings.genericInstantiationCount;
+        invocation.projectLoadOptions.genericInstantiationDepth = settings.genericInstantiationDepth;
+    }
+    if (!invocation.genericInstantiationCountSeen && settings.genericInstantiationCount.has_value())
+    {
+        invocation.projectLoadOptions.genericInstantiationCount = settings.genericInstantiationCount;
     }
 }
 
-ExitCode applyConfiguredOutput(
-    const compilation::ProjectBuildSettings& settings,
-    CompilerInvocation& invocation,
-    std::ostream& error)
+ExitCode applyConfiguredOutput(const compilation::ProjectBuildSettings& settings, CompilerInvocation& invocation,
+                               std::ostream& error)
 {
-    if (!isProjectBuildAction(invocation.arguments) ||
-        invocation.arguments.size() != 2U || !settings.outputPath.has_value())
+    if (!isProjectBuildAction(invocation.arguments) || invocation.arguments.size() != 2U ||
+        !settings.outputPath.has_value())
+    {
         return ExitCode::Success;
+    }
     std::error_code directoryError;
     const std::filesystem::path parent = settings.outputPath->parent_path();
-    if (!parent.empty()) std::filesystem::create_directories(parent, directoryError);
+    if (!parent.empty())
+    {
+        std::filesystem::create_directories(parent, directoryError);
+    }
     if (directoryError)
     {
-        error << "nsc: error: cannot create project OutputPath directory '"
-              << parent.string() << "': " << directoryError.message() << '\n';
+        error << "nsc: error: cannot create project OutputPath directory '" << parent.string()
+              << "': " << directoryError.message() << '\n';
         return ExitCode::CompilationError;
     }
     invocation.projectConfiguredOutput = settings.outputPath->string();
@@ -141,12 +144,13 @@ ExitCode applyConfiguredOutput(
     return ExitCode::Success;
 }
 
-ExitCode loadProjectDefaults(
-    compilation::ProjectLoader& projectLoader,
-    CompilerInvocation& invocation,
-    std::ostream& error)
+ExitCode loadProjectDefaults(compilation::ProjectLoader& projectLoader, CompilerInvocation& invocation,
+                             std::ostream& error)
 {
-    if (!isProjectSettingsAction(invocation.arguments)) return ExitCode::Success;
+    if (!isProjectSettingsAction(invocation.arguments))
+    {
+        return ExitCode::Success;
+    }
     std::string settingsError;
     const auto projectArgument = invocation.arguments[1];
     const auto settings = projectLoader.loadBuildSettings(
@@ -165,52 +169,41 @@ void applyProfileDefaults(CompilerInvocation& invocation)
     const CompilationProfileSettings settings = resolveCompilationProfile(
         invocation.compilationProfile,
         invocation.optimizationLevelSeen
-            ? std::optional<llvm_backend::LlvmOptimizationLevel>{
-                  invocation.optimizationLevel}
+            ? std::optional<llvm_backend::LlvmOptimizationLevel>{invocation.optimizationLevel}
             : std::nullopt,
-        invocation.debugInformationSeen
-            ? std::optional<llvm_backend::DebugInformationKind>{
-                  invocation.debugInformation}
-            : std::nullopt);
+        invocation.debugInformationSeen ? std::optional<llvm_backend::DebugInformationKind>{invocation.debugInformation}
+                                        : std::nullopt);
     invocation.optimizationLevel = settings.optimizationLevel;
     invocation.debugInformation = settings.debugInformation;
-    if (!invocation.fmaContractPolicySeen &&
-        invocation.floatingPointMode == llvm_backend::FloatingPointMode::Fast)
+    if (!invocation.fmaContractPolicySeen && invocation.floatingPointMode == llvm_backend::FloatingPointMode::Fast)
+    {
         invocation.fmaContractPolicy = llvm_backend::FmaContractPolicy::Fast;
+    }
     if (!invocation.floatingPointRoundingModeSeen &&
         (invocation.floatingPointMode == llvm_backend::FloatingPointMode::Deterministic ||
          invocation.floatingPointMode == llvm_backend::FloatingPointMode::Strict))
     {
-        invocation.floatingPointRoundingMode =
-            llvm_backend::FloatingPointRoundingMode::NearestEven;
+        invocation.floatingPointRoundingMode = llvm_backend::FloatingPointRoundingMode::NearestEven;
     }
 }
 
-InvocationCapabilities classifyInvocation(
-    std::span<const std::string_view> arguments) noexcept
+InvocationCapabilities classifyInvocation(std::span<const std::string_view> arguments) noexcept
 {
     const bool projectOutput = arguments.size() == 4U && arguments[2] == "-o";
     const bool executable =
-        (arguments.size() == 3U && arguments[1] == "-o" &&
-         !arguments[0].empty() && arguments[0].front() != '-') ||
-        (projectOutput && (arguments[0] == "--emit-exe" ||
-                           arguments[0] == "--emit-project-oop-exe"));
-    const bool debug = projectOutput &&
-        (arguments[0] == "--emit-project-oop-obj" ||
-         arguments[0] == "--emit-project-oop-exe" ||
-         arguments[0] == "--emit-project-oop-lib" ||
-         arguments[0] == "--emit-project-oop-dll");
-    const bool artifactCache = projectOutput &&
-        (arguments[0] == "--emit-project-oop-exe" ||
-         arguments[0] == "--emit-project-oop-lib" ||
-         arguments[0] == "--emit-project-oop-dll");
+        (arguments.size() == 3U && arguments[1] == "-o" && !arguments[0].empty() && arguments[0].front() != '-') ||
+        (projectOutput && (arguments[0] == "--emit-exe" || arguments[0] == "--emit-project-oop-exe"));
+    const bool debug =
+        projectOutput && (arguments[0] == "--emit-project-oop-obj" || arguments[0] == "--emit-project-oop-exe" ||
+                          arguments[0] == "--emit-project-oop-lib" || arguments[0] == "--emit-project-oop-dll");
+    const bool artifactCache =
+        projectOutput && (arguments[0] == "--emit-project-oop-exe" || arguments[0] == "--emit-project-oop-lib" ||
+                          arguments[0] == "--emit-project-oop-dll");
     return {executable, debug, artifactCache};
 }
 
-ExitCode validateActionOptions(
-    const CompilerInvocation& invocation,
-    const InvocationCapabilities capabilities,
-    std::ostream& error)
+ExitCode validateActionOptions(const CompilerInvocation& invocation, const InvocationCapabilities capabilities,
+                               std::ostream& error)
 {
     if (invocation.subsystemSeen && !capabilities.executable)
     {
@@ -235,8 +228,8 @@ ExitCode validateActionOptions(
                  "OOP object, executable, static library, or DLL\n";
         return ExitCode::CommandLineError;
     }
-    const bool explicitCache = invocation.artifactCacheSeen ||
-        invocation.artifactCacheDisabled || invocation.artifactCacheMaximumSeen;
+    const bool explicitCache =
+        invocation.artifactCacheSeen || invocation.artifactCacheDisabled || invocation.artifactCacheMaximumSeen;
     if (explicitCache && !capabilities.artifactCache)
     {
         error << "nsc: error: artifact-cache options are supported when emitting a project "
@@ -246,46 +239,44 @@ ExitCode validateActionOptions(
     return ExitCode::Success;
 }
 
-ExitCode applyDefaultArtifactCache(
-    CompilerInvocation& invocation,
-    bool artifactCacheCapable,
-    std::ostream& error)
+ExitCode applyDefaultArtifactCache(CompilerInvocation& invocation, bool artifactCacheCapable, std::ostream& error)
 {
-    if (!artifactCacheCapable || invocation.artifactCacheSeen ||
-        invocation.artifactCacheDisabled)
+    if (!artifactCacheCapable || invocation.artifactCacheSeen || invocation.artifactCacheDisabled)
+    {
         return ExitCode::Success;
+    }
     std::error_code pathError;
     const auto projectArgument = invocation.arguments[1];
     const std::filesystem::path projectFile = std::filesystem::absolute(
         std::filesystem::path(std::u8string(projectArgument.begin(), projectArgument.end())), pathError);
     if (pathError)
     {
-        error << "nsc: error: cannot resolve project path for artifact cache: "
-              << pathError.message() << '\n';
+        error << "nsc: error: cannot resolve project path for artifact cache: " << pathError.message() << '\n';
         return ExitCode::CommandLineError;
     }
-    invocation.artifactCacheRoot =
-        llvm_backend::defaultProjectArtifactCacheRoot(projectFile);
+    invocation.artifactCacheRoot = llvm_backend::defaultProjectArtifactCacheRoot(projectFile);
     invocation.defaultArtifactCache = true;
     if (!invocation.artifactCacheMaximumSeen)
+    {
         invocation.artifactCacheMaximumBytes = 2ULL * 1024ULL * 1024ULL * 1024ULL;
+    }
     return ExitCode::Success;
 }
 } // namespace
 
-ExitCode parseCompilerInvocation(
-    std::span<const std::string_view> arguments,
-    compilation::ProjectLoader& projectLoader,
-    CompilerInvocation& invocation,
-    std::ostream& error)
+ExitCode parseCompilerInvocation(std::span<const std::string_view> arguments, compilation::ProjectLoader& projectLoader,
+                                 CompilerInvocation& invocation, std::ostream& error)
 {
     const ExitCode optionsResult = parseCompilerOptions(arguments, invocation, error);
-    if (optionsResult != ExitCode::Success) return optionsResult;
+    if (optionsResult != ExitCode::Success)
+    {
+        return optionsResult;
+    }
     if (invocation.artifactCacheDisabled && invocation.artifactCacheMaximumSeen)
     {
-        error << "nsc: error: " << compilerText(
-            "conflicting artifact-cache policy\n",
-            "la política de caché de artefactos tiene opciones incompatibles\n");
+        error << "nsc: error: "
+              << compilerText("conflicting artifact-cache policy\n",
+                              "la política de caché de artefactos tiene opciones incompatibles\n");
         return ExitCode::CommandLineError;
     }
     if (invocation.cppHeaderCacheDisabled && !invocation.cppHeaderCacheDirs.empty())
@@ -293,7 +284,7 @@ ExitCode parseCompilerInvocation(
         error << "nsc: error: --no-cpp-header-cache cannot be combined with --cpp-header-cache\n";
         return ExitCode::CommandLineError;
     }
-#if 0 // INSTRUMENTATION CODE: preserve automatic opening before project settings load.
+#if 0  // INSTRUMENTATION CODE: preserve automatic opening before project settings load.
     if (isProjectSettingsAction(invocation.arguments) && !invocation.genericsTraceSeen)
     {
         const ExitCode traceResult = openCompilerGenericsTrace({}, {}, true, error);
@@ -301,13 +292,15 @@ ExitCode parseCompilerInvocation(
     }
 #endif // INSTRUMENTATION CODE
     const ExitCode defaultsResult = loadProjectDefaults(projectLoader, invocation, error);
-    if (defaultsResult != ExitCode::Success) return defaultsResult;
+    if (defaultsResult != ExitCode::Success)
+    {
+        return defaultsResult;
+    }
     applyProfileDefaults(invocation);
     const std::filesystem::path compiler = compilerExecutablePath();
     if (!compiler.empty())
     {
-        invocation.projectLoadOptions.standardPackageRoot =
-            compiler.parent_path().parent_path() / "packages";
+        invocation.projectLoadOptions.standardPackageRoot = compiler.parent_path().parent_path() / "packages";
         invocation.projectLoadOptions.standardPackageOptimization =
             std::string(llvm_backend::llvmOptimizationLevelName(invocation.optimizationLevel));
 #if defined(NSC_ENABLE_CPP_INTEROP)
@@ -322,7 +315,9 @@ ExitCode parseCompilerInvocation(
             std::error_code installationError;
             if (std::filesystem::is_directory(installation / "lib" / "clang" / "23" / "include", installationError) &&
                 !installationError)
+            {
                 invocation.cppClangRoot = installation.lexically_normal();
+            }
         }
 #endif
     }
@@ -335,19 +330,18 @@ ExitCode parseCompilerInvocation(
     if (invocation.linkTimeOptimization == llvm_backend::LinkTimeOptimizationMode::Thin &&
         invocation.optimizationLevel == llvm_backend::LlvmOptimizationLevel::O0)
     {
-        error << "nsc: warning: " << compilerText(
-            "-flto=thin at -O0 builds the ordinary partitioned code; ThinLTO runs at -O1 to -O3\n",
-            "-flto=thin en -O0 compila el código particionado normal; ThinLTO se ejecuta de -O1 a -O3\n");
+        error << "nsc: warning: "
+              << compilerText(
+                     "-flto=thin at -O0 builds the ordinary partitioned code; ThinLTO runs at -O1 to -O3\n",
+                     "-flto=thin en -O0 compila el código particionado normal; ThinLTO se ejecuta de -O1 a -O3\n");
     }
     return ExitCode::Success;
 }
 
-ExitCode validateCompilerInvocation(
-    CompilerInvocation& invocation,
-    std::ostream& error)
+ExitCode validateCompilerInvocation(CompilerInvocation& invocation, std::ostream& error)
 {
-    const bool sanitizerPaths = !invocation.addressSanitizerClang.empty() ||
-        !invocation.addressSanitizerRuntime.empty();
+    const bool sanitizerPaths =
+        !invocation.addressSanitizerClang.empty() || !invocation.addressSanitizerRuntime.empty();
     if (sanitizerPaths && !invocation.addressSanitizer)
     {
         error << "nsc: error: ASan dependency paths require --sanitize-address\n";
@@ -359,30 +353,31 @@ ExitCode validateCompilerInvocation(
         if (args.size() != 4U || args[0] != "--emit-project-oop-exe" || args[2] != "-o" ||
             invocation.linkTimeOptimizationSeen || invocation.incrementalLink ||
             invocation.debugInformation != llvm_backend::DebugInformationKind::None ||
-            invocation.subsystem != linker::WindowsExecutableSubsystem::Console ||
-            invocation.artifactCacheSeen || invocation.artifactCacheMaximumSeen)
+            invocation.subsystem != linker::WindowsExecutableSubsystem::Console || invocation.artifactCacheSeen ||
+            invocation.artifactCacheMaximumSeen)
         {
-            error << "nsc: error: --sanitize-address requires a project OOP console executable without LTO, PDB, incremental link or artifact cache\n";
+            error << "nsc: error: --sanitize-address requires a project OOP console executable without LTO, PDB, "
+                     "incremental link or artifact cache\n";
             return ExitCode::CommandLineError;
         }
         if (!std::filesystem::is_regular_file(invocation.addressSanitizerClang) ||
             !std::filesystem::is_regular_file(invocation.addressSanitizerRuntime) ||
             invocation.addressSanitizerRuntime.filename() != "clang_rt.asan_dynamic-x86_64.dll")
         {
-            error << "nsc: error: --sanitize-address requires --asan-clang=<clang.exe> and --asan-runtime=<clang_rt.asan_dynamic-x86_64.dll>\n";
+            error << "nsc: error: --sanitize-address requires --asan-clang=<clang.exe> and "
+                     "--asan-runtime=<clang_rt.asan_dynamic-x86_64.dll>\n";
             return ExitCode::CommandLineError;
         }
         std::string sanitizerError;
-        if (!linker::LldLinker::validateAddressSanitizerRuntime(
-                invocation.addressSanitizerClang, invocation.addressSanitizerRuntime, sanitizerError))
+        if (!linker::LldLinker::validateAddressSanitizerRuntime(invocation.addressSanitizerClang,
+                                                                invocation.addressSanitizerRuntime, sanitizerError))
         {
             error << "nsc: error: " << sanitizerError << '\n';
             return ExitCode::CommandLineError;
         }
         invocation.artifactCacheDisabled = true;
     }
-    const bool isBuildCppCache =
-        !invocation.arguments.empty() && invocation.arguments[0] == "--build-cpp-cache";
+    const bool isBuildCppCache = !invocation.arguments.empty() && invocation.arguments[0] == "--build-cpp-cache";
     if (invocation.buildCppCacheOutDir.has_value() && !isBuildCppCache)
     {
         error << "nsc: error: --out-cache is only valid with --build-cpp-cache\n";
@@ -408,25 +403,23 @@ ExitCode validateCompilerInvocation(
     }
     const InvocationCapabilities capabilities = classifyInvocation(invocation.arguments);
     const ExitCode validation = validateActionOptions(invocation, capabilities, error);
-    if (validation != ExitCode::Success) return validation;
+    if (validation != ExitCode::Success)
+    {
+        return validation;
+    }
     return applyDefaultArtifactCache(invocation, capabilities.artifactCache, error);
 }
 
-ExitCode validateCompilerLinkOptions(
-    const CompilerInvocation& invocation,
-    std::ostream& error)
+ExitCode validateCompilerLinkOptions(const CompilerInvocation& invocation, std::ostream& error)
 {
     const std::span<const std::string_view> arguments(invocation.arguments);
     const bool linkTimeOptimizationCapableInvocation =
         arguments.size() == 4U && arguments[2] == "-o" &&
-        (arguments[0] == "--emit-project-oop-exe" ||
-         arguments[0] == "--emit-project-oop-lib" ||
+        (arguments[0] == "--emit-project-oop-exe" || arguments[0] == "--emit-project-oop-lib" ||
          arguments[0] == "--emit-project-oop-dll");
     const bool incrementalLinkCapableInvocation =
-        arguments.size() == 4U && arguments[2] == "-o" &&
-        arguments[0] == "--emit-project-oop-exe";
-    if (invocation.linkTimeOptimizationSeen &&
-        !linkTimeOptimizationCapableInvocation)
+        arguments.size() == 4U && arguments[2] == "-o" && arguments[0] == "--emit-project-oop-exe";
+    if (invocation.linkTimeOptimizationSeen && !linkTimeOptimizationCapableInvocation)
     {
         error << "nsc: error: -flto is supported when emitting a project OOP executable, "
                  "static library, or DLL\n";
@@ -440,12 +433,12 @@ ExitCode validateCompilerLinkOptions(
     }
     // EN: Freeze DEC-13: only a linked executable or DLL imports from DLLs at load time.
     // ES: Congelamiento DEC-13: solo un ejecutable o DLL enlazado importa de DLL al cargar.
-    const bool fileExecutableInvocation = arguments.size() == 3U && arguments[1] == "-o" &&
-        !arguments[0].empty() && arguments[0].front() != '-';
-    const bool systemImportCapableInvocation = fileExecutableInvocation ||
-        (arguments.size() == 4U && arguments[2] == "-o" &&
-         (arguments[0] == "--emit-project-oop-exe" || arguments[0] == "--emit-project-oop-dll" ||
-          arguments[0] == "--emit-exe"));
+    const bool fileExecutableInvocation =
+        arguments.size() == 3U && arguments[1] == "-o" && !arguments[0].empty() && arguments[0].front() != '-';
+    const bool systemImportCapableInvocation =
+        fileExecutableInvocation || (arguments.size() == 4U && arguments[2] == "-o" &&
+                                     (arguments[0] == "--emit-project-oop-exe" ||
+                                      arguments[0] == "--emit-project-oop-dll" || arguments[0] == "--emit-exe"));
     if (invocation.validateSystemImports && !systemImportCapableInvocation)
     {
         error << "nsc: error: --validate-system-imports is supported when emitting an executable "
@@ -469,8 +462,8 @@ ExitCode validateCompilerLinkOptions(
 #if defined(_WIN32)
         char* configured = nullptr;
         std::size_t configuredLength = 0;
-        const bool present = _dupenv_s(&configured, &configuredLength, "NSC_LINKER") == 0 &&
-            configured != nullptr && *configured != '\0';
+        const bool present = _dupenv_s(&configured, &configuredLength, "NSC_LINKER") == 0 && configured != nullptr &&
+                             *configured != '\0';
         const std::string linker = present ? std::string(configured) : std::string();
         std::free(configured);
 #else
@@ -482,7 +475,10 @@ ExitCode validateCompilerLinkOptions(
         {
             std::string name = std::filesystem::path(linker).filename().string();
             std::transform(name.begin(), name.end(), name.begin(),
-                [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                           [](unsigned char c)
+                           {
+                               return static_cast<char>(std::tolower(c));
+                           });
             // AB0 I2 (T128): a linker that declares `crt-startup` (`--nsc-capabilities`) links it too.
             if (name != "lld-link" && name != "lld-link.exe" &&
                 !nativesharp::linker::LldLinker::configuredLinkerDeclares("crt-startup"))
@@ -495,4 +491,4 @@ ExitCode validateCompilerLinkOptions(
     }
     return ExitCode::Success;
 }
-}
+} // namespace nativesharp::driver

@@ -32,8 +32,7 @@ std::filesystem::path executablePath()
 {
 #ifdef _WIN32
     std::wstring buffer(32768, L'\0');
-    const DWORD length = GetModuleFileNameW(
-        nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+    const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
     if (length != 0 && length < buffer.size())
     {
         buffer.resize(length);
@@ -42,20 +41,24 @@ std::filesystem::path executablePath()
 #endif
     return {};
 }
-}
+} // namespace
 
-std::filesystem::path resolveWindowsRuntimeLibrary(
-    const std::filesystem::path& executable,
-    const std::filesystem::path& configuredDefault)
+std::filesystem::path resolveWindowsRuntimeLibrary(const std::filesystem::path& executable,
+                                                   const std::filesystem::path& configuredDefault)
 {
     if (!executable.empty())
     {
-        const std::filesystem::path relative =
-            executable.parent_path().parent_path() / "lib" / "nativesharp" / "runtime" /
-            std::string(kWindowsRuntimeLibraryFileName);
+        const std::filesystem::path relative = executable.parent_path().parent_path() / "lib" / "nativesharp" /
+                                               "runtime" / std::string(kWindowsRuntimeLibraryFileName);
         std::error_code filesystemError;
-        if (std::filesystem::is_regular_file(relative, filesystemError)) return relative;
-        if (configuredDefault.empty()) return relative;
+        if (std::filesystem::is_regular_file(relative, filesystemError))
+        {
+            return relative;
+        }
+        if (configuredDefault.empty())
+        {
+            return relative;
+        }
     }
     return configuredDefault;
 }
@@ -65,21 +68,25 @@ std::filesystem::path configuredWindowsRuntimeLibrary()
 #ifdef _WIN32
     char* overridePath = nullptr;
     std::size_t length = 0;
-    if (_dupenv_s(&overridePath, &length, "NSC_WINDOWS_RUNTIME_LIBRARY") == 0 &&
-        overridePath != nullptr)
+    if (_dupenv_s(&overridePath, &length, "NSC_WINDOWS_RUNTIME_LIBRARY") == 0 && overridePath != nullptr)
     {
         std::filesystem::path result(overridePath);
         std::free(overridePath);
-        if (!result.empty()) return result;
+        if (!result.empty())
+        {
+            return result;
+        }
     }
 #else
     if (const char* overridePath = std::getenv("NSC_WINDOWS_RUNTIME_LIBRARY"))
     {
-        if (*overridePath != '\0') return std::filesystem::path(overridePath);
+        if (*overridePath != '\0')
+        {
+            return std::filesystem::path(overridePath);
+        }
     }
 #endif
-    return resolveWindowsRuntimeLibrary(
-        executablePath(), std::filesystem::path(NSC_DEFAULT_WINDOWS_RUNTIME_LIBRARY));
+    return resolveWindowsRuntimeLibrary(executablePath(), std::filesystem::path(NSC_DEFAULT_WINDOWS_RUNTIME_LIBRARY));
 }
 
 bool verifyWindowsRuntimeLibrary(const std::filesystem::path& source, std::string& error)
@@ -88,8 +95,8 @@ bool verifyWindowsRuntimeLibrary(const std::filesystem::path& source, std::strin
     CoffArchiveVerifier verifier;
     if (!verifier.verify(source))
     {
-        error = "Windows runtime library verification failed for '" +
-            source.generic_string() + "': " + verifier.error();
+        error =
+            "Windows runtime library verification failed for '" + source.generic_string() + "': " + verifier.error();
         return false;
     }
     const std::vector<std::string>& symbols = verifier.info().symbolNames;
@@ -116,10 +123,8 @@ bool verifyWindowsRuntimeLibrary(const std::filesystem::path& source, std::strin
 
 namespace
 {
-bool prepareRuntimeLibraryDestination(
-    const std::filesystem::path& destination,
-    std::filesystem::path& parent,
-    std::string& error)
+bool prepareRuntimeLibraryDestination(const std::filesystem::path& destination, std::filesystem::path& parent,
+                                      std::string& error)
 {
     if (destination.empty())
     {
@@ -127,19 +132,22 @@ bool prepareRuntimeLibraryDestination(
         return false;
     }
     parent = destination.parent_path();
-    if (parent.empty()) return true;
+    if (parent.empty())
+    {
+        return true;
+    }
     std::error_code filesystemError;
     std::filesystem::create_directories(parent, filesystemError);
-    if (!filesystemError) return true;
-    error = "cannot create Windows runtime library directory '" + parent.string() +
-        "': " + filesystemError.message();
+    if (!filesystemError)
+    {
+        return true;
+    }
+    error = "cannot create Windows runtime library directory '" + parent.string() + "': " + filesystemError.message();
     return false;
 }
 
-bool buildOptimizedWindowsRuntime(
-    std::unique_ptr<llvm_backend::LlvmModule>& module,
-    std::unique_ptr<llvm_backend::LlvmTargetMachine>& targetMachine,
-    std::string& error)
+bool buildOptimizedWindowsRuntime(std::unique_ptr<llvm_backend::LlvmModule>& module,
+                                  std::unique_ptr<llvm_backend::LlvmTargetMachine>& targetMachine, std::string& error)
 {
     runtime::WindowsRuntimeBuilder builder;
     module = builder.buildSupport(error);
@@ -149,8 +157,8 @@ bool buildOptimizedWindowsRuntime(
         return false;
     }
     std::string targetError;
-    targetMachine = llvm_backend::LlvmTargetMachine::createWindowsX64(
-        llvm_backend::LlvmOptimizationLevel::O2, targetError);
+    targetMachine =
+        llvm_backend::LlvmTargetMachine::createWindowsX64(llvm_backend::LlvmOptimizationLevel::O2, targetError);
     if (targetMachine == nullptr)
     {
         error = "cannot create Windows runtime target machine: " + targetError;
@@ -158,8 +166,7 @@ bool buildOptimizedWindowsRuntime(
     }
     llvm_backend::LlvmOptimizer optimizer;
     llvm_backend::LlvmOptimizationObservation observation;
-    if (optimizer.optimize(*module, *targetMachine, llvm_backend::LlvmOptimizationLevel::O2,
-            &observation, targetError))
+    if (optimizer.optimize(*module, *targetMachine, llvm_backend::LlvmOptimizationLevel::O2, &observation, targetError))
     {
         return true;
     }
@@ -167,44 +174,39 @@ bool buildOptimizedWindowsRuntime(
     return false;
 }
 
-bool createRuntimeTemporaryFiles(
-    const std::filesystem::path& parent,
-    std::unique_ptr<TemporaryFiles>& temporary,
-    std::string& error)
+bool createRuntimeTemporaryFiles(const std::filesystem::path& parent, std::unique_ptr<TemporaryFiles>& temporary,
+                                 std::string& error)
 {
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    const std::filesystem::path temporaryDirectory =
-        parent / (".nsc-runtime-" + std::to_string(stamp));
+    const std::filesystem::path temporaryDirectory = parent / (".nsc-runtime-" + std::to_string(stamp));
     std::error_code filesystemError;
     std::filesystem::create_directories(temporaryDirectory, filesystemError);
     if (filesystemError)
     {
-        error = "cannot create Windows runtime temporary directory '" +
-            temporaryDirectory.string() + "': " + filesystemError.message();
+        error = "cannot create Windows runtime temporary directory '" + temporaryDirectory.string() +
+                "': " + filesystemError.message();
         return false;
     }
-    temporary = std::make_unique<TemporaryFiles>(
-        temporaryDirectory,
-        temporaryDirectory / "NativeSharp.Runtime.Win32.obj",
-        temporaryDirectory / std::string(kWindowsRuntimeLibraryFileName));
+    temporary =
+        std::make_unique<TemporaryFiles>(temporaryDirectory, temporaryDirectory / "NativeSharp.Runtime.Win32.obj",
+                                         temporaryDirectory / std::string(kWindowsRuntimeLibraryFileName));
     return true;
 }
 
-bool emitAndVerifyRuntimeObject(
-    llvm_backend::LlvmModule& module,
-    const llvm_backend::LlvmTargetMachine& targetMachine,
-    const TemporaryFiles& temporary,
-    std::string& error)
+bool emitAndVerifyRuntimeObject(llvm_backend::LlvmModule& module, const llvm_backend::LlvmTargetMachine& targetMachine,
+                                const TemporaryFiles& temporary, std::string& error)
 {
     std::string targetError;
-    if (!targetMachine.emit(module, temporary.object(),
-            llvm_backend::LlvmCodeGenFileType::Object, targetError))
+    if (!targetMachine.emit(module, temporary.object(), llvm_backend::LlvmCodeGenFileType::Object, targetError))
     {
         error = "independent Windows runtime object emission failed: " + targetError;
         return false;
     }
     llvm_backend::CoffObjectVerifier objectVerifier;
-    if (objectVerifier.verify(temporary.object())) return true;
+    if (objectVerifier.verify(temporary.object()))
+    {
+        return true;
+    }
     error = "independent Windows runtime object verification failed: " + objectVerifier.error();
     return false;
 }
@@ -227,34 +229,49 @@ bool createAndVerifyRuntimeArchive(const TemporaryFiles& temporary, std::string&
     return verifyWindowsRuntimeLibrary(temporary.archive(), error);
 }
 
-bool publishRuntimeArchive(
-    const TemporaryFiles& temporary,
-    const std::filesystem::path& destination,
-    std::string& error)
+bool publishRuntimeArchive(const TemporaryFiles& temporary, const std::filesystem::path& destination,
+                           std::string& error)
 {
     std::error_code filesystemError;
     std::filesystem::remove(destination, filesystemError);
     filesystemError.clear();
     std::filesystem::rename(temporary.archive(), destination, filesystemError);
-    if (!filesystemError) return true;
-    error = "cannot publish Windows runtime library '" + destination.string() +
-        "': " + filesystemError.message();
+    if (!filesystemError)
+    {
+        return true;
+    }
+    error = "cannot publish Windows runtime library '" + destination.string() + "': " + filesystemError.message();
     return false;
 }
-}
+} // namespace
 
 bool writeWindowsRuntimeLibrary(const std::filesystem::path& destination, std::string& error)
 {
     error.clear();
     std::filesystem::path parent;
-    if (!prepareRuntimeLibraryDestination(destination, parent, error)) return false;
+    if (!prepareRuntimeLibraryDestination(destination, parent, error))
+    {
+        return false;
+    }
     std::unique_ptr<llvm_backend::LlvmModule> module;
     std::unique_ptr<llvm_backend::LlvmTargetMachine> targetMachine;
-    if (!buildOptimizedWindowsRuntime(module, targetMachine, error)) return false;
+    if (!buildOptimizedWindowsRuntime(module, targetMachine, error))
+    {
+        return false;
+    }
     std::unique_ptr<TemporaryFiles> temporary;
-    if (!createRuntimeTemporaryFiles(parent, temporary, error)) return false;
-    if (!emitAndVerifyRuntimeObject(*module, *targetMachine, *temporary, error)) return false;
-    if (!createAndVerifyRuntimeArchive(*temporary, error)) return false;
+    if (!createRuntimeTemporaryFiles(parent, temporary, error))
+    {
+        return false;
+    }
+    if (!emitAndVerifyRuntimeObject(*module, *targetMachine, *temporary, error))
+    {
+        return false;
+    }
+    if (!createAndVerifyRuntimeArchive(*temporary, error))
+    {
+        return false;
+    }
     return publishRuntimeArchive(*temporary, destination, error);
 }
-}
+} // namespace nativesharp::linker

@@ -36,25 +36,34 @@ using lexer::TokenKind;
 
 void Parser::appendParsedStatement(ast::AstNode*& destination, ast::AstNode* statement)
 {
-    if (statement == nullptr) return;
-    if (statement->kind() == ast::AstNodeKind::BlockStatement &&
-        statement->auxiliaryText() == "defer-registration")
+    if (statement == nullptr)
+    {
+        return;
+    }
+    if (statement->kind() == ast::AstNodeKind::BlockStatement && statement->auxiliaryText() == "defer-registration")
     {
         ast::AstNode* generatedTry = nullptr;
         for (ast::AstNode* generated : statement->children())
         {
             destination->addChild(generated);
             if (generated != nullptr && generated->kind() == ast::AstNodeKind::TryStatement)
+            {
                 generatedTry = generated;
+            }
         }
         if (generatedTry != nullptr && generatedTry->first() != nullptr)
+        {
             destination = generatedTry->first();
+        }
         return;
     }
     if (statement->kind() == ast::AstNodeKind::BlockStatement &&
         statement->auxiliaryText() == "conditional-pattern-inline")
     {
-        for (ast::AstNode* child : statement->children()) destination->addChild(child);
+        for (ast::AstNode* child : statement->children())
+        {
+            destination->addChild(child);
+        }
         return;
     }
     destination->addChild(statement);
@@ -89,14 +98,38 @@ ast::AstNode* Parser::parseBlockImpl()
 
 ast::AstNode* Parser::parseStatementImpl()
 {
-    if (at(TokenKind::LeftBrace)) return parseBlock();
-    if (const auto statement = tryParseScopedStatement()) return *statement;
-    if (const auto statement = tryParseControlStatement()) return *statement;
-    if (atContextualKeyword("yield")) return parseYieldStatement();
-    if (at(TokenKind::KwStatic)) return parseStaticLocalStatement();
-    if (at(TokenKind::KwBreak) || at(TokenKind::KwContinue)) return parseJumpStatement();
-    if (const auto statement = tryParseKeywordStatement()) return *statement;
-    if (const auto statement = tryParseDeclarationStatement()) return *statement;
+    if (at(TokenKind::LeftBrace))
+    {
+        return parseBlock();
+    }
+    if (const auto statement = tryParseScopedStatement())
+    {
+        return *statement;
+    }
+    if (const auto statement = tryParseControlStatement())
+    {
+        return *statement;
+    }
+    if (atContextualKeyword("yield"))
+    {
+        return parseYieldStatement();
+    }
+    if (at(TokenKind::KwStatic))
+    {
+        return parseStaticLocalStatement();
+    }
+    if (at(TokenKind::KwBreak) || at(TokenKind::KwContinue))
+    {
+        return parseJumpStatement();
+    }
+    if (const auto statement = tryParseKeywordStatement())
+    {
+        return *statement;
+    }
+    if (const auto statement = tryParseDeclarationStatement())
+    {
+        return *statement;
+    }
     return parseExpressionStatement();
 }
 
@@ -105,14 +138,23 @@ ast::AstNode* Parser::parseFloatingPointScopeStatement()
     consume();
     consume();
     ast::FloatingPointModeSyntaxKind mode = ast::FloatingPointModeSyntaxKind::Inherit;
-    if (atContextualKeyword("strict")) mode = ast::FloatingPointModeSyntaxKind::Strict;
-    else if (atContextualKeyword("precise")) mode = ast::FloatingPointModeSyntaxKind::Precise;
-    else if (atContextualKeyword("fast")) mode = ast::FloatingPointModeSyntaxKind::Fast;
-    else diagnostics_.report(
-        diagnostics::DiagnosticId::ExpectedToken,
-        diagnostics::DiagnosticSeverity::Error,
-        current().range(),
-        "floating-point scope mode must be strict, precise, or fast");
+    if (atContextualKeyword("strict"))
+    {
+        mode = ast::FloatingPointModeSyntaxKind::Strict;
+    }
+    else if (atContextualKeyword("precise"))
+    {
+        mode = ast::FloatingPointModeSyntaxKind::Precise;
+    }
+    else if (atContextualKeyword("fast"))
+    {
+        mode = ast::FloatingPointModeSyntaxKind::Fast;
+    }
+    else
+    {
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                            current().range(), "floating-point scope mode must be strict, precise, or fast");
+    }
     std::string modeName;
     if (mode != ast::FloatingPointModeSyntaxKind::Inherit)
     {
@@ -132,32 +174,44 @@ ast::AstNode* Parser::parseUnsafeScopeStatement()
     std::string reason;
     if (consumeIf(TokenKind::LeftParen))
     {
-        if (at(TokenKind::StringLiteral)) reason = std::string(consume().lexeme());
-        else expect(TokenKind::StringLiteral, "unsafe block reason string");
+        if (at(TokenKind::StringLiteral))
+        {
+            reason = std::string(consume().lexeme());
+        }
+        else
+        {
+            expect(TokenKind::StringLiteral, "unsafe block reason string");
+        }
         expect(TokenKind::RightParen, "')' after unsafe block reason");
     }
     ast::AstNode* block = parseBlock();
     block->setAuxiliaryText("unsafe-block");
     block->setText(reason);
     if (language::unsafeBlockTooBroad(block->children().size(), !reason.empty()))
+    {
         diagnostics_.report(
-            diagnostics::DiagnosticId::NS3030MissingEffectContext,
-            diagnostics::DiagnosticSeverity::Warning,
+            diagnostics::DiagnosticId::NS3030MissingEffectContext, diagnostics::DiagnosticSeverity::Warning,
             block->range(),
             "unsafe block covers more than eight statements; narrow it or write unsafe(\"reason\") { ... }");
+    }
     return block;
 }
 
 std::optional<ast::AstNode*> Parser::tryParseScopedStatement()
 {
     if (atContextualKeyword("fp") && peek().kind() == TokenKind::LeftParen)
+    {
         return parseFloatingPointScopeStatement();
+    }
     if (atContextualKeyword("unsafe") &&
         (peek().kind() == TokenKind::LeftBrace || peek().kind() == TokenKind::LeftParen))
+    {
         return parseUnsafeScopeStatement();
-    if (atContextualKeyword("asm") &&
-        (peek().kind() == TokenKind::LeftBrace || peek().kind() == TokenKind::LeftParen))
+    }
+    if (atContextualKeyword("asm") && (peek().kind() == TokenKind::LeftBrace || peek().kind() == TokenKind::LeftParen))
+    {
         return parseInlineAssemblyStatement();
+    }
     return std::nullopt;
 }
 
@@ -165,29 +219,54 @@ std::optional<ast::AstNode*> Parser::tryParseControlStatement()
 {
     const auto beginsConditionalPattern = [&]() noexcept
     {
-        return peek().kind() == TokenKind::LeftParen &&
-            peek(2).kind() == TokenKind::Identifier && peek(2).lexeme() == "let";
+        return peek().kind() == TokenKind::LeftParen && peek(2).kind() == TokenKind::Identifier &&
+               peek(2).lexeme() == "let";
     };
     if ((at(TokenKind::KwIf) || at(TokenKind::KwWhile)) && beginsConditionalPattern())
+    {
         return parseConditionalPatternStatement();
-    if (atContextualKeyword("let")) return parseConditionalPatternStatement();
-    if (at(TokenKind::KwIf)) return parseIfStatement();
-    if (at(TokenKind::KwWhile)) return parseWhileStatement();
-    if (at(TokenKind::KwDo)) return parseDoWhileStatement();
-    if (at(TokenKind::KwFor)) return parseForStatement();
-    if (at(TokenKind::KwForeach) ||
-        (at(TokenKind::KwStatic) && peek().kind() == TokenKind::KwForeach))
+    }
+    if (atContextualKeyword("let"))
+    {
+        return parseConditionalPatternStatement();
+    }
+    if (at(TokenKind::KwIf))
+    {
+        return parseIfStatement();
+    }
+    if (at(TokenKind::KwWhile))
+    {
+        return parseWhileStatement();
+    }
+    if (at(TokenKind::KwDo))
+    {
+        return parseDoWhileStatement();
+    }
+    if (at(TokenKind::KwFor))
+    {
+        return parseForStatement();
+    }
+    if (at(TokenKind::KwForeach) || (at(TokenKind::KwStatic) && peek().kind() == TokenKind::KwForeach))
+    {
         return parseForeachStatement();
-    if (at(TokenKind::KwSwitch)) return parseSwitchStatement();
+    }
+    if (at(TokenKind::KwSwitch))
+    {
+        return parseSwitchStatement();
+    }
     if (startsParenthesizedBlock("match"))
+    {
         return parseMatchStatement();
+    }
     return std::nullopt;
 }
 
 ast::AstNode* Parser::parseYieldStatement()
 {
     if (!comprehensionContexts_.empty() && atContextualKeyword("yield"))
+    {
         return parseComprehensionYieldStatement();
+    }
     if (peek().kind() == TokenKind::KwReturn || peek().kind() == TokenKind::KwBreak)
     {
         // NS304-T06-F01: `yield return expr` / `yield break` ya no se rechazan con NS3049. El
@@ -199,42 +278,42 @@ ast::AstNode* Parser::parseYieldStatement()
         {
             consume(); // return
             ast::AstNode* value = parseExpression();
-            statement = arena_.make<ast::AstNode>(
-                ast::AstNodeKind::YieldReturnStatement, tokenRangeFrom(beginIndex));
+            statement = arena_.make<ast::AstNode>(ast::AstNodeKind::YieldReturnStatement, tokenRangeFrom(beginIndex));
             statement->setFirst(value);
         }
         else
         {
             consume(); // break
-            statement = arena_.make<ast::AstNode>(
-                ast::AstNodeKind::YieldBreakStatement, tokenRangeFrom(beginIndex));
+            statement = arena_.make<ast::AstNode>(ast::AstNodeKind::YieldBreakStatement, tokenRangeFrom(beginIndex));
         }
         expect(TokenKind::Semicolon, "';' after 'yield return'/'yield break'");
         return statement;
     }
     const std::size_t beginIndex = index_;
     consume(); // yield
-    ast::AstNode* statement = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::SuspendStatement, tokenRangeFrom(beginIndex));
+    ast::AstNode* statement = arena_.make<ast::AstNode>(ast::AstNodeKind::SuspendStatement, tokenRangeFrom(beginIndex));
     expect(TokenKind::Semicolon, "';' after 'yield'");
     return statement;
 }
 
 ast::AstNode* Parser::parseStaticLocalStatement()
 {
-    if (looksLikeLocalFunction()) return parseLocalFunctionAsLambda();
+    if (looksLikeLocalFunction())
+    {
+        return parseLocalFunctionAsLambda();
+    }
     const SourceRange staticRange = consume().range();
     // L-103: `static thread_local T x = e;` gives the static local one instance per thread.
     const bool isThreadLocal = atContextualKeyword("thread_local");
-    if (isThreadLocal) consume();
+    if (isThreadLocal)
+    {
+        consume();
+    }
     const bool declaration =
-        (atContextualKeyword("pin") &&
-         (peek().kind() == TokenKind::KwRaii ||
-          (peek().kind() == TokenKind::Identifier && peek().lexeme() == "ref"))) ||
-        at(TokenKind::KwRaii) || at(TokenKind::KwConst) ||
-        at(TokenKind::KwVolatile) || at(TokenKind::KwVar) ||
-        referenceLocalDeclarationStarts() ||
-        (looksLikeVariableDeclaration() && !looksLikeClosedGenericTypeReference());
+        (atContextualKeyword("pin") && (peek().kind() == TokenKind::KwRaii ||
+                                        (peek().kind() == TokenKind::Identifier && peek().lexeme() == "ref"))) ||
+        at(TokenKind::KwRaii) || at(TokenKind::KwConst) || at(TokenKind::KwVolatile) || at(TokenKind::KwVar) ||
+        referenceLocalDeclarationStarts() || (looksLikeVariableDeclaration() && !looksLikeClosedGenericTypeReference());
     if (declaration)
     {
         threadLocalStaticLocal_ = isThreadLocal;
@@ -242,11 +321,8 @@ ast::AstNode* Parser::parseStaticLocalStatement()
         threadLocalStaticLocal_ = false;
         return result;
     }
-    diagnostics_.report(
-        diagnostics::DiagnosticId::ExpectedDeclaration,
-        diagnostics::DiagnosticSeverity::Error,
-        staticRange,
-        "static statement must declare a local variable");
+    diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                        staticRange, "static statement must declare a local variable");
     synchronizeStatement();
     return arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, staticRange);
 }
@@ -264,15 +340,19 @@ ast::AstNode* Parser::parseJumpStatement()
             targetLabel = std::string(consume().lexeme());
             consume();
         }
-        if (!at(TokenKind::Semicolon)) value = parseExpression();
+        if (!at(TokenKind::Semicolon))
+        {
+            value = parseExpression();
+        }
     }
-    else if (at(TokenKind::Identifier)) targetLabel = std::string(consume().lexeme());
+    else if (at(TokenKind::Identifier))
+    {
+        targetLabel = std::string(consume().lexeme());
+    }
     expect(TokenKind::Semicolon, "';'");
-    ast::AstNode* exit = arena_.make<ast::AstNode>(
-        kind == TokenKind::KwBreak
-            ? ast::AstNodeKind::BreakStatement
-            : ast::AstNodeKind::ContinueStatement,
-        tokenRangeFrom(beginIndex));
+    ast::AstNode* exit = arena_.make<ast::AstNode>(kind == TokenKind::KwBreak ? ast::AstNodeKind::BreakStatement
+                                                                              : ast::AstNodeKind::ContinueStatement,
+                                                   tokenRangeFrom(beginIndex));
     exit->setFirst(value);
     exit->setText(std::move(targetLabel));
     return exit;
@@ -288,11 +368,8 @@ std::optional<ast::AstNode*> Parser::tryParseKeywordStatement()
         const SourceRange attributeRange = consume().range();
         if (!at(TokenKind::KwReturn))
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::ExpectedToken,
-                diagnostics::DiagnosticSeverity::Error,
-                current().range(),
-                "must_tail must be followed by a return statement");
+            diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                                current().range(), "must_tail must be followed by a return statement");
             synchronizeStatement();
             return arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, attributeRange);
         }
@@ -300,12 +377,30 @@ std::optional<ast::AstNode*> Parser::tryParseKeywordStatement()
         statement->setFlag(true);
         return statement;
     }
-    if (at(TokenKind::KwReturn)) return parseReturnStatement();
-    if (atContextualKeyword("defer")) return parseDeferStatement();
-    if (at(TokenKind::KwTry)) return parseTryStatement();
-    if (at(TokenKind::KwThrow)) return parseThrowStatement();
-    if (at(TokenKind::KwUsing)) return parseUsingStatement();
-    if (at(TokenKind::KwStaticAssert)) return parseStaticAssertStatement();
+    if (at(TokenKind::KwReturn))
+    {
+        return parseReturnStatement();
+    }
+    if (atContextualKeyword("defer"))
+    {
+        return parseDeferStatement();
+    }
+    if (at(TokenKind::KwTry))
+    {
+        return parseTryStatement();
+    }
+    if (at(TokenKind::KwThrow))
+    {
+        return parseThrowStatement();
+    }
+    if (at(TokenKind::KwUsing))
+    {
+        return parseUsingStatement();
+    }
+    if (at(TokenKind::KwStaticAssert))
+    {
+        return parseStaticAssertStatement();
+    }
     return std::nullopt;
 }
 
@@ -316,11 +411,14 @@ std::optional<ast::AstNode*> Parser::tryParseDeclarationStatement()
         const std::size_t beginIndex = index_;
         const SourceRange featureRange = consume().range();
         ast::AstNode* pattern = parseDeconstructionPattern();
-        ast::AstNode* declaration = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::DeconstructionDeclarationStatement, featureRange);
+        ast::AstNode* declaration =
+            arena_.make<ast::AstNode>(ast::AstNodeKind::DeconstructionDeclarationStatement, featureRange);
         if (pattern != nullptr && pattern->kind() == ast::AstNodeKind::TupleExpression)
         {
-            for (ast::AstNode* binding : pattern->children()) declaration->addChild(binding);
+            for (ast::AstNode* binding : pattern->children())
+            {
+                declaration->addChild(binding);
+            }
         }
         expect(TokenKind::Equal, "'=' after deconstruction bindings");
         declaration->setFirst(parseAssignmentExpression());
@@ -350,19 +448,16 @@ std::optional<ast::AstNode*> Parser::tryParseDeclarationStatement()
         const std::size_t beginIndex = index_;
         ast::AstNode* expression = parseExpression();
         ast::AstNode* statement = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::ExpressionStatement,
-            expression != nullptr ? expression->range() : current().range());
+            ast::AstNodeKind::ExpressionStatement, expression != nullptr ? expression->range() : current().range());
         statement->setFirst(expression);
         expect(TokenKind::Semicolon, "';' after await expression");
         statement->setRange(tokenRangeFrom(beginIndex));
         return statement;
     }
-    if ((atContextualKeyword("pin") &&
-         (peek().kind() == TokenKind::KwRaii ||
-          (peek().kind() == TokenKind::Identifier && peek().lexeme() == "ref"))) ||
+    if ((atContextualKeyword("pin") && (peek().kind() == TokenKind::KwRaii ||
+                                        (peek().kind() == TokenKind::Identifier && peek().lexeme() == "ref"))) ||
         at(TokenKind::KwRaii) || at(TokenKind::KwConst) || at(TokenKind::KwVolatile) || at(TokenKind::KwVar) ||
-        referenceLocalDeclarationStarts() ||
-        (looksLikeVariableDeclaration() && !looksLikeClosedGenericTypeReference()))
+        referenceLocalDeclarationStarts() || (looksLikeVariableDeclaration() && !looksLikeClosedGenericTypeReference()))
     {
         return parseVariableDeclaration(true);
     }
@@ -374,8 +469,7 @@ ast::AstNode* Parser::parseExpressionStatement()
     const std::size_t beginIndex = index_;
     ast::AstNode* expression = parseExpression();
     ast::AstNode* statement = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::ExpressionStatement,
-        expression != nullptr ? expression->range() : current().range());
+        ast::AstNodeKind::ExpressionStatement, expression != nullptr ? expression->range() : current().range());
     statement->setFirst(expression);
     expect(TokenKind::Semicolon, "';'");
     statement->setRange(tokenRangeFrom(beginIndex));
@@ -399,9 +493,9 @@ ast::AstNode* Parser::parseDeconstructionPattern()
     if (at(TokenKind::Identifier))
     {
         const lexer::Token& name = consume();
-        ast::AstNode* binding = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::IdentifierExpression,
-            bindingMode == "value" ? name.range() : join(bindingStart, name.range()));
+        ast::AstNode* binding =
+            arena_.make<ast::AstNode>(ast::AstNodeKind::IdentifierExpression,
+                                      bindingMode == "value" ? name.range() : join(bindingStart, name.range()));
         binding->setText(std::string(name.lexeme()));
         binding->setAuxiliaryText(std::move(bindingMode));
         return binding;
@@ -432,22 +526,24 @@ ast::AstNode* Parser::parseDeconstructionPattern()
     {
         if (!at(TokenKind::Identifier) && !at(TokenKind::KwMove) && !at(TokenKind::LeftParen))
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::ExpectedToken,
-                diagnostics::DiagnosticSeverity::Error,
-                current().range(),
-                "expected deconstruction binding name, '_', or nested pattern");
+            diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                                current().range(), "expected deconstruction binding name, '_', or nested pattern");
             consume();
         }
         else
         {
             tuple->addChild(parseDeconstructionPattern());
         }
-        if (!consumeIf(TokenKind::Comma)) break;
+        if (!consumeIf(TokenKind::Comma))
+        {
+            break;
+        }
     }
     expect(TokenKind::RightParen, "')' after deconstruction pattern");
     if (index_ != 0)
+    {
         tuple->setRange(SourceRange(open.begin(), tokens_[index_ - 1].range().end()));
+    }
     return tuple;
 }
 
@@ -455,27 +551,37 @@ namespace
 {
 bool isInlineAssemblyRegisterName(std::string_view name) noexcept
 {
-    if (name.empty()) return false;
+    if (name.empty())
+    {
+        return false;
+    }
     for (const unsigned char byte : name)
     {
-        if (std::isalnum(byte) == 0 && byte != '_') return false;
+        if (std::isalnum(byte) == 0 && byte != '_')
+        {
+            return false;
+        }
     }
     return true;
 }
 
 std::string canonicalInlineAssemblyRegister(std::string value)
 {
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char byte)
-    {
-        return static_cast<char>(std::tolower(byte));
-    });
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char byte)
+                   {
+                       return static_cast<char>(std::tolower(byte));
+                   });
     return value;
 }
 
 std::string_view trimAssemblyText(std::string_view text) noexcept
 {
     const std::size_t begin = text.find_first_not_of(" \t\v\f");
-    if (begin == std::string_view::npos) return {};
+    if (begin == std::string_view::npos)
+    {
+        return {};
+    }
     const std::size_t end = text.find_last_not_of(" \t\v\f");
     return text.substr(begin, end - begin + 1);
 }
@@ -483,16 +589,18 @@ std::string_view trimAssemblyText(std::string_view text) noexcept
 bool isInlineAssemblyBranchMnemonic(std::string_view mnemonic) noexcept
 {
     static const std::unordered_set<std::string_view> branches = {
-        "jmp", "je", "jne", "jz", "jnz", "ja", "jae", "jb", "jbe", "jg", "jge",
-        "jl", "jle", "jo", "jno", "js", "jns", "jp", "jnp", "jc", "jnc",
-        "jcxz", "jecxz", "jrcxz", "loop", "loope", "loopne"};
+        "jmp", "je", "jne", "jz", "jnz", "ja", "jae", "jb",   "jbe",   "jg",    "jge",  "jl",    "jle",   "jo",
+        "jno", "js", "jns", "jp", "jnp", "jc", "jnc", "jcxz", "jecxz", "jrcxz", "loop", "loope", "loopne"};
     return branches.contains(mnemonic);
 }
 
 std::string_view fixedInlineAssemblyRegister(std::string_view constraint) noexcept
 {
     const std::size_t open = constraint.find('{');
-    if (open == std::string_view::npos || constraint.back() != '}') return {};
+    if (open == std::string_view::npos || constraint.back() != '}')
+    {
+        return {};
+    }
     return constraint.substr(open + 1, constraint.size() - open - 2);
 }
 
@@ -504,21 +612,21 @@ bool isInlineAssemblyStackPointer(std::string_view name) noexcept
 bool isWindowsX64NonvolatileRegister(std::string_view name) noexcept
 {
     static constexpr std::array<std::string_view, 28> names = {
-        "rbx", "ebx", "bx", "bl", "bh",
-        "rbp", "ebp", "bp", "bpl",
-        "rdi", "edi", "di", "dil",
-        "rsi", "esi", "si", "sil",
-        "r12", "r12d", "r12w", "r12b",
-        "r13", "r13d", "r13w", "r13b",
-        "r14", "r15", "xmm6"};
-    if (std::find(names.begin(), names.end(), name) != names.end()) return true;
-    if (name.starts_with("r14") || name.starts_with("r15")) return true;
+        "rbx", "ebx", "bx",  "bl",  "bh",   "rbp",  "ebp",  "bp",  "bpl",  "rdi",  "edi",  "di",  "dil", "rsi",
+        "esi", "si",  "sil", "r12", "r12d", "r12w", "r12b", "r13", "r13d", "r13w", "r13b", "r14", "r15", "xmm6"};
+    if (std::find(names.begin(), names.end(), name) != names.end())
+    {
+        return true;
+    }
+    if (name.starts_with("r14") || name.starts_with("r15"))
+    {
+        return true;
+    }
     if (name.starts_with("xmm"))
     {
         const std::string_view ordinal = name.substr(3);
-        return ordinal == "7" || ordinal == "8" || ordinal == "9" || ordinal == "10" ||
-            ordinal == "11" || ordinal == "12" || ordinal == "13" || ordinal == "14" ||
-            ordinal == "15";
+        return ordinal == "7" || ordinal == "8" || ordinal == "9" || ordinal == "10" || ordinal == "11" ||
+               ordinal == "12" || ordinal == "13" || ordinal == "14" || ordinal == "15";
     }
     return false;
 }
@@ -527,22 +635,26 @@ bool isInlineAssemblyConstraint(std::string_view constraint, bool output) noexce
 {
     if (!output)
     {
-        if (constraint == "r" || constraint == "i" || constraint == "m") return true;
-        return constraint.size() >= 3 && constraint.front() == '{' &&
-            constraint.back() == '}' &&
-            isInlineAssemblyRegisterName(constraint.substr(1, constraint.size() - 2));
+        if (constraint == "r" || constraint == "i" || constraint == "m")
+        {
+            return true;
+        }
+        return constraint.size() >= 3 && constraint.front() == '{' && constraint.back() == '}' &&
+               isInlineAssemblyRegisterName(constraint.substr(1, constraint.size() - 2));
     }
 
-    if (constraint == "=r" || constraint == "+r" ||
-        constraint == "=m" || constraint == "+m") return true;
-    if (constraint.size() < 4 || (constraint.front() != '=' && constraint.front() != '+') ||
-        constraint[1] != '{' || constraint.back() != '}')
+    if (constraint == "=r" || constraint == "+r" || constraint == "=m" || constraint == "+m")
+    {
+        return true;
+    }
+    if (constraint.size() < 4 || (constraint.front() != '=' && constraint.front() != '+') || constraint[1] != '{' ||
+        constraint.back() != '}')
     {
         return false;
     }
     return isInlineAssemblyRegisterName(constraint.substr(2, constraint.size() - 3));
 }
-}
+} // namespace
 
 ast::AstNode* Parser::parseStaticAssertStatement()
 {
@@ -560,19 +672,15 @@ ast::AstNode* Parser::parseStaticAssertStatement()
         }
         else
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::ExpectedToken,
-                diagnostics::DiagnosticSeverity::Error,
-                current().range(),
-                "static_assert message must be a string literal");
+            diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                                current().range(), "static_assert message must be a string literal");
         }
     }
     expect(TokenKind::RightParen, "')'");
     expect(TokenKind::Semicolon, "';'");
 
-    ast::AstNode* statement = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::StaticAssertStatement,
-        tokenRangeFrom(beginIndex));
+    ast::AstNode* statement =
+        arena_.make<ast::AstNode>(ast::AstNodeKind::StaticAssertStatement, tokenRangeFrom(beginIndex));
     statement->setFirst(condition);
     statement->setText(std::move(message));
     return statement;
@@ -587,12 +695,12 @@ ast::AstNode* Parser::parseInlineAssemblyStatement()
     parseInlineAssemblyHeader(targetMetadata, dialectMetadata);
     expect(TokenKind::LeftBrace, "'{' after asm");
     std::string exactBody;
-    ast::AstNode* statement = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::InlineAssemblyStatement,
-        tokenRangeFrom(beginIndex));
+    ast::AstNode* statement =
+        arena_.make<ast::AstNode>(ast::AstNodeKind::InlineAssemblyStatement, tokenRangeFrom(beginIndex));
     if (!targetMetadata.empty() || !dialectMetadata.empty())
-        statement->setAuxiliaryText(
-            "target:" + targetMetadata + ";dialect:" + dialectMetadata);
+    {
+        statement->setAuxiliaryText("target:" + targetMetadata + ";dialect:" + dialectMetadata);
+    }
     parseInlineAssemblyBody(statement, exactBody);
     expect(TokenKind::RightBrace, "'}' to close asm block");
     statement->setRange(tokenRangeFrom(beginIndex));
@@ -603,9 +711,7 @@ ast::AstNode* Parser::parseInlineAssemblyStatement()
     return statement;
 }
 
-void Parser::parseInlineAssemblyHeader(
-    std::string& targetMetadata,
-    std::string& dialectMetadata)
+void Parser::parseInlineAssemblyHeader(std::string& targetMetadata, std::string& dialectMetadata)
 {
     if (consumeIf(TokenKind::LeftParen))
     {
@@ -618,7 +724,10 @@ void Parser::parseInlineAssemblyHeader(
             }
             const lexer::Token& optionToken = consume();
             const std::string option(optionToken.lexeme());
-            if (!expect(TokenKind::Equal, "'=' after asm header option")) break;
+            if (!expect(TokenKind::Equal, "'=' after asm header option"))
+            {
+                break;
+            }
             if (!at(TokenKind::Identifier))
             {
                 expect(TokenKind::Identifier, "asm header option value");
@@ -637,14 +746,11 @@ void Parser::parseInlineAssemblyHeader(
             }
             else
             {
-                diagnostics_.report(
-                    diagnostics::DiagnosticId::InvalidInlineAssemblyTarget,
-                    diagnostics::DiagnosticSeverity::Error,
-                    valueToken.range(),
-                    "unsupported asm " + option + " value '" + value + "'");
+                diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyTarget,
+                                    diagnostics::DiagnosticSeverity::Error, valueToken.range(),
+                                    "unsupported asm " + option + " value '" + value + "'");
             }
-        }
-        while (consumeIf(TokenKind::Comma));
+        } while (consumeIf(TokenKind::Comma));
         expect(TokenKind::RightParen, "')' after asm header");
     }
 }
@@ -668,12 +774,10 @@ void Parser::parseInlineAssemblyBody(ast::AstNode* statement, std::string& exact
                 const std::size_t last = raw.find_last_not_of(" \t\v\f");
                 const SourceRange significantRange(
                     SourceLocation(token.range().begin().fileId(),
-                        token.range().begin().offset() + static_cast<std::uint32_t>(first)),
+                                   token.range().begin().offset() + static_cast<std::uint32_t>(first)),
                     SourceLocation(token.range().end().fileId(),
-                        token.range().begin().offset() + static_cast<std::uint32_t>(last + 1)));
-                ast::AstNode* line = arena_.make<ast::AstNode>(
-                    ast::AstNodeKind::InlineAssemblyLine,
-                    significantRange);
+                                   token.range().begin().offset() + static_cast<std::uint32_t>(last + 1)));
+                ast::AstNode* line = arena_.make<ast::AstNode>(ast::AstNodeKind::InlineAssemblyLine, significantRange);
                 line->setText(std::string(raw.substr(first, last - first + 1)));
                 statement->addChild(line);
             }
@@ -682,9 +786,7 @@ void Parser::parseInlineAssemblyBody(ast::AstNode* statement, std::string& exact
     }
 }
 
-void Parser::parseInlineAssemblyOperandClauses(
-    ast::AstNode* statement,
-    std::size_t beginIndex)
+void Parser::parseInlineAssemblyOperandClauses(ast::AstNode* statement, std::size_t beginIndex)
 {
     bool hasOperandClauses = false;
     if (atContextualKeyword("out"))
@@ -721,13 +823,21 @@ void Parser::validateInlineAssemblyPlaceholders(ast::AstNode* statement)
 
     for (const ast::AstNode* line : statement->children())
     {
-        if (line->kind() != ast::AstNodeKind::InlineAssemblyLine) continue;
+        if (line->kind() != ast::AstNodeKind::InlineAssemblyLine)
+        {
+            continue;
+        }
         std::string_view code = line->text();
         if (const std::size_t comment = code.find(';'); comment != std::string_view::npos)
+        {
             code = code.substr(0, comment);
+        }
         for (std::size_t index = 0; index < code.size(); ++index)
         {
-            if (code[index] != '$') continue;
+            if (code[index] != '$')
+            {
+                continue;
+            }
             if (index + 1 < code.size() && code[index + 1] == '$')
             {
                 ++index;
@@ -742,46 +852,44 @@ void Parser::validateInlineAssemblyPlaceholders(ast::AstNode* statement)
             {
                 const std::size_t nameBegin = cursor++;
                 while (cursor < code.size() &&
-                    (std::isalnum(static_cast<unsigned char>(code[cursor])) || code[cursor] == '_'))
+                       (std::isalnum(static_cast<unsigned char>(code[cursor])) || code[cursor] == '_'))
                 {
                     ++cursor;
                 }
                 const std::string_view name = code.substr(nameBegin, cursor - nameBegin);
                 resolved = std::any_of(statement->children().begin(), statement->children().end(),
-                    [name](const ast::AstNode* child)
-                    {
-                        return child->kind() == ast::AstNodeKind::InlineAssemblyInputOperand &&
-                            child->first() != nullptr && child->first()->text() == name;
-                    });
+                                       [name](const ast::AstNode* child)
+                                       {
+                                           return child->kind() == ast::AstNodeKind::InlineAssemblyInputOperand &&
+                                                  child->first() != nullptr && child->first()->text() == name;
+                                       });
             }
             else
             {
                 std::size_t ordinal = 0;
                 const std::size_t digitBegin = cursor;
                 const std::size_t bound = output ? outputCount : inputCount;
-                while (cursor < code.size() &&
-                    std::isdigit(static_cast<unsigned char>(code[cursor])))
+                while (cursor < code.size() && std::isdigit(static_cast<unsigned char>(code[cursor])))
                 {
                     // LKF-460: saturate past the bound so twenty digits do not wrap to a valid
                     // ordinal. / LKF-460: se satura tras el límite para que veinte dígitos no den la
                     // vuelta a un ordinal válido.
                     if (ordinal <= bound)
+                    {
                         ordinal = ordinal * 10 + static_cast<std::size_t>(code[cursor] - '0');
+                    }
                     ++cursor;
                 }
                 resolved = cursor != digitBegin && ordinal < bound;
             }
-            const bool malformedSuffix = cursor < code.size() &&
-                (std::isalnum(static_cast<unsigned char>(code[cursor])) || code[cursor] == '_');
+            const bool malformedSuffix =
+                cursor < code.size() && (std::isalnum(static_cast<unsigned char>(code[cursor])) || code[cursor] == '_');
             if (!resolved || malformedSuffix)
             {
-                diagnostics_.report(
-                    diagnostics::DiagnosticId::InvalidInlineAssemblyPlaceholder,
-                    diagnostics::DiagnosticSeverity::Error,
-                    line->range(),
-                    output
-                        ? "asm output placeholder does not name a declared out operand"
-                        : "asm input placeholder does not name a declared in operand");
+                diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyPlaceholder,
+                                    diagnostics::DiagnosticSeverity::Error, line->range(),
+                                    output ? "asm output placeholder does not name a declared out operand"
+                                           : "asm input placeholder does not name a declared in operand");
                 break;
             }
             index = cursor - 1;
@@ -794,21 +902,27 @@ void Parser::validateInlineAssemblyControlFlow(ast::AstNode* statement)
     std::unordered_set<std::string> labels;
     for (ast::AstNode* line : statement->children())
     {
-        if (line->kind() != ast::AstNodeKind::InlineAssemblyLine) continue;
+        if (line->kind() != ast::AstNodeKind::InlineAssemblyLine)
+        {
+            continue;
+        }
         std::string_view code = line->text();
         if (const std::size_t comment = code.find(';'); comment != std::string_view::npos)
+        {
             code = code.substr(0, comment);
+        }
         code = trimAssemblyText(code);
-        if (code.empty() || code.back() != ':') continue;
-        const std::string label = canonicalInlineAssemblyRegister(
-            std::string(trimAssemblyText(code.substr(0, code.size() - 1))));
+        if (code.empty() || code.back() != ':')
+        {
+            continue;
+        }
+        const std::string label =
+            canonicalInlineAssemblyRegister(std::string(trimAssemblyText(code.substr(0, code.size() - 1))));
         if (!isInlineAssemblyRegisterName(label) || !labels.insert(label).second)
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::InvalidInlineAssemblyControlFlow,
-                diagnostics::DiagnosticSeverity::Error,
-                line->range(),
-                "asm label must be a unique identifier within its block");
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyControlFlow,
+                                diagnostics::DiagnosticSeverity::Error, line->range(),
+                                "asm label must be a unique identifier within its block");
             continue;
         }
         line->setAuxiliaryText("label:" + label);
@@ -816,50 +930,53 @@ void Parser::validateInlineAssemblyControlFlow(ast::AstNode* statement)
 
     for (ast::AstNode* line : statement->children())
     {
-        if (line->kind() != ast::AstNodeKind::InlineAssemblyLine ||
-            line->auxiliaryText().starts_with("label:")) continue;
+        if (line->kind() != ast::AstNodeKind::InlineAssemblyLine || line->auxiliaryText().starts_with("label:"))
+        {
+            continue;
+        }
         std::string_view code = line->text();
         if (const std::size_t comment = code.find(';'); comment != std::string_view::npos)
-            code = code.substr(0, comment);
-        code = trimAssemblyText(code);
-        if (code.empty()) continue;
-        const std::size_t separator = code.find_first_of(" \t");
-        const std::string mnemonic = canonicalInlineAssemblyRegister(
-            std::string(code.substr(0, separator)));
-        std::string_view target = separator == std::string_view::npos
-            ? std::string_view{} : trimAssemblyText(code.substr(separator + 1));
-        if (mnemonic == "ret" || mnemonic == "retq" || mnemonic.starts_with("iret") ||
-            mnemonic == "call" || mnemonic == "callq")
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::InvalidInlineAssemblyControlFlow,
-                diagnostics::DiagnosticSeverity::Error,
-                line->range(),
-                "asm call/return instructions cannot escape NativeSharp structured control flow");
+            code = code.substr(0, comment);
+        }
+        code = trimAssemblyText(code);
+        if (code.empty())
+        {
+            continue;
+        }
+        const std::size_t separator = code.find_first_of(" \t");
+        const std::string mnemonic = canonicalInlineAssemblyRegister(std::string(code.substr(0, separator)));
+        std::string_view target =
+            separator == std::string_view::npos ? std::string_view{} : trimAssemblyText(code.substr(separator + 1));
+        if (mnemonic == "ret" || mnemonic == "retq" || mnemonic.starts_with("iret") || mnemonic == "call" ||
+            mnemonic == "callq")
+        {
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyControlFlow,
+                                diagnostics::DiagnosticSeverity::Error, line->range(),
+                                "asm call/return instructions cannot escape NativeSharp structured control flow");
             continue;
         }
         const target::TargetInfo targetInfo = target::TargetInfo::WindowsX64();
         const std::string_view requiredFeature = targetInfo.requiredAssemblyFeature(mnemonic);
         if (!targetInfo.supportsCpuFeature(requiredFeature))
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::InvalidInlineAssemblyTarget,
-                diagnostics::DiagnosticSeverity::Error,
-                line->range(),
-                "asm instruction '" + mnemonic + "' requires CPU feature '" +
-                    std::string(requiredFeature) + "' outside baseline " +
-                    std::string(targetInfo.cpuBaselineName()));
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyTarget,
+                                diagnostics::DiagnosticSeverity::Error, line->range(),
+                                "asm instruction '" + mnemonic + "' requires CPU feature '" +
+                                    std::string(requiredFeature) + "' outside baseline " +
+                                    std::string(targetInfo.cpuBaselineName()));
             continue;
         }
-        if (!isInlineAssemblyBranchMnemonic(mnemonic)) continue;
+        if (!isInlineAssemblyBranchMnemonic(mnemonic))
+        {
+            continue;
+        }
         const std::string canonicalTarget = canonicalInlineAssemblyRegister(std::string(target));
         if (!isInlineAssemblyRegisterName(canonicalTarget) || !labels.contains(canonicalTarget))
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::InvalidInlineAssemblyControlFlow,
-                diagnostics::DiagnosticSeverity::Error,
-                line->range(),
-                "asm branch target must be a label declared in the same block");
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyControlFlow,
+                                diagnostics::DiagnosticSeverity::Error, line->range(),
+                                "asm branch target must be a label declared in the same block");
             continue;
         }
         line->setAuxiliaryText("branch:" + mnemonic + ":" + canonicalTarget);
@@ -869,14 +986,14 @@ void Parser::validateInlineAssemblyControlFlow(ast::AstNode* statement)
 void Parser::parseInlineAssemblyOutputClause(ast::AstNode* statement)
 {
     consume(); // contextual `out`
-    if (!expect(TokenKind::LeftParen, "'(' after asm out")) return;
+    if (!expect(TokenKind::LeftParen, "'(' after asm out"))
+    {
+        return;
+    }
     if (at(TokenKind::RightParen))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedExpression,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "asm out clause requires at least one output target");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedExpression, diagnostics::DiagnosticSeverity::Error,
+                            current().range(), "asm out clause requires at least one output target");
         consume();
         return;
     }
@@ -886,19 +1003,16 @@ void Parser::parseInlineAssemblyOutputClause(ast::AstNode* statement)
     {
         const std::size_t operandBegin = index_;
         ast::AstNode* target = parseUnaryExpression();
-        ast::AstNode* operand = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::InlineAssemblyOutputOperand,
-            tokenRangeFrom(operandBegin));
+        ast::AstNode* operand =
+            arena_.make<ast::AstNode>(ast::AstNodeKind::InlineAssemblyOutputOperand, tokenRangeFrom(operandBegin));
         operand->setFirst(target);
         operand->setIntegerValue(ordinal++);
         bool explicitConstraint = false;
-        operand->setAuxiliaryText(
-            parseInlineAssemblyConstraint(true, explicitConstraint));
+        operand->setAuxiliaryText(parseInlineAssemblyConstraint(true, explicitConstraint));
         operand->setFlag(explicitConstraint);
         operand->setRange(tokenRangeFrom(operandBegin));
         statement->addChild(operand);
-    }
-    while (consumeIf(TokenKind::Comma));
+    } while (consumeIf(TokenKind::Comma));
 
     expect(TokenKind::RightParen, "')' after asm output targets");
 }
@@ -906,14 +1020,14 @@ void Parser::parseInlineAssemblyOutputClause(ast::AstNode* statement)
 void Parser::parseInlineAssemblyInputClause(ast::AstNode* statement)
 {
     consume(); // `in`
-    if (!expect(TokenKind::LeftParen, "'(' after asm in")) return;
+    if (!expect(TokenKind::LeftParen, "'(' after asm in"))
+    {
+        return;
+    }
     if (at(TokenKind::RightParen))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedExpression,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "asm in clause requires at least one input expression");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedExpression, diagnostics::DiagnosticSeverity::Error,
+                            current().range(), "asm in clause requires at least one input expression");
         consume();
         return;
     }
@@ -923,19 +1037,16 @@ void Parser::parseInlineAssemblyInputClause(ast::AstNode* statement)
     {
         const std::size_t operandBegin = index_;
         ast::AstNode* expression = parseAssignmentExpression();
-        ast::AstNode* operand = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::InlineAssemblyInputOperand,
-            tokenRangeFrom(operandBegin));
+        ast::AstNode* operand =
+            arena_.make<ast::AstNode>(ast::AstNodeKind::InlineAssemblyInputOperand, tokenRangeFrom(operandBegin));
         operand->setFirst(expression);
         operand->setIntegerValue(ordinal++);
         bool explicitConstraint = false;
-        operand->setAuxiliaryText(
-            parseInlineAssemblyConstraint(false, explicitConstraint));
+        operand->setAuxiliaryText(parseInlineAssemblyConstraint(false, explicitConstraint));
         operand->setFlag(explicitConstraint);
         operand->setRange(tokenRangeFrom(operandBegin));
         statement->addChild(operand);
-    }
-    while (consumeIf(TokenKind::Comma));
+    } while (consumeIf(TokenKind::Comma));
 
     expect(TokenKind::RightParen, "')' after asm input operands");
 }
@@ -943,14 +1054,15 @@ void Parser::parseInlineAssemblyInputClause(ast::AstNode* statement)
 void Parser::parseInlineAssemblyClobberClause(ast::AstNode* statement)
 {
     consume(); // contextual `clobber`
-    if (!expect(TokenKind::LeftParen, "'(' after asm clobber")) return;
+    if (!expect(TokenKind::LeftParen, "'(' after asm clobber"))
+    {
+        return;
+    }
     if (at(TokenKind::RightParen))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidInlineAssemblyClobber,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "asm clobber clause requires at least one register name");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyClobber,
+                            diagnostics::DiagnosticSeverity::Error, current().range(),
+                            "asm clobber clause requires at least one register name");
         consume();
         return;
     }
@@ -961,125 +1073,110 @@ void Parser::parseInlineAssemblyClobberClause(ast::AstNode* statement)
     {
         if (!at(TokenKind::StringLiteral))
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::InvalidInlineAssemblyClobber,
-                diagnostics::DiagnosticSeverity::Error,
-                current().range(),
-                "asm register clobber must be a string literal");
-            if (!at(TokenKind::RightParen) && !at(TokenKind::EndOfFile)) consume();
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyClobber,
+                                diagnostics::DiagnosticSeverity::Error, current().range(),
+                                "asm register clobber must be a string literal");
+            if (!at(TokenKind::RightParen) && !at(TokenKind::EndOfFile))
+            {
+                consume();
+            }
             continue;
         }
 
         const lexer::Token& registerToken = consume();
-        const std::string registerName = canonicalInlineAssemblyRegister(
-            std::get<std::string>(registerToken.value()));
+        const std::string registerName = canonicalInlineAssemblyRegister(std::get<std::string>(registerToken.value()));
         const bool specialClobber = registerName == "cc" || registerName == "memory";
-        if (validateInlineAssemblyClobberName(
-                statement, registerToken, registerName, specialClobber, seen))
-            appendInlineAssemblyClobber(
-                statement, registerToken, registerName, specialClobber, ordinal++);
-    }
-    while (consumeIf(TokenKind::Comma));
+        if (validateInlineAssemblyClobberName(statement, registerToken, registerName, specialClobber, seen))
+        {
+            appendInlineAssemblyClobber(statement, registerToken, registerName, specialClobber, ordinal++);
+        }
+    } while (consumeIf(TokenKind::Comma));
 
     expect(TokenKind::RightParen, "')' after asm clobbers");
 }
 
-bool Parser::validateInlineAssemblyClobberName(
-    ast::AstNode* statement,
-    const lexer::Token& registerToken,
-    const std::string& registerName,
-    bool specialClobber,
-    std::unordered_set<std::string>& seen)
+bool Parser::validateInlineAssemblyClobberName(ast::AstNode* statement, const lexer::Token& registerToken,
+                                               const std::string& registerName, bool specialClobber,
+                                               std::unordered_set<std::string>& seen)
 {
     if (!specialClobber && !isInlineAssemblyRegisterName(registerName))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidInlineAssemblyClobber,
-            diagnostics::DiagnosticSeverity::Error,
-            registerToken.range(),
-            "asm clobber requires a register atom, 'cc', or 'memory'");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyClobber,
+                            diagnostics::DiagnosticSeverity::Error, registerToken.range(),
+                            "asm clobber requires a register atom, 'cc', or 'memory'");
         return false;
     }
     if (!specialClobber && isInlineAssemblyStackPointer(registerName))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidInlineAssemblyClobber,
-            diagnostics::DiagnosticSeverity::Error,
-            registerToken.range(),
-            "asm cannot clobber the stack pointer; its value and alignment must survive the block");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyClobber,
+                            diagnostics::DiagnosticSeverity::Error, registerToken.range(),
+                            "asm cannot clobber the stack pointer; its value and alignment must survive the block");
         return false;
     }
     if (!specialClobber && !target::TargetInfo::WindowsX64().isAssemblyRegister(registerName))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidInlineAssemblyTarget,
-            diagnostics::DiagnosticSeverity::Error,
-            registerToken.range(),
-            "unknown x64 register '" + registerName + "'");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyTarget,
+                            diagnostics::DiagnosticSeverity::Error, registerToken.range(),
+                            "unknown x64 register '" + registerName + "'");
         return false;
     }
     if (!seen.insert(registerName).second)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidInlineAssemblyClobber,
-            diagnostics::DiagnosticSeverity::Error,
-            registerToken.range(),
-            "duplicate asm register clobber '" + registerName + "'");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyClobber,
+                            diagnostics::DiagnosticSeverity::Error, registerToken.range(),
+                            "duplicate asm register clobber '" + registerName + "'");
         return false;
     }
-    if (specialClobber) return true;
+    if (specialClobber)
+    {
+        return true;
+    }
     for (const ast::AstNode* child : statement->children())
     {
         if (child->kind() != ast::AstNodeKind::InlineAssemblyInputOperand &&
             child->kind() != ast::AstNodeKind::InlineAssemblyOutputOperand)
+        {
             continue;
-        const std::string fixed = canonicalInlineAssemblyRegister(
-            std::string(fixedInlineAssemblyRegister(child->auxiliaryText())));
-        if (fixed.empty() || fixed != registerName) continue;
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidInlineAssemblyClobber,
-            diagnostics::DiagnosticSeverity::Error,
-            registerToken.range(),
-            "asm register '" + registerName + "' cannot be both a fixed operand and a clobber");
+        }
+        const std::string fixed =
+            canonicalInlineAssemblyRegister(std::string(fixedInlineAssemblyRegister(child->auxiliaryText())));
+        if (fixed.empty() || fixed != registerName)
+        {
+            continue;
+        }
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyClobber,
+                            diagnostics::DiagnosticSeverity::Error, registerToken.range(),
+                            "asm register '" + registerName + "' cannot be both a fixed operand and a clobber");
         return false;
     }
     return true;
 }
 
-void Parser::appendInlineAssemblyClobber(
-    ast::AstNode* statement,
-    const lexer::Token& registerToken,
-    const std::string& registerName,
-    bool specialClobber,
-    std::uint64_t ordinal)
+void Parser::appendInlineAssemblyClobber(ast::AstNode* statement, const lexer::Token& registerToken,
+                                         const std::string& registerName, bool specialClobber, std::uint64_t ordinal)
 {
-    ast::AstNode* clobber = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::InlineAssemblyClobber,
-        registerToken.range());
+    ast::AstNode* clobber = arena_.make<ast::AstNode>(ast::AstNodeKind::InlineAssemblyClobber, registerToken.range());
     clobber->setText(registerName);
     clobber->setIntegerValue(ordinal);
-    clobber->setAuxiliaryText(
-        registerName == "cc" ? "flags" :
-        registerName == "memory" ? "memory" : "register");
+    clobber->setAuxiliaryText(registerName == "cc" ? "flags" : registerName == "memory" ? "memory" : "register");
     clobber->setFlag(!specialClobber && isWindowsX64NonvolatileRegister(registerName));
     statement->addChild(clobber);
 }
 
-std::string Parser::parseInlineAssemblyConstraint(
-    bool output,
-    bool& explicitConstraint)
+std::string Parser::parseInlineAssemblyConstraint(bool output, bool& explicitConstraint)
 {
     explicitConstraint = consumeIf(TokenKind::Colon);
     const std::string defaultConstraint = output ? "=r" : "r";
-    if (!explicitConstraint) return defaultConstraint;
+    if (!explicitConstraint)
+    {
+        return defaultConstraint;
+    }
 
     if (!at(TokenKind::StringLiteral))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidInlineAssemblyConstraint,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "asm operand constraint must be a string literal");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyConstraint,
+                            diagnostics::DiagnosticSeverity::Error, current().range(),
+                            "asm operand constraint must be a string literal");
         return defaultConstraint;
     }
 
@@ -1088,47 +1185,34 @@ std::string Parser::parseInlineAssemblyConstraint(
     if (!isInlineAssemblyConstraint(constraint, output))
     {
         diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidInlineAssemblyConstraint,
-            diagnostics::DiagnosticSeverity::Error,
+            diagnostics::DiagnosticId::InvalidInlineAssemblyConstraint, diagnostics::DiagnosticSeverity::Error,
             constraintToken.range(),
-            output
-                ? "asm output constraint must be '=r', '+r', '=m', '+m', '={register}', or '+{register}'"
-                : "asm input constraint must be 'r', 'i', 'm', or '{register}'");
+            output ? "asm output constraint must be '=r', '+r', '=m', '+m', '={register}', or '+{register}'"
+                   : "asm input constraint must be 'r', 'i', 'm', or '{register}'");
         return defaultConstraint;
     }
-    const std::string fixedRegister = canonicalInlineAssemblyRegister(
-        std::string(fixedInlineAssemblyRegister(constraint)));
+    const std::string fixedRegister =
+        canonicalInlineAssemblyRegister(std::string(fixedInlineAssemblyRegister(constraint)));
     if (!fixedRegister.empty() && isInlineAssemblyStackPointer(fixedRegister))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidInlineAssemblyConstraint,
-            diagnostics::DiagnosticSeverity::Error,
-            constraintToken.range(),
-            "asm cannot bind an operand to the stack pointer");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyConstraint,
+                            diagnostics::DiagnosticSeverity::Error, constraintToken.range(),
+                            "asm cannot bind an operand to the stack pointer");
         return defaultConstraint;
     }
-    if (!fixedRegister.empty() &&
-        !target::TargetInfo::WindowsX64().isAssemblyRegister(fixedRegister))
+    if (!fixedRegister.empty() && !target::TargetInfo::WindowsX64().isAssemblyRegister(fixedRegister))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidInlineAssemblyTarget,
-            diagnostics::DiagnosticSeverity::Error,
-            constraintToken.range(),
-            "unknown x64 register '" + fixedRegister + "'");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidInlineAssemblyTarget,
+                            diagnostics::DiagnosticSeverity::Error, constraintToken.range(),
+                            "unknown x64 register '" + fixedRegister + "'");
         return defaultConstraint;
     }
     return constraint;
 }
 
-ast::AstNode* Parser::parseVariableDeclarator(
-    ast::TypeSyntax* type,
-    bool cloneType,
-    bool isConst,
-    bool isRaii,
-    bool isVolatile,
-    bool isReferenceLocal,
-    bool isReadonlyReference,
-    bool isPinned)
+ast::AstNode* Parser::parseVariableDeclarator(ast::TypeSyntax* type, bool cloneType, bool isConst, bool isRaii,
+                                              bool isVolatile, bool isReferenceLocal, bool isReadonlyReference,
+                                              bool isPinned)
 {
     if (!at(TokenKind::Identifier))
     {
@@ -1138,23 +1222,31 @@ ast::AstNode* Parser::parseVariableDeclarator(
 
     const std::size_t beginIndex = index_;
     const lexer::Token& name = consume();
-    ast::AstNode* variable = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::VariableDeclarationStatement,
-        name.range());
+    ast::AstNode* variable = arena_.make<ast::AstNode>(ast::AstNodeKind::VariableDeclarationStatement, name.range());
     variable->setTypeSyntax(cloneType ? cloneDeclarationType(type) : type);
     variable->setText(std::string(name.lexeme()));
     variable->setFlag(isConst);
-    if (isRaii) variable->addModifier(TokenKind::KwRaii);
-    if (isVolatile) variable->addModifier(TokenKind::KwVolatile);
+    if (isRaii)
+    {
+        variable->addModifier(TokenKind::KwRaii);
+    }
+    if (isVolatile)
+    {
+        variable->addModifier(TokenKind::KwVolatile);
+    }
     // EN: A `ref readonly` local reads through the reference and never writes through it, like the
     //     reference a foreach or pattern binding produces; the marker carries that to the body model.
     // ES: Un local `ref readonly` lee por la referencia y nunca escribe por ella, como la referencia que
     //     produce un enlace de foreach o de patron; el marcador lo lleva al modelo del cuerpo.
     if (isReferenceLocal)
-        variable->setAuxiliaryText(isPinned
-            ? (isReadonlyReference ? "local:pinned-ref-readonly" : "local:pinned-ref")
-            : (isReadonlyReference ? "local:ref-readonly" : "local:ref"));
-    else if (isPinned) variable->setAuxiliaryText("local:pinned");
+    {
+        variable->setAuxiliaryText(isPinned ? (isReadonlyReference ? "local:pinned-ref-readonly" : "local:pinned-ref")
+                                            : (isReadonlyReference ? "local:ref-readonly" : "local:ref"));
+    }
+    else if (isPinned)
+    {
+        variable->setAuxiliaryText("local:pinned");
+    }
 
     if (consumeIf(TokenKind::Equal))
     {
@@ -1162,24 +1254,17 @@ ast::AstNode* Parser::parseVariableDeclarator(
         {
             expectContextualKeyword("ref", "'ref' before the reference-local initializer");
         }
-        variable->setFirst(
-            at(TokenKind::LeftBrace) ? parseAggregateInitializer() : parseExpression());
+        variable->setFirst(at(TokenKind::LeftBrace) ? parseAggregateInitializer() : parseExpression());
     }
     else if (isReferenceLocal)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedToken,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "reference-local declaration requires '= ref <storage>'");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                            current().range(), "reference-local declaration requires '= ref <storage>'");
     }
     else if (isConst)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedToken,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "const declaration requires an initializer");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                            current().range(), "const declaration requires an initializer");
     }
     variable->setRange(tokenRangeFrom(beginIndex));
     return variable;
@@ -1188,13 +1273,18 @@ ast::AstNode* Parser::parseVariableDeclarator(
 ast::AstNode* Parser::parseVariableDeclaration(bool expectSemicolon, bool isStaticLocal)
 {
     const std::size_t beginIndex = index_;
-    const bool isPinnedReferenceSyntax = atContextualKeyword("pin") &&
-        peek().kind() == TokenKind::Identifier && peek().lexeme() == "ref";
-    const bool isPinned = isPinnedReferenceSyntax ||
-        (atContextualKeyword("pin") && peek().kind() == TokenKind::KwRaii);
-    if (isPinned) consume();
+    const bool isPinnedReferenceSyntax =
+        atContextualKeyword("pin") && peek().kind() == TokenKind::Identifier && peek().lexeme() == "ref";
+    const bool isPinned = isPinnedReferenceSyntax || (atContextualKeyword("pin") && peek().kind() == TokenKind::KwRaii);
+    if (isPinned)
+    {
+        consume();
+    }
     const bool isReferenceLocal = referenceLocalDeclarationStarts();
-    if (isReferenceLocal) consume();
+    if (isReferenceLocal)
+    {
+        consume();
+    }
     // EN: `ref readonly T x = ref place;` is the local form of the readonly reference return the member
     //     parser already accepts: the local reads the place and cannot write through it.
     // ES: `ref readonly T x = ref lugar;` es la forma local del retorno por referencia readonly que el
@@ -1208,16 +1298,16 @@ ast::AstNode* Parser::parseVariableDeclaration(bool expectSemicolon, bool isStat
     //     en un local `const`, que todas las comprobaciones existentes ya reportan.
     const bool isConst = consumeIf(TokenKind::KwConst) || isReadonlyReference;
     // NS304-T13-F03: `scope Tipo x = ...` — contextual frame-storage modifier (no reserved keyword).
-    const bool isScope = atContextualKeyword("scope") &&
-        (canStartTypeAt(index_ + 1) || peek().kind() == TokenKind::KwVar);
-    if (isScope) consume();
+    const bool isScope =
+        atContextualKeyword("scope") && (canStartTypeAt(index_ + 1) || peek().kind() == TokenKind::KwVar);
+    if (isScope)
+    {
+        consume();
+    }
     if (isRaii && isConst)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedDeclaration,
-            diagnostics::DiagnosticSeverity::Error,
-            tokens_[beginIndex].range(),
-            "raii locals cannot also be const");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration, diagnostics::DiagnosticSeverity::Error,
+                            tokens_[beginIndex].range(), "raii locals cannot also be const");
     }
     // `var` is a full reserved keyword (see TokenKind::KwVar), not contextual like C# -- "var"
     // was unused as an identifier anywhere in the pre-existing codebase, so there is no
@@ -1234,11 +1324,8 @@ ast::AstNode* Parser::parseVariableDeclaration(bool expectSemicolon, bool isStat
     {
         if (isReferenceLocal)
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::InvalidType,
-                diagnostics::DiagnosticSeverity::Error,
-                current().range(),
-                "reference locals require an explicit element type");
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error,
+                                current().range(), "reference locals require an explicit element type");
         }
         const lexer::Token& varToken = consume();
         type = arena_.make<ast::TypeSyntax>(varToken.range(), TokenKind::KwVar, std::string("var"));
@@ -1248,61 +1335,56 @@ ast::AstNode* Parser::parseVariableDeclaration(bool expectSemicolon, bool isStat
         type = parseType();
     }
 
-    return finishVariableDeclaration(
-        beginIndex,
-        type,
-        expectSemicolon,
-        isStaticLocal,
-        isConst,
-        isRaii,
-        isVolatile,
-        isReferenceLocal,
-        isReadonlyReference,
-        isPinned,
-        isScope);
+    return finishVariableDeclaration(beginIndex, type, expectSemicolon, isStaticLocal, isConst, isRaii, isVolatile,
+                                     isReferenceLocal, isReadonlyReference, isPinned, isScope);
 }
 
-ast::AstNode* Parser::finishVariableDeclaration(
-    std::size_t beginIndex,
-    ast::TypeSyntax* type,
-    bool expectSemicolon,
-    bool isStaticLocal,
-    bool isConst,
-    bool isRaii,
-    bool isVolatile,
-    bool isReferenceLocal,
-    bool isReadonlyReference,
-    bool isPinned,
-    bool isScope)
+ast::AstNode* Parser::finishVariableDeclaration(std::size_t beginIndex, ast::TypeSyntax* type, bool expectSemicolon,
+                                                bool isStaticLocal, bool isConst, bool isRaii, bool isVolatile,
+                                                bool isReferenceLocal, bool isReadonlyReference, bool isPinned,
+                                                bool isScope)
 {
-    ast::AstNode* variable = parseVariableDeclarator(
-        type, false, isConst, isRaii, isVolatile, isReferenceLocal, isReadonlyReference, isPinned);
+    ast::AstNode* variable = parseVariableDeclarator(type, false, isConst, isRaii, isVolatile, isReferenceLocal,
+                                                     isReadonlyReference, isPinned);
     if (variable == nullptr)
     {
         synchronizeStatement();
         return nullptr;
     }
-    if (isScope) variable->setAuxiliaryText("local:scope");
-    if (isStaticLocal) variable->addModifier(TokenKind::KwStatic);
+    if (isScope)
+    {
+        variable->setAuxiliaryText("local:scope");
+    }
+    if (isStaticLocal)
+    {
+        variable->addModifier(TokenKind::KwStatic);
+    }
     // L-103: the thread-local storage of a `static thread_local` local. / Almacenamiento por hilo.
-    if (isStaticLocal && threadLocalStaticLocal_) variable->setAuxiliaryText("local:thread-local");
+    if (isStaticLocal && threadLocalStaticLocal_)
+    {
+        variable->setAuxiliaryText("local:thread-local");
+    }
     ast::AstNode* declarationList = nullptr;
     while (consumeIf(TokenKind::Comma))
     {
-        ast::AstNode* declarator = parseVariableDeclarator(
-            type, true, isConst, isRaii, isVolatile, isReferenceLocal, isReadonlyReference, isPinned);
+        ast::AstNode* declarator = parseVariableDeclarator(type, true, isConst, isRaii, isVolatile, isReferenceLocal,
+                                                           isReadonlyReference, isPinned);
         if (declarator == nullptr)
         {
             synchronizeStatement();
             break;
         }
-        if (isStaticLocal) declarator->addModifier(TokenKind::KwStatic);
-        if (isStaticLocal && threadLocalStaticLocal_) declarator->setAuxiliaryText("local:thread-local");
+        if (isStaticLocal)
+        {
+            declarator->addModifier(TokenKind::KwStatic);
+        }
+        if (isStaticLocal && threadLocalStaticLocal_)
+        {
+            declarator->setAuxiliaryText("local:thread-local");
+        }
         if (declarationList == nullptr)
         {
-            declarationList = arena_.make<ast::AstNode>(
-                ast::AstNodeKind::BlockStatement,
-                variable->range());
+            declarationList = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, variable->range());
             declarationList->setAuxiliaryText("declaration-list");
             declarationList->addChild(variable);
         }
@@ -1357,14 +1439,19 @@ bool Parser::statementAlwaysDiverges(const ast::AstNode* statement) const
             break;
         case ast::AstNodeKind::BlockStatement:
             // A goto marker (see Parser::lowerGotoStatements) always leaves the statement.
-            if (current.node->auxiliaryText() == "goto" ||
-                current.node->auxiliaryText() == "goto-case" ||
+            if (current.node->auxiliaryText() == "goto" || current.node->auxiliaryText() == "goto-case" ||
                 current.node->auxiliaryText() == "goto-default")
+            {
                 values.push_back(true);
+            }
             else if (current.node->children().empty())
+            {
                 values.push_back(false);
+            }
             else
+            {
                 work.push_back({WorkKind::Evaluate, current.node->children().back()});
+            }
             break;
         case ast::AstNodeKind::IfStatement:
             if (current.node->second() == nullptr || current.node->third() == nullptr)
@@ -1393,30 +1480,23 @@ Parser::ConditionalPatternAnalysis Parser::analyzeConditionalPattern(const Patte
     MatchPatternAnalysis facts = analyzeMatchExpressionPattern(pattern, false);
     for (const SourceRange& range : facts.nonAddressableBindingRanges)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidOperand,
-            diagnostics::DiagnosticSeverity::Error,
-            range,
-            "ref/move pattern binding cannot cross a tuple deconstruction or variant "
-            "payload copy; bind the aggregate first");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error, range,
+                            "ref/move pattern binding cannot cross a tuple deconstruction or variant "
+                            "payload copy; bind the aggregate first");
     }
     for (const SourceRange& range : facts.invalidOrRanges)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidOperand,
-            diagnostics::DiagnosticSeverity::Error,
-            range,
-            "OR-pattern alternatives must bind identical names with identical "
-            "value/ref/move modes");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error, range,
+                            "OR-pattern alternatives must bind identical names with identical "
+                            "value/ref/move modes");
     }
 
     ConditionalPatternAnalysis result;
     for (const auto& [name, mode] : facts.bindings)
     {
         static_cast<void>(name);
-        result.hasReferenceBinding = result.hasReferenceBinding ||
-            mode == PatternBindingMode::Reference ||
-            mode == PatternBindingMode::ReferenceMutable;
+        result.hasReferenceBinding = result.hasReferenceBinding || mode == PatternBindingMode::Reference ||
+                                     mode == PatternBindingMode::ReferenceMutable;
         result.hasMoveBinding = result.hasMoveBinding || mode == PatternBindingMode::Move;
     }
     return result;
@@ -1430,8 +1510,7 @@ void Parser::parseIfHeader(IfParseState& state)
     if (looksLikeConditionDeclaration())
     {
         state.conditionDeclaration = parseVariableDeclaration(false);
-        const ast::AstNode* binding = conditionDeclarationBinding(
-            state.conditionDeclaration, diagnostics_);
+        const ast::AstNode* binding = conditionDeclarationBinding(state.conditionDeclaration, diagnostics_);
         if (binding != nullptr)
         {
             state.condition = makeIdentifierExpression(binding->range(), binding->text());
@@ -1446,16 +1525,17 @@ void Parser::parseIfHeader(IfParseState& state)
 
 ast::AstNode* Parser::lowerIfStatement(const IfParseState& state, ast::AstNode* elseNode)
 {
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::IfStatement, tokenRangeFrom(state.beginIndex));
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::IfStatement, tokenRangeFrom(state.beginIndex));
     node->setFirst(state.condition);
     node->setSecond(state.thenBlock);
     node->setThird(elseNode);
-    if (state.conditionDeclaration == nullptr) return node;
+    if (state.conditionDeclaration == nullptr)
+    {
+        return node;
+    }
 
-    ast::AstNode* lowered = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::BlockStatement,
-        tokenRangeFrom(state.beginIndex));
+    ast::AstNode* lowered =
+        arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, tokenRangeFrom(state.beginIndex));
     lowered->setAuxiliaryText("condition-declaration");
     lowered->addChild(state.conditionDeclaration);
     lowered->addChild(node);
@@ -1467,7 +1547,6 @@ ast::AstNode* Parser::parseIfStatement()
     return parseStructuredControlStatement();
 }
 
-
 ast::AstNode* Parser::parseStructuredControlStatement()
 {
     return StructuredControlParser(*this).parse();
@@ -1475,7 +1554,10 @@ ast::AstNode* Parser::parseStructuredControlStatement()
 
 ast::AstNode* Parser::parseEmbeddedStatementBlock()
 {
-    if (at(TokenKind::LeftBrace)) return parseBlock();
+    if (at(TokenKind::LeftBrace))
+    {
+        return parseBlock();
+    }
 
     // In the embedded-statement grammar a lone semicolon is the empty statement. Represent it
     // as the same empty block downstream already understands; this keeps flow, cleanup, ranges,
@@ -1490,21 +1572,21 @@ ast::AstNode* Parser::parseEmbeddedStatementBlock()
     // then gives semantic analysis/HIR the same BlockStatement shape produced by explicit braces.
     // Nested `if` is parsed before it is wrapped, so its `else` binds to the nearest open `if`.
     ast::AstNode* statement = parseStatement();
-    if (statement != nullptr &&
-        (statement->kind() == ast::AstNodeKind::VariableDeclarationStatement ||
-         statement->kind() == ast::AstNodeKind::DeconstructionDeclarationStatement ||
-         (statement->kind() == ast::AstNodeKind::BlockStatement &&
-          statement->auxiliaryText() == "conditional-pattern-inline")))
+    if (statement != nullptr && (statement->kind() == ast::AstNodeKind::VariableDeclarationStatement ||
+                                 statement->kind() == ast::AstNodeKind::DeconstructionDeclarationStatement ||
+                                 (statement->kind() == ast::AstNodeKind::BlockStatement &&
+                                  statement->auxiliaryText() == "conditional-pattern-inline")))
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::ExpectedToken,
-            diagnostics::DiagnosticSeverity::Error,
-            statement->range(),
-            "a declaration used as an if or else body requires an explicit '{ ... }' block");
+        diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
+                            statement->range(),
+                            "a declaration used as an if or else body requires an explicit '{ ... }' block");
     }
     const SourceRange range = statement != nullptr ? statement->range() : current().range();
     ast::AstNode* block = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, range);
-    if (statement != nullptr) block->addChild(statement);
+    if (statement != nullptr)
+    {
+        block->addChild(statement);
+    }
     return block;
 }
 
@@ -1516,8 +1598,7 @@ void Parser::parseWhileHeader(WhileParseState& state)
     if (looksLikeConditionDeclaration())
     {
         state.conditionDeclaration = parseVariableDeclaration(false);
-        const ast::AstNode* binding = conditionDeclarationBinding(
-            state.conditionDeclaration, diagnostics_);
+        const ast::AstNode* binding = conditionDeclarationBinding(state.conditionDeclaration, diagnostics_);
         if (binding != nullptr)
         {
             state.condition = makeIdentifierExpression(binding->range(), binding->text());
@@ -1530,13 +1611,10 @@ void Parser::parseWhileHeader(WhileParseState& state)
     expect(TokenKind::RightParen, "')'");
 }
 
-ast::AstNode* Parser::lowerWhileStatement(
-    const WhileParseState& state,
-    ast::AstNode* body)
+ast::AstNode* Parser::lowerWhileStatement(const WhileParseState& state, ast::AstNode* body)
 {
     const SourceRange statementRange = tokenRangeFrom(state.beginIndex);
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::WhileStatement, statementRange);
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::WhileStatement, statementRange);
     if (state.conditionDeclaration == nullptr)
     {
         node->setFirst(state.condition);
@@ -1548,21 +1626,17 @@ ast::AstNode* Parser::lowerWhileStatement(
     // loop would retain stale state and delay cleanup until after every iteration. This is the
     // same canonical shape used by `while let`: an infinite loop whose iteration scope owns the
     // declaration, exits when the declared bool is false, and then executes the original body.
-    ast::AstNode* iteration = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::BlockStatement, statementRange);
+    ast::AstNode* iteration = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, statementRange);
     iteration->setAuxiliaryText("condition-declaration-iteration");
     iteration->addChild(state.conditionDeclaration);
 
-    ast::AstNode* stopCondition = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::UnaryExpression, state.condition->range());
+    ast::AstNode* stopCondition =
+        arena_.make<ast::AstNode>(ast::AstNodeKind::UnaryExpression, state.condition->range());
     stopCondition->setTokenKind(TokenKind::Bang);
     stopCondition->setFirst(state.condition);
-    ast::AstNode* stopBody = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::BlockStatement, statementRange);
-    stopBody->addChild(arena_.make<ast::AstNode>(
-        ast::AstNodeKind::BreakStatement, state.condition->range()));
-    ast::AstNode* stop = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::IfStatement, statementRange);
+    ast::AstNode* stopBody = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, statementRange);
+    stopBody->addChild(arena_.make<ast::AstNode>(ast::AstNodeKind::BreakStatement, state.condition->range()));
+    ast::AstNode* stop = arena_.make<ast::AstNode>(ast::AstNodeKind::IfStatement, statementRange);
     stop->setFirst(stopCondition);
     stop->setSecond(stopBody);
     iteration->addChild(stop);
@@ -1596,9 +1670,7 @@ ast::AstNode* Parser::parseDoWhileStatement()
     return parseStructuredControlStatement();
 }
 
-ast::AstNode* Parser::lowerDoWhileStatement(
-    const DoWhileParseState& state,
-    ast::AstNode* body)
+ast::AstNode* Parser::lowerDoWhileStatement(const DoWhileParseState& state, ast::AstNode* body)
 {
     expect(TokenKind::KwWhile, "'while' after the do-loop body");
     expect(TokenKind::LeftParen, "'('");
@@ -1606,9 +1678,8 @@ ast::AstNode* Parser::lowerDoWhileStatement(
     expect(TokenKind::RightParen, "')'");
     expect(TokenKind::Semicolon, "';' after the do-while condition");
 
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::DoWhileStatement,
-        tokenRangeFrom(state.beginIndex));
+    ast::AstNode* node =
+        arena_.make<ast::AstNode>(ast::AstNodeKind::DoWhileStatement, tokenRangeFrom(state.beginIndex));
     node->setFirst(condition);
     node->setSecond(body);
     return node;
@@ -1616,8 +1687,14 @@ ast::AstNode* Parser::lowerDoWhileStatement(
 
 bool Parser::atSwitchLabel() const noexcept
 {
-    if (at(TokenKind::KwCase)) return true;
-    if (!at(TokenKind::KwDefault)) return false;
+    if (at(TokenKind::KwCase))
+    {
+        return true;
+    }
+    if (!at(TokenKind::KwDefault))
+    {
+        return false;
+    }
     return index_ + 1 < tokens_.size() && tokens_[index_ + 1].kind() == TokenKind::Colon;
 }
 
@@ -1649,6 +1726,7 @@ ast::AstNode* Parser::parseMatchStatement()
 {
     return parseStructuredControlStatement();
 }
+
 ast::AstNode* Parser::parseComprehensionYieldStatement()
 {
     return parseWithContinuation(ContinuationRequestKind::Statement);
@@ -1657,16 +1735,24 @@ ast::AstNode* Parser::parseComprehensionYieldStatement()
 ast::AstNode* Parser::parseForExpressionList(std::size_t beginIndex)
 {
     ast::AstNode* first = parseExpression();
-    if (!at(TokenKind::Comma)) return first;
+    if (!at(TokenKind::Comma))
+    {
+        return first;
+    }
 
-    ast::AstNode* sequence = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::BlockStatement,
-        first != nullptr ? first->range() : current().range());
-    if (first != nullptr) sequence->addChild(makeExpressionStatement(first));
+    ast::AstNode* sequence = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement,
+                                                       first != nullptr ? first->range() : current().range());
+    if (first != nullptr)
+    {
+        sequence->addChild(makeExpressionStatement(first));
+    }
     while (consumeIf(TokenKind::Comma))
     {
         ast::AstNode* expression = parseExpression();
-        if (expression != nullptr) sequence->addChild(makeExpressionStatement(expression));
+        if (expression != nullptr)
+        {
+            sequence->addChild(makeExpressionStatement(expression));
+        }
     }
     sequence->setRange(tokenRangeFrom(beginIndex));
     return sequence;
@@ -1680,9 +1766,8 @@ void Parser::parseForHeader(ForParseState& state)
 
     if (!at(TokenKind::Semicolon))
     {
-        if (at(TokenKind::KwRaii) || at(TokenKind::KwConst) || at(TokenKind::KwVolatile) ||
-            at(TokenKind::KwVar) || canStartTypeAt(index_) ||
-            (looksLikeVariableDeclaration() && !looksLikeClosedGenericTypeReference()))
+        if (at(TokenKind::KwRaii) || at(TokenKind::KwConst) || at(TokenKind::KwVolatile) || at(TokenKind::KwVar) ||
+            canStartTypeAt(index_) || (looksLikeVariableDeclaration() && !looksLikeClosedGenericTypeReference()))
         {
             state.initializer = parseVariableDeclaration(false);
         }
@@ -1706,13 +1791,9 @@ void Parser::parseForHeader(ForParseState& state)
     expect(TokenKind::RightParen, "')'");
 }
 
-ast::AstNode* Parser::lowerForStatement(
-    const ForParseState& state,
-    ast::AstNode* body)
+ast::AstNode* Parser::lowerForStatement(const ForParseState& state, ast::AstNode* body)
 {
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::ForStatement,
-        tokenRangeFrom(state.beginIndex));
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::ForStatement, tokenRangeFrom(state.beginIndex));
     node->setFirst(state.initializer);
     node->setSecond(state.condition);
     node->setThird(state.increment);
@@ -1787,8 +1868,7 @@ void Parser::initializeForeachState(ForeachParseState& state)
     state.beginIndex = index_;
     // Reserve the identity before parsing the body so a nested foreach receives a different
     // namespace without changing the names already chosen for its enclosing loop.
-    state.temporaryPrefix =
-        "$__foreach_" + std::to_string(nextMatchTemporary_++);
+    state.temporaryPrefix = "$__foreach_" + std::to_string(nextMatchTemporary_++);
     state.sourceName = state.temporaryPrefix + "_source";
     state.indexName = state.temporaryPrefix + "_index";
     state.enumeratorName = state.temporaryPrefix + "_enumerator";
@@ -1845,11 +1925,9 @@ void Parser::parseForeachBindingPrefix(ForeachParseState& state)
     state.elementIsRaii = consumeIf(TokenKind::KwRaii);
     if (state.elementByReference && state.elementIsRaii)
     {
-        diagnostics_.report(
-            diagnostics::DiagnosticId::InvalidType,
-            diagnostics::DiagnosticSeverity::Error,
-            current().range(),
-            "a foreach reference binding aliases source storage and cannot also be raii");
+        diagnostics_.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error,
+                            current().range(),
+                            "a foreach reference binding aliases source storage and cannot also be raii");
     }
 }
 
@@ -1858,8 +1936,7 @@ bool Parser::parseForeachElement(ForeachParseState& state)
     if (at(TokenKind::KwVar))
     {
         const lexer::Token& varToken = consume();
-        state.elementType =
-            arena_.make<ast::TypeSyntax>(varToken.range(), TokenKind::KwVar, std::string("var"));
+        state.elementType = arena_.make<ast::TypeSyntax>(varToken.range(), TokenKind::KwVar, std::string("var"));
     }
     else
     {
@@ -1896,8 +1973,13 @@ bool Parser::parseForeachHeaderPrefix(ForeachParseState& state)
 bool Parser::parseForeachHeader(ForeachParseState& state)
 {
     if (at(TokenKind::KwStatic) && peek().kind() == TokenKind::KwForeach)
+    {
         return parseStaticFieldIterationHeader(state);
-    if (!parseForeachHeaderPrefix(state)) return false;
+    }
+    if (!parseForeachHeaderPrefix(state))
+    {
+        return false;
+    }
     // P0.2 of the closure review: the collection expression is parsed TWICE from the same token
     // range -- once here (`collection`, embedded in the REAL, semantically-analyzed
     // `sourceDecl` below) and once more, immediately after resetting `index_` back to this
@@ -1960,14 +2042,16 @@ ast::AstNode* Parser::lowerForeachStatement(ForeachParseState&& state, ast::AstN
     const SourceRange range = tokenRangeFrom(beginIndex);
     if (state.staticFieldIteration)
     {
-        ast::AstNode* result = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::StaticFieldIterationStatement, range);
+        ast::AstNode* result = arena_.make<ast::AstNode>(ast::AstNodeKind::StaticFieldIterationStatement, range);
         result->setText(state.elementName);
         result->setTypeSyntax(state.elementType);
         result->setFirst(body);
         return result;
     }
-    if (ast::AstNode* lowered = lowerForeachRange(state, body, range)) return lowered;
+    if (ast::AstNode* lowered = lowerForeachRange(state, body, range))
+    {
+        return lowered;
+    }
 
     // first(): `var $__foreach_<id>_source = <collection>;` -- evaluates the collection expression
     // exactly once, regardless of which candidate below ends up chosen. Whether this ends up
@@ -1996,8 +2080,7 @@ ast::AstNode* Parser::lowerForeachStatement(ForeachParseState&& state, ast::AstN
     ast::AstNode* patternCandidate = makeForeachPatternCandidate(state, body, range);
 
     // X2: only when C++ records can be visible (enableCppRangeCandidates). / Solo si puede haber records C++.
-    ast::AstNode* cppRangeCandidate =
-        cppRangeCandidates_ ? makeForeachCppRangeCandidate(state, body, range) : nullptr;
+    ast::AstNode* cppRangeCandidate = cppRangeCandidates_ ? makeForeachCppRangeCandidate(state, body, range) : nullptr;
 
     ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::ForeachStatement, range);
     node->setFirst(sourceDecl);
@@ -2011,10 +2094,12 @@ ast::AstNode* Parser::lowerForeachStatement(ForeachParseState&& state, ast::AstN
     node->addChild(collectionProbe);
     node->addChild(spanCandidate);
     // X2: children()[2], the C++ range candidate, when built. / El candidato de rango C++, si se construyo.
-    if (cppRangeCandidate != nullptr) node->addChild(cppRangeCandidate);
-    node->setAuxiliaryText(elementByReference
-        ? (elementMutableReference ? "foreach:ref-mut" : "foreach:ref")
-        : "foreach:value");
+    if (cppRangeCandidate != nullptr)
+    {
+        node->addChild(cppRangeCandidate);
+    }
+    node->setAuxiliaryText(elementByReference ? (elementMutableReference ? "foreach:ref-mut" : "foreach:ref")
+                                              : "foreach:value");
     return node;
 }
 
@@ -2023,36 +2108,29 @@ ast::TypeSyntax* Parser::makeForeachVarMarker(SourceRange range)
     return arena_.make<ast::TypeSyntax>(range, TokenKind::KwVar, std::string("var"));
 }
 
-void Parser::configureForeachElementBinding(
-    const ForeachParseState& state,
-    ast::AstNode* declaration)
+void Parser::configureForeachElementBinding(const ForeachParseState& state, ast::AstNode* declaration)
 {
-    if (!state.elementByReference || declaration == nullptr) return;
-    declaration->setAuxiliaryText(
-        state.elementMutableReference ? "local:foreach-ref-mut" : "local:foreach-ref");
+    if (!state.elementByReference || declaration == nullptr)
+    {
+        return;
+    }
+    declaration->setAuxiliaryText(state.elementMutableReference ? "local:foreach-ref-mut" : "local:foreach-ref");
 }
 
-void Parser::emitForeachElementBindings(
-    const ForeachParseState& state,
-    SourceRange range,
-    ast::AstNode* destination)
+void Parser::emitForeachElementBindings(const ForeachParseState& state, SourceRange range, ast::AstNode* destination)
 {
-    if (!state.elementDeconstruction || destination == nullptr) return;
+    if (!state.elementDeconstruction || destination == nullptr)
+    {
+        return;
+    }
     PatternExpressionFactory source = [&]()
     {
         return makeIdentifierExpression(range, state.elementName);
     };
-    emitPatternBindings(
-        state.elementPattern,
-        source,
-        destination,
-        state.patternTemporaryPrefix);
+    emitPatternBindings(state.elementPattern, source, destination, state.patternTemporaryPrefix);
 }
 
-ast::AstNode* Parser::lowerForeachRange(
-    ForeachParseState& state,
-    ast::AstNode* body,
-    SourceRange range)
+ast::AstNode* Parser::lowerForeachRange(ForeachParseState& state, ast::AstNode* body, SourceRange range)
 {
     ast::AstNode* collection = state.collection;
     // A bounded integer RangeExpression is a storage-free foreach source. Lower it immediately
@@ -2066,40 +2144,34 @@ ast::AstNode* Parser::lowerForeachRange(
         ast::AstNode* end = collection->second();
         ast::AstNode* step = collection->third();
         if (begin == nullptr)
+        {
             begin = makeIntegerLiteralExpression(range, 0);
+        }
         if (end == nullptr)
         {
-            diagnostics_.report(
-                diagnostics::DiagnosticId::InvalidIndex,
-                diagnostics::DiagnosticSeverity::Error,
-                collection->range(),
-                "foreach integer range requires a finite end endpoint");
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidIndex, diagnostics::DiagnosticSeverity::Error,
+                                collection->range(), "foreach integer range requires a finite end endpoint");
             end = makeIntegerLiteralExpression(range, 0);
         }
-        if (begin->kind() == ast::AstNodeKind::FromEndExpression ||
-            end->kind() == ast::AstNodeKind::FromEndExpression)
+        if (begin->kind() == ast::AstNodeKind::FromEndExpression || end->kind() == ast::AstNodeKind::FromEndExpression)
         {
             diagnostics_.report(
-                diagnostics::DiagnosticId::InvalidIndex,
-                diagnostics::DiagnosticSeverity::Error,
-                collection->range(),
+                diagnostics::DiagnosticId::InvalidIndex, diagnostics::DiagnosticSeverity::Error, collection->range(),
                 "a from-end endpoint requires a sized receiver and cannot bound a foreach integer range");
         }
-        if (step == nullptr) step = makeIntegerLiteralExpression(range, 1);
+        if (step == nullptr)
+        {
+            step = makeIntegerLiteralExpression(range, 1);
+        }
         return buildForeachRangeLoop(state, body, range, collection, begin, end, step);
     }
 
     return nullptr;
 }
 
-ast::AstNode* Parser::buildForeachRangeLoop(
-    ForeachParseState& state,
-    ast::AstNode* body,
-    SourceRange range,
-    ast::AstNode* collection,
-    ast::AstNode* begin,
-    ast::AstNode* end,
-    ast::AstNode* step)
+ast::AstNode* Parser::buildForeachRangeLoop(ForeachParseState& state, ast::AstNode* body, SourceRange range,
+                                            ast::AstNode* collection, ast::AstNode* begin, ast::AstNode* end,
+                                            ast::AstNode* step)
 {
     const std::string& rangeBeginName = state.rangeBeginName;
     const std::string& rangeEndName = state.rangeEndName;
@@ -2109,29 +2181,20 @@ ast::AstNode* Parser::buildForeachRangeLoop(
     ast::TypeSyntax* elementType = state.elementType;
     const bool elementMutableReference = state.elementMutableReference;
     const bool elementIsRaii = state.elementIsRaii;
-    ast::AstNode* beginDecl = makeVariableDeclaration(
-        makeForeachVarMarker(range), rangeBeginName, begin, false, true);
-    ast::AstNode* endDecl = makeVariableDeclaration(
-        makeForeachVarMarker(range), rangeEndName, end, false, true);
-    ast::AstNode* stepDecl = makeVariableDeclaration(
-        makeForeachVarMarker(range), rangeStepName, step, false, true);
-    ast::AstNode* cursorDecl = makeVariableDeclaration(
-        makeForeachVarMarker(range), rangeCursorName,
-        makeIdentifierExpression(range, rangeBeginName), false);
+    ast::AstNode* beginDecl = makeVariableDeclaration(makeForeachVarMarker(range), rangeBeginName, begin, false, true);
+    ast::AstNode* endDecl = makeVariableDeclaration(makeForeachVarMarker(range), rangeEndName, end, false, true);
+    ast::AstNode* stepDecl = makeVariableDeclaration(makeForeachVarMarker(range), rangeStepName, step, false, true);
+    ast::AstNode* cursorDecl = makeVariableDeclaration(makeForeachVarMarker(range), rangeCursorName,
+                                                       makeIdentifierExpression(range, rangeBeginName), false);
 
     ast::AstNode* condition = buildForeachRangeCondition(state, range, collection);
-    ast::AstNode* increment = makeAssignmentExpression(
-        makeIdentifierExpression(range, rangeCursorName),
-        makeBinaryExpression(
-            TokenKind::Plus,
-            makeIdentifierExpression(range, rangeCursorName),
-            makeIdentifierExpression(range, rangeStepName)));
-    ast::AstNode* elementDecl = makeVariableDeclaration(
-        elementType,
-        elementName,
-        makeIdentifierExpression(range, rangeCursorName),
-        elementIsRaii,
-        /*isConst=*/!elementMutableReference);
+    ast::AstNode* increment =
+        makeAssignmentExpression(makeIdentifierExpression(range, rangeCursorName),
+                                 makeBinaryExpression(TokenKind::Plus, makeIdentifierExpression(range, rangeCursorName),
+                                                      makeIdentifierExpression(range, rangeStepName)));
+    ast::AstNode* elementDecl = makeVariableDeclaration(elementType, elementName,
+                                                        makeIdentifierExpression(range, rangeCursorName), elementIsRaii,
+                                                        /*isConst=*/!elementMutableReference);
     configureForeachElementBinding(state, elementDecl);
     ast::AstNode* forBody = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, range);
     forBody->addChild(elementDecl);
@@ -2143,8 +2206,8 @@ ast::AstNode* Parser::buildForeachRangeLoop(
     loop->setThird(increment);
     loop->addChild(forBody);
     ast::AstNode* lowered = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, range);
-    lowered->setAuxiliaryText(collection->flag()
-        ? "foreach:integer-range-inclusive" : "foreach:integer-range-exclusive");
+    lowered->setAuxiliaryText(collection->flag() ? "foreach:integer-range-inclusive"
+                                                 : "foreach:integer-range-exclusive");
     lowered->addChild(beginDecl);
     lowered->addChild(endDecl);
     lowered->addChild(stepDecl);
@@ -2154,10 +2217,8 @@ ast::AstNode* Parser::buildForeachRangeLoop(
     return lowered;
 }
 
-ast::AstNode* Parser::buildForeachRangeCondition(
-    const ForeachParseState& state,
-    SourceRange range,
-    const ast::AstNode* collection)
+ast::AstNode* Parser::buildForeachRangeCondition(const ForeachParseState& state, SourceRange range,
+                                                 const ast::AstNode* collection)
 {
     const auto id = [&](const std::string& name)
     {
@@ -2165,72 +2226,52 @@ ast::AstNode* Parser::buildForeachRangeCondition(
     };
     ast::AstNode* ascending = makeBinaryExpression(
         TokenKind::AmpAmp,
-        makeBinaryExpression(TokenKind::Greater, id(state.rangeStepName),
-            makeIntegerLiteralExpression(range, 0)),
-        makeBinaryExpression(collection->flag() ? TokenKind::LessEqual : TokenKind::Less,
-            id(state.rangeCursorName), id(state.rangeEndName)));
+        makeBinaryExpression(TokenKind::Greater, id(state.rangeStepName), makeIntegerLiteralExpression(range, 0)),
+        makeBinaryExpression(collection->flag() ? TokenKind::LessEqual : TokenKind::Less, id(state.rangeCursorName),
+                             id(state.rangeEndName)));
     ast::AstNode* descending = makeBinaryExpression(
         TokenKind::AmpAmp,
-        makeBinaryExpression(TokenKind::Less, id(state.rangeStepName),
-            makeIntegerLiteralExpression(range, 0)),
+        makeBinaryExpression(TokenKind::Less, id(state.rangeStepName), makeIntegerLiteralExpression(range, 0)),
         makeBinaryExpression(collection->flag() ? TokenKind::GreaterEqual : TokenKind::Greater,
-            id(state.rangeCursorName), id(state.rangeEndName)));
+                             id(state.rangeCursorName), id(state.rangeEndName)));
     return makeBinaryExpression(TokenKind::PipePipe, ascending, descending);
 }
 
-void Parser::reportInvalidForeachRangeReference(
-    const ForeachParseState& state,
-    const ast::AstNode* collection)
+void Parser::reportInvalidForeachRangeReference(const ForeachParseState& state, const ast::AstNode* collection)
 {
-    if (!state.elementByReference) return;
-    diagnostics_.report(
-        diagnostics::DiagnosticId::InvalidOperand,
-        diagnostics::DiagnosticSeverity::Error,
-        collection->range(),
-        "foreach reference iteration requires stable source storage; an integer range produces values");
+    if (!state.elementByReference)
+    {
+        return;
+    }
+    diagnostics_.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
+                        collection->range(),
+                        "foreach reference iteration requires stable source storage; an integer range produces values");
 }
 
-void Parser::appendForeachRangeAssertion(
-    const ForeachParseState& state,
-    SourceRange range,
-    ast::AstNode* lowered)
+void Parser::appendForeachRangeAssertion(const ForeachParseState& state, SourceRange range, ast::AstNode* lowered)
 {
     const auto id = [&](const std::string& name)
     {
         return makeIdentifierExpression(range, name);
     };
     ast::AstNode* positive = makeBinaryExpression(
-        TokenKind::AmpAmp,
-        makeBinaryExpression(TokenKind::Less, id(state.rangeBeginName), id(state.rangeEndName)),
-        makeBinaryExpression(TokenKind::Greater, id(state.rangeStepName),
-            makeIntegerLiteralExpression(range, 0)));
+        TokenKind::AmpAmp, makeBinaryExpression(TokenKind::Less, id(state.rangeBeginName), id(state.rangeEndName)),
+        makeBinaryExpression(TokenKind::Greater, id(state.rangeStepName), makeIntegerLiteralExpression(range, 0)));
     ast::AstNode* negative = makeBinaryExpression(
-        TokenKind::AmpAmp,
-        makeBinaryExpression(TokenKind::Greater, id(state.rangeBeginName), id(state.rangeEndName)),
-        makeBinaryExpression(TokenKind::Less, id(state.rangeStepName),
-            makeIntegerLiteralExpression(range, 0)));
-    ast::AstNode* equal = makeBinaryExpression(
-        TokenKind::EqualEqual,
-        id(state.rangeBeginName),
-        id(state.rangeEndName));
-    ast::AstNode* validDirection = makeBinaryExpression(
-        TokenKind::PipePipe,
-        positive,
-        makeBinaryExpression(TokenKind::PipePipe, negative, equal));
-    ast::AstNode* nonZero = makeBinaryExpression(
-        TokenKind::BangEqual,
-        id(state.rangeStepName),
-        makeIntegerLiteralExpression(range, 0));
+        TokenKind::AmpAmp, makeBinaryExpression(TokenKind::Greater, id(state.rangeBeginName), id(state.rangeEndName)),
+        makeBinaryExpression(TokenKind::Less, id(state.rangeStepName), makeIntegerLiteralExpression(range, 0)));
+    ast::AstNode* equal = makeBinaryExpression(TokenKind::EqualEqual, id(state.rangeBeginName), id(state.rangeEndName));
+    ast::AstNode* validDirection =
+        makeBinaryExpression(TokenKind::PipePipe, positive, makeBinaryExpression(TokenKind::PipePipe, negative, equal));
+    ast::AstNode* nonZero =
+        makeBinaryExpression(TokenKind::BangEqual, id(state.rangeStepName), makeIntegerLiteralExpression(range, 0));
     ast::AstNode* assertion = makeZeroArgCallExpression(id("assert"));
     assertion->setAuxiliaryText("builtin-assert");
     assertion->addChild(makeBinaryExpression(TokenKind::AmpAmp, nonZero, validDirection));
     lowered->addChild(makeExpressionStatement(assertion));
 }
 
-ast::AstNode* Parser::makeForeachArrayCandidate(
-    const ForeachParseState& state,
-    ast::AstNode* body,
-    SourceRange range)
+ast::AstNode* Parser::makeForeachArrayCandidate(const ForeachParseState& state, ast::AstNode* body, SourceRange range)
 {
     const std::string& sourceName = state.sourceName;
     const std::string& indexName = state.indexName;
@@ -2260,20 +2301,17 @@ ast::AstNode* Parser::makeForeachArrayCandidate(
     ast::AstNode* arrayCandidate;
     {
         ast::TypeSyntax* intType = arena_.make<ast::TypeSyntax>(range, TokenKind::KwInt, std::string("int"));
-        ast::AstNode* indexDecl = makeVariableDeclaration(
-            intType, indexName, makeIntegerLiteralExpression(range, 0), false);
+        ast::AstNode* indexDecl =
+            makeVariableDeclaration(intType, indexName, makeIntegerLiteralExpression(range, 0), false);
 
-        ast::AstNode* condition = makeBinaryExpression(
-            TokenKind::Less,
-            makeIdentifierExpression(range, indexName),
-            makeMemberExpression(makeIdentifierExpression(range, sourceName), "Length"));
+        ast::AstNode* condition =
+            makeBinaryExpression(TokenKind::Less, makeIdentifierExpression(range, indexName),
+                                 makeMemberExpression(makeIdentifierExpression(range, sourceName), "Length"));
 
-        ast::AstNode* increment = makeAssignmentExpression(
-            makeIdentifierExpression(range, indexName),
-            makeBinaryExpression(
-                TokenKind::Plus,
-                makeIdentifierExpression(range, indexName),
-                makeIntegerLiteralExpression(range, 1)));
+        ast::AstNode* increment =
+            makeAssignmentExpression(makeIdentifierExpression(range, indexName),
+                                     makeBinaryExpression(TokenKind::Plus, makeIdentifierExpression(range, indexName),
+                                                          makeIntegerLiteralExpression(range, 1)));
 
         // isConst=true (P0.3 of the closure review): the foreach element is unconditionally
         // read-only, exactly like real C#'s iteration variable. Reuses the SAME enforcement
@@ -2281,14 +2319,12 @@ ast::AstNode* Parser::makeForeachArrayCandidate(
         // parse time here, read back as local.isConst in ProjectMethodBodyModel::analyzeVariable,
         // which later gates `result.assignable`) -- no new machinery, just a different call site
         // feeding the existing flag.
-        ast::AstNode* elementDecl = makeVariableDeclaration(
-            elementType,
-            elementName,
-            makeIndexExpression(
-                makeIdentifierExpression(range, sourceName),
-                makeIdentifierExpression(range, indexName)),
-            elementIsRaii,
-            /*isConst=*/!elementMutableReference);
+        ast::AstNode* elementDecl =
+            makeVariableDeclaration(elementType, elementName,
+                                    makeIndexExpression(makeIdentifierExpression(range, sourceName),
+                                                        makeIdentifierExpression(range, indexName)),
+                                    elementIsRaii,
+                                    /*isConst=*/!elementMutableReference);
         configureForeachElementBinding(state, elementDecl);
 
         ast::AstNode* forBody = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, range);
@@ -2309,10 +2345,7 @@ ast::AstNode* Parser::makeForeachArrayCandidate(
     return arrayCandidate;
 }
 
-ast::AstNode* Parser::makeForeachSpanCandidate(
-    const ForeachParseState& state,
-    ast::AstNode* body,
-    SourceRange range)
+ast::AstNode* Parser::makeForeachSpanCandidate(const ForeachParseState& state, ast::AstNode* body, SourceRange range)
 {
     const std::string& sourceName = state.sourceName;
     const std::string& indexName = state.indexName;
@@ -2330,45 +2363,33 @@ ast::AstNode* Parser::makeForeachSpanCandidate(
     //     directa del arreglo.
     ast::AstNode* spanCandidate;
     {
-        ast::TypeSyntax* intType = arena_.make<ast::TypeSyntax>(
-            range, TokenKind::KwInt, std::string("int"));
-        ast::AstNode* indexDecl = makeVariableDeclaration(
-            intType, indexName, makeIntegerLiteralExpression(range, 0), false);
-        ast::AstNode* lengthMember = makeZeroArgCallExpression(
-            makeMemberExpression(makeIdentifierExpression(range, sourceName), "Length"));
-        ast::AstNode* condition = makeBinaryExpression(
-            TokenKind::Less,
-            makeIdentifierExpression(range, indexName),
-            lengthMember);
-        ast::AstNode* increment = makeAssignmentExpression(
-            makeIdentifierExpression(range, indexName),
-            makeBinaryExpression(
-                TokenKind::Plus,
-                makeIdentifierExpression(range, indexName),
-                makeIntegerLiteralExpression(range, 1)));
-        ast::AstNode* elementCall = makeZeroArgCallExpression(
-            makeMemberExpression(makeIdentifierExpression(range, sourceName), "RefAt"));
+        ast::TypeSyntax* intType = arena_.make<ast::TypeSyntax>(range, TokenKind::KwInt, std::string("int"));
+        ast::AstNode* indexDecl =
+            makeVariableDeclaration(intType, indexName, makeIntegerLiteralExpression(range, 0), false);
+        ast::AstNode* lengthMember =
+            makeZeroArgCallExpression(makeMemberExpression(makeIdentifierExpression(range, sourceName), "Length"));
+        ast::AstNode* condition =
+            makeBinaryExpression(TokenKind::Less, makeIdentifierExpression(range, indexName), lengthMember);
+        ast::AstNode* increment =
+            makeAssignmentExpression(makeIdentifierExpression(range, indexName),
+                                     makeBinaryExpression(TokenKind::Plus, makeIdentifierExpression(range, indexName),
+                                                          makeIntegerLiteralExpression(range, 1)));
+        ast::AstNode* elementCall =
+            makeZeroArgCallExpression(makeMemberExpression(makeIdentifierExpression(range, sourceName), "RefAt"));
         elementCall->addChild(makeIdentifierExpression(range, indexName));
-        ast::AstNode* elementDecl = makeVariableDeclaration(
-            elementType,
-            elementName,
-            elementCall,
-            elementIsRaii,
-            /*isConst=*/!elementMutableReference);
+        ast::AstNode* elementDecl = makeVariableDeclaration(elementType, elementName, elementCall, elementIsRaii,
+                                                            /*isConst=*/!elementMutableReference);
         configureForeachElementBinding(state, elementDecl);
-        ast::AstNode* forBody = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::BlockStatement, range);
+        ast::AstNode* forBody = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, range);
         forBody->addChild(elementDecl);
         emitForeachElementBindings(state, range, forBody);
         forBody->addChild(body);
-        ast::AstNode* forNode = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::ForStatement, range);
+        ast::AstNode* forNode = arena_.make<ast::AstNode>(ast::AstNodeKind::ForStatement, range);
         forNode->setFirst(indexDecl);
         forNode->setSecond(condition);
         forNode->setThird(increment);
         forNode->addChild(forBody);
-        spanCandidate = arena_.make<ast::AstNode>(
-            ast::AstNodeKind::BlockStatement, range);
+        spanCandidate = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, range);
         spanCandidate->addChild(forNode);
     }
 
@@ -2379,29 +2400,29 @@ ast::AstNode* Parser::makeForeachSpanCandidate(
 //     `{ var end = source.end(); for (var it = source.begin(); it != end; ++it) { T x = *it; body } }`. A pointer
 //     iterator uses NativeSharp's pointer operators; a class iterator its C++ `!=`, `*` and prefix `++`.
 // ES: X2. Un rango C++ (un record con begin() y end(), como std::vector) se recorre como un range-for de C++.
-ast::AstNode* Parser::makeForeachCppRangeCandidate(
-    const ForeachParseState& state,
-    ast::AstNode* body,
-    SourceRange range)
+ast::AstNode* Parser::makeForeachCppRangeCandidate(const ForeachParseState& state, ast::AstNode* body,
+                                                   SourceRange range)
 {
     const std::string endName = state.temporaryPrefix + "_cpp_end";
     const std::string cursorName = state.temporaryPrefix + "_cpp_cursor";
-    ast::AstNode* endDecl = makeVariableDeclaration(makeForeachVarMarker(range), endName,
+    ast::AstNode* endDecl = makeVariableDeclaration(
+        makeForeachVarMarker(range), endName,
         makeZeroArgCallExpression(makeMemberExpression(makeIdentifierExpression(range, state.sourceName), "end")),
         false);
-    ast::AstNode* cursorDecl = makeVariableDeclaration(makeForeachVarMarker(range), cursorName,
+    ast::AstNode* cursorDecl = makeVariableDeclaration(
+        makeForeachVarMarker(range), cursorName,
         makeZeroArgCallExpression(makeMemberExpression(makeIdentifierExpression(range, state.sourceName), "begin")),
         false);
-    ast::AstNode* condition = makeBinaryExpression(TokenKind::BangEqual,
-        makeIdentifierExpression(range, cursorName), makeIdentifierExpression(range, endName));
+    ast::AstNode* condition = makeBinaryExpression(TokenKind::BangEqual, makeIdentifierExpression(range, cursorName),
+                                                   makeIdentifierExpression(range, endName));
     ast::AstNode* increment = arena_.make<ast::AstNode>(ast::AstNodeKind::UnaryExpression, range);
     increment->setTokenKind(TokenKind::PlusPlus);
     increment->setFirst(makeIdentifierExpression(range, cursorName));
     ast::AstNode* element = arena_.make<ast::AstNode>(ast::AstNodeKind::UnaryExpression, range);
     element->setTokenKind(TokenKind::Star);
     element->setFirst(makeIdentifierExpression(range, cursorName));
-    ast::AstNode* elementDecl = makeVariableDeclaration(state.elementType, state.elementName, element,
-        state.elementIsRaii, /*isConst=*/!state.elementMutableReference);
+    ast::AstNode* elementDecl = makeVariableDeclaration(
+        state.elementType, state.elementName, element, state.elementIsRaii, /*isConst=*/!state.elementMutableReference);
     configureForeachElementBinding(state, elementDecl);
     ast::AstNode* forBody = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, range);
     forBody->addChild(elementDecl);
@@ -2418,10 +2439,7 @@ ast::AstNode* Parser::makeForeachCppRangeCandidate(
     return candidate;
 }
 
-ast::AstNode* Parser::makeForeachPatternCandidate(
-    const ForeachParseState& state,
-    ast::AstNode* body,
-    SourceRange range)
+ast::AstNode* Parser::makeForeachPatternCandidate(const ForeachParseState& state, ast::AstNode* body, SourceRange range)
 {
     const std::string& sourceName = state.sourceName;
     const std::string& enumeratorName = state.enumeratorName;
@@ -2448,8 +2466,8 @@ ast::AstNode* Parser::makeForeachPatternCandidate(
     {
         ast::AstNode* getEnumeratorCall = makeZeroArgCallExpression(
             makeMemberExpression(makeIdentifierExpression(range, sourceName), "GetEnumerator"));
-        ast::AstNode* enumeratorDecl = makeVariableDeclaration(
-            makeForeachVarMarker(range), enumeratorName, getEnumeratorCall, false);
+        ast::AstNode* enumeratorDecl =
+            makeVariableDeclaration(makeForeachVarMarker(range), enumeratorName, getEnumeratorCall, false);
         // This spelling cannot come from source: it is compiler-owned metadata on the synthetic
         // declaration. ProjectMethodBodyModel turns it into RAII only when the inferred type is
         // reference-shaped, avoiding a heap-only contract for value enumerators.
@@ -2462,9 +2480,7 @@ ast::AstNode* Parser::makeForeachPatternCandidate(
         // read-only-ness, since exactly one of them is the one actually analyzed/lowered and the
         // other is discarded; the user-visible semantics must not depend on which was chosen.
         ast::AstNode* elementDecl = makeVariableDeclaration(
-            elementType,
-            elementName,
-            makeMemberExpression(makeIdentifierExpression(range, enumeratorName), "Current"),
+            elementType, elementName, makeMemberExpression(makeIdentifierExpression(range, enumeratorName), "Current"),
             elementIsRaii,
             /*isConst=*/!elementMutableReference);
         configureForeachElementBinding(state, elementDecl);
@@ -2485,12 +2501,16 @@ ast::AstNode* Parser::makeForeachPatternCandidate(
 
     return patternCandidate;
 }
+
 ast::AstNode* Parser::parseReturnStatement()
 {
     const std::size_t beginIndex = index_;
     consume();
     const bool isReferenceReturn = atContextualKeyword("ref") && peek().kind() != TokenKind::Semicolon;
-    if (isReferenceReturn) consume();
+    if (isReferenceReturn)
+    {
+        consume();
+    }
     ast::AstNode* value = nullptr;
     if (!at(TokenKind::Semicolon))
     {
@@ -2531,9 +2551,7 @@ ast::AstNode* Parser::parseThrowStatement()
     }
     expect(TokenKind::Semicolon, "';'");
 
-    ast::AstNode* node = arena_.make<ast::AstNode>(
-        ast::AstNodeKind::ThrowStatement,
-        tokenRangeFrom(beginIndex));
+    ast::AstNode* node = arena_.make<ast::AstNode>(ast::AstNodeKind::ThrowStatement, tokenRangeFrom(beginIndex));
     node->setFirst(value);
     return node;
 }
@@ -2543,4 +2561,4 @@ ast::AstNode* Parser::parseUsingStatement()
     return parseStructuredControlStatement();
 }
 
-}
+} // namespace nativesharp::parser

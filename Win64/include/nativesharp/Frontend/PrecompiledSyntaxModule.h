@@ -59,4 +59,4 @@ struct PrecompiledSyntaxModule final
     // Only records matched while the compilation retains the product reader lock.
     std::vector<ReceiverContractRecord> guardedReceiverContracts{};
 };
-}
+} // namespace nativesharp::frontend

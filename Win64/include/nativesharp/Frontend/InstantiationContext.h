@@ -23,4 +23,4 @@ struct InstantiationContext final
     std::unordered_map<std::string, std::vector<const ast::TypeSyntax*>> packSubstitutions;
     std::unordered_set<std::string> associatedProjections;
 };
-}
+} // namespace nativesharp::frontend

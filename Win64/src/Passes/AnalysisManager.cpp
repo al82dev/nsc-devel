@@ -11,11 +11,7 @@
 
 namespace nativesharp::passes
 {
-AnalysisManager::AnalysisManager(
-    OptimizationModule& module,
-    OptimizationArena& arena)
-    : module_(module),
-      arena_(arena)
+AnalysisManager::AnalysisManager(OptimizationModule& module, OptimizationArena& arena) : module_(module), arena_(arena)
 {
 }
 
@@ -99,18 +95,24 @@ void AnalysisManager::invalidate(PreservedAnalyses preserved) noexcept
     }
 }
 
-std::size_t AnalysisManager::cfgBuildCount() const noexcept { return cfgBuildCount_; }
+std::size_t AnalysisManager::cfgBuildCount() const noexcept
+{
+    return cfgBuildCount_;
+}
 
 std::size_t AnalysisManager::dominanceBuildCount() const noexcept
 {
     return dominanceBuildCount_;
 }
 
-const std::string& AnalysisManager::error() const noexcept { return error_; }
+const std::string& AnalysisManager::error() const noexcept
+{
+    return error_;
+}
 
 bool AnalysisManager::fail(std::string message)
 {
     error_ = std::move(message);
     return false;
 }
-}
+} // namespace nativesharp::passes

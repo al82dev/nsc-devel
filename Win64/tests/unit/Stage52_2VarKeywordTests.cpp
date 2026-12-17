@@ -53,17 +53,19 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
 
 void writeProject(const std::filesystem::path& directory, std::string_view name)
 {
-    writeFile(
-        directory / (std::string(name) + ".nsproj"),
-        "<Project><PropertyGroup><Name>" + std::string(name) +
-            "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
+    writeFile(directory / (std::string(name) + ".nsproj"),
+              "<Project><PropertyGroup><Name>" + std::string(name) +
+                  "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
 bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view text)
 {
     for (const auto& diagnostic : compilation.diagnostics().diagnostics())
     {
-        if (diagnostic.message().find(text) != std::string::npos) return true;
+        if (diagnostic.message().find(text) != std::string::npos)
+        {
+            return true;
+        }
     }
     return false;
 }
@@ -75,27 +77,37 @@ void compileAndEmitObject(TestContext& tests, const std::filesystem::path& direc
     std::string error;
     const bool lowered = mir.compileProjectOopMir(directory / (directory.filename().string() + ".nsproj"), error);
     tests.expect(lowered, std::string(label) + ": lowers to OOP MIR (" + error + ")");
-    if (!lowered || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr) return;
+    if (!lowered || mir.nameLookup() == nullptr || mir.oopMirModel() == nullptr)
+    {
+        return;
+    }
 
     nativesharp::llvm_backend::ProjectOopLlvmLowerer lowerer;
     auto module = lowerer.lower(*mir.nameLookup(), *mir.oopMirModel());
-    tests.expect(module != nullptr && lowerer.error().empty(), std::string(label) + ": lowers to LLVM (" + lowerer.error() + ")");
-    if (module == nullptr) return;
+    tests.expect(module != nullptr && lowerer.error().empty(),
+                 std::string(label) + ": lowers to LLVM (" + lowerer.error() + ")");
+    if (module == nullptr)
+    {
+        return;
+    }
 
     std::string verifyError;
-    tests.expect(module->verify(verifyError), std::string(label) + ": LLVM module verifies clean (" + verifyError + ")");
+    tests.expect(module->verify(verifyError),
+                 std::string(label) + ": LLVM module verifies clean (" + verifyError + ")");
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createWindowsX64(
         nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError);
     tests.expect(target != nullptr, std::string(label) + ": obtains Windows x64 target machine");
-    if (target == nullptr) return;
+    if (target == nullptr)
+    {
+        return;
+    }
     tests.expect(target->configureModuleForTarget(*module, targetError), std::string(label) + ": applies data layout");
 
     const auto object = std::filesystem::temp_directory_path() / "nativesharp_stage52_2_var.obj";
-    tests.expect(
-        target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        std::string(label) + ": emits a real Windows x64 COFF object (" + targetError + ")");
+    tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
+                 std::string(label) + ": emits a real Windows x64 COFF object (" + targetError + ")");
     nativesharp::llvm_backend::CoffObjectVerifier verifier;
     tests.expect(verifier.verify(object), std::string(label) + ": object passes structural COFF verification");
     std::error_code cleanupError;
@@ -162,12 +174,10 @@ namespace VarNoInit
 )NS");
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / "VarNoInit.nsproj", error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / "VarNoInit.nsproj", error);
     tests.expect(!ok, "var without an initializer is rejected");
-    tests.expect(
-        hasDiagnosticText(compilation, "'var' requires an initializer"),
-        "var without an initializer reports the expected diagnostic");
+    tests.expect(hasDiagnosticText(compilation, "'var' requires an initializer"),
+                 "var without an initializer reports the expected diagnostic");
 }
 
 // Negative: `var` cannot infer `void` from a void-returning call.
@@ -191,12 +201,10 @@ namespace VarVoidInit
 )NS");
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / "VarVoidInit.nsproj", error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / "VarVoidInit.nsproj", error);
     tests.expect(!ok, "var cannot infer type 'void'");
-    tests.expect(
-        hasDiagnosticText(compilation, "'var' cannot infer a type from a void-returning expression"),
-        "var-from-void reports the expected diagnostic");
+    tests.expect(hasDiagnosticText(compilation, "'var' cannot infer a type from a void-returning expression"),
+                 "var-from-void reports the expected diagnostic");
 }
 
 // Negative: `var` stays illegal anywhere parseType() is called directly -- a field declaration,
@@ -216,11 +224,10 @@ namespace VarField
 )NS");
     ProjectCompilation compilation;
     std::string error;
-    const bool ok = compilation.compileProjectMethodBodies(
-        directory / "VarField.nsproj", error);
+    const bool ok = compilation.compileProjectMethodBodies(directory / "VarField.nsproj", error);
     tests.expect(!ok, "var is rejected as a field type");
 }
-}
+} // namespace
 
 int main()
 {

@@ -37,13 +37,24 @@ int execute(const std::filesystem::path& executable)
     return std::system(("\"" + executable.string() + "\"").c_str());
 #else
     std::string wine;
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) wine = "/usr/lib/wine/wine64";
-    else if (commandAvailable("wine64")) wine = "wine64";
-    else if (commandAvailable("wine")) wine = "wine";
-    if (wine.empty()) return -1;
-    const int raw = std::system(
-        ("WINEDEBUG=-all " + wine + " \"" + executable.string() +
-         "\" >/dev/null 2>&1").c_str());
+    if (std::filesystem::exists("/usr/lib/wine/wine64"))
+    {
+        wine = "/usr/lib/wine/wine64";
+    }
+    else if (commandAvailable("wine64"))
+    {
+        wine = "wine64";
+    }
+    else if (commandAvailable("wine"))
+    {
+        wine = "wine";
+    }
+    if (wine.empty())
+    {
+        return -1;
+    }
+    const int raw =
+        std::system(("WINEDEBUG=-all " + wine + " \"" + executable.string() + "\" >/dev/null 2>&1").c_str());
 #ifdef WIFEXITED
     return WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
 #else
@@ -52,24 +63,23 @@ int execute(const std::filesystem::path& executable)
 #endif
 }
 
-void compileAndRun(
-    TestContext& tests,
-    const std::filesystem::path& project,
-    const std::filesystem::path& executable,
-    std::string_view optimization)
+void compileAndRun(TestContext& tests, const std::filesystem::path& project, const std::filesystem::path& executable,
+                   std::string_view optimization)
 {
     Driver driver;
     std::ostringstream output;
     std::ostringstream error;
     const std::string projectText = project.string();
     const std::string executableText = executable.string();
-    const std::array<std::string_view, 5> arguments = {
-        "--emit-project-oop-exe", projectText, optimization, "-o", executableText};
+    const std::array<std::string_view, 5> arguments = {"--emit-project-oop-exe", projectText, optimization, "-o",
+                                                       executableText};
     const ExitCode result = driver.run(arguments, output, error);
-    tests.expect(
-        result == ExitCode::Success,
-        "E11 shared-cell fixture compiles at " + std::string(optimization) + ": " + error.str());
-    if (result != ExitCode::Success) return;
+    tests.expect(result == ExitCode::Success,
+                 "E11 shared-cell fixture compiles at " + std::string(optimization) + ": " + error.str());
+    if (result != ExitCode::Success)
+    {
+        return;
+    }
 
     const int observed = execute(executable);
     if (observed < 0)
@@ -77,18 +87,15 @@ void compileAndRun(
         tests.expect(true, "E11 execution host unavailable; PE construction remains covered");
         return;
     }
-    tests.expect(
-        observed == 42,
-        "E11 shared/nested captures execute to 42 at " + std::string(optimization) +
-            " (observed " + std::to_string(observed) + ")");
+    tests.expect(observed == 42, "E11 shared/nested captures execute to 42 at " + std::string(optimization) +
+                                     " (observed " + std::to_string(observed) + ")");
 }
-}
+} // namespace
 
 int main()
 {
     TestContext tests;
-    const auto root = std::filesystem::temp_directory_path() /
-        "nativesharp_stage67_e11_lambda_execution";
+    const auto root = std::filesystem::temp_directory_path() / "nativesharp_stage67_e11_lambda_execution";
     std::error_code cleanupError;
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root);

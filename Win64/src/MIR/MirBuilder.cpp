@@ -29,9 +29,11 @@ bool isPointer(const sema::Type* type) noexcept
 {
     return type != nullptr && type->kind() == sema::TypeKind::Pointer;
 }
-}
+} // namespace
 
-MirBuilder::MirBuilder(MirArena& arena) : arena_(arena) {}
+MirBuilder::MirBuilder(MirArena& arena) : arena_(arena)
+{
+}
 
 MirModule* MirBuilder::build(const hir::HirNode* root)
 {
@@ -52,41 +54,48 @@ MirModule* MirBuilder::build(const hir::HirNode* root)
     return module_;
 }
 
-bool MirBuilder::succeeded() const noexcept { return error_.empty(); }
-const std::string& MirBuilder::error() const noexcept { return error_; }
+bool MirBuilder::succeeded() const noexcept
+{
+    return error_.empty();
+}
+
+const std::string& MirBuilder::error() const noexcept
+{
+    return error_;
+}
 
 bool MirBuilder::lowerGlobal(const hir::HirNode* node, MirModule* module)
 {
     switch (node->kind())
     {
-        case hir::HirNodeKind::StructDeclaration:
-        case hir::HirNodeKind::EnumDeclaration:
-            return true;
+    case hir::HirNodeKind::StructDeclaration:
+    case hir::HirNodeKind::EnumDeclaration:
+        return true;
 
-        case hir::HirNodeKind::GlobalVariableDeclaration:
+    case hir::HirNodeKind::GlobalVariableDeclaration:
+    {
+        if (node->symbol() == nullptr)
         {
-            if (node->symbol() == nullptr)
-            {
-                return fail("global HIR node has no symbol");
-            }
-            MirGlobal* global = arena_.makeGlobal(node->symbol());
-            if (node->first() != nullptr)
-            {
-                if (!node->symbol()->hasConstantValue())
-                {
-                    return fail("global initializer reached MIR without semantic constant value");
-                }
-                global->setExplicitInitializer(node->symbol()->constantValue());
-            }
-            module->addGlobal(global);
-            return true;
+            return fail("global HIR node has no symbol");
         }
+        MirGlobal* global = arena_.makeGlobal(node->symbol());
+        if (node->first() != nullptr)
+        {
+            if (!node->symbol()->hasConstantValue())
+            {
+                return fail("global initializer reached MIR without semantic constant value");
+            }
+            global->setExplicitInitializer(node->symbol()->constantValue());
+        }
+        module->addGlobal(global);
+        return true;
+    }
 
-        case hir::HirNodeKind::FunctionDeclaration:
-            return lowerFunction(node, module);
+    case hir::HirNodeKind::FunctionDeclaration:
+        return lowerFunction(node, module);
 
-        default:
-            return fail("unsupported HIR global reached MIR builder");
+    default:
+        return fail("unsupported HIR global reached MIR builder");
     }
 }
 
@@ -179,84 +188,84 @@ bool MirBuilder::lowerStatement(const hir::HirNode* node)
 {
     switch (node->kind())
     {
-        case hir::HirNodeKind::Block:
-            return lowerBlock(node);
+    case hir::HirNodeKind::Block:
+        return lowerBlock(node);
 
-        case hir::HirNodeKind::LocalVariableDeclaration:
+    case hir::HirNodeKind::LocalVariableDeclaration:
+    {
+        if (node->symbol() == nullptr)
         {
-            if (node->symbol() == nullptr)
-            {
-                return fail("local HIR declaration has no symbol");
-            }
-            function_->addLocal(node->symbol());
-            if (node->first() != nullptr)
-            {
-                MirValue* initializer = lowerExpression(node->first());
-                if (initializer == nullptr)
-                {
-                    return false;
-                }
-                MirInstruction* store = emit(MirOpcode::StoreSymbol, node->range());
-                store->setSymbol(node->symbol());
-                store->addOperand(initializer);
-            }
-            return true;
+            return fail("local HIR declaration has no symbol");
         }
-
-        case hir::HirNodeKind::ExpressionStatement:
-            if (node->first() == nullptr)
-            {
-                return fail("HIR expression statement has no expression");
-            }
-            static_cast<void>(lowerExpression(node->first()));
-            return error_.empty();
-
-        case hir::HirNodeKind::If:
-            return lowerIf(node);
-        case hir::HirNodeKind::While:
-            return lowerWhile(node);
-        case hir::HirNodeKind::For:
-            return lowerFor(node);
-
-        case hir::HirNodeKind::Break:
-            if (loopStack_.empty())
-            {
-                return fail("HIR break reached MIR without loop target");
-            }
-            return emitJump(loopStack_.back().breakTarget, node->range());
-
-        case hir::HirNodeKind::Continue:
-            if (loopStack_.empty())
-            {
-                return fail("HIR continue reached MIR without loop target");
-            }
-            return emitJump(loopStack_.back().continueTarget, node->range());
-
-        case hir::HirNodeKind::Return:
+        function_->addLocal(node->symbol());
+        if (node->first() != nullptr)
         {
-            MirValue* value = nullptr;
-            if (node->first() != nullptr)
-            {
-                value = lowerExpression(node->first());
-                if (value == nullptr)
-                {
-                    return false;
-                }
-            }
-            MirInstruction* instruction = emit(MirOpcode::Return, node->range());
-            if (instruction == nullptr)
+            MirValue* initializer = lowerExpression(node->first());
+            if (initializer == nullptr)
             {
                 return false;
             }
-            if (value != nullptr)
-            {
-                instruction->addOperand(value);
-            }
-            return true;
+            MirInstruction* store = emit(MirOpcode::StoreSymbol, node->range());
+            store->setSymbol(node->symbol());
+            store->addOperand(initializer);
         }
+        return true;
+    }
 
-        default:
-            return fail("unsupported HIR statement reached MIR builder");
+    case hir::HirNodeKind::ExpressionStatement:
+        if (node->first() == nullptr)
+        {
+            return fail("HIR expression statement has no expression");
+        }
+        static_cast<void>(lowerExpression(node->first()));
+        return error_.empty();
+
+    case hir::HirNodeKind::If:
+        return lowerIf(node);
+    case hir::HirNodeKind::While:
+        return lowerWhile(node);
+    case hir::HirNodeKind::For:
+        return lowerFor(node);
+
+    case hir::HirNodeKind::Break:
+        if (loopStack_.empty())
+        {
+            return fail("HIR break reached MIR without loop target");
+        }
+        return emitJump(loopStack_.back().breakTarget, node->range());
+
+    case hir::HirNodeKind::Continue:
+        if (loopStack_.empty())
+        {
+            return fail("HIR continue reached MIR without loop target");
+        }
+        return emitJump(loopStack_.back().continueTarget, node->range());
+
+    case hir::HirNodeKind::Return:
+    {
+        MirValue* value = nullptr;
+        if (node->first() != nullptr)
+        {
+            value = lowerExpression(node->first());
+            if (value == nullptr)
+            {
+                return false;
+            }
+        }
+        MirInstruction* instruction = emit(MirOpcode::Return, node->range());
+        if (instruction == nullptr)
+        {
+            return false;
+        }
+        if (value != nullptr)
+        {
+            instruction->addOperand(value);
+        }
+        return true;
+    }
+
+    default:
+        return fail("unsupported HIR statement reached MIR builder");
     }
 }
 
@@ -424,33 +433,59 @@ MirValue* MirBuilder::lowerStorageExpression(const hir::HirNode* node)
     if (node->kind() == hir::HirNodeKind::Store)
     {
         AddressRef address = lowerAddress(node->first());
-        if (!error_.empty()) return nullptr;
+        if (!error_.empty())
+        {
+            return nullptr;
+        }
         MirValue* value = lowerExpression(node->second());
-        if (value == nullptr || !storeAddress(address, value, node->range())) return nullptr;
+        if (value == nullptr || !storeAddress(address, value, node->range()))
+        {
+            return nullptr;
+        }
         return value;
     }
     MirValue* value = lowerExpression(node->first());
-    if (value == nullptr) return nullptr;
+    if (value == nullptr)
+    {
+        return nullptr;
+    }
     if (node->kind() == hir::HirNodeKind::Conversion)
+    {
         return emitConvert(value, node->type(), node->conversionKind(), node->range());
+    }
     const MirOpcode opcode = mapUnaryOpcode(node);
-    if (!error_.empty()) return nullptr;
-    if (opcode == MirOpcode::Copy) return value;
+    if (!error_.empty())
+    {
+        return nullptr;
+    }
+    if (opcode == MirOpcode::Copy)
+    {
+        return value;
+    }
     return emitUnary(opcode, value, node->type(), node->range());
 }
 
 MirValue* MirBuilder::lowerBinaryExpression(const hir::HirNode* node)
 {
-    if (node->operation() == lexer::TokenKind::AmpAmp ||
-        node->operation() == lexer::TokenKind::PipePipe)
+    if (node->operation() == lexer::TokenKind::AmpAmp || node->operation() == lexer::TokenKind::PipePipe)
+    {
         return lowerShortCircuit(node);
+    }
     MirValue* left = lowerExpression(node->first());
     MirValue* right = left != nullptr ? lowerExpression(node->second()) : nullptr;
-    if (left == nullptr || right == nullptr) return nullptr;
+    if (left == nullptr || right == nullptr)
+    {
+        return nullptr;
+    }
     const MirOpcode opcode = mapBinaryOpcode(node);
-    if (!error_.empty()) return nullptr;
+    if (!error_.empty())
+    {
+        return nullptr;
+    }
     if (opcode == MirOpcode::PointerAdd && !isPointer(left->type()) && isPointer(right->type()))
+    {
         return emitBinary(opcode, right, left, node->type(), node->range());
+    }
     return emitBinary(opcode, left, right, node->type(), node->range());
 }
 
@@ -461,13 +496,22 @@ MirValue* MirBuilder::lowerCallExpression(const hir::HirNode* node)
     for (const hir::HirNode* argument : node->children())
     {
         MirValue* value = lowerExpression(argument);
-        if (value == nullptr) return nullptr;
+        if (value == nullptr)
+        {
+            return nullptr;
+        }
         arguments.push_back(value);
     }
     MirInstruction* call = emit(MirOpcode::Call, node->range());
     call->setSymbol(node->symbol());
-    for (MirValue* argument : arguments) call->addOperand(argument);
-    if (isVoid(node->type())) return nullptr;
+    for (MirValue* argument : arguments)
+    {
+        call->addOperand(argument);
+    }
+    if (isVoid(node->type()))
+    {
+        return nullptr;
+    }
     MirValue* result = arena_.makeValue(node->type());
     call->setResult(result);
     return result;
@@ -476,7 +520,10 @@ MirValue* MirBuilder::lowerCallExpression(const hir::HirNode* node)
 MirValue* MirBuilder::lowerExtractFieldExpression(const hir::HirNode* node)
 {
     MirValue* base = lowerExpression(node->first());
-    if (base == nullptr) return nullptr;
+    if (base == nullptr)
+    {
+        return nullptr;
+    }
     MirInstruction* instruction = emit(MirOpcode::ExtractField, node->range());
     MirValue* result = arena_.makeValue(node->type());
     instruction->setResult(result);
@@ -492,13 +539,18 @@ MirValue* MirBuilder::lowerAllocationExpression(const hir::HirNode* node)
     if (node->first() != nullptr)
     {
         count = lowerExpression(node->first());
-        if (count == nullptr) return nullptr;
+        if (count == nullptr)
+        {
+            return nullptr;
+        }
     }
-    MirInstruction* instruction = emit(
-        node->arrayForm() ? MirOpcode::AllocateArray : MirOpcode::Allocate,
-        node->range());
+    MirInstruction* instruction =
+        emit(node->arrayForm() ? MirOpcode::AllocateArray : MirOpcode::Allocate, node->range());
     instruction->setAuxiliaryType(node->operationType());
-    if (count != nullptr) instruction->addOperand(count);
+    if (count != nullptr)
+    {
+        instruction->addOperand(count);
+    }
     MirValue* result = arena_.makeValue(node->type());
     instruction->setResult(result);
     return result;
@@ -507,10 +559,12 @@ MirValue* MirBuilder::lowerAllocationExpression(const hir::HirNode* node)
 MirValue* MirBuilder::lowerDeallocationExpression(const hir::HirNode* node)
 {
     MirValue* pointer = lowerExpression(node->first());
-    if (pointer == nullptr) return nullptr;
-    MirInstruction* instruction = emit(
-        node->arrayForm() ? MirOpcode::DeallocateArray : MirOpcode::Deallocate,
-        node->range());
+    if (pointer == nullptr)
+    {
+        return nullptr;
+    }
+    MirInstruction* instruction =
+        emit(node->arrayForm() ? MirOpcode::DeallocateArray : MirOpcode::Deallocate, node->range());
     instruction->addOperand(pointer);
     return nullptr;
 }
@@ -518,7 +572,10 @@ MirValue* MirBuilder::lowerDeallocationExpression(const hir::HirNode* node)
 MirValue* MirBuilder::lowerStackAllocationExpression(const hir::HirNode* node)
 {
     MirValue* count = lowerExpression(node->first());
-    if (count == nullptr) return nullptr;
+    if (count == nullptr)
+    {
+        return nullptr;
+    }
     MirInstruction* instruction = emit(MirOpcode::StackAllocate, node->range());
     MirValue* result = arena_.makeValue(node->type());
     instruction->setResult(result);
@@ -537,41 +594,41 @@ MirValue* MirBuilder::lowerExpression(const hir::HirNode* node)
 
     switch (node->kind())
     {
-        case hir::HirNodeKind::Constant:
-            return emitConstant(node->type(), node->constant(), node->range());
-        case hir::HirNodeKind::SymbolAddress:
-            return materializeAddress(lowerAddress(node), node->range());
-        case hir::HirNodeKind::Load:
-            return loadAddress(lowerAddress(node->first()), node->range());
-        case hir::HirNodeKind::Store:
-        case hir::HirNodeKind::Conversion:
-        case hir::HirNodeKind::Unary:
-            return lowerStorageExpression(node);
-        case hir::HirNodeKind::Binary:
-            return lowerBinaryExpression(node);
-        case hir::HirNodeKind::Conditional:
-            return lowerConditional(node);
-        case hir::HirNodeKind::Call:
-            return lowerCallExpression(node);
-        case hir::HirNodeKind::IndexAddress:
-        case hir::HirNodeKind::FieldAddress:
-        case hir::HirNodeKind::DereferenceAddress:
-            return materializeAddress(lowerAddress(node), node->range());
-        case hir::HirNodeKind::ExtractField:
-            return lowerExtractFieldExpression(node);
-        case hir::HirNodeKind::CompoundAssignment:
-            return lowerCompoundAssignment(node);
-        case hir::HirNodeKind::Increment:
-            return lowerIncrement(node);
-        case hir::HirNodeKind::Allocation:
-            return lowerAllocationExpression(node);
-        case hir::HirNodeKind::Deallocation:
-            return lowerDeallocationExpression(node);
-        case hir::HirNodeKind::StackAllocation:
-            return lowerStackAllocationExpression(node);
-        default:
-            fail("unsupported HIR expression reached MIR builder");
-            return nullptr;
+    case hir::HirNodeKind::Constant:
+        return emitConstant(node->type(), node->constant(), node->range());
+    case hir::HirNodeKind::SymbolAddress:
+        return materializeAddress(lowerAddress(node), node->range());
+    case hir::HirNodeKind::Load:
+        return loadAddress(lowerAddress(node->first()), node->range());
+    case hir::HirNodeKind::Store:
+    case hir::HirNodeKind::Conversion:
+    case hir::HirNodeKind::Unary:
+        return lowerStorageExpression(node);
+    case hir::HirNodeKind::Binary:
+        return lowerBinaryExpression(node);
+    case hir::HirNodeKind::Conditional:
+        return lowerConditional(node);
+    case hir::HirNodeKind::Call:
+        return lowerCallExpression(node);
+    case hir::HirNodeKind::IndexAddress:
+    case hir::HirNodeKind::FieldAddress:
+    case hir::HirNodeKind::DereferenceAddress:
+        return materializeAddress(lowerAddress(node), node->range());
+    case hir::HirNodeKind::ExtractField:
+        return lowerExtractFieldExpression(node);
+    case hir::HirNodeKind::CompoundAssignment:
+        return lowerCompoundAssignment(node);
+    case hir::HirNodeKind::Increment:
+        return lowerIncrement(node);
+    case hir::HirNodeKind::Allocation:
+        return lowerAllocationExpression(node);
+    case hir::HirNodeKind::Deallocation:
+        return lowerDeallocationExpression(node);
+    case hir::HirNodeKind::StackAllocation:
+        return lowerStackAllocationExpression(node);
+    default:
+        fail("unsupported HIR expression reached MIR builder");
+        return nullptr;
     }
 }
 
@@ -739,9 +796,8 @@ MirValue* MirBuilder::lowerIncrement(const hir::HirNode* node)
     MirValue* newValue = nullptr;
     if (isPointer(node->operationType()))
     {
-        const MirOpcode opcode = node->operation() == lexer::TokenKind::PlusPlus
-            ? MirOpcode::PointerAdd
-            : MirOpcode::PointerSubtract;
+        const MirOpcode opcode =
+            node->operation() == lexer::TokenKind::PlusPlus ? MirOpcode::PointerAdd : MirOpcode::PointerSubtract;
         MirInstruction* instruction = emit(opcode, node->range());
         newValue = arena_.makeValue(node->type());
         instruction->setResult(newValue);
@@ -751,9 +807,7 @@ MirValue* MirBuilder::lowerIncrement(const hir::HirNode* node)
     else
     {
         MirValue* one = emitConstant(node->operationType(), oneValue(node->operationType()), node->range());
-        const MirOpcode opcode = node->operation() == lexer::TokenKind::PlusPlus
-            ? MirOpcode::Add
-            : MirOpcode::Subtract;
+        const MirOpcode opcode = node->operation() == lexer::TokenKind::PlusPlus ? MirOpcode::Add : MirOpcode::Subtract;
         newValue = emitBinary(opcode, oldValue, one, node->type(), node->range());
     }
     if (newValue == nullptr || !storeAddress(address, newValue, node->range()))
@@ -784,9 +838,8 @@ MirBuilder::AddressRef MirBuilder::lowerAddress(const hir::HirNode* node)
 
     if (node->kind() == hir::HirNodeKind::FieldAddress)
     {
-        MirValue* base = isAddressKind(node->first())
-            ? materializeAddress(lowerAddress(node->first()), node->range())
-            : lowerExpression(node->first());
+        MirValue* base = isAddressKind(node->first()) ? materializeAddress(lowerAddress(node->first()), node->range())
+                                                      : lowerExpression(node->first());
         if (base == nullptr)
         {
             return {};
@@ -802,9 +855,8 @@ MirBuilder::AddressRef MirBuilder::lowerAddress(const hir::HirNode* node)
 
     if (node->kind() == hir::HirNodeKind::IndexAddress)
     {
-        MirValue* base = isAddressKind(node->first())
-            ? materializeAddress(lowerAddress(node->first()), node->range())
-            : lowerExpression(node->first());
+        MirValue* base = isAddressKind(node->first()) ? materializeAddress(lowerAddress(node->first()), node->range())
+                                                      : lowerExpression(node->first());
         MirValue* index = base != nullptr ? lowerExpression(node->second()) : nullptr;
         if (base == nullptr || index == nullptr)
         {
@@ -813,9 +865,8 @@ MirBuilder::AddressRef MirBuilder::lowerAddress(const hir::HirNode* node)
 
         if (node->requiresBoundsCheck())
         {
-            if (node->operationType() == nullptr ||
-                (node->operationType()->kind() != sema::TypeKind::Array &&
-                 node->operationType()->kind() != sema::TypeKind::StringLiteral))
+            if (node->operationType() == nullptr || (node->operationType()->kind() != sema::TypeKind::Array &&
+                                                     node->operationType()->kind() != sema::TypeKind::StringLiteral))
             {
                 fail("HIR bounds-check index has no fixed-length base type");
                 return {};
@@ -916,11 +967,8 @@ MirValue* MirBuilder::emitConstant(sema::Type* type, sema::ConstantValue value, 
     return result;
 }
 
-MirValue* MirBuilder::emitConvert(
-    MirValue* value,
-    sema::Type* destinationType,
-    sema::ConversionKind kind,
-    SourceRange range)
+MirValue* MirBuilder::emitConvert(MirValue* value, sema::Type* destinationType, sema::ConversionKind kind,
+                                  SourceRange range)
 {
     if (value == nullptr || destinationType == nullptr)
     {
@@ -952,12 +1000,7 @@ MirValue* MirBuilder::emitUnary(MirOpcode opcode, MirValue* operand, sema::Type*
     return result;
 }
 
-MirValue* MirBuilder::emitBinary(
-    MirOpcode opcode,
-    MirValue* left,
-    MirValue* right,
-    sema::Type* type,
-    SourceRange range)
+MirValue* MirBuilder::emitBinary(MirOpcode opcode, MirValue* left, MirValue* right, sema::Type* type, SourceRange range)
 {
     MirInstruction* instruction = emit(opcode, range);
     MirValue* result = arena_.makeValue(type);
@@ -996,7 +1039,10 @@ MirBlock* MirBuilder::createBlock(const std::string& stem)
     return block;
 }
 
-void MirBuilder::setCurrentBlock(MirBlock* block) noexcept { currentBlock_ = block; }
+void MirBuilder::setCurrentBlock(MirBlock* block) noexcept
+{
+    currentBlock_ = block;
+}
 
 bool MirBuilder::emitJump(MirBlock* target, SourceRange range)
 {
@@ -1009,11 +1055,7 @@ bool MirBuilder::emitJump(MirBlock* target, SourceRange range)
     return true;
 }
 
-bool MirBuilder::emitBranch(
-    MirValue* condition,
-    MirBlock* trueTarget,
-    MirBlock* falseTarget,
-    SourceRange range)
+bool MirBuilder::emitBranch(MirValue* condition, MirBlock* trueTarget, MirBlock* falseTarget, SourceRange range)
 {
     MirInstruction* instruction = emit(MirOpcode::Branch, range);
     if (instruction == nullptr || condition == nullptr || trueTarget == nullptr || falseTarget == nullptr)
@@ -1030,11 +1072,16 @@ MirOpcode MirBuilder::mapUnaryOpcode(const hir::HirNode* node) const
 {
     switch (node->operation())
     {
-        case lexer::TokenKind::Plus: return MirOpcode::Copy;
-        case lexer::TokenKind::Minus: return MirOpcode::Negate;
-        case lexer::TokenKind::Bang: return MirOpcode::LogicalNot;
-        case lexer::TokenKind::Tilde: return MirOpcode::BitNot;
-        default: break;
+    case lexer::TokenKind::Plus:
+        return MirOpcode::Copy;
+    case lexer::TokenKind::Minus:
+        return MirOpcode::Negate;
+    case lexer::TokenKind::Bang:
+        return MirOpcode::LogicalNot;
+    case lexer::TokenKind::Tilde:
+        return MirOpcode::BitNot;
+    default:
+        break;
     }
     const_cast<MirBuilder*>(this)->fail("unsupported HIR unary operator reached MIR");
     return MirOpcode::Copy;
@@ -1043,8 +1090,8 @@ MirOpcode MirBuilder::mapUnaryOpcode(const hir::HirNode* node) const
 MirOpcode MirBuilder::mapBinaryOpcode(const hir::HirNode* node) const
 {
     const lexer::TokenKind operation = node->operation();
-    const bool pointerOperation = node->operationType() != nullptr &&
-        node->operationType()->kind() == sema::TypeKind::Pointer;
+    const bool pointerOperation =
+        node->operationType() != nullptr && node->operationType()->kind() == sema::TypeKind::Pointer;
 
     if (operation == lexer::TokenKind::Plus && pointerOperation)
     {
@@ -1062,23 +1109,40 @@ MirOpcode MirBuilder::mapBinaryOpcode(const hir::HirNode* node) const
 
     switch (operation)
     {
-        case lexer::TokenKind::Plus: return MirOpcode::Add;
-        case lexer::TokenKind::Minus: return MirOpcode::Subtract;
-        case lexer::TokenKind::Star: return MirOpcode::Multiply;
-        case lexer::TokenKind::Slash: return MirOpcode::Divide;
-        case lexer::TokenKind::Percent: return MirOpcode::Remainder;
-        case lexer::TokenKind::Amp: return MirOpcode::BitAnd;
-        case lexer::TokenKind::Pipe: return MirOpcode::BitOr;
-        case lexer::TokenKind::Caret: return MirOpcode::BitXor;
-        case lexer::TokenKind::LessLess: return MirOpcode::ShiftLeft;
-        case lexer::TokenKind::GreaterGreater: return MirOpcode::ShiftRight;
-        case lexer::TokenKind::EqualEqual: return MirOpcode::CompareEqual;
-        case lexer::TokenKind::BangEqual: return MirOpcode::CompareNotEqual;
-        case lexer::TokenKind::Less: return MirOpcode::CompareLess;
-        case lexer::TokenKind::LessEqual: return MirOpcode::CompareLessEqual;
-        case lexer::TokenKind::Greater: return MirOpcode::CompareGreater;
-        case lexer::TokenKind::GreaterEqual: return MirOpcode::CompareGreaterEqual;
-        default: break;
+    case lexer::TokenKind::Plus:
+        return MirOpcode::Add;
+    case lexer::TokenKind::Minus:
+        return MirOpcode::Subtract;
+    case lexer::TokenKind::Star:
+        return MirOpcode::Multiply;
+    case lexer::TokenKind::Slash:
+        return MirOpcode::Divide;
+    case lexer::TokenKind::Percent:
+        return MirOpcode::Remainder;
+    case lexer::TokenKind::Amp:
+        return MirOpcode::BitAnd;
+    case lexer::TokenKind::Pipe:
+        return MirOpcode::BitOr;
+    case lexer::TokenKind::Caret:
+        return MirOpcode::BitXor;
+    case lexer::TokenKind::LessLess:
+        return MirOpcode::ShiftLeft;
+    case lexer::TokenKind::GreaterGreater:
+        return MirOpcode::ShiftRight;
+    case lexer::TokenKind::EqualEqual:
+        return MirOpcode::CompareEqual;
+    case lexer::TokenKind::BangEqual:
+        return MirOpcode::CompareNotEqual;
+    case lexer::TokenKind::Less:
+        return MirOpcode::CompareLess;
+    case lexer::TokenKind::LessEqual:
+        return MirOpcode::CompareLessEqual;
+    case lexer::TokenKind::Greater:
+        return MirOpcode::CompareGreater;
+    case lexer::TokenKind::GreaterEqual:
+        return MirOpcode::CompareGreaterEqual;
+    default:
+        break;
     }
     const_cast<MirBuilder*>(this)->fail("unsupported HIR binary operator reached MIR");
     return MirOpcode::Copy;
@@ -1092,24 +1156,24 @@ sema::ConstantValue MirBuilder::oneValue(sema::Type* type) const
     }
     switch (type->kind())
     {
-        case sema::TypeKind::Float:
-        case sema::TypeKind::Double:
-            return sema::ConstantValue::floating(1.0);
-        case sema::TypeKind::Byte:
-        case sema::TypeKind::Char:
-        case sema::TypeKind::UShort:
-        case sema::TypeKind::UInt:
-        case sema::TypeKind::ULong:
-        case sema::TypeKind::NUInt:
-            return sema::ConstantValue::unsignedInteger(1);
-        case sema::TypeKind::Pointer:
-        case sema::TypeKind::Short:
-        case sema::TypeKind::Int:
-        case sema::TypeKind::Long:
-        case sema::TypeKind::NInt:
-            return sema::ConstantValue::signedInteger(1);
-        default:
-            return {};
+    case sema::TypeKind::Float:
+    case sema::TypeKind::Double:
+        return sema::ConstantValue::floating(1.0);
+    case sema::TypeKind::Byte:
+    case sema::TypeKind::Char:
+    case sema::TypeKind::UShort:
+    case sema::TypeKind::UInt:
+    case sema::TypeKind::ULong:
+    case sema::TypeKind::NUInt:
+        return sema::ConstantValue::unsignedInteger(1);
+    case sema::TypeKind::Pointer:
+    case sema::TypeKind::Short:
+    case sema::TypeKind::Int:
+    case sema::TypeKind::Long:
+    case sema::TypeKind::NInt:
+        return sema::ConstantValue::signedInteger(1);
+    default:
+        return {};
     }
 }
 
@@ -1119,10 +1183,8 @@ bool MirBuilder::isAddressKind(const hir::HirNode* node) const noexcept
     {
         return false;
     }
-    return node->kind() == hir::HirNodeKind::SymbolAddress ||
-        node->kind() == hir::HirNodeKind::FieldAddress ||
-        node->kind() == hir::HirNodeKind::IndexAddress ||
-        node->kind() == hir::HirNodeKind::DereferenceAddress;
+    return node->kind() == hir::HirNodeKind::SymbolAddress || node->kind() == hir::HirNodeKind::FieldAddress ||
+           node->kind() == hir::HirNodeKind::IndexAddress || node->kind() == hir::HirNodeKind::DereferenceAddress;
 }
 
 bool MirBuilder::ensureWritableBlock(SourceRange range)
@@ -1153,4 +1215,4 @@ bool MirBuilder::fail(std::string message)
     }
     return false;
 }
-}
+} // namespace nativesharp::mir

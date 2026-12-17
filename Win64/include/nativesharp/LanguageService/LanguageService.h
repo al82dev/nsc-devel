@@ -33,37 +33,22 @@ public:
     ~LanguageService();
 
     LanguageServiceIdentity identity() const noexcept;
-    bool openDocument(
-        const std::filesystem::path& path,
-        std::string text,
-        std::int64_t version,
-        std::string& error);
-    bool updateDocument(
-        const std::filesystem::path& path,
-        std::string text,
-        std::int64_t version,
-        std::string& error);
+    bool openDocument(const std::filesystem::path& path, std::string text, std::int64_t version, std::string& error);
+    bool updateDocument(const std::filesystem::path& path, std::string text, std::int64_t version, std::string& error);
     bool closeDocument(const std::filesystem::path& path) noexcept;
     std::optional<DocumentSnapshot> document(const std::filesystem::path& path) const;
-    std::optional<LanguageTextEdit> formatDocument(
-        const std::filesystem::path& path,
-        DocumentFormattingOptions options = {}) const;
-    std::vector<LanguageCodeAction> codeActions(
-        const std::filesystem::path& path,
-        TextRange range,
-        std::span<const std::string> diagnosticCodes,
-        DocumentFormattingOptions options = {}) const;
+    std::optional<LanguageTextEdit> formatDocument(const std::filesystem::path& path,
+                                                   DocumentFormattingOptions options = {}) const;
+    std::vector<LanguageCodeAction> codeActions(const std::filesystem::path& path, TextRange range,
+                                                std::span<const std::string> diagnosticCodes,
+                                                DocumentFormattingOptions options = {}) const;
     std::size_t documentCount() const noexcept;
-    AnalysisSnapshot analyzeProject(
-        const std::filesystem::path& project,
-        std::size_t jobs = 1,
-        std::function<bool()> cancellationCheck = {});
-    MemberCompletionResult memberCompletions(
-        const MemberCompletionRequest& request,
-        std::size_t jobs = 1);
+    AnalysisSnapshot analyzeProject(const std::filesystem::path& project, std::size_t jobs = 1,
+                                    std::function<bool()> cancellationCheck = {});
+    MemberCompletionResult memberCompletions(const MemberCompletionRequest& request, std::size_t jobs = 1);
 
 private:
     class Implementation;
     std::unique_ptr<Implementation> implementation_;
 };
-}
+} // namespace nativesharp::language_service

@@ -20,4 +20,4 @@ struct MemberCompletionEntry final
     std::optional<std::string> documentation;
     std::vector<MemberCompletionOverload> overloads;
 };
-}
+} // namespace nativesharp::language_service

@@ -15,4 +15,4 @@ struct OopLlvmYieldDiscardPlan final
     bool trueOwned = false;
     bool falseOwned = false;
 };
-}
+} // namespace nativesharp::llvm_backend

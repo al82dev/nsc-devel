@@ -11,4 +11,4 @@ enum class MemberCompletionStatus
     Unavailable,
     InvalidPosition
 };
-}
+} // namespace nativesharp::language_service

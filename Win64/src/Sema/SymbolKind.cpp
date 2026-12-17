@@ -6,7 +6,9 @@ std::string_view symbolKindName(SymbolKind kind) noexcept
 {
     switch (kind)
     {
-#define NS_SYMBOL_KIND(name) case SymbolKind::name: return #name
+#define NS_SYMBOL_KIND(name)                                                                                           \
+    case SymbolKind::name:                                                                                             \
+        return #name
         NS_SYMBOL_KIND(Variable);
         NS_SYMBOL_KIND(GlobalVariable);
         NS_SYMBOL_KIND(Parameter);
@@ -19,4 +21,4 @@ std::string_view symbolKindName(SymbolKind kind) noexcept
     }
     return "Symbol";
 }
-}
+} // namespace nativesharp::sema

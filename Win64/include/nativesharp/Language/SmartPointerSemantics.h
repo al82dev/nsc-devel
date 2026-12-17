@@ -18,16 +18,16 @@ inline constexpr std::uint16_t kSmartPointerContractMajor = 1;
 inline constexpr std::uint16_t kSmartPointerContractMinor = 0;
 
 inline constexpr std::array kSmartPointerFamilies = {
-    SmartPointerFamilyContract{SmartPointerFamily::Unique, "Unique", SmartPointerThreadModel::UniqueTransfer,
-        true, false, false, false},
-    SmartPointerFamilyContract{SmartPointerFamily::Rc, "Rc", SmartPointerThreadModel::LocalOnly,
-        true, false, true, false},
-    SmartPointerFamilyContract{SmartPointerFamily::WeakRc, "WeakRc", SmartPointerThreadModel::LocalOnly,
-        true, false, true, true},
-    SmartPointerFamilyContract{SmartPointerFamily::Arc, "Arc", SmartPointerThreadModel::AtomicShared,
-        true, false, true, false},
-    SmartPointerFamilyContract{SmartPointerFamily::WeakArc, "WeakArc", SmartPointerThreadModel::AtomicShared,
-        true, false, true, true},
+    SmartPointerFamilyContract{SmartPointerFamily::Unique, "Unique", SmartPointerThreadModel::UniqueTransfer, true,
+                               false, false, false},
+    SmartPointerFamilyContract{SmartPointerFamily::Rc, "Rc", SmartPointerThreadModel::LocalOnly, true, false, true,
+                               false},
+    SmartPointerFamilyContract{SmartPointerFamily::WeakRc, "WeakRc", SmartPointerThreadModel::LocalOnly, true, false,
+                               true, true},
+    SmartPointerFamilyContract{SmartPointerFamily::Arc, "Arc", SmartPointerThreadModel::AtomicShared, true, false, true,
+                               false},
+    SmartPointerFamilyContract{SmartPointerFamily::WeakArc, "WeakArc", SmartPointerThreadModel::AtomicShared, true,
+                               false, true, true},
 };
 
 const SmartPointerFamilyContract* smartPointerFamilyContract(SmartPointerFamily family) noexcept;
@@ -37,4 +37,4 @@ std::string smartPointerContractManifest();
 std::string smartPointerContractFingerprintHex();
 bool writeSmartPointerContract(const std::filesystem::path& destination, std::string& error);
 bool verifySmartPointerContractFile(const std::filesystem::path& source, std::string& error);
-}
+} // namespace nativesharp::language

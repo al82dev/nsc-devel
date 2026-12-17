@@ -13,7 +13,7 @@ namespace nativesharp::sema
 {
 struct ExpressionInfo;
 class Type;
-}
+} // namespace nativesharp::sema
 
 namespace nativesharp::hir
 {
@@ -37,4 +37,4 @@ struct LoweringFrame final
     const sema::ExpressionInfo* info = nullptr;
     sema::Type* dimensionType = nullptr;
 };
-}
+} // namespace nativesharp::hir::internal

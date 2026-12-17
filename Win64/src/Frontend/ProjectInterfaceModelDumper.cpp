@@ -9,8 +9,7 @@ void ProjectInterfaceModelDumper::dump(const ProjectInterfaceModel& model, std::
     output << "project-interfaces\n";
     for (const InterfaceTypeInfo& info : model.interfaces())
     {
-        output << "  " << (info.isTrait ? "trait " : "interface ")
-               << model.typeKeyForOrdinal(info.typeOrdinal) << '\n';
+        output << "  " << (info.isTrait ? "trait " : "interface ") << model.typeKeyForOrdinal(info.typeOrdinal) << '\n';
         output << "    bases:";
         for (const std::size_t base : info.directBaseInterfaceOrdinals)
         {
@@ -37,10 +36,9 @@ void ProjectInterfaceModelDumper::dump(const ProjectInterfaceModel& model, std::
                << " type-id=" << plan.stableInterfaceTypeId << '\n';
         for (std::size_t slot = 0; slot < plan.interfaceMethodMemberOrdinals.size(); ++slot)
         {
-            output << "    slot[" << slot << "] contract="
-                   << plan.interfaceMethodMemberOrdinals[slot] << " implementation=";
-            if (slot < plan.implementationMemberOrdinals.size() &&
-                plan.implementationMemberOrdinals[slot].has_value())
+            output << "    slot[" << slot << "] contract=" << plan.interfaceMethodMemberOrdinals[slot]
+                   << " implementation=";
+            if (slot < plan.implementationMemberOrdinals.size() && plan.implementationMemberOrdinals[slot].has_value())
             {
                 output << *plan.implementationMemberOrdinals[slot];
             }
@@ -52,4 +50,4 @@ void ProjectInterfaceModelDumper::dump(const ProjectInterfaceModel& model, std::
         }
     }
 }
-}
+} // namespace nativesharp::frontend

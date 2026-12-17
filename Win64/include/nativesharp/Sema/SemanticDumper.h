@@ -14,11 +14,7 @@ public:
     static void dumpConstant(const ConstantValue& value, std::ostream& output);
 
 private:
-    void dumpNode(
-        const ast::AstNode* node,
-        const SemanticModel& model,
-        std::ostream& output,
-        int depth,
-        const char* edge) const;
+    void dumpNode(const ast::AstNode* node, const SemanticModel& model, std::ostream& output, int depth,
+                  const char* edge) const;
 };
-}
+} // namespace nativesharp::sema

@@ -54,4 +54,4 @@ const std::string& LlvmLowerer::error() const noexcept
 {
     return error_;
 }
-}
+} // namespace nativesharp::llvm_backend

@@ -7,10 +7,8 @@
 
 namespace nativesharp::frontend
 {
-void ProjectInheritanceModelDumper::dump(
-    const ProjectInheritanceModel& model,
-    const ProjectNameLookup& names,
-    std::ostream& output) const
+void ProjectInheritanceModelDumper::dump(const ProjectInheritanceModel& model, const ProjectNameLookup& names,
+                                         std::ostream& output) const
 {
     output << "project-inheritance\n";
     for (const ClassInheritanceInfo& info : model.classes())
@@ -19,8 +17,7 @@ void ProjectInheritanceModelDumper::dump(
         {
             continue;
         }
-        output << "  class=" << names.namedTypes()[info.typeOrdinal].identity.key()
-               << " depth=" << info.depth
+        output << "  class=" << names.namedTypes()[info.typeOrdinal].identity.key() << " depth=" << info.depth
                << " base=";
         if (info.baseTypeOrdinal.has_value() && *info.baseTypeOrdinal < names.namedTypes().size())
         {
@@ -40,4 +37,4 @@ void ProjectInheritanceModelDumper::dump(
         }
     }
 }
-}
+} // namespace nativesharp::frontend

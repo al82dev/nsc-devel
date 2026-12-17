@@ -4,22 +4,12 @@
 
 namespace nativesharp::diagnostics
 {
-Diagnostic::Diagnostic(
-    DiagnosticId id,
-    DiagnosticSeverity severity,
-    SourceLocation location,
-    std::optional<SourceRange> range,
-    std::string message,
-    std::vector<DiagnosticLabel> secondaryLabels,
-    std::vector<std::string> notes,
-    std::optional<ExternalSourceLocation> externalLocation)
-    : id_(id),
-      severity_(severity),
-      location_(location),
-      range_(range),
-      message_(std::move(message)),
-      secondaryLabels_(std::move(secondaryLabels)),
-      notes_(std::move(notes)),
+Diagnostic::Diagnostic(DiagnosticId id, DiagnosticSeverity severity, SourceLocation location,
+                       std::optional<SourceRange> range, std::string message,
+                       std::vector<DiagnosticLabel> secondaryLabels, std::vector<std::string> notes,
+                       std::optional<ExternalSourceLocation> externalLocation)
+    : id_(id), severity_(severity), location_(location), range_(range), message_(std::move(message)),
+      secondaryLabels_(std::move(secondaryLabels)), notes_(std::move(notes)),
       externalLocation_(std::move(externalLocation))
 {
 }
@@ -63,4 +53,4 @@ const std::optional<ExternalSourceLocation>& Diagnostic::externalLocation() cons
 {
     return externalLocation_;
 }
-}
+} // namespace nativesharp::diagnostics

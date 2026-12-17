@@ -20,4 +20,4 @@ struct ComptimeAttributeDirective final
     ComptimeAttributeRetention retention = ComptimeAttributeRetention::CompileTime;
     std::vector<std::string> constantArguments;
 };
-}
+} // namespace nativesharp::frontend
