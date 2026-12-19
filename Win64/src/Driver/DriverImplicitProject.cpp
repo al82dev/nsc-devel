@@ -445,9 +445,14 @@ bool lowerSourceFileModule(std::string_view sourcePath, bool executable,
     //     de depuración, como lo baja la emisión. Los drops de valor de C-11 necesitan ese modelo; sin él un
     //     struct con destructor fallaba con «value drop has no address/member model».
     llvm_backend::ProjectOopLlvmLowerer lowerer;
-    llvmModule = lowerer.lower(llvm_backend::ProjectOopLlvmLoweringRequest::withDebug(
+    auto loweringRequest = llvm_backend::ProjectOopLlvmLoweringRequest::withDebug(
         *compilation.nameLookup(), *compilation.memberModel(), *compilation.oopMirModel(), compilation.sourceManager(),
-        llvm_backend::DebugInformationKind::None, llvm_backend::LlvmOptimizationLevel::O0));
+        llvm_backend::DebugInformationKind::None, llvm_backend::LlvmOptimizationLevel::O0);
+    if (activeExecutionScope != nullptr && activeExecutionScope->genei)
+    {
+        loweringRequest.setGenei(true, activeExecutionScope->geneiAppId);
+    }
+    llvmModule = lowerer.lower(loweringRequest);
     if (llvmModule == nullptr)
     {
         error << "nsc: error: " << lowerer.error() << '\n';

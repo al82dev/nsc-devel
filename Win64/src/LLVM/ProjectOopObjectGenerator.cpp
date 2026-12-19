@@ -490,7 +490,8 @@ lowerCodeUnit(std::size_t ordinal, bool usePartitions, const frontend::ProjectNa
               LlvmOptimizationLevel optimizationLevel, std::span<const DebugPrefixMap> debugPrefixMaps,
               std::span<const std::uint8_t> reachableDefinitions, std::span<const std::uint8_t> selectedStaticFields,
               std::span<const std::size_t> coordinatorFunctionDeclarations, const ProjectOopCodePartition& partition,
-              std::span<const std::string> sourceChecksums, std::string& moduleError, CodeUnitTelemetry& telemetry)
+              std::span<const std::string> sourceChecksums, bool geneiEnabled, std::string_view geneiAppId,
+              std::string& moduleError, CodeUnitTelemetry& telemetry)
 {
     ProjectOopLlvmLowerer lowerer;
     const PhaseClock lowering;
@@ -525,6 +526,10 @@ lowerCodeUnit(std::size_t ordinal, bool usePartitions, const frontend::ProjectNa
         }
     }
     request.setSourceChecksums(sourceChecksums);
+    if (geneiEnabled)
+    {
+        request.setGenei(true, geneiAppId);
+    }
     module = lowerer.lower(request);
     telemetry.loweringMicros += lowering.elapsedMicros();
     if (module == nullptr || !lowerer.error().empty())
@@ -823,8 +828,9 @@ void storeSourceBoundObject(const CompilationArtifactCache* cache, const SourceD
 }
 
 void processObjectCodeUnit(
-    std::size_t ordinal, bool addressSanitizer, bool usePartitions, bool usePreLlvmCache, bool usePreOptimizationCache,
-    bool preserveModuleText, bool requiresWholeModuleRequiredInlining, const frontend::ProjectNameLookup& nameLookup,
+    std::size_t ordinal, bool addressSanitizer, bool geneiEnabled, std::string_view geneiAppId, bool usePartitions,
+    bool usePreLlvmCache, bool usePreOptimizationCache, bool preserveModuleText,
+    bool requiresWholeModuleRequiredInlining, const frontend::ProjectNameLookup& nameLookup,
     const frontend::ProjectMemberModel& memberModel, const frontend::ProjectOopMirModel& mirModel,
     const source::SourceManager& sourceManager, DebugInformationKind debugInformation,
     LlvmOptimizationLevel optimizationLevel, std::span<const DebugPrefixMap> debugPrefixMaps,
@@ -863,10 +869,10 @@ void processObjectCodeUnit(
     std::unique_ptr<LlvmModule> module;
     {
         const source::SourceAccessRecording recording;
-        module =
-            lowerCodeUnit(ordinal, usePartitions, nameLookup, memberModel, mirModel, sourceManager, debugInformation,
-                          optimizationLevel, debugPrefixMaps, reachableDefinitions, selectedStaticFields,
-                          coordinatorFunctionDeclarations, partition, sourceChecksums, moduleError, telemetry);
+        module = lowerCodeUnit(ordinal, usePartitions, nameLookup, memberModel, mirModel, sourceManager,
+                               debugInformation, optimizationLevel, debugPrefixMaps, reachableDefinitions,
+                               selectedStaticFields, coordinatorFunctionDeclarations, partition, sourceChecksums,
+                               geneiEnabled, geneiAppId, moduleError, telemetry);
         sourceFiles = recording.files();
     }
     if (module == nullptr)
@@ -1444,6 +1450,12 @@ void ProjectOopObjectGenerator::setAddressSanitizer(bool enabled) noexcept
     addressSanitizer_ = enabled;
 }
 
+void ProjectOopObjectGenerator::setGenei(bool enabled, std::string appId)
+{
+    genei_ = enabled;
+    geneiAppId_ = enabled ? std::move(appId) : std::string{};
+}
+
 void ProjectOopObjectGenerator::setPruneFromEntryRoots(bool enabled, std::string entryPointMangledName)
 {
     pruneFromEntryRoots_ = enabled;
@@ -1850,15 +1862,16 @@ bool ProjectOopObjectGenerator::generateCodeUnits(
     std::mutex moduleProgressMutex;
     const auto processModule = [&](std::size_t ordinal)
     {
-        processObjectCodeUnit(ordinal, addressSanitizer_, usePartitions, usePreLlvmCache, usePreOptimizationCache,
-                              preserveModuleText, requiresWholeModuleRequiredInlining, nameLookup, memberModel,
-                              mirModel, sourceManager, debugInformation, optimizationLevel, debugPrefixMaps,
-                              reachableDefinitions, coordinatorFunctionDeclarations, partition, functionAnalysis,
-                              sourceChecksums, cache, sourceDependencies.has_value() ? &*sourceDependencies : nullptr,
-                              codeGenerationPolicy, thinLto.has_value() ? &*thinLto : nullptr,
-                              result.objectFiles_[ordinal], moduleTexts[ordinal], moduleErrors[ordinal],
-                              cacheKeys[ordinal], cacheHits[ordinal], cacheMisses[ordinal], codeUnitTelemetry[ordinal],
-                              coldLlvmTrace, progressSink_, completedModules, moduleProgressMutex, moduleCount);
+        processObjectCodeUnit(ordinal, addressSanitizer_, genei_, geneiAppId_, usePartitions, usePreLlvmCache,
+                              usePreOptimizationCache, preserveModuleText, requiresWholeModuleRequiredInlining,
+                              nameLookup, memberModel, mirModel, sourceManager, debugInformation, optimizationLevel,
+                              debugPrefixMaps, reachableDefinitions, coordinatorFunctionDeclarations, partition,
+                              functionAnalysis, sourceChecksums, cache,
+                              sourceDependencies.has_value() ? &*sourceDependencies : nullptr, codeGenerationPolicy,
+                              thinLto.has_value() ? &*thinLto : nullptr, result.objectFiles_[ordinal],
+                              moduleTexts[ordinal], moduleErrors[ordinal], cacheKeys[ordinal], cacheHits[ordinal],
+                              cacheMisses[ordinal], codeUnitTelemetry[ordinal], coldLlvmTrace, progressSink_,
+                              completedModules, moduleProgressMutex, moduleCount);
     };
     const PhaseClock workerWallClock;
     if (!executeCodeUnits(workerCount, moduleCount, usePartitions, optimizationLevel, workerFloatingPointState,
@@ -2032,8 +2045,9 @@ std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
     constexpr std::size_t stableOptimizedCodeUnits = 16;
     const std::size_t partitionCount =
         optimizationLevel == LlvmOptimizationLevel::O0 ? maxColdO0CodeUnits : stableOptimizedCodeUnits;
-    // Sanitized objects must never be read from or stored in the ordinary object cache.
-    const CompilationArtifactCache* const cache = addressSanitizer_ ? nullptr : activeCompilationArtifactCache();
+    // Sanitized or Genei-instrumented objects must never be read from or stored in the ordinary object cache.
+    const CompilationArtifactCache* const cache =
+        (addressSanitizer_ || genei_) ? nullptr : activeCompilationArtifactCache();
     ColdLlvmPreambleTelemetry preambleTelemetry;
     const PhaseClock reachabilityClock;
     const ProjectOopFunctionReachabilityAnalysis functionAnalysis(mirModel, pruneFromEntryRoots_,

@@ -1,4 +1,5 @@
 #include "../Internal/OopLlvmImplementation.h"
+#include "nativesharp/LLVM/GeneiSectionFormat.h"
 #include "../Internal/DropCase.h"
 #include "../Internal/LlvmExpressionFrame.h"
 #include "../Internal/MatchValuePop.h"
@@ -1548,8 +1549,17 @@ LLVMValueRef OopLlvmImplementation::allocateConstructionStorage(const frontend::
     }
     else
     {
+        const std::uint64_t previousProbeTypeId = geneiCurrentProbeTypeId_;
+        const SourceRange previousProbeRange = geneiCurrentProbeRange_;
+        if (geneiEnabled_)
+        {
+            geneiCurrentProbeTypeId_ = genei::fnv1a64(node->typeKey);
+            geneiCurrentProbeRange_ = node->syntax != nullptr ? node->syntax->range() : SourceRange{};
+        }
         LLVMValueRef allocArgs[] = {size};
         object = buildNoUnwindCall(allocationFunctionType_, allocationFunction_, allocArgs, 1, "object");
+        geneiCurrentProbeTypeId_ = previousProbeTypeId;
+        geneiCurrentProbeRange_ = previousProbeRange;
         LLVMValueRef nullValue = LLVMConstNull(LLVMPointerTypeInContext(context_, 0));
         LLVMValueRef isNull = LLVMBuildICmp(builder_, LLVMIntEQ, object, nullValue, "alloc.failed");
         LLVMBasicBlockRef initBlock = appendBlock("object.init");
@@ -2608,6 +2618,12 @@ LLVMValueRef OopLlvmImplementation::lowerPlacementConstruction(const frontend::P
         return failValue(error, "item 318 placement construction has no target type ordinal");
     }
     const frontend::NamedTypeDeclaration& targetType = nameLookup_.namedTypes()[*node->targetTypeOrdinal];
+    if (geneiEnabled_)
+    {
+        const std::string targetTypeKey = "type:" + targetType.identity.key();
+        const SourceRange probeRange = node->syntax != nullptr ? node->syntax->range() : SourceRange{};
+        recordGeneiProbe(3U, genei::fnv1a64(targetTypeKey), probeRange);
+    }
     if (!initializePlacementStorage(node, storage, targetType, error))
     {
         return nullptr;

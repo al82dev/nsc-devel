@@ -1501,6 +1501,20 @@ bool parseBuildOptions(std::span<const std::string_view> arguments, bool run, Bu
         {
             options.validateSystemImports = true;
         }
+        else if (argument == "--genei")
+        {
+            options.genei = true;
+        }
+        else if (argument.starts_with("--genei-app-id="))
+        {
+            const std::string_view value = argument.substr(std::string_view("--genei-app-id=").size());
+            if (value.empty())
+            {
+                error = "empty --genei-app-id value";
+                return false;
+            }
+            options.geneiAppId = std::string(value);
+        }
         else if (argument == "--progress" || argument.starts_with("--progress=") ||
                  argument.starts_with("--progress-format="))
         {
@@ -2155,6 +2169,14 @@ void appendNestedCompilerOptions(const BuildOptions& options, const std::optiona
     if (options.validateSystemImports)
     {
         owned.push_back("--validate-system-imports");
+    }
+    if (options.genei)
+    {
+        owned.push_back("--genei");
+    }
+    if (options.geneiAppId.has_value())
+    {
+        owned.push_back("--genei-app-id=" + *options.geneiAppId);
     }
     owned.insert(owned.end(), options.cppInteropOptions.begin(), options.cppInteropOptions.end());
     if (options.progress)

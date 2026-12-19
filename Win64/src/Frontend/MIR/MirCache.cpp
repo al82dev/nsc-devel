@@ -1010,6 +1010,14 @@ void appendMirFunctionIdentity(std::string& out, const ProjectOopMirFunction& fu
     internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(function.inliningPolicy));
     internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(function.callableTrait));
     internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(function.frameStorage));
+    internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(function.memoryContracts.size()));
+    for (const MemoryContractInfo& contract : function.memoryContracts)
+    {
+        internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(contract.kind));
+        internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(contract.flags));
+        internal::CachePayloadWriter::u32(out, contract.maxAllocCount);
+        internal::CachePayloadWriter::u64(out, contract.maxBytes);
+    }
     internal::CachePayloadWriter::u32(out, static_cast<std::uint32_t>(function.returnOwnership));
     out.push_back(function.lambdaOrdinal.has_value() ? '\x01' : '\x00');
     if (function.lambdaOrdinal.has_value())
@@ -1270,6 +1278,25 @@ bool readMirFunctionIdentity(internal::CachePayloadReader& reader, ProjectOopMir
         return false;
     }
     function.frameStorage = static_cast<language::FrameStorage>(u32);
+    if (!reader.u32(u32))
+    {
+        return false;
+    }
+    function.memoryContracts.clear();
+    function.memoryContracts.reserve(u32);
+    for (std::uint32_t index = 0; index < u32; ++index)
+    {
+        std::uint32_t kind = 0;
+        std::uint32_t flags = 0;
+        std::uint32_t maxAllocCount = 0;
+        std::uint64_t maxBytes = 0;
+        if (!reader.u32(kind) || !reader.u32(flags) || !reader.u32(maxAllocCount) || !reader.u64(maxBytes))
+        {
+            return false;
+        }
+        function.memoryContracts.push_back(MemoryContractInfo{
+            static_cast<MemoryContractKind>(kind), static_cast<std::uint16_t>(flags), maxAllocCount, maxBytes});
+    }
     if (!reader.u32(u32))
     {
         return false;
@@ -1785,8 +1812,9 @@ bool matchesHirFunctionCore(const ProjectOopMirFunction& function, const Project
            function.genericSpecializationKey == source.genericSpecializationKey &&
            function.mangledName == source.mangledName && function.debugDisplayName == source.debugDisplayName &&
            function.returnTypeKey == source.returnTypeKey && function.errorTypeKey == source.errorTypeKey &&
-           function.frameStorage == source.frameStorage && function.returnOwnership == source.returnOwnership &&
-           function.inliningPolicy == source.inliningPolicy && function.effects.bits() == source.effects.bits();
+           function.frameStorage == source.frameStorage && function.memoryContracts == source.memoryContracts &&
+           function.returnOwnership == source.returnOwnership && function.inliningPolicy == source.inliningPolicy &&
+           function.effects.bits() == source.effects.bits();
 }
 
 bool matchesHirFunctionFlags(const ProjectOopMirFunction& function, const ProjectOopHirFunction& source)

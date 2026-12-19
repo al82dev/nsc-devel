@@ -30,6 +30,8 @@ struct BuildOptions final
     // EN: Freeze DEC-13: forwarded as --validate-system-imports to the nested compilation.
     // ES: Congelamiento DEC-13: se reenvia como --validate-system-imports a la compilacion anidada.
     bool validateSystemImports = false;
+    bool genei = false;
+    std::optional<std::string> geneiAppId;
     std::optional<std::string> progressFormat;
     std::vector<std::string> programArguments;
 };

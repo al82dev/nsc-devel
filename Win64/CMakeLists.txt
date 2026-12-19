@@ -1153,6 +1153,7 @@ add_library(nsc_llvm STATIC
     src/LLVM/Lowering/OopLlvmExpressionMachine.cpp
     src/LLVM/Lowering/OopLlvmFieldsAndConversions.cpp
     src/LLVM/Lowering/OopLlvmFunctionDefinition.cpp
+    src/LLVM/Lowering/OopLlvmGeneiSection.cpp
     src/LLVM/Lowering/OopLlvmInlineAssembly.cpp
     src/LLVM/Lowering/OopLlvmOperators.cpp
     src/LLVM/Lowering/OopLlvmRuntimeDebugTrace.cpp
@@ -3167,6 +3168,20 @@ if(NSC_BUILD_TESTS)
     add_dependencies(nsc_language_t12_availability_tests nsc)
     nsc_enable_warnings(nsc_language_t12_availability_tests)
     add_test(NAME nsc.language.t12.availability COMMAND nsc_language_t12_availability_tests)
+
+    add_executable(
+        nsc_genei_foundation_tests
+        tests/unit/NativeSharpGeneiFoundationTests.cpp)
+    target_link_libraries(
+        nsc_genei_foundation_tests
+        PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+    target_compile_features(nsc_genei_foundation_tests PRIVATE cxx_std_20)
+    target_compile_definitions(
+        nsc_genei_foundation_tests
+        PRIVATE NSC_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+    add_dependencies(nsc_genei_foundation_tests nsc)
+    nsc_enable_warnings(nsc_genei_foundation_tests)
+    add_test(NAME nsc.genei.foundation COMMAND nsc_genei_foundation_tests)
 
     add_executable(
         nsc_language_t12_api_fingerprint_tests

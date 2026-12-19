@@ -6,6 +6,7 @@
 #include "../Internal/CppSysVRecordAbi.h"
 #include "../Internal/CppSwiftRecordAbi.h"
 #include "../Internal/OopLlvmImplementation.h"
+#include "nativesharp/LLVM/GeneiSectionFormat.h"
 #include "../Internal/CppBoolAbi.h"
 #include "../Internal/DropCase.h"
 #include "../Internal/LlvmExpressionFrame.h"
@@ -926,6 +927,11 @@ LLVMValueRef OopLlvmImplementation::lowerCall(const frontend::ProjectOopMirNode*
     // copies. Mirrors the signature built in declareFunctions -- and clang's own output.
     // T11-005: a C++ instance method returns any class type through that slot (MS ABI).
     const auto* callee = found->second.mirFunction;
+    if (geneiEnabled_ && callee != nullptr && (callee->isImportedC || callee->isCppExternal))
+    {
+        const SourceRange probeRange = node->syntax != nullptr ? node->syntax->range() : SourceRange{};
+        recordGeneiProbe(4U, genei::fnv1a64(callee->mangledName), probeRange);
+    }
     const bool cppMemberSret = callee != nullptr && callee->isCppExternal && !callee->isStatic &&
                                callee->abi.returnPassing == frontend::ProjectOopMirAbiPassing::Indirect;
     LLVMValueRef sretSlot = nullptr;
@@ -2926,6 +2932,11 @@ LLVMValueRef OopLlvmImplementation::lowerStaticCall(const frontend::ProjectOopMi
     // their size. / T12-001: una funcion importada tambien devuelve por el los records C++ que Clang
     // clasifica asi, sea cual sea su tamano.
     const auto* staticCallee = found->second.mirFunction;
+    if (geneiEnabled_ && staticCallee != nullptr && (staticCallee->isImportedC || staticCallee->isCppExternal))
+    {
+        const SourceRange probeRange = node->syntax != nullptr ? node->syntax->range() : SourceRange{};
+        recordGeneiProbe(4U, genei::fnv1a64(staticCallee->mangledName), probeRange);
+    }
     const bool importedRecordSret = staticCallee != nullptr &&
                                     (staticCallee->isCppExternal || staticCallee->isImportedC) &&
                                     staticCallee->abi.returnPassing == frontend::ProjectOopMirAbiPassing::Indirect;

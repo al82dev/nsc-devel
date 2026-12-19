@@ -1468,6 +1468,26 @@ void ProjectOopHirModel::initializeRegularFunction(ProjectOopHirFunction& functi
     function.returnTypeKey = (function.constructor || function.destructor) ? "builtin:void" : member.declaredTypeKey;
     function.errorTypeKey = member.declaredErrorTypeKey;
     function.frameStorage = member.frameStorage;
+    if (metaprogrammingModel_ != nullptr)
+    {
+        for (const StaticAttributeInfo& attribute : metaprogrammingModel_->attributes())
+        {
+            const bool matchesMember = attribute.memberOrdinal.has_value() && *attribute.memberOrdinal == memberOrdinal;
+            const bool matchesDeclaringType = !attribute.memberOrdinal.has_value() &&
+                                              attribute.typeOrdinal.has_value() &&
+                                              *attribute.typeOrdinal == member.declaringTypeOrdinal;
+            if (!matchesMember && !matchesDeclaringType)
+            {
+                continue;
+            }
+            MemoryContractInfo contract;
+            std::string parseError;
+            if (ProjectMetaprogrammingModel::parseMemoryContractAttribute(attribute, contract, parseError))
+            {
+                function.memoryContracts.push_back(contract);
+            }
+        }
+    }
     function.returnOwnership =
         (function.constructor || function.destructor) ? sema::OwnershipKind::None : member.declaredOwnership;
     for (const MethodParameterSymbol& parameter : member.parameters)

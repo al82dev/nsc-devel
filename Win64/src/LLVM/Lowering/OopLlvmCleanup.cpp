@@ -240,6 +240,17 @@ LLVMValueRef OopLlvmImplementation::activeFuncletPad() const noexcept
 LLVMValueRef OopLlvmImplementation::buildNoUnwindCall(LLVMTypeRef functionType, LLVMValueRef function,
                                                       LLVMValueRef* arguments, unsigned argumentCount, const char* name)
 {
+    if (geneiEnabled_)
+    {
+        if (function == allocationFunction_)
+        {
+            recordGeneiProbe(1U, geneiCurrentProbeTypeId_, geneiCurrentProbeRange_);
+        }
+        else if (function == deallocationFunction_)
+        {
+            recordGeneiProbe(2U, geneiCurrentProbeTypeId_, geneiCurrentProbeRange_);
+        }
+    }
     LLVMValueRef pad = activeFuncletPad();
     if (pad == nullptr)
     {

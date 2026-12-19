@@ -769,7 +769,9 @@ bool isMetadataBackedVirtualSource(const std::filesystem::path& path)
 bool sourceMayRequireComptime(std::string_view source) noexcept
 {
     return source.find('#') != std::string_view::npos || source.find("comptime") != std::string_view::npos ||
-           source.find("__nsc_macro_") != std::string_view::npos;
+           source.find("__nsc_macro_") != std::string_view::npos ||
+           source.find("[no_alloc") != std::string_view::npos || source.find("[zero_leak") != std::string_view::npos ||
+           source.find("[budget") != std::string_view::npos;
 }
 
 ComptimeResult makePassthroughComptimeResult(std::string_view source)

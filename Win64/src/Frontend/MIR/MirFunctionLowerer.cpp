@@ -285,6 +285,7 @@ void copyFunctionMetadata(ProjectOopMirFunction& function, const ProjectOopHirFu
     function.returnTypeKey = source.returnTypeKey;
     function.errorTypeKey = source.errorTypeKey;
     function.frameStorage = source.frameStorage;
+    function.memoryContracts = source.memoryContracts;
     function.isGeneratorConstructor = source.isGeneratorConstructor;
     function.generatorParameterTypeKeys = source.generatorParameterTypeKeys;
     function.returnOwnership = source.returnOwnership;

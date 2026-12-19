@@ -2,6 +2,7 @@
 
 #include "nativesharp/Interop/CppAbiPlan.h"
 
+#include "nativesharp/Frontend/MemoryContractInfo.h"
 #include "nativesharp/Frontend/ProjectOopHirNode.h"
 #include "nativesharp/Frontend/ProjectOopYieldItemMode.h"
 
@@ -128,6 +129,7 @@ struct ProjectOopHirFunction final
     std::string errorTypeKey;
     // NS304-T05-F08: async frame storage selected by [FrameStorage(...)].
     language::FrameStorage frameStorage = language::FrameStorage::CallerStack;
+    std::vector<MemoryContractInfo> memoryContracts;
     sema::OwnershipKind returnOwnership = sema::OwnershipKind::None;
     std::vector<std::string> parameterNames;
     std::vector<std::string> parameterTypeKeys;

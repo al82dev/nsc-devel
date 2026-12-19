@@ -2051,6 +2051,10 @@ generateProjectObjects(frontend::ProjectCompilation& compilation, llvm_backend::
     {
         objectGenerator.setAddressSanitizer(true);
     }
+    if (activeExecutionScope != nullptr && activeExecutionScope->genei)
+    {
+        objectGenerator.setGenei(true, activeExecutionScope->geneiAppId);
+    }
     if (referencedCppInlineOnly)
     {
         objectGenerator.setPruneFromEntryRoots(true, std::string(entryPointMangledName));

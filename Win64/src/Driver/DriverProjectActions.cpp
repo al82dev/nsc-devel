@@ -244,10 +244,15 @@ bool lowerProjectLlvm(std::string_view action, bool oopLlvmAction, bool success,
         measureDriverPhase("llvm-lowering",
                            [&]
                            {
-                               return lowerer.lower(llvm_backend::ProjectOopLlvmLoweringRequest::withDebug(
+                               auto loweringRequest = llvm_backend::ProjectOopLlvmLoweringRequest::withDebug(
                                    *projectCompilation.nameLookup(), *projectCompilation.memberModel(),
                                    *projectCompilation.oopMirModel(), projectCompilation.sourceManager(),
-                                   llvm_backend::DebugInformationKind::None, llvm_backend::LlvmOptimizationLevel::O0));
+                                   llvm_backend::DebugInformationKind::None, llvm_backend::LlvmOptimizationLevel::O0);
+                               if (activeExecutionScope != nullptr && activeExecutionScope->genei)
+                               {
+                                   loweringRequest.setGenei(true, activeExecutionScope->geneiAppId);
+                               }
+                               return lowerer.lower(loweringRequest);
                            });
     if (oopLlvmModule == nullptr)
     {
@@ -592,9 +597,14 @@ bool lowerOopCodeModule(frontend::ProjectCompilation& compilation,
         measureDriverPhase("llvm-lowering",
                            [&]
                            {
-                               return lowerer.lower(llvm_backend::ProjectOopLlvmLoweringRequest::withDebug(
+                               auto loweringRequest = llvm_backend::ProjectOopLlvmLoweringRequest::withDebug(
                                    *compilation.nameLookup(), *compilation.memberModel(), *compilation.oopMirModel(),
-                                   compilation.sourceManager(), debugInformation, optimizationLevel, debugPrefixMaps));
+                                   compilation.sourceManager(), debugInformation, optimizationLevel, debugPrefixMaps);
+                               if (activeExecutionScope != nullptr && activeExecutionScope->genei)
+                               {
+                                   loweringRequest.setGenei(true, activeExecutionScope->geneiAppId);
+                               }
+                               return lowerer.lower(loweringRequest);
                            });
     if (module == nullptr)
     {

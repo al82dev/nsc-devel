@@ -52,6 +52,8 @@ public:
     // Instrument project code units with AddressSanitizer. This internal option does not
     // provide runtime linkage; callers must arrange it before exposing an executable.
     void setAddressSanitizer(bool enabled) noexcept;
+    // Emit `.genei` binary metadata chunks (ModuleInfo, TypeLayout, MemoryProbe, MemoryContract).
+    void setGenei(bool enabled, std::string appId = {});
     // Prune MIR definitions to those reachable from entry roots (executables only; false for .lib/.dll).
     void setPruneFromEntryRoots(bool enabled, std::string entryPointMangledName = {});
     // EN: Keeps the optimized IR of every ThinLTO code unit in the bundle (tests and dumps).
@@ -173,6 +175,8 @@ private:
 
     std::function<void(const basic::CompilationEvent&)> progressSink_;
     bool addressSanitizer_ = false;
+    bool genei_ = false;
+    std::string geneiAppId_;
     bool pruneFromEntryRoots_ = false;
     std::string pruneEntryPointMangledName_;
     bool captureThinLtoFinalModuleTexts_ = false;

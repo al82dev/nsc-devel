@@ -53,6 +53,8 @@ ExitCode parseAndConfigureInvocation(std::span<const std::string_view> arguments
     executionScope.crtStartup = invocation.crtStartup;
     executionScope.addressSanitizerClang = invocation.addressSanitizerClang;
     executionScope.addressSanitizerRuntime = invocation.addressSanitizerRuntime;
+    executionScope.genei = invocation.genei;
+    executionScope.geneiAppId = invocation.geneiAppId;
     executionScope.progressFormat = invocation.progressFormat;
     executionScope.projectLoadOptions = invocation.projectLoadOptions;
     executionScope.cppHeaderCacheDirs = invocation.cppHeaderCacheDirs;

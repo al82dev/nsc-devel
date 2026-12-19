@@ -2,6 +2,7 @@
 
 #include "nativesharp/Interop/CppAbiPlan.h"
 
+#include "nativesharp/Frontend/MemoryContractInfo.h"
 #include "nativesharp/Frontend/ProjectOopMirNode.h"
 #include "nativesharp/Frontend/ProjectOopMirFunctionAbi.h"
 #include "nativesharp/Frontend/ProjectOopMirCleanupRegion.h"
@@ -117,6 +118,7 @@ struct ProjectOopMirFunction final
     std::string errorTypeKey;
     // NS304-T05-F08: async frame storage selected by [FrameStorage(...)].
     language::FrameStorage frameStorage = language::FrameStorage::CallerStack;
+    std::vector<MemoryContractInfo> memoryContracts;
     sema::OwnershipKind returnOwnership = sema::OwnershipKind::None;
     std::uint64_t asyncFrameSize = 0; // poll functions only: bytes needed to hold awaited futures
     // NS304-T05-F04: locals that must survive a suspension, with their byte offset and type key.

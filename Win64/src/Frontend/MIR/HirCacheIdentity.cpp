@@ -251,6 +251,14 @@ void appendFunctionFlags(std::string& out, const ProjectOopHirFunction& function
     CachePayloadWriter::u32(out, static_cast<std::uint32_t>(function.inliningPolicy));
     CachePayloadWriter::u32(out, static_cast<std::uint32_t>(function.callableTrait));
     CachePayloadWriter::u32(out, static_cast<std::uint32_t>(function.frameStorage));
+    CachePayloadWriter::u32(out, static_cast<std::uint32_t>(function.memoryContracts.size()));
+    for (const MemoryContractInfo& contract : function.memoryContracts)
+    {
+        CachePayloadWriter::u32(out, static_cast<std::uint32_t>(contract.kind));
+        CachePayloadWriter::u32(out, static_cast<std::uint32_t>(contract.flags));
+        CachePayloadWriter::u32(out, contract.maxAllocCount);
+        CachePayloadWriter::u64(out, contract.maxBytes);
+    }
     CachePayloadWriter::u32(out, static_cast<std::uint32_t>(function.returnOwnership));
     CachePayloadWriter::u64(out, function.effects.bits());
 }

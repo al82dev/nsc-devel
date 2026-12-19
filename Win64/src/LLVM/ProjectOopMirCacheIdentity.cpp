@@ -222,6 +222,14 @@ void writeFunctionIdentity(IdentityWriter& output, const frontend::ProjectOopMir
     output.scalar(function.importRequiresRuntimeBinding);
     output.text(function.cAbiName);
     output.text(function.cppMirrorSymbols); // MM1
+    output.scalar(function.memoryContracts.size());
+    for (const frontend::MemoryContractInfo& contract : function.memoryContracts)
+    {
+        output.scalar(contract.kind);
+        output.scalar(contract.flags);
+        output.scalar(contract.maxAllocCount);
+        output.scalar(contract.maxBytes);
+    }
 }
 
 void writeFunctionClosure(IdentityWriter& output, const frontend::ProjectOopMirFunction& function)

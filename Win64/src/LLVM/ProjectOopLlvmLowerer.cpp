@@ -111,6 +111,12 @@ void ProjectOopLlvmLoweringRequest::setInlineHelperOrdinals(std::span<const std:
     inlineHelperOrdinals_ = inlineHelperOrdinals;
 }
 
+void ProjectOopLlvmLoweringRequest::setGenei(bool enabled, std::string_view appId) noexcept
+{
+    geneiEnabled_ = enabled;
+    geneiAppId_ = enabled ? appId : std::string_view{};
+}
+
 std::unique_ptr<LlvmModule> ProjectOopLlvmLowerer::lower(const ProjectOopLlvmLoweringRequest& request)
 {
     error_.clear();
@@ -148,6 +154,7 @@ std::unique_ptr<LlvmModule> ProjectOopLlvmLowerer::lower(const ProjectOopLlvmLow
         request.reachableDefinitions_, request.staticFieldDeclarations_, request.moduleName_);
     implementation.setSourceChecksums(request.sourceChecksums_);
     implementation.setInlineHelperOrdinals(request.inlineHelperOrdinals_);
+    implementation.setGenei(request.geneiEnabled_, request.geneiAppId_);
     if (!implementation.lower(error_))
     {
         return nullptr;

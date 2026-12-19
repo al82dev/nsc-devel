@@ -58,6 +58,7 @@ public:
     // compute its checksum as before. The table must outlive the lowering.
     void setSourceChecksums(std::span<const std::string> sourceChecksums) noexcept;
     void setInlineHelperOrdinals(std::span<const std::size_t> inlineHelperOrdinals) noexcept;
+    void setGenei(bool enabled, std::string_view appId = {}) noexcept;
 
 private:
     friend class ProjectOopLlvmLowerer;
@@ -77,5 +78,7 @@ private:
     bool partitioned_ = false;
     bool ownsModuleGlobals_ = true;
     std::string_view moduleName_ = "NativeSharp.Stage34.OOP";
+    bool geneiEnabled_ = false;
+    std::string_view geneiAppId_;
 };
 } // namespace nativesharp::llvm_backend

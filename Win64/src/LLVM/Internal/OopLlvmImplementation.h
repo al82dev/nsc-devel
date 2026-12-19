@@ -88,6 +88,12 @@ public:
         }
     }
 
+    void setGenei(bool enabled, std::string_view appId = {})
+    {
+        geneiEnabled_ = enabled;
+        geneiAppId_ = enabled ? std::string(appId) : std::string{};
+    }
+
     bool lower(std::string& error);
 
     LLVMContextRef releaseContext() noexcept;
@@ -2525,7 +2531,27 @@ private:
     std::vector<std::uint8_t> ownedStaticFieldDeclarations_;
     std::span<const std::uint8_t> staticFieldDeclarations_;
     inline static std::mutex loweringTraceMutex_;
+
+    struct GeneiProbeRecord final
+    {
+        LLVMValueRef siteFunction = nullptr;
+        std::uint64_t stableTypeId = 0;
+        std::uint16_t probeKind = 0;
+        std::uint16_t flags = 0;
+        std::uint32_t line = 0;
+        std::string file;
+    };
+
+    void recordGeneiProbe(std::uint16_t probeKind, std::uint64_t stableTypeId, SourceRange range,
+                          std::uint16_t flags = 0);
+    bool emitGeneiSection(std::string& error);
+
     std::string moduleName_;
+    bool geneiEnabled_ = false;
+    std::string geneiAppId_;
+    std::vector<GeneiProbeRecord> geneiProbes_;
+    std::uint64_t geneiCurrentProbeTypeId_ = 0;
+    SourceRange geneiCurrentProbeRange_{};
     std::optional<std::size_t> invalidFunctionOrdinal_;
     std::optional<std::size_t> float32x2TypeOrdinal_;
     std::optional<std::size_t> float32x3TypeOrdinal_;

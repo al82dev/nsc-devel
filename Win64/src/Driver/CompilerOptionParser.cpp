@@ -210,6 +210,33 @@ OptionResult handleAddressSanitizer(OptionContext& context)
     return matched();
 }
 
+OptionResult handleGenei(OptionContext& context)
+{
+    if (context.argument == "--genei")
+    {
+        if (context.invocation.genei)
+        {
+            context.error << "nsc: error: duplicate --genei\n";
+            return matched(ExitCode::CommandLineError);
+        }
+        context.invocation.genei = true;
+        return matched();
+    }
+    constexpr std::string_view appIdPrefix = "--genei-app-id=";
+    if (!context.argument.starts_with(appIdPrefix))
+    {
+        return noMatch();
+    }
+    const std::string_view value = context.argument.substr(appIdPrefix.size());
+    if (value.empty() || !context.invocation.geneiAppId.empty())
+    {
+        context.error << "nsc: error: empty or duplicate --genei-app-id value\n";
+        return matched(ExitCode::CommandLineError);
+    }
+    context.invocation.geneiAppId.assign(value);
+    return matched();
+}
+
 OptionResult handleLinkTimeOptimization(OptionContext& context)
 {
     if (context.argument != "-flto" && !context.argument.starts_with("-flto="))
@@ -963,6 +990,7 @@ constexpr OptionHandler kOptionHandlers[] = {handleTiming,
 #endif // INSTRUMENTATION CODE
                                              handleTraceAndIncrementalLink,
                                              handleAddressSanitizer,
+                                             handleGenei,
                                              handleLinkTimeOptimization,
                                              handleFloatingPointMode,
                                              handleFmaContract,

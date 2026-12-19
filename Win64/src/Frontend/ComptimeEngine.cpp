@@ -893,15 +893,73 @@ bool ComptimeEngine::processAuthoredDiagnosticDirective(std::string_view source,
     return true;
 }
 
+namespace
+{
+bool isDeclarationBoundaryBeforeBracket(std::string_view source, std::size_t cursor) noexcept
+{
+    std::size_t scan = cursor;
+    while (scan > 0 && (source[scan - 1] == ' ' || source[scan - 1] == '\t'))
+    {
+        --scan;
+    }
+    if (scan == 0)
+    {
+        return true;
+    }
+    const char previous = source[scan - 1];
+    return previous == '\n' || previous == '\r' || previous == '{' || previous == '}' || previous == ';' ||
+           previous == ']';
+}
+
+bool isBuiltinBareMemoryContractAttribute(std::string_view source, std::size_t cursor) noexcept
+{
+    if (cursor >= source.size() || source[cursor] != '[' || !isDeclarationBoundaryBeforeBracket(source, cursor))
+    {
+        return false;
+    }
+    std::size_t pos = cursor + 1;
+    while (pos < source.size() && asciiSpace(source[pos]))
+    {
+        ++pos;
+    }
+    const std::size_t nameBegin = pos;
+    while (pos < source.size() && (asciiAlpha(source[pos]) || asciiDigit(source[pos]) || source[pos] == '_'))
+    {
+        ++pos;
+    }
+    const std::string_view name = source.substr(nameBegin, pos - nameBegin);
+    while (pos < source.size() && asciiSpace(source[pos]))
+    {
+        ++pos;
+    }
+    if (pos >= source.size())
+    {
+        return false;
+    }
+    if (name == "no_alloc" || name == "zero_leak")
+    {
+        return source[pos] == ']' || source[pos] == '(';
+    }
+    if (name == "budget")
+    {
+        return source[pos] == '(' || source[pos] == ']';
+    }
+    return false;
+}
+} // namespace
+
 bool ComptimeEngine::processAttributeDirective(std::string_view source, std::size_t& cursor, ComptimeResult& result,
                                                bool& matched)
 {
-    matched = source.substr(cursor, 2) == "#[";
+    const bool hashBracket = source.substr(cursor, 2) == "#[";
+    const bool bareContractBracket = !hashBracket && isBuiltinBareMemoryContractAttribute(source, cursor);
+    matched = hashBracket || bareContractBracket;
     if (!matched)
     {
         return true;
     }
-    std::size_t close = cursor + 2;
+    const std::size_t payloadOffset = hashBracket ? 2U : 1U;
+    std::size_t close = cursor + payloadOffset;
     bool inString = false;
     bool stringEscape = false;
     for (; close < source.size(); ++close)
@@ -941,7 +999,8 @@ bool ComptimeEngine::processAttributeDirective(std::string_view source, std::siz
     ComptimeAttributeDirective directive;
     std::string error;
     const std::size_t length = close + 1 - cursor;
-    if (!parseAttributeDirective(source.substr(cursor + 2, close - cursor - 2), cursor, length, directive, error))
+    if (!parseAttributeDirective(source.substr(cursor + payloadOffset, close - cursor - payloadOffset), cursor, length,
+                                 directive, error))
     {
         result.error = error + " (attribute at byte " + std::to_string(cursor) + ")";
         return false;

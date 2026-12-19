@@ -240,6 +240,16 @@ bool OopLlvmImplementation::lower(std::string& error)
         return false;
     }
 
+    if (geneiEnabled_ && !tracePhase("genei-section",
+                                     [&]
+                                     {
+                                         return emitGeneiSection(error);
+                                     }))
+    {
+        dispose();
+        return false;
+    }
+
     if (debugBuilder_ != nullptr)
     {
         LLVMDIBuilderFinalize(debugBuilder_);

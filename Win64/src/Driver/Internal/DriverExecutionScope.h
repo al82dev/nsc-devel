@@ -70,6 +70,8 @@ struct DriverExecutionScope final
     bool crtStartup = false;
     std::filesystem::path addressSanitizerClang;
     std::filesystem::path addressSanitizerRuntime;
+    bool genei = false;
+    std::string geneiAppId;
     ProgressFormat progressFormat = ProgressFormat::Text;
     std::size_t reportedSourceCount = 0;
 };

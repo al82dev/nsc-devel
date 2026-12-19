@@ -159,6 +159,15 @@ void ProjectMetaprogrammingModel::addBuiltinAttributeDefinitions(
     definitions.emplace("TrailingStorage",
                         internal::ComptimeAttributeDefinition{
                             {ComptimeAttributeTarget::Field}, false, ComptimeAttributeRetention::CompileTime});
+    // Genei memory contract attributes: valid on methods and types, non-repeatable, compile-time.
+    const std::vector<ComptimeAttributeTarget> methodAndType = {ComptimeAttributeTarget::Method,
+                                                                ComptimeAttributeTarget::Type};
+    definitions.emplace("no_alloc", internal::ComptimeAttributeDefinition{methodAndType, false,
+                                                                          ComptimeAttributeRetention::CompileTime});
+    definitions.emplace("zero_leak", internal::ComptimeAttributeDefinition{methodAndType, false,
+                                                                           ComptimeAttributeRetention::CompileTime});
+    definitions.emplace(
+        "budget", internal::ComptimeAttributeDefinition{methodAndType, false, ComptimeAttributeRetention::CompileTime});
 }
 
 bool ProjectMetaprogrammingModel::collectAttributeDefinitions(
@@ -763,6 +772,11 @@ bool ProjectMetaprogrammingModel::build(const ProjectNameLookup& names, const Pr
         return false;
     }
 
+    if (!validateMemoryContractAttributes())
+    {
+        return false;
+    }
+
     if (!validateAvailabilityBindings(names, members, methodBodies, availabilityByType, availabilityByMember,
                                       diagnostics))
     {
@@ -850,5 +864,110 @@ bool ProjectMetaprogrammingModel::emitsRuntimeMetadata() const noexcept
 bool ProjectMetaprogrammingModel::isBuilt() const noexcept
 {
     return built_;
+}
+
+bool ProjectMetaprogrammingModel::parseMemoryContractAttribute(const StaticAttributeInfo& attribute,
+                                                               MemoryContractInfo& contract, std::string& error)
+{
+    const auto parseUnsigned64 = [](std::string_view text, std::uint64_t& value) noexcept -> bool
+    {
+        if (text.empty())
+        {
+            return false;
+        }
+        std::uint64_t parsed = 0;
+        for (const char ch : text)
+        {
+            if (ch < '0' || ch > '9')
+            {
+                return false;
+            }
+            const std::uint64_t digit = static_cast<std::uint64_t>(ch - '0');
+            if (parsed > (UINT64_MAX - digit) / 10ULL)
+            {
+                return false;
+            }
+            parsed = parsed * 10ULL + digit;
+        }
+        value = parsed;
+        return true;
+    };
+
+    const std::string baseName = attributeBaseName(attribute.identity);
+    contract = MemoryContractInfo{};
+    if (baseName == "no_alloc")
+    {
+        if (!attribute.constantArguments.empty())
+        {
+            error = "attribute '" + attribute.identity + "' expects no arguments";
+            return false;
+        }
+        contract.kind = MemoryContractKind::NoAlloc;
+        return true;
+    }
+    if (baseName == "zero_leak")
+    {
+        if (!attribute.constantArguments.empty())
+        {
+            error = "attribute '" + attribute.identity + "' expects no arguments";
+            return false;
+        }
+        contract.kind = MemoryContractKind::ZeroLeak;
+        return true;
+    }
+    if (baseName == "budget")
+    {
+        contract.kind = MemoryContractKind::Budget;
+        if (attribute.constantArguments.size() == 1U)
+        {
+            std::uint64_t maxBytes = 0;
+            if (!parseUnsigned64(attribute.constantArguments[0], maxBytes))
+            {
+                error = "attribute '" + attribute.identity + "' expects non-negative integer arguments";
+                return false;
+            }
+            contract.maxAllocCount = 0;
+            contract.maxBytes = maxBytes;
+            return true;
+        }
+        if (attribute.constantArguments.size() == 2U)
+        {
+            std::uint64_t maxAllocCount = 0;
+            std::uint64_t maxBytes = 0;
+            if (!parseUnsigned64(attribute.constantArguments[0], maxAllocCount) || maxAllocCount > UINT32_MAX ||
+                !parseUnsigned64(attribute.constantArguments[1], maxBytes))
+            {
+                error = "attribute '" + attribute.identity +
+                        "' expects (maxBytes) or (maxAllocCount, maxBytes) as non-negative integers";
+                return false;
+            }
+            contract.maxAllocCount = static_cast<std::uint32_t>(maxAllocCount);
+            contract.maxBytes = maxBytes;
+            return true;
+        }
+        error = "attribute '" + attribute.identity + "' expects 1 or 2 non-negative integer arguments";
+        return false;
+    }
+    return false;
+}
+
+bool ProjectMetaprogrammingModel::validateMemoryContractAttributes()
+{
+    for (const StaticAttributeInfo& attribute : attributes_)
+    {
+        const std::string baseName = attributeBaseName(attribute.identity);
+        if (baseName != "no_alloc" && baseName != "zero_leak" && baseName != "budget")
+        {
+            continue;
+        }
+        MemoryContractInfo contract;
+        std::string parseError;
+        if (!parseMemoryContractAttribute(attribute, contract, parseError))
+        {
+            error_ = std::move(parseError);
+            return false;
+        }
+    }
+    return true;
 }
 } // namespace nativesharp::frontend

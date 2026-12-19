@@ -44,6 +44,8 @@ struct CompilerInvocation final
     bool addressSanitizer = false;
     std::filesystem::path addressSanitizerClang;
     std::filesystem::path addressSanitizerRuntime;
+    bool genei = false;
+    std::string geneiAppId;
     // EN: Freeze DEC-13: opt-in check of `extern C from "<dll>"` symbols against host DLLs.
     // ES: Congelamiento DEC-13: comprobacion opcional de simbolos `extern C from "<dll>"` contra
     //     las DLL del host.

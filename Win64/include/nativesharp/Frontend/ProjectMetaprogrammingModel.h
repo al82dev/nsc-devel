@@ -4,6 +4,7 @@
 #include "nativesharp/Frontend/StaticMemberInfo.h"
 #include "nativesharp/Frontend/StaticTypeInfo.h"
 #include "nativesharp/Frontend/StaticAttributeInfo.h"
+#include "nativesharp/Frontend/MemoryContractInfo.h"
 #include "nativesharp/Frontend/StaticAvailabilityInfo.h"
 #include "nativesharp/Frontend/StaticDeriveInfo.h"
 #include "nativesharp/Frontend/ProjectMemberModel.h"
@@ -51,6 +52,8 @@ public:
     const std::string& error() const noexcept;
     bool emitsRuntimeMetadata() const noexcept;
     bool isBuilt() const noexcept;
+    static bool parseMemoryContractAttribute(const StaticAttributeInfo& attribute, MemoryContractInfo& contract,
+                                             std::string& error);
 
 private:
     void reset();
@@ -100,6 +103,7 @@ private:
                                     std::unordered_map<std::size_t, std::size_t>& availabilityByMember);
     bool collectAvailabilityContracts(std::unordered_map<std::size_t, std::size_t>& availabilityByType,
                                       std::unordered_map<std::size_t, std::size_t>& availabilityByMember);
+    bool validateMemoryContractAttributes();
     bool attributeSuppressed(std::size_t typeOrdinal, std::string_view category) const;
     void reportAvailabilityError(std::string_view declaration, const StaticAvailabilityInfo& contract,
                                  std::string reason, SourceRange range, diagnostics::DiagnosticId errorId,
