@@ -1182,10 +1182,36 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(diagnostics::DiagnosticEngi
             }
         }
         // Constructor argument escape is not part of the dependency graph below.
-        // Until it is, a body containing a construction cannot certify this contract.
+        // Until it is, a construction site that passes a reference, pointer, view, or
+        // untyped argument prevents certifying this contract, while plain value/zero-arg
+        // constructions (such as `outParam = new GpuCapabilities()`) cannot leak a frame address.
         for (const ProjectConstructionSite& site : constructionSites_)
         {
-            indirectCallables.insert(site.callableOrdinal);
+            const bool mayCarryAddress =
+                !site.argumentsTyped ||
+                std::ranges::any_of(site.argumentTypes,
+                                    [&](const MethodExpressionTypeBinding& argument)
+                                    {
+                                        if (argument.argumentPassKind != ParameterPassKind::Value)
+                                        {
+                                            return true;
+                                        }
+                                        if (argument.syntax != nullptr &&
+                                            argument.syntax->kind() == ast::AstNodeKind::UnaryExpression &&
+                                            (argument.syntax->auxiliaryText() == "pass:ref" ||
+                                             argument.syntax->auxiliaryText() == "pass:out" ||
+                                             argument.syntax->auxiliaryText() == "pass:in"))
+                                        {
+                                            return true;
+                                        }
+                                        return ProjectTypeConversion::isPointer(argument.typeKey) ||
+                                               typeKeyIsViewLike(argument.typeKey) ||
+                                               tupleTypeKeyContainsView(argument.typeKey);
+                                    });
+            if (mayCarryAddress)
+            {
+                indirectCallables.insert(site.callableOrdinal);
+            }
         }
         for (const MethodCallBinding& call : calls_)
         {
@@ -1299,8 +1325,7 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(diagnostics::DiagnosticEngi
                 {
                     const std::size_t calleeParameter = cellParameterOrdinals[cell];
                     if (!method->verifiedNoEscapeOut || calleeParameter >= method->parameters.size() ||
-                        method->parameters[calleeParameter].passKind != ParameterPassKind::Out ||
-                        method->parameters[calleeParameter].pointeeTypeKey != "builtin:long")
+                        method->parameters[calleeParameter].passKind != ParameterPassKind::Out)
                     {
                         unprovenDetail = method->signatureKey + ":precompiled";
                         return true;
@@ -1325,7 +1350,6 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(diagnostics::DiagnosticEngi
             for (std::size_t parameter = 0; parameter < member->parameters.size(); ++parameter)
             {
                 if (member->parameters[parameter].passKind != ParameterPassKind::Out ||
-                    member->parameters[parameter].pointeeTypeKey != "builtin:long" ||
                     parameter >= parameterEscapeSummaries_[callable].size() ||
                     parameterEscapeSummaries_[callable][parameter] != language::EscapeClass::NoEscape)
                 {
@@ -1352,7 +1376,6 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(diagnostics::DiagnosticEngi
             for (std::size_t parameter = 0; parameter < member->parameters.size(); ++parameter)
             {
                 if (member->parameters[parameter].passKind != ParameterPassKind::Out ||
-                    member->parameters[parameter].pointeeTypeKey != "builtin:long" ||
                     parameter >= parameterEscapeSummaries_[callable].size() ||
                     parameterEscapeSummaries_[callable][parameter] != language::EscapeClass::NoEscape)
                 {
@@ -1383,13 +1406,13 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(diagnostics::DiagnosticEngi
                 {
                     continue;
                 }
-                if (parameter.passKind != ParameterPassKind::Out || parameter.pointeeTypeKey != "builtin:long" ||
-                    callable >= namespaceCallableBase_ || !interfaceModel_->isInterface(member->declaringTypeOrdinal) ||
+                if (parameter.passKind != ParameterPassKind::Out || callable >= namespaceCallableBase_ ||
+                    !interfaceModel_->isInterface(member->declaringTypeOrdinal) ||
                     (member->syntax != nullptr && member->syntax->first() != nullptr))
                 {
                     diagnostics.report(
                         diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error, parameter.range,
-                        "noescape is supported only on an out long parameter of an abstract interface method");
+                        "noescape is supported only on an out parameter of an abstract interface method");
                 }
             }
         }
@@ -1431,7 +1454,6 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(diagnostics::DiagnosticEngi
                         requirement.parameters[parameter].syntax->auxiliaryText().find("|escape:noescape") !=
                             std::string::npos;
                     if (pass != ParameterPassKind::Out ||
-                        requirement.parameters[parameter].pointeeTypeKey != "builtin:long" ||
                         !(declared || (published && requirement.parameterEscapeSummary[parameter] ==
                                                         language::EscapeClass::NoEscape)))
                     {
@@ -1471,7 +1493,6 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(diagnostics::DiagnosticEngi
                     for (std::size_t parameter = 0; parameter < implementation.parameters.size(); ++parameter)
                     {
                         if (implementation.parameters[parameter].passKind == ParameterPassKind::Out &&
-                            implementation.parameters[parameter].pointeeTypeKey == "builtin:long" &&
                             parameter < parameterEscapeSummaries_[implementationOrdinal].size() &&
                             parameterEscapeSummaries_[implementationOrdinal][parameter] ==
                                 language::EscapeClass::NoEscape &&

@@ -2709,6 +2709,122 @@ public class Program { public static int Main() { return 0; } }
                  "a noescape out contract rejects unproven constructor calls (" + constructorUnsafeError +
                      constructorUnsafeOutput + ")");
 
+    // NSC-04: noescape on arbitrary out parameters (struct, string, int) of abstract interface methods,
+    // including implementations that construct a plain value via `new GpuCapabilities()`.
+    const auto arbitraryOutSafeProject =
+        writeProject(root / "noescape-arbitrary-out-safe", "NoescapeArbitraryOutSafe", R"NS(
+public struct GpuCapabilities {
+    public int maxTextureSize;
+    public GpuCapabilities() { maxTextureSize = 4096; }
+}
+public interface IGpuBackend {
+    void QueryCapabilities(out GpuCapabilities caps noescape);
+    void QueryName(out string name noescape);
+    void QueryCount(out int count noescape);
+}
+public class VulkanBackend : IGpuBackend {
+    public void QueryCapabilities(out GpuCapabilities caps) {
+        caps = new GpuCapabilities();
+    }
+    public void QueryName(out string name) {
+        name = "Vulkan";
+    }
+    public void QueryCount(out int count) {
+        count = 4;
+    }
+}
+public class Program {
+    public static int Query(IGpuBackend backend) {
+        GpuCapabilities caps = default(GpuCapabilities);
+        string name = "";
+        int count = 0;
+        backend.QueryCapabilities(out caps);
+        backend.QueryName(out name);
+        backend.QueryCount(out count);
+        return caps.maxTextureSize + count + name.Length;
+    }
+    public static int Main() {
+        raii VulkanBackend backend = new VulkanBackend();
+        return Query(backend);
+    }
+}
+)NS",
+                     "Exe");
+    const std::string arbitraryOutSafeProjectText = arbitraryOutSafeProject.string();
+    const std::array<std::string_view, 3> arbitraryOutSafeArguments = {"--dump-project-method-bodies",
+                                                                       arbitraryOutSafeProjectText, "-O0"};
+    std::string arbitraryOutSafeOutput;
+    std::string arbitraryOutSafeError;
+    const auto arbitraryOutSafeResult =
+        runDriver(arbitraryOutSafeArguments, arbitraryOutSafeOutput, arbitraryOutSafeError);
+    tests.expect(arbitraryOutSafeResult == nativesharp::ExitCode::Success,
+                 "noescape supports arbitrary out types (struct, string, int) on abstract interface methods (" +
+                     arbitraryOutSafeError + arbitraryOutSafeOutput + ")");
+
+    const auto nonOutNoescapeProject = writeProject(root / "noescape-non-out", "NoescapeNonOut", R"NS(
+public interface BadSink { void Touch(ref int value noescape); }
+public class Program { public static int Main() { return 0; } }
+)NS",
+                                                    "Exe");
+    const std::string nonOutNoescapeProjectText = nonOutNoescapeProject.string();
+    const std::array<std::string_view, 3> nonOutNoescapeArguments = {"--dump-project-method-bodies",
+                                                                     nonOutNoescapeProjectText, "-O0"};
+    std::string nonOutNoescapeOutput;
+    std::string nonOutNoescapeError;
+    const auto nonOutNoescapeResult = runDriver(nonOutNoescapeArguments, nonOutNoescapeOutput, nonOutNoescapeError);
+    tests.expect(
+        nonOutNoescapeResult != nativesharp::ExitCode::Success &&
+            (nonOutNoescapeError + nonOutNoescapeOutput).find("noescape is supported only on out parameters") !=
+                std::string::npos,
+        "noescape on a non-out interface parameter is rejected (" + nonOutNoescapeError + nonOutNoescapeOutput + ")");
+
+    const auto nonInterfaceOutNoescapeProject =
+        writeProject(root / "noescape-non-interface-int", "NoescapeNonInterfaceInt", R"NS(
+public class BadHost { public static void Write(out int value noescape) { value = 0; } }
+public class Program { public static int Main() { return 0; } }
+)NS",
+                     "Exe");
+    const std::string nonInterfaceOutNoescapeProjectText = nonInterfaceOutNoescapeProject.string();
+    const std::array<std::string_view, 3> nonInterfaceOutNoescapeArguments = {
+        "--dump-project-method-bodies", nonInterfaceOutNoescapeProjectText, "-O0"};
+    std::string nonInterfaceOutNoescapeOutput;
+    std::string nonInterfaceOutNoescapeError;
+    const auto nonInterfaceOutNoescapeResult =
+        runDriver(nonInterfaceOutNoescapeArguments, nonInterfaceOutNoescapeOutput, nonInterfaceOutNoescapeError);
+    tests.expect(nonInterfaceOutNoescapeResult != nativesharp::ExitCode::Success &&
+                     (nonInterfaceOutNoescapeError + nonInterfaceOutNoescapeOutput)
+                             .find("noescape is supported only on an out parameter of an abstract interface method") !=
+                         std::string::npos,
+                 "noescape on a non-interface out int parameter is rejected (" + nonInterfaceOutNoescapeError +
+                     nonInterfaceOutNoescapeOutput + ")");
+
+    const auto arbitraryOutLeakProject =
+        writeProject(root / "noescape-arbitrary-out-leak", "NoescapeArbitraryOutLeak", R"NS(
+public struct GpuCapabilities { public int maxTextureSize; }
+public interface IGpuBackend { void QueryCapabilities(out GpuCapabilities caps noescape); }
+public class LeakyBackend : IGpuBackend {
+    public static GpuCapabilities* saved;
+    public void QueryCapabilities(out GpuCapabilities caps) {
+        caps = default(GpuCapabilities);
+        unsafe { saved = &caps; }
+    }
+}
+public class Program { public static int Main() { return 0; } }
+)NS",
+                     "Exe");
+    const std::string arbitraryOutLeakProjectText = arbitraryOutLeakProject.string();
+    const std::array<std::string_view, 3> arbitraryOutLeakArguments = {"--dump-project-method-bodies",
+                                                                       arbitraryOutLeakProjectText, "-O0"};
+    std::string arbitraryOutLeakOutput;
+    std::string arbitraryOutLeakError;
+    const auto arbitraryOutLeakResult =
+        runDriver(arbitraryOutLeakArguments, arbitraryOutLeakOutput, arbitraryOutLeakError);
+    tests.expect(arbitraryOutLeakResult != nativesharp::ExitCode::Success &&
+                     (arbitraryOutLeakError + arbitraryOutLeakOutput).find("non-escaping contract") !=
+                         std::string::npos,
+                 "a noescape out struct contract still rejects escaping the parameter address (" +
+                     arbitraryOutLeakError + arbitraryOutLeakOutput + ")");
+
     // A present but unknown contract is not proof that a frame address is safe.
     nativesharp::interop::LibraryMetadata unknownMetadata = roundTrip;
     if (auto member = std::ranges::find_if(unknownMetadata.members,

@@ -266,8 +266,7 @@ void ProjectMethodBodyModel::initializeParameterEscapeSummaries(const ProjectMem
             for (std::size_t parameter = 0; parameter < callable->parameters.size(); ++parameter)
             {
                 const auto& item = callable->parameters[parameter];
-                if (item.passKind == ParameterPassKind::Out && item.pointeeTypeKey == "builtin:long" &&
-                    item.syntax != nullptr &&
+                if (item.passKind == ParameterPassKind::Out && item.syntax != nullptr &&
                     item.syntax->auxiliaryText().find("|escape:noescape") != std::string::npos)
                 {
                     summary[parameter] = language::EscapeClass::NoEscape;

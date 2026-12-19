@@ -632,6 +632,133 @@ public borrowed struct Pair
 }
 )NS");
 }
+
+void testDisjointReceiverAndFieldViewsAreAccepted(TestContext& tests, const std::filesystem::path& root)
+{
+    const std::string gpuPrelude = prefix() + R"NS(
+public interface IGpuBackend
+{
+    void Submit(Slice bytes, int offset, out int token noescape);
+}
+public class GpuDevice : IGpuBackend
+{
+    private int[] ring;
+    public GpuDevice() { ring = new int[4]; }
+    public void Submit(Slice bytes, int offset, out int token)
+    {
+        ring[0] = offset + bytes.Get(0);
+        token = ring[0];
+    }
+    public Slice DeviceView() { return new Slice(&ring[0], 4); }
+}
+public class StagingBuffer
+{
+    private int[] pixels;
+    public StagingBuffer() { pixels = new int[4]; }
+    public Slice PackedBytes() { return new Slice(&pixels[0], 4); }
+    public void Reset() { delete[] pixels; }
+}
+public struct PixelReadView
+{
+    private int* data;
+    private int length;
+    public PixelReadView(int* ptr, int len) { data = ptr; length = len; }
+    public Slice PackedBytes() { return new Slice(data, length); }
+}
+public class Factory
+{
+    public static owned GpuDevice CreateDevice() { return new GpuDevice(); }
+    public static owned StagingBuffer CreateStaging() { return new StagingBuffer(); }
+}
+)NS";
+    // NSC-05: distinct parameter types (IGpuBackend / GpuDevice vs StagingBuffer / PixelReadView).
+    expectValid(tests, root, "DisjointParameterTypesInlineViewCall", gpuPrelude + R"NS(
+class Case {
+    public static int UploadInterface(IGpuBackend target, StagingBuffer source) {
+        int token = 0;
+        target.Submit(source.PackedBytes(), 0, out token);
+        return token;
+    }
+    public static int UploadLocalView(IGpuBackend target, StagingBuffer source) {
+        Slice bytes = source.PackedBytes();
+        int token = 0;
+        target.Submit(bytes, 0, out token);
+        return token;
+    }
+    public static int UploadStructSource(GpuDevice target, PixelReadView source) {
+        Slice bytes = source.PackedBytes();
+        int token = 0;
+        target.Submit(bytes, 0, out token);
+        return token;
+    }
+    public static int UploadInterfaceStructSource(IGpuBackend target, PixelReadView source) {
+        Slice bytes = source.PackedBytes();
+        int token = 0;
+        target.Submit(bytes, 0, out token);
+        return token;
+    }
+}
+)NS");
+    // NSC-05: distinct fields of `this` (`this.device` vs `this.staging` and implicit `this`).
+    expectValid(tests, root, "DisjointThisFieldsViewCall", gpuPrelude + R"NS(
+class Renderer {
+    public GpuDevice device;
+    public StagingBuffer staging;
+    public int UploadExplicit() {
+        Slice bytes = this.staging.PackedBytes();
+        int token = 0;
+        this.device.Submit(bytes, 0, out token);
+        return token;
+    }
+    public int UploadImplicit() {
+        Slice bytes = staging.PackedBytes();
+        int token = 0;
+        device.Submit(bytes, 0, out token);
+        return token;
+    }
+}
+)NS");
+    // NSC-05: factory-created locals of disjoint types (both carry unknown/global root "G").
+    expectValid(tests, root, "DisjointFactoryLocalsViewCall", gpuPrelude + R"NS(
+class Case {
+    public static int Run() {
+        raii GpuDevice target = Factory.CreateDevice();
+        raii StagingBuffer source = Factory.CreateStaging();
+        Slice bytes = source.PackedBytes();
+        int token = 0;
+        target.Submit(bytes, 0, out token);
+        return token;
+    }
+}
+)NS");
+    // Compatible parameter types (IGpuBackend target vs GpuDevice source, where GpuDevice : IGpuBackend) MUST be
+    // rejected.
+    expectInvalid(tests, root, "CompatibleInterfaceAndClassParametersRejected", gpuPrelude + R"NS(
+class Case {
+    public static int Run(IGpuBackend target, GpuDevice source) {
+        Slice bytes = source.DeviceView();
+        int token = 0;
+        target.Submit(bytes, 0, out token);
+        return token + bytes.Get(0);
+    }
+}
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
+    // Same-type class fields of `this` (this.first vs this.second of type StagingBuffer) can alias and MUST be
+    // rejected.
+    expectInvalid(tests, root, "SameTypeThisFieldsRemainRejected", gpuPrelude + R"NS(
+class PairStaging {
+    public StagingBuffer first;
+    public StagingBuffer second;
+    public int Run() {
+        Slice bytes = this.first.PackedBytes();
+        this.second.Reset();
+        return bytes.Get(0);
+    }
+}
+)NS",
+                  "cannot call potentially mutating method while a borrowed field view is alive");
+}
 } // namespace
 
 int main()
@@ -647,6 +774,7 @@ int main()
     testViewLastUseBeforeMutation(tests, root);
     testBorrowedAppliesOnlyToStructs(tests, root);
     testSafeViewUsesAreAccepted(tests, root);
+    testDisjointReceiverAndFieldViewsAreAccepted(tests, root);
 
     return tests.result();
 }

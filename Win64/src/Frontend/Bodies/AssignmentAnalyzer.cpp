@@ -3221,6 +3221,192 @@ bool ProjectMethodBodyModel::hasActiveViewOfStorage(const ast::AstNode* place, s
                               (targetRoot != nullptr && targetRoot->kind() == ast::AstNodeKind::ThisExpression);
     if (targetName.has_value() || targetIsThis)
     {
+        const ClassMemberSymbol* enclosingMethod = methodSymbol(methodMemberOrdinal);
+        std::string thisTypeKeyStorage;
+        if (enclosingMethod != nullptr && nameLookup_ != nullptr &&
+            enclosingMethod->declaringTypeOrdinal < nameLookup_->namedTypes().size())
+        {
+            thisTypeKeyStorage =
+                "type:" + nameLookup_->namedTypes()[enclosingMethod->declaringTypeOrdinal].identity.key();
+        }
+        const std::string_view thisTypeKey = thisTypeKeyStorage;
+        const auto stripNullable = [](std::string_view key) -> std::string_view
+        {
+            while (!key.empty() && key.back() == '?')
+            {
+                key.remove_suffix(1);
+            }
+            return key;
+        };
+        const auto typesCanAlias = [&](std::string_view leftKey, std::string_view rightKey) -> bool
+        {
+            leftKey = stripNullable(leftKey);
+            rightKey = stripNullable(rightKey);
+            if (leftKey.empty() || rightKey.empty())
+            {
+                return true;
+            }
+            if (leftKey == rightKey)
+            {
+                return true;
+            }
+            if (leftKey == "builtin:object" || rightKey == "builtin:object" || leftKey == "System.Object" ||
+                rightKey == "System.Object" || leftKey.ends_with("*") || rightKey.ends_with("*"))
+            {
+                return true;
+            }
+            const bool leftArray = leftKey.ends_with("[]");
+            const bool rightArray = rightKey.ends_with("[]");
+            if (leftArray || rightArray)
+            {
+                if (leftArray && rightArray)
+                {
+                    return leftKey == rightKey;
+                }
+                const std::string_view other = leftArray ? rightKey : leftKey;
+                const auto otherOrd = namedTypeOrdinalForTypeKey(other);
+                return otherOrd.has_value() && interfaceModel_ != nullptr && interfaceModel_->isInterface(*otherOrd);
+            }
+            const auto leftOrd = namedTypeOrdinalForTypeKey(leftKey);
+            const auto rightOrd = namedTypeOrdinalForTypeKey(rightKey);
+            if (!leftOrd.has_value() || !rightOrd.has_value())
+            {
+                const bool leftBuiltin = leftKey.starts_with("builtin:");
+                const bool rightBuiltin = rightKey.starts_with("builtin:");
+                if (leftBuiltin && rightBuiltin)
+                {
+                    return leftKey == rightKey;
+                }
+                if ((leftBuiltin && rightOrd.has_value()) || (rightBuiltin && leftOrd.has_value()))
+                {
+                    const std::size_t namedOrd = leftOrd.has_value() ? *leftOrd : *rightOrd;
+                    return interfaceModel_ != nullptr && interfaceModel_->isInterface(namedOrd);
+                }
+                return true;
+            }
+            if (*leftOrd == *rightOrd)
+            {
+                return true;
+            }
+            const bool leftIsClass = inheritanceModel_ != nullptr && inheritanceModel_->isClass(*leftOrd);
+            const bool rightIsClass = inheritanceModel_ != nullptr && inheritanceModel_->isClass(*rightOrd);
+            const bool leftIsInterface = interfaceModel_ != nullptr && interfaceModel_->isInterface(*leftOrd);
+            const bool rightIsInterface = interfaceModel_ != nullptr && interfaceModel_->isInterface(*rightOrd);
+            if (leftIsClass && rightIsClass)
+            {
+                return inheritanceModel_->isDerivedFrom(*leftOrd, *rightOrd, true) ||
+                       inheritanceModel_->isDerivedFrom(*rightOrd, *leftOrd, true);
+            }
+            if (leftIsInterface && rightIsInterface)
+            {
+                return true;
+            }
+            if ((leftIsInterface && rightIsClass) || (leftIsClass && rightIsInterface))
+            {
+                const std::size_t ifaceOrd = leftIsInterface ? *leftOrd : *rightOrd;
+                const std::size_t classOrd = leftIsClass ? *leftOrd : *rightOrd;
+                if (interfaceModel_->classImplementsInterface(classOrd, ifaceOrd))
+                {
+                    return true;
+                }
+                if (nameLookup_ != nullptr)
+                {
+                    for (std::size_t cand = 0; cand < nameLookup_->namedTypes().size(); ++cand)
+                    {
+                        if (inheritanceModel_->isClass(cand) &&
+                            inheritanceModel_->isDerivedFrom(cand, classOrd, false) &&
+                            interfaceModel_->classImplementsInterface(cand, ifaceOrd))
+                        {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+            if (!leftIsClass && !leftIsInterface && !rightIsClass && !rightIsInterface)
+            {
+                return inheritanceModel_ != nullptr &&
+                       (inheritanceModel_->isStructDerivedFrom(*leftOrd, *rightOrd, true) ||
+                        inheritanceModel_->isStructDerivedFrom(*rightOrd, *leftOrd, true));
+            }
+            return false;
+        };
+        const auto lookupFieldInfo = [&](std::string_view ownerTypeKey,
+                                         std::string_view fieldName) -> std::optional<std::pair<std::string_view, bool>>
+        {
+            if (memberModel_ == nullptr || ownerTypeKey.empty() || fieldName.empty())
+            {
+                return std::nullopt;
+            }
+            auto current = namedTypeOrdinalForTypeKey(stripNullable(ownerTypeKey));
+            std::unordered_set<std::size_t> visited;
+            while (current.has_value() && visited.insert(*current).second)
+            {
+                for (const std::size_t memberOrdinal : memberModel_->findMembers(*current, fieldName))
+                {
+                    if (memberOrdinal >= memberModel_->members().size())
+                    {
+                        continue;
+                    }
+                    const ClassMemberSymbol& member = memberModel_->members()[memberOrdinal];
+                    if (member.kind == ClassMemberKind::Field && !member.isStatic)
+                    {
+                        return std::pair<std::string_view, bool>{member.declaredTypeKey,
+                                                                 member.explicitFieldOffset.has_value()};
+                    }
+                }
+                current = inheritanceModel_ != nullptr ? inheritanceModel_->baseTypeOrdinal(*current) : std::nullopt;
+            }
+            return std::nullopt;
+        };
+        std::string_view targetTypeKey = place != nullptr ? recordedExpressionTypeKey(place, methodMemberOrdinal) : "";
+        if (targetTypeKey.empty() && targetField != nullptr)
+        {
+            targetTypeKey = recordedExpressionTypeKey(targetField, methodMemberOrdinal);
+        }
+        if (targetTypeKey.empty() && targetIsThis &&
+            (targetField == nullptr || targetField->kind() == ast::AstNodeKind::ThisExpression))
+        {
+            targetTypeKey = thisTypeKey;
+        }
+        if (targetTypeKey.empty() && targetField != nullptr &&
+            targetField->kind() == ast::AstNodeKind::IdentifierExpression && targetName.has_value())
+        {
+            if (targetName->kind == ScopeNameKind::Local && targetName->semanticOrdinal < locals_.size())
+            {
+                targetTypeKey = locals_[targetName->semanticOrdinal].typeKey;
+            }
+            else if (targetName->kind == ScopeNameKind::Parameter && enclosingMethod != nullptr &&
+                     targetName->semanticOrdinal < enclosingMethod->parameters.size())
+            {
+                targetTypeKey = enclosingMethod->parameters[targetName->semanticOrdinal].typeKey;
+            }
+        }
+        const bool targetIsDirectField =
+            targetField != nullptr &&
+            (targetIsImplicitField ||
+             (targetField->kind() == ast::AstNodeKind::MemberExpression && targetField->first() == targetRoot));
+        std::string_view targetRootTypeKey;
+        if (targetIsThis)
+        {
+            targetRootTypeKey = thisTypeKey;
+        }
+        else if (targetRoot != nullptr)
+        {
+            targetRootTypeKey = recordedExpressionTypeKey(targetRoot, methodMemberOrdinal);
+            if (targetRootTypeKey.empty() && targetName.has_value())
+            {
+                if (targetName->kind == ScopeNameKind::Local && targetName->semanticOrdinal < locals_.size())
+                {
+                    targetRootTypeKey = locals_[targetName->semanticOrdinal].typeKey;
+                }
+                else if (targetName->kind == ScopeNameKind::Parameter && enclosingMethod != nullptr &&
+                         targetName->semanticOrdinal < enclosingMethod->parameters.size())
+                {
+                    targetRootTypeKey = enclosingMethod->parameters[targetName->semanticOrdinal].typeKey;
+                }
+            }
+        }
         const auto targetRoots = targetIsThis ? std::vector<std::string>{"T"} : roots(*targetName);
         const bool mayAliasParameter = std::ranges::any_of(targetRoots,
                                                            [](const std::string& root)
@@ -3229,21 +3415,39 @@ bool ProjectMethodBodyModel::hasActiveViewOfStorage(const ast::AstNode* place, s
                                                            });
         if (mayAliasParameter && !activeArgumentParameterOwnedFields_.empty())
         {
+            const auto parameterMayAliasTarget = [&](std::size_t parameterOrdinal) -> bool
+            {
+                if (enclosingMethod == nullptr || parameterOrdinal >= enclosingMethod->parameters.size())
+                {
+                    return true;
+                }
+                return typesCanAlias(targetTypeKey, enclosingMethod->parameters[parameterOrdinal].typeKey);
+            };
             if (anyField)
             {
-                return true;
-            }
-            const MethodNameBinding* fieldBinding =
-                targetField != nullptr ? nameBinding(targetField, methodMemberOrdinal) : nullptr;
-            if (fieldBinding != nullptr)
-            {
-                for (const auto& [parameter, field] : activeArgumentParameterOwnedFields_)
+                if (std::ranges::any_of(activeArgumentParameterOwnedFields_,
+                                        [&](const auto& entry)
+                                        {
+                                            return parameterMayAliasTarget(entry.first);
+                                        }))
                 {
-                    (void)parameter;
-                    if (std::ranges::find(fieldBinding->candidateMemberOrdinals, field) !=
-                        fieldBinding->candidateMemberOrdinals.end())
+                    return true;
+                }
+            }
+            else
+            {
+                const MethodNameBinding* fieldBinding =
+                    targetField != nullptr ? nameBinding(targetField, methodMemberOrdinal) : nullptr;
+                if (fieldBinding != nullptr)
+                {
+                    for (const auto& [parameter, field] : activeArgumentParameterOwnedFields_)
                     {
-                        return true;
+                        if (parameterMayAliasTarget(parameter) &&
+                            std::ranges::find(fieldBinding->candidateMemberOrdinals, field) !=
+                                fieldBinding->candidateMemberOrdinals.end())
+                        {
+                            return true;
+                        }
                     }
                 }
             }
@@ -3370,12 +3574,33 @@ bool ProjectMethodBodyModel::hasActiveViewOfStorage(const ast::AstNode* place, s
             {
                 continue;
             }
+            std::vector<std::string_view> namedViewFields;
+            for (const std::string& field : view.viewSourceFields)
+            {
+                if (!field.empty() && field != "*" && field != "$this" && field.front() != '@')
+                {
+                    namedViewFields.push_back(field);
+                }
+            }
             std::vector<std::string> viewRoots;
+            std::vector<std::string_view> viewOwnerTypes;
             for (const std::string& field : view.viewSourceFields)
             {
                 if (field == "$this")
                 {
                     viewRoots.push_back("T");
+                    if (!thisTypeKey.empty())
+                    {
+                        viewOwnerTypes.push_back(thisTypeKey);
+                        for (const std::string_view namedField : namedViewFields)
+                        {
+                            if (const auto info = lookupFieldInfo(thisTypeKey, namedField);
+                                info.has_value() && !info->first.empty())
+                            {
+                                viewOwnerTypes.push_back(info->first);
+                            }
+                        }
+                    }
                     continue;
                 }
                 if (field.empty() || field.front() != '@')
@@ -3389,25 +3614,107 @@ bool ProjectMethodBodyModel::hasActiveViewOfStorage(const ast::AstNode* place, s
                 }
                 const auto possible = roots(*viewName);
                 viewRoots.insert(viewRoots.end(), possible.begin(), possible.end());
+                std::string_view viewRootType;
+                if (viewName->kind == ScopeNameKind::Local && viewName->semanticOrdinal < locals_.size())
+                {
+                    viewRootType = locals_[viewName->semanticOrdinal].typeKey;
+                }
+                else if (viewName->kind == ScopeNameKind::Parameter && enclosingMethod != nullptr &&
+                         viewName->semanticOrdinal < enclosingMethod->parameters.size())
+                {
+                    viewRootType = enclosingMethod->parameters[viewName->semanticOrdinal].typeKey;
+                }
+                if (!viewRootType.empty())
+                {
+                    viewOwnerTypes.push_back(viewRootType);
+                    for (const std::string_view namedField : namedViewFields)
+                    {
+                        if (const auto info = lookupFieldInfo(viewRootType, namedField);
+                            info.has_value() && !info->first.empty())
+                        {
+                            viewOwnerTypes.push_back(info->first);
+                        }
+                    }
+                }
             }
+            if (anyField && targetIsDirectField && !namedViewFields.empty() &&
+                std::ranges::find(namedViewFields, targetField->text()) == namedViewFields.end() &&
+                !targetRootTypeKey.empty() && !aggregateIsUnion(targetRootTypeKey) && !viewRoots.empty() &&
+                std::ranges::all_of(viewRoots,
+                                    [&](const std::string& root)
+                                    {
+                                        return root != "G" && std::ranges::find(targetRoots, root) != targetRoots.end();
+                                    }))
+            {
+                const auto targetInfo = lookupFieldInfo(targetRootTypeKey, targetField->text());
+                const bool targetNoExplicitOffset = targetInfo.has_value() && !targetInfo->second;
+                const bool allDistinctNonAliasing =
+                    targetNoExplicitOffset &&
+                    std::ranges::all_of(
+                        namedViewFields,
+                        [&](std::string_view viewFieldName)
+                        {
+                            const auto viewFieldInfo = lookupFieldInfo(targetRootTypeKey, viewFieldName);
+                            if (!viewFieldInfo.has_value() || viewFieldInfo->second)
+                            {
+                                return false;
+                            }
+                            if (!typesCanAlias(targetTypeKey, viewFieldInfo->first))
+                            {
+                                return true;
+                            }
+                            return !isReferenceTypeKey(targetTypeKey) && !isReferenceTypeKey(viewFieldInfo->first);
+                        });
+                if (allDistinctNonAliasing)
+                {
+                    continue;
+                }
+            }
+            const bool targetCanAliasView =
+                viewOwnerTypes.empty() || std::ranges::any_of(viewOwnerTypes,
+                                                              [&](std::string_view viewType)
+                                                              {
+                                                                  return typesCanAlias(targetTypeKey, viewType);
+                                                              });
             const bool overlaps = std::ranges::any_of(
                 targetRoots,
                 [&](const std::string& target)
                 {
-                    return (!viewRoots.empty() && target == "G") ||
-                           (!targetFreshArray && std::ranges::find(viewRoots, "G") != viewRoots.end()) ||
-                           std::ranges::find(viewRoots, target) != viewRoots.end() ||
-                           (target.starts_with("P") && std::ranges::any_of(viewRoots,
-                                                                           [](const std::string& root)
-                                                                           {
-                                                                               return root == "T" ||
-                                                                                      root.starts_with("P");
-                                                                           })) ||
-                           (target == "T" && std::ranges::any_of(viewRoots,
-                                                                 [](const std::string& root)
-                                                                 {
-                                                                     return root.starts_with("P");
-                                                                 }));
+                    if (target == "G")
+                    {
+                        return !viewRoots.empty() && targetCanAliasView;
+                    }
+                    if (!targetFreshArray && std::ranges::find(viewRoots, "G") != viewRoots.end() && targetCanAliasView)
+                    {
+                        return true;
+                    }
+                    if (std::ranges::find(viewRoots, target) != viewRoots.end())
+                    {
+                        if (target == "T" && !targetIsThis && !namedViewFields.empty())
+                        {
+                            return targetCanAliasView;
+                        }
+                        return true;
+                    }
+                    if (target.starts_with("P") && targetCanAliasView &&
+                        std::ranges::any_of(viewRoots,
+                                            [](const std::string& root)
+                                            {
+                                                return root == "T" || root.starts_with("P");
+                                            }))
+                    {
+                        return true;
+                    }
+                    if (target == "T" && targetCanAliasView &&
+                        std::ranges::any_of(viewRoots,
+                                            [](const std::string& root)
+                                            {
+                                                return root.starts_with("P");
+                                            }))
+                    {
+                        return true;
+                    }
+                    return false;
                 });
             if (!overlaps)
             {
