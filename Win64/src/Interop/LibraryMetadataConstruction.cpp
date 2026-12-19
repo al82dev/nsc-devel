@@ -1009,13 +1009,12 @@ bool isPubliclyReachableRootType(std::span<const frontend::NamedTypeDeclaration>
 }
 
 void appendMetadataDispatchTables(const frontend::ProjectCompilation& compilation,
-                                  std::span<const frontend::NamedTypeDeclaration> types,
-                                  std::span<const frontend::ClassMemberSymbol> members, std::size_t rootProjectOrdinal,
-                                  LibraryMetadata& metadata)
+                                  const std::unordered_set<std::size_t>& rootTypes,
+                                  std::span<const frontend::ClassMemberSymbol> members, LibraryMetadata& metadata)
 {
     for (const frontend::ProjectOopMirDispatchTable& table : compilation.oopMirModel()->dispatchTables())
     {
-        if (!isPubliclyReachableRootType(types, rootProjectOrdinal, table.typeOrdinal))
+        if (!rootTypes.contains(table.typeOrdinal))
         {
             continue;
         }
@@ -4151,7 +4150,7 @@ bool buildMetadataModel(const frontend::ProjectCompilation& compilation, Library
     {
         return false;
     }
-    appendMetadataDispatchTables(compilation, types, members, rootProjectOrdinalValue, metadata);
+    appendMetadataDispatchTables(compilation, rootTypes, members, metadata);
     appendMetadataExports(compilation, types, members, rootProjectOrdinalValue, metadata);
     finalizeExternalMetadataTypes(metadata, declaredTypeKeys, emittedSpecializedTypeKeys, externalTypeKeys);
     if (!appendBinaryDependencies(compilation, metadata, error))

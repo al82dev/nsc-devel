@@ -2516,6 +2516,234 @@ class Program
     tests.expect(runDriver(consumerArgs, output, error) == ExitCode::Success,
                  "LibraryReference rehydrates params and accepts an expanded typed pack (" + error + ")");
 }
+
+void testTransitiveInternalClassFieldsMaterializeForConsumer(TestContext& tests, const std::filesystem::path& root)
+{
+    const auto producer = root / "TransitiveInternalProducer";
+    writeProject(producer, "TransitiveInternalProducer", "StaticLibrary", R"NS(
+namespace TransitiveGraphics
+{
+    internal struct GlyphPlacement
+    {
+        public int GlyphId;
+        public float Advance;
+    }
+
+    internal class ShapingCache
+    {
+        private GlyphPlacement[] placements;
+
+        public ShapingCache()
+        {
+            this.placements = new GlyphPlacement[1];
+            this.placements[0].GlyphId = 7;
+            this.placements[0].Advance = 1.0f;
+        }
+
+        public int FirstGlyph()
+        {
+            return this.placements[0].GlyphId;
+        }
+    }
+
+    public class FontManager
+    {
+        private ShapingCache cache;
+
+        public FontManager()
+        {
+            this.cache = new ShapingCache();
+        }
+
+        public int ProbeGlyph()
+        {
+            return this.cache.FirstGlyph();
+        }
+    }
+
+    internal struct RetirementSlot
+    {
+        public ulong FenceValue;
+    }
+
+    internal class VkDirectRetirement
+    {
+        private RetirementSlot slot;
+
+        public VkDirectRetirement()
+        {
+            this.slot.FenceValue = 99UL;
+        }
+
+        public ulong Fence()
+        {
+            return this.slot.FenceValue;
+        }
+    }
+
+    public class VkContext
+    {
+        private VkDirectRetirement retirement;
+
+        public VkContext()
+        {
+            this.retirement = new VkDirectRetirement();
+        }
+
+        public ulong LastFence()
+        {
+            return this.retirement.Fence();
+        }
+    }
+}
+)NS");
+
+    std::string output;
+    std::string error;
+    const std::string producerProject = (producer / "TransitiveInternalProducer.nsproj").string();
+    const std::string producerLibrary = (producer / "TransitiveInternalProducer.lib").string();
+    const std::array<std::string_view, 5> producerArgs = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                          producerLibrary};
+    tests.expect(runDriver(producerArgs, output, error) == ExitCode::Success,
+                 "producer emits library with transitive internal class fields (" + error + ")");
+
+    const auto consumer = root / "TransitiveInternalConsumer";
+    writeFile(consumer / "TransitiveInternalConsumer.nsproj",
+              "<Project><PropertyGroup><Name>TransitiveInternalConsumer</Name>"
+              "</PropertyGroup><ItemGroup>"
+              "<Compile Include=\"**/*.ns\" />"
+              "<LibraryReference Include=\"" +
+                  producerLibrary + "\" Metadata=\"" +
+                  (producer / "TransitiveInternalProducer.nsmeta").generic_string() + "\" /></ItemGroup></Project>");
+    writeFile(consumer / "Program.ns", R"NS(
+using TransitiveGraphics;
+class Program
+{
+    public static int Main()
+    {
+        raii FontManager fonts = new FontManager();
+        raii VkContext vk = new VkContext();
+        return fonts.ProbeGlyph() == 7 && vk.LastFence() == 99UL ? 0 : 1;
+    }
+}
+)NS");
+
+    const std::string consumerProject = (consumer / "TransitiveInternalConsumer.nsproj").string();
+    const std::string consumerExe = (consumer / "TransitiveInternalConsumer.exe").string();
+    const std::array<std::string_view, 5> consumerArgs = {"-O0", "--emit-project-oop-exe", consumerProject, "-o",
+                                                          consumerExe};
+    output.clear();
+    error.clear();
+    tests.expect(runDriver(consumerArgs, output, error) == ExitCode::Success,
+                 "consumer compiles cleanly against library with transitive internal class fields (" + error + ")");
+}
+
+void testInternalDerivedClassEmitsDispatchContract(TestContext& tests, const std::filesystem::path& root)
+{
+    const auto producer = root / "InternalDerivedDispatchProducer";
+    writeProject(producer, "InternalDerivedDispatchProducer", "StaticLibrary", R"NS(
+namespace DispatchContracts
+{
+    public class BaseTarget
+    {
+        public BaseTarget()
+        {
+        }
+
+        public virtual int Begin()
+        {
+            return 1;
+        }
+    }
+
+    internal class DerivedTarget : BaseTarget
+    {
+        public DerivedTarget() : base()
+        {
+        }
+
+        public override int Begin()
+        {
+            return 42;
+        }
+    }
+
+    public class RenderHost
+    {
+        private DerivedTarget activeDirect;
+
+        public RenderHost()
+        {
+            this.activeDirect = new DerivedTarget();
+        }
+
+        public BaseTarget ActiveTarget()
+        {
+            return this.activeDirect;
+        }
+    }
+}
+)NS");
+
+    std::string output;
+    std::string error;
+    const std::string producerProject = (producer / "InternalDerivedDispatchProducer.nsproj").string();
+    const std::string producerLibrary = (producer / "InternalDerivedDispatchProducer.lib").string();
+    const std::array<std::string_view, 5> producerArgs = {"-O0", "--emit-project-oop-lib", producerProject, "-o",
+                                                          producerLibrary};
+    tests.expect(runDriver(producerArgs, output, error) == ExitCode::Success,
+                 "producer emits library with internal derived class overriding virtual method (" + error + ")");
+
+    LibraryMetadataCodec codec;
+    LibraryMetadata metadata;
+    error.clear();
+    const bool read = codec.read(producer / "InternalDerivedDispatchProducer.nsmeta", metadata, error);
+    const bool hasBaseDispatch = std::ranges::any_of(metadata.dispatchTables,
+                                                     [](const auto& table)
+                                                     {
+                                                         return table.typeKey.find("BaseTarget") != std::string::npos;
+                                                     });
+    const bool hasDerivedDispatch =
+        std::ranges::any_of(metadata.dispatchTables,
+                            [](const auto& table)
+                            {
+                                return table.typeKey.find("DerivedTarget") != std::string::npos;
+                            });
+    tests.expect(read && hasBaseDispatch && hasDerivedDispatch,
+                 "NSMETA emits dispatch tables for both BaseTarget and internal DerivedTarget (" + error + ")");
+
+    const auto consumer = root / "InternalDerivedDispatchConsumer";
+    writeFile(consumer / "InternalDerivedDispatchConsumer.nsproj",
+              "<Project><PropertyGroup><Name>InternalDerivedDispatchConsumer</Name>"
+              "</PropertyGroup><ItemGroup>"
+              "<Compile Include=\"**/*.ns\" />"
+              "<LibraryReference Include=\"" +
+                  producerLibrary + "\" Metadata=\"" +
+                  (producer / "InternalDerivedDispatchProducer.nsmeta").generic_string() +
+                  "\" /></ItemGroup></Project>");
+    writeFile(consumer / "Program.ns", R"NS(
+using DispatchContracts;
+class Program
+{
+    public static int Main()
+    {
+        raii RenderHost host = new RenderHost();
+        BaseTarget target = host.ActiveTarget();
+        return target.Begin() == 42 ? 0 : 1;
+    }
+}
+)NS");
+
+    const std::string consumerProject = (consumer / "InternalDerivedDispatchConsumer.nsproj").string();
+    const std::string consumerExe = (consumer / "InternalDerivedDispatchConsumer.exe").string();
+    const std::array<std::string_view, 5> consumerArgs = {"-O0", "--emit-project-oop-exe", consumerProject, "-o",
+                                                          consumerExe};
+    output.clear();
+    error.clear();
+    tests.expect(runDriver(consumerArgs, output, error) == ExitCode::Success,
+                 "consumer compiles cleanly calling virtual Begin on BaseTarget backed by internal DerivedTarget (" +
+                     error + ")");
+}
 } // namespace
 
 int main()
@@ -2547,6 +2775,8 @@ int main()
     testTypedParameterPackRoundTrip(tests, root);
     testPublicReferenceArraysMatchDllExports(tests, root);
     testDelegateAggregateSignaturesPublishCompleteDllContract(tests, root);
+    testTransitiveInternalClassFieldsMaterializeForConsumer(tests, root);
+    testInternalDerivedClassEmitsDispatchContract(tests, root);
 
     return tests.resultKeeping(root);
 }

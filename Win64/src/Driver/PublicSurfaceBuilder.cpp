@@ -1955,9 +1955,9 @@ bool PublicSurfaceBuilder::collectPublishedMembers()
 
 void PublicSurfaceBuilder::collectNamespaceContractTypes()
 {
+    constexpr std::uint8_t kPublicNamespaceAccessibility = 1U;
     for (const interop::LibraryMetadataNamespaceFunction& function : metadata.namespaceFunctions)
     {
-        constexpr std::uint8_t kPublicNamespaceAccessibility = 1U;
         if (function.accessibility != kPublicNamespaceAccessibility)
         {
             continue;
@@ -1968,6 +1968,14 @@ void PublicSurfaceBuilder::collectNamespaceContractTypes()
         {
             collectMaterializedContractTypes(metadata, parameter.typeKey, contractTypeIdentities);
         }
+    }
+    for (const interop::LibraryMetadataNamespaceState& state : metadata.namespaceStates)
+    {
+        if (state.accessibility != kPublicNamespaceAccessibility)
+        {
+            continue;
+        }
+        collectMaterializedContractTypes(metadata, state.declaredTypeKey, contractTypeIdentities);
     }
 }
 

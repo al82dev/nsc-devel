@@ -66,10 +66,73 @@ bool canMaterializePrecompiledDeclaration(const interop::LibraryMetadata& metada
     return ::nativesharp::driver::canMaterializePrecompiledDeclaration(metadata, member);
 }
 
+namespace
+{
+constexpr std::string_view kTypeKeyPrefix = "type:";
+
+bool isTypeKeyNameByte(char value) noexcept
+{
+    const unsigned char byte = static_cast<unsigned char>(value);
+    return (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') ||
+           byte == '_' || byte >= 0x80U;
+}
+
+bool isTypeKeyModuleByte(char value) noexcept
+{
+    return isTypeKeyNameByte(value) || value == '-' || value == '.';
+}
+
+bool isTypeKeyQualifiedNameByte(char value) noexcept
+{
+    return isTypeKeyNameByte(value) || value == '.' || value == '+' || value == '`' || value == '$';
+}
+
+void enqueueContractTypeKeys(std::string_view text, std::vector<std::string>& pending)
+{
+    if (text.empty())
+    {
+        return;
+    }
+    bool foundEmbedded = false;
+    std::size_t cursor = 0;
+    while ((cursor = text.find(kTypeKeyPrefix, cursor)) != std::string_view::npos)
+    {
+        const std::size_t keyStart = cursor;
+        cursor += kTypeKeyPrefix.size();
+        const std::size_t moduleBegin = cursor;
+        while (cursor < text.size() && isTypeKeyModuleByte(text[cursor]))
+        {
+            ++cursor;
+        }
+        if (cursor == moduleBegin || cursor + 1U >= text.size() || text[cursor] != ':' || text[cursor + 1U] != ':')
+        {
+            continue;
+        }
+        cursor += 2U;
+        const std::size_t nameBegin = cursor;
+        while (cursor < text.size() && isTypeKeyQualifiedNameByte(text[cursor]))
+        {
+            ++cursor;
+        }
+        if (cursor == nameBegin)
+        {
+            continue;
+        }
+        pending.emplace_back(text.substr(keyStart, cursor - keyStart));
+        foundEmbedded = true;
+    }
+    if (!foundEmbedded && text.starts_with(kTypeKeyPrefix))
+    {
+        pending.emplace_back(text);
+    }
+}
+} // namespace
+
 void collectMaterializedContractTypes(const interop::LibraryMetadata& metadata, const std::string& typeKey,
                                       std::set<std::string>& identities)
 {
-    std::vector<std::string> pending = {typeKey};
+    std::vector<std::string> pending;
+    enqueueContractTypeKeys(typeKey, pending);
     while (!pending.empty())
     {
         std::string currentKey = std::move(pending.back());
@@ -79,36 +142,38 @@ void collectMaterializedContractTypes(const interop::LibraryMetadata& metadata, 
         {
             continue;
         }
-        if (type->kind == interop::LibraryMetadataTypeKind::Struct)
+        const std::size_t moduleSeparator = type->identityKey.find("::");
+        const std::size_t plusPos = type->identityKey.find_last_of('+');
+        if (moduleSeparator != std::string::npos && plusPos != std::string::npos && plusPos > moduleSeparator + 1U)
         {
-            for (auto field = type->fields.rbegin(); field != type->fields.rend(); ++field)
-            {
-                pending.push_back(field->typeKey);
-            }
+            pending.push_back("type:" + type->identityKey.substr(0, plusPos));
         }
-        else if (type->kind == interop::LibraryMetadataTypeKind::Class ||
-                 type->kind == interop::LibraryMetadataTypeKind::Interface)
+        for (auto field = type->fields.rbegin(); field != type->fields.rend(); ++field)
         {
-            for (auto interfaceType = type->interfaceTypeKeys.rbegin(); interfaceType != type->interfaceTypeKeys.rend();
-                 ++interfaceType)
-            {
-                pending.push_back(*interfaceType);
-            }
-            if (!type->baseTypeKey.empty())
-            {
-                pending.push_back(type->baseTypeKey);
-            }
+            enqueueContractTypeKeys(field->typeKey, pending);
         }
-        else if (type->kind == interop::LibraryMetadataTypeKind::Delegate)
+        for (auto item = type->associatedItems.rbegin(); item != type->associatedItems.rend(); ++item)
         {
-            for (auto parameter = type->delegateParameterTypeKeys.rbegin();
-                 parameter != type->delegateParameterTypeKeys.rend(); ++parameter)
-            {
-                pending.push_back(*parameter);
-            }
-            pending.push_back(type->delegateErrorTypeKey);
-            pending.push_back(type->delegateReturnTypeKey);
+            enqueueContractTypeKeys(item->typeKey, pending);
         }
+        for (auto variantCase = type->variantCases.rbegin(); variantCase != type->variantCases.rend(); ++variantCase)
+        {
+            enqueueContractTypeKeys(variantCase->payloadTypeKey, pending);
+        }
+        for (auto interfaceType = type->interfaceTypeKeys.rbegin(); interfaceType != type->interfaceTypeKeys.rend();
+             ++interfaceType)
+        {
+            enqueueContractTypeKeys(*interfaceType, pending);
+        }
+        enqueueContractTypeKeys(type->baseTypeKey, pending);
+        enqueueContractTypeKeys(type->enumUnderlyingTypeKey, pending);
+        for (auto parameter = type->delegateParameterTypeKeys.rbegin();
+             parameter != type->delegateParameterTypeKeys.rend(); ++parameter)
+        {
+            enqueueContractTypeKeys(*parameter, pending);
+        }
+        enqueueContractTypeKeys(type->delegateErrorTypeKey, pending);
+        enqueueContractTypeKeys(type->delegateReturnTypeKey, pending);
     }
 }
 
