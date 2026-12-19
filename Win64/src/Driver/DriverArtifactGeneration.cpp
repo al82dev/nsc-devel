@@ -2661,6 +2661,10 @@ bool prepareExecutableBuilder(const frontend::ProjectCompilation& compilation,
     builder.setSubsystem(subsystem);
     const bool crtStartup = activeExecutionScope != nullptr && activeExecutionScope->crtStartup;
     builder.setCrtStartup(crtStartup);
+    if (activeExecutionScope != nullptr && activeExecutionScope->genei)
+    {
+        builder.setGenei(true);
+    }
     builder.setDebugInformation(debugInformation);
     builder.setIncrementalLink(incrementalLink);
     std::vector<linker::ExternalImportModule> externalImports = collectExternalImports(*compilation.oopMirModel());
@@ -3580,6 +3584,10 @@ ExitCode Driver::runProjectOopStaticLibraryGeneration(std::string_view inputPath
 
     linker::WindowsLibraryBuilder builder;
     builder.setLinkerSelection(std::string(linkerSelection));
+    if (activeExecutionScope != nullptr && activeExecutionScope->genei)
+    {
+        builder.setGenei(true);
+    }
     StaticLibraryPublication publication;
     if (!publishStaticLibraryArtifact(outputPath, compilation, *objectBundle, referencedLibraries, inheritedImports,
                                       optimizationLevel, builder, publication, previousReceiverContract, error))
@@ -4169,6 +4177,10 @@ ExitCode Driver::runProjectOopDynamicLibraryGeneration(std::string_view inputPat
     std::vector<std::filesystem::path> runtimeLibraries;
     linker::WindowsLibraryBuilder builder;
     builder.setLinkerSelection(selectedLinker);
+    if (activeExecutionScope != nullptr && activeExecutionScope->genei)
+    {
+        builder.setGenei(true);
+    }
     if (!prepareDynamicLibraryBuilder(compilation, extraLinkLibraries, linkLibraries, runtimeLibraries, builder, error))
     {
         return ExitCode::CompilationError;

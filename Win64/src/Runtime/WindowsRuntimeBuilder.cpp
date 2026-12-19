@@ -60,9 +60,60 @@ LLVMTypeRef functionType(LLVMTypeRef returnType, std::initializer_list<LLVMTypeR
     return LLVMFunctionType(returnType, storage.data(), index, 0);
 }
 
-bool buildAllocate(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getProcessHeap,
-                   LLVMTypeRef getProcessHeapType, LLVMValueRef heapAlloc, LLVMTypeRef heapAllocType)
+struct GeneiAllocHookGlobals final
 {
+    LLVMValueRef onAlloc = nullptr;
+    LLVMValueRef onFree = nullptr;
+    LLVMValueRef userData = nullptr;
+};
+
+bool buildGeneiAllocHookState(LLVMContextRef context, LLVMModuleRef module, GeneiAllocHookGlobals& hooks)
+{
+    LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
+    LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
+    hooks.onAlloc = LLVMAddGlobal(module, pointerType, "__genei_alloc_hook");
+    hooks.onFree = LLVMAddGlobal(module, pointerType, "__genei_free_hook");
+    hooks.userData = LLVMAddGlobal(module, pointerType, "__genei_hook_user_data");
+    if (hooks.onAlloc == nullptr || hooks.onFree == nullptr || hooks.userData == nullptr)
+    {
+        return false;
+    }
+    for (LLVMValueRef global : {hooks.onAlloc, hooks.onFree, hooks.userData})
+    {
+        LLVMSetInitializer(global, LLVMConstNull(pointerType));
+        LLVMSetLinkage(global, LLVMInternalLinkage);
+        LLVMSetAlignment(global, 8U);
+    }
+
+    LLVMTypeRef setHooksType = functionType(voidType, {pointerType, pointerType, pointerType});
+    LLVMValueRef setHooks = LLVMAddFunction(module, "__genei_set_alloc_hooks", setHooksType);
+    if (setHooks == nullptr)
+    {
+        return false;
+    }
+
+    LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, setHooks, "entry");
+    LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
+    LLVMPositionBuilderAtEnd(builder, entry);
+    LLVMValueRef storeUserData = LLVMBuildStore(builder, LLVMGetParam(setHooks, 2), hooks.userData);
+    LLVMSetOrdering(storeUserData, LLVMAtomicOrderingRelease);
+    LLVMSetAlignment(storeUserData, 8U);
+    LLVMValueRef storeAlloc = LLVMBuildStore(builder, LLVMGetParam(setHooks, 0), hooks.onAlloc);
+    LLVMSetOrdering(storeAlloc, LLVMAtomicOrderingRelease);
+    LLVMSetAlignment(storeAlloc, 8U);
+    LLVMValueRef storeFree = LLVMBuildStore(builder, LLVMGetParam(setHooks, 1), hooks.onFree);
+    LLVMSetOrdering(storeFree, LLVMAtomicOrderingRelease);
+    LLVMSetAlignment(storeFree, 8U);
+    LLVMBuildRetVoid(builder);
+    LLVMDisposeBuilder(builder);
+    return true;
+}
+
+bool buildAllocate(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getProcessHeap,
+                   LLVMTypeRef getProcessHeapType, LLVMValueRef heapAlloc, LLVMTypeRef heapAllocType,
+                   const GeneiAllocHookGlobals* geneiHooks)
+{
+    LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
@@ -77,16 +128,39 @@ bool buildAllocate(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef ge
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMPositionBuilderAtEnd(builder, entry);
 
+    LLVMValueRef size = LLVMGetParam(function, 0);
     LLVMValueRef heap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "heap");
-    LLVMValueRef arguments[3] = {heap, LLVMConstInt(i32Type, 0, 0), LLVMGetParam(function, 0)};
+    LLVMValueRef arguments[3] = {heap, LLVMConstInt(i32Type, 0, 0), size};
     LLVMValueRef memory = LLVMBuildCall2(builder, heapAllocType, heapAlloc, arguments, 3, "memory");
+    if (geneiHooks != nullptr)
+    {
+        LLVMBasicBlockRef invokeHook = LLVMAppendBasicBlockInContext(context, function, "genei_alloc_hook");
+        LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(context, function, "done");
+        LLVMValueRef hook = LLVMBuildLoad2(builder, pointerType, geneiHooks->onAlloc, "hook");
+        LLVMSetOrdering(hook, LLVMAtomicOrderingAcquire);
+        LLVMSetAlignment(hook, 8U);
+        LLVMValueRef hasHook = LLVMBuildICmp(builder, LLVMIntNE, hook, LLVMConstNull(pointerType), "has_hook");
+        LLVMBuildCondBr(builder, hasHook, invokeHook, done);
+
+        LLVMPositionBuilderAtEnd(builder, invokeHook);
+        LLVMValueRef userData = LLVMBuildLoad2(builder, pointerType, geneiHooks->userData, "user_data");
+        LLVMSetOrdering(userData, LLVMAtomicOrderingAcquire);
+        LLVMSetAlignment(userData, 8U);
+        LLVMTypeRef hookType = functionType(voidType, {pointerType, pointerType, i64Type});
+        LLVMValueRef hookArgs[3] = {userData, memory, size};
+        LLVMBuildCall2(builder, hookType, hook, hookArgs, 3, "");
+        LLVMBuildBr(builder, done);
+
+        LLVMPositionBuilderAtEnd(builder, done);
+    }
     LLVMBuildRet(builder, memory);
     LLVMDisposeBuilder(builder);
     return true;
 }
 
 bool buildFree(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getProcessHeap,
-               LLVMTypeRef getProcessHeapType, LLVMValueRef heapFree, LLVMTypeRef heapFreeType)
+               LLVMTypeRef getProcessHeapType, LLVMValueRef heapFree, LLVMTypeRef heapFreeType,
+               const GeneiAllocHookGlobals* geneiHooks)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
@@ -109,6 +183,27 @@ bool buildFree(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef getPro
     LLVMBuildCondBr(builder, isNull, done, release);
 
     LLVMPositionBuilderAtEnd(builder, release);
+    if (geneiHooks != nullptr)
+    {
+        LLVMBasicBlockRef invokeHook = LLVMAppendBasicBlockInContext(context, function, "genei_free_hook");
+        LLVMBasicBlockRef doFree = LLVMAppendBasicBlockInContext(context, function, "do_free");
+        LLVMValueRef hook = LLVMBuildLoad2(builder, pointerType, geneiHooks->onFree, "hook");
+        LLVMSetOrdering(hook, LLVMAtomicOrderingAcquire);
+        LLVMSetAlignment(hook, 8U);
+        LLVMValueRef hasHook = LLVMBuildICmp(builder, LLVMIntNE, hook, LLVMConstNull(pointerType), "has_hook");
+        LLVMBuildCondBr(builder, hasHook, invokeHook, doFree);
+
+        LLVMPositionBuilderAtEnd(builder, invokeHook);
+        LLVMValueRef userData = LLVMBuildLoad2(builder, pointerType, geneiHooks->userData, "user_data");
+        LLVMSetOrdering(userData, LLVMAtomicOrderingAcquire);
+        LLVMSetAlignment(userData, 8U);
+        LLVMTypeRef hookType = functionType(voidType, {pointerType, pointerType});
+        LLVMValueRef hookArgs[2] = {userData, pointer};
+        LLVMBuildCall2(builder, hookType, hook, hookArgs, 2, "");
+        LLVMBuildBr(builder, doFree);
+
+        LLVMPositionBuilderAtEnd(builder, doFree);
+    }
     LLVMValueRef heap = LLVMBuildCall2(builder, getProcessHeapType, getProcessHeap, nullptr, 0, "heap");
     LLVMValueRef arguments[3] = {heap, LLVMConstInt(i32Type, 0, 0), pointer};
     LLVMBuildCall2(builder, heapFreeType, heapFree, arguments, 3, "released");
@@ -7359,8 +7454,18 @@ bool runtimeSystemImportsReady(const RuntimeModuleState& state)
 }
 
 bool buildRuntimeFoundationFamily(RuntimeModuleState& state, std::string_view mainSymbol, bool includeStart,
-                                  bool crtStartup, bool mainArguments)
+                                  bool crtStartup, bool mainArguments, bool genei)
 {
+    GeneiAllocHookGlobals geneiHooks;
+    const GeneiAllocHookGlobals* geneiHooksPtr = nullptr;
+    if (genei)
+    {
+        if (!buildGeneiAllocHookState(state.context, state.module, geneiHooks))
+        {
+            return false;
+        }
+        geneiHooksPtr = &geneiHooks;
+    }
     return buildExceptionCurrent(state.context, state.module, state.exceptionTlsIndex, state.tlsGetValue,
                                  state.tlsGetValueType) &&
            buildExceptionClear(state.context, state.module, state.exceptionTlsIndex, state.tlsSetValue,
@@ -7372,9 +7477,9 @@ bool buildRuntimeFoundationFamily(RuntimeModuleState& state, std::string_view ma
                          state.tlsSetValue, state.tlsSetValueType) &&
            buildPanicEhFilter(state.context, state.module) &&
            buildAllocate(state.context, state.module, state.getProcessHeap, state.getProcessHeapType, state.heapAlloc,
-                         state.heapAllocType) &&
+                         state.heapAllocType, geneiHooksPtr) &&
            buildFree(state.context, state.module, state.getProcessHeap, state.getProcessHeapType, state.heapFree,
-                     state.heapFreeType) &&
+                     state.heapFreeType, geneiHooksPtr) &&
            buildTrap(state.context, state.module, state.exitProcess, state.exitProcessType) &&
            buildHalfCompilerRtSupport(state.context, state.module) &&
            (!includeStart ||
@@ -7628,11 +7733,11 @@ bool buildRuntimeSystemAndDiagnosticsFamily(RuntimeModuleState& state)
 }
 
 bool buildRuntimeFamilies(RuntimeModuleState& state, std::string_view mainSymbol, bool includeStart, bool crtStartup,
-                          bool includeFallbackPuts, bool mainArguments)
+                          bool includeFallbackPuts, bool mainArguments, bool genei)
 {
     return runtimeFoundationImportsReady(state) && runtimeSynchronizationImportsReady(state) &&
            runtimeSystemImportsReady(state) &&
-           buildRuntimeFoundationFamily(state, mainSymbol, includeStart, crtStartup, mainArguments) &&
+           buildRuntimeFoundationFamily(state, mainSymbol, includeStart, crtStartup, mainArguments, genei) &&
            buildRuntimeConsoleAndEnvironmentFamily(state, includeStart && !crtStartup && includeFallbackPuts) &&
            buildRuntimeFilesystemFamily(state) && buildRuntimePathsAndCommandLineFamily(state) &&
            buildRuntimeDirectoryFamily(state) && buildRuntimeThreadsAndAtomicsFamily(state) &&
@@ -7689,7 +7794,8 @@ WindowsRuntimeBuilder::buildInternal(std::string_view mainSymbol, bool includeSt
     declareRuntimeDiagnosticsAndUtilities(state);
     declareRuntimeExceptionState(state, !includeStart || crtStartup_);
 
-    if (!buildRuntimeFamilies(state, mainSymbol, includeStart, crtStartup_, includeFallbackPuts_, mainArguments_))
+    if (!buildRuntimeFamilies(state, mainSymbol, includeStart, crtStartup_, includeFallbackPuts_, mainArguments_,
+                              genei_))
     {
         LLVMDisposeModule(state.module);
         LLVMContextDispose(state.context);

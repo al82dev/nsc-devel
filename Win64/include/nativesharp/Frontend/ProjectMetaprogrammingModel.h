@@ -73,6 +73,7 @@ private:
     {
         std::vector<std::pair<std::size_t, std::size_t>> types;
         std::vector<std::pair<std::size_t, std::size_t>> members;
+        std::vector<std::pair<std::size_t, std::size_t>> namespaceFunctions;
     };
 
     using AttributeTargetIndex = std::map<std::pair<std::size_t, std::size_t>, AttributeTargetCandidates>;
@@ -85,7 +86,8 @@ private:
                                     const ComptimeAttributeDirective& directive) const;
     bool findAttributeTarget(const AttributeTargetIndex& targets, const ProjectMemberModel& members,
                              const ProjectComptimeRecord& record, const ComptimeAttributeDirective& directive,
-                             std::optional<std::size_t>& targetType, std::optional<std::size_t>& targetMember) const;
+                             std::optional<std::size_t>& targetType, std::optional<std::size_t>& targetMember,
+                             std::optional<std::size_t>& targetNamespaceFunction) const;
     bool appendAttributeUse(const AttributeTargetIndex& targets, const ProjectMemberModel& members,
                             const ProjectComptimeRecord& record, const ComptimeAttributeDirective& directive,
                             const std::unordered_map<std::string, internal::ComptimeAttributeDefinition>& definitions,

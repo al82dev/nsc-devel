@@ -261,6 +261,10 @@ bool parseAttributeDirective(std::string_view payload, std::size_t offset, std::
             {
                 directive.targets.push_back(ComptimeAttributeTarget::Method);
             }
+            else if (target == "function")
+            {
+                directive.targets.push_back(ComptimeAttributeTarget::Function);
+            }
             else
             {
                 error = "unknown attribute target '" + std::string(target) + "'";

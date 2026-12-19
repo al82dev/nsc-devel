@@ -28,5 +28,6 @@ struct StaticAttributeInfo final
     ComptimeAttributeRetention retention = ComptimeAttributeRetention::CompileTime;
     std::optional<std::size_t> typeOrdinal;
     std::optional<std::size_t> memberOrdinal;
+    std::optional<std::size_t> namespaceFunctionOrdinal;
 };
 } // namespace nativesharp::frontend

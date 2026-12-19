@@ -6,6 +6,7 @@ enum class ComptimeAttributeTarget
 {
     Type,
     Field,
-    Method
+    Method,
+    Function
 };
 } // namespace nativesharp::frontend

@@ -2245,6 +2245,51 @@ void ProjectOopHirModel::initializeNamespaceFunction(ProjectOopHirFunction& func
     function.returnTypeKey = symbol.declaredTypeKey;
     function.errorTypeKey = symbol.declaredErrorTypeKey;
     function.effects = symbol.effects;
+    if (metaprogrammingModel_ != nullptr && nameLookup_ != nullptr)
+    {
+        const auto namespaceDeclarations = nameLookup_->namespaceFunctions();
+        for (const StaticAttributeInfo& attribute : metaprogrammingModel_->attributes())
+        {
+            if (!attribute.namespaceFunctionOrdinal.has_value() ||
+                *attribute.namespaceFunctionOrdinal >= namespaceDeclarations.size())
+            {
+                continue;
+            }
+            const NamespaceFunctionDeclaration& decl = namespaceDeclarations[*attribute.namespaceFunctionOrdinal];
+            bool matches = false;
+            if (decl.syntax != nullptr)
+            {
+                matches = decl.syntax == symbol.declarationSyntax || decl.syntax == symbol.definitionSyntax;
+                if (!matches)
+                {
+                    for (const NamespaceFunctionPart& part : symbol.parts)
+                    {
+                        if (part.syntax == decl.syntax)
+                        {
+                            matches = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            else
+            {
+                matches = decl.projectOrdinal == symbol.projectOrdinal && decl.sourceOrdinal == symbol.sourceOrdinal &&
+                          decl.range.begin().offset() == symbol.range.begin().offset() &&
+                          decl.range.end().offset() == symbol.range.end().offset();
+            }
+            if (!matches)
+            {
+                continue;
+            }
+            MemoryContractInfo contract;
+            std::string parseError;
+            if (ProjectMetaprogrammingModel::parseMemoryContractAttribute(attribute, contract, parseError))
+            {
+                function.memoryContracts.push_back(contract);
+            }
+        }
+    }
     function.returnOwnership = symbol.declaredOwnership;
     for (const MethodParameterSymbol& parameter : symbol.parameters)
     {

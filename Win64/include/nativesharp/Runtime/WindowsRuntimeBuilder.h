@@ -42,6 +42,12 @@ public:
         includeFallbackPuts_ = enabled;
     }
 
+    // Genei: emit runtime allocation hooks (`__genei_set_alloc_hooks`) when `--genei` is enabled.
+    void setGenei(bool enabled) noexcept
+    {
+        genei_ = enabled;
+    }
+
 private:
     bool mainArguments_ = false;
     std::unique_ptr<llvm_backend::LlvmModule> finalizeRuntimeModule(internal::RuntimeModuleState& state,
@@ -52,5 +58,6 @@ private:
 
     bool crtStartup_ = false;
     bool includeFallbackPuts_ = true;
+    bool genei_ = false;
 };
 } // namespace nativesharp::runtime

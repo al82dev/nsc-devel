@@ -154,17 +154,18 @@ bool createLibraryTargetMachine(llvm_backend::LlvmOptimizationLevel optimization
 }
 
 bool buildLibraryRuntimeSupport(runtime::WindowsRuntimeBuilder& runtimeBuilder,
-                                const std::filesystem::path& runtimeLibrary, std::string_view failureLabel,
+                                const std::filesystem::path& runtimeLibrary, bool genei, std::string_view failureLabel,
                                 bool& independentRuntime, std::unique_ptr<llvm_backend::LlvmModule>& runtimeModule,
                                 std::string& error)
 {
-    independentRuntime = !runtimeLibrary.empty();
+    independentRuntime = !genei && !runtimeLibrary.empty();
     if (independentRuntime && !verifyWindowsRuntimeLibrary(runtimeLibrary, error))
     {
         return false;
     }
     if (!independentRuntime)
     {
+        runtimeBuilder.setGenei(genei);
         runtimeModule = runtimeBuilder.buildSupport(error);
     }
     if (independentRuntime || runtimeModule != nullptr)
@@ -273,7 +274,7 @@ bool WindowsLibraryBuilder::buildStatic(llvm_backend::LlvmModule& programModule,
     bool independentRuntime = false;
     runtime::WindowsRuntimeBuilder runtimeBuilder;
     std::unique_ptr<llvm_backend::LlvmModule> runtimeModule;
-    if (!buildLibraryRuntimeSupport(runtimeBuilder, runtimeLibrary_,
+    if (!buildLibraryRuntimeSupport(runtimeBuilder, runtimeLibrary_, genei_,
                                     "could not construct NativeSharp static-library runtime support: ",
                                     independentRuntime, runtimeModule, error))
     {
@@ -484,7 +485,7 @@ bool WindowsLibraryBuilder::buildDynamic(llvm_backend::LlvmModule& programModule
     bool independentRuntime = false;
     runtime::WindowsRuntimeBuilder runtimeBuilder;
     std::unique_ptr<llvm_backend::LlvmModule> runtimeModule;
-    if (!buildLibraryRuntimeSupport(runtimeBuilder, runtimeLibrary_,
+    if (!buildLibraryRuntimeSupport(runtimeBuilder, runtimeLibrary_, genei_,
                                     "could not construct NativeSharp DLL runtime support: ", independentRuntime,
                                     runtimeModule, error))
     {
@@ -623,17 +624,19 @@ bool storeStaticArchive(const llvm_backend::CompilationArtifactCache* cache, boo
 
 bool buildRuntimeObjectForStaticArchive(const llvm_backend::CompilationArtifactCache* cache, bool cacheEnabled,
                                         std::string_view codeGenerationPolicy,
-                                        llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                        llvm_backend::LlvmOptimizationLevel optimizationLevel, bool genei,
                                         const std::filesystem::path& runtimeObject, bool& cacheAttempted,
                                         bool& reusedRuntimeObject, std::string& error)
 {
+    const std::string_view runtimeIdentity =
+        genei ? "NativeSharp.WindowsRuntimeSupport.v1\nconsole-input block-preview\ngenei yes"
+              : "NativeSharp.WindowsRuntimeSupport.v1\nconsole-input block-preview";
     const std::string runtimeKey =
-        cacheEnabled
-            ? cache->inputObjectKey(
-                  // The support object embeds the console reader independently of the program IR.
-                  "NativeSharp.WindowsRuntimeSupport.v1\nconsole-input block-preview", "windows-x64-msvc-runtime",
-                  codeGenerationPolicy, optimizationLevel, llvm_backend::DebugInformationKind::None)
-            : std::string();
+        cacheEnabled ? cache->inputObjectKey(
+                           // The support object embeds the console reader independently of the program IR.
+                           runtimeIdentity, "windows-x64-msvc-runtime", codeGenerationPolicy, optimizationLevel,
+                           llvm_backend::DebugInformationKind::None)
+                     : std::string();
     bool runtimeHit = false;
     if (cacheEnabled)
     {
@@ -662,6 +665,7 @@ bool buildRuntimeObjectForStaticArchive(const llvm_backend::CompilationArtifactC
         return false;
     }
     runtime::WindowsRuntimeBuilder runtimeBuilder;
+    runtimeBuilder.setGenei(genei);
     std::unique_ptr<llvm_backend::LlvmModule> runtimeModule = runtimeBuilder.buildSupport(error);
     if (runtimeModule == nullptr)
     {
@@ -749,8 +753,8 @@ bool WindowsLibraryBuilder::buildStaticObjects(std::span<const std::filesystem::
         return false;
     }
     const std::filesystem::path runtimeObject = temporaryDirectory->path() / "runtime.obj";
-    if (!buildRuntimeObjectForStaticArchive(cache, cacheEnabled, codeGenerationPolicy, optimizationLevel, runtimeObject,
-                                            runtimeObjectCacheAttempted_, reusedRuntimeObject_, error))
+    if (!buildRuntimeObjectForStaticArchive(cache, cacheEnabled, codeGenerationPolicy, optimizationLevel, genei_,
+                                            runtimeObject, runtimeObjectCacheAttempted_, reusedRuntimeObject_, error))
     {
         return false;
     }
@@ -856,7 +860,7 @@ bool WindowsLibraryBuilder::buildDynamicObjects(std::span<const std::filesystem:
     bool independentRuntime = false;
     runtime::WindowsRuntimeBuilder runtimeBuilder;
     std::unique_ptr<llvm_backend::LlvmModule> runtimeModule;
-    if (!buildLibraryRuntimeSupport(runtimeBuilder, runtimeLibrary_,
+    if (!buildLibraryRuntimeSupport(runtimeBuilder, runtimeLibrary_, genei_,
                                     "could not construct NativeSharp DLL runtime support: ", independentRuntime,
                                     runtimeModule, error))
     {
@@ -934,6 +938,11 @@ void WindowsLibraryBuilder::setLinkerSelection(std::string selection)
 void WindowsLibraryBuilder::setRemoveUnreferencedSections(bool remove) noexcept
 {
     removeUnreferencedSections_ = remove;
+}
+
+void WindowsLibraryBuilder::setGenei(bool enabled) noexcept
+{
+    genei_ = enabled;
 }
 
 void WindowsLibraryBuilder::setProgramObjectsVerified(bool verified) noexcept

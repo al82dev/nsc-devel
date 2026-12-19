@@ -159,15 +159,15 @@ void ProjectMetaprogrammingModel::addBuiltinAttributeDefinitions(
     definitions.emplace("TrailingStorage",
                         internal::ComptimeAttributeDefinition{
                             {ComptimeAttributeTarget::Field}, false, ComptimeAttributeRetention::CompileTime});
-    // Genei memory contract attributes: valid on methods and types, non-repeatable, compile-time.
-    const std::vector<ComptimeAttributeTarget> methodAndType = {ComptimeAttributeTarget::Method,
-                                                                ComptimeAttributeTarget::Type};
-    definitions.emplace("no_alloc", internal::ComptimeAttributeDefinition{methodAndType, false,
+    // Genei memory contract attributes: valid on methods, namespace functions, and types, non-repeatable, compile-time.
+    const std::vector<ComptimeAttributeTarget> memoryContractTargets = {
+        ComptimeAttributeTarget::Method, ComptimeAttributeTarget::Function, ComptimeAttributeTarget::Type};
+    definitions.emplace("no_alloc", internal::ComptimeAttributeDefinition{memoryContractTargets, false,
                                                                           ComptimeAttributeRetention::CompileTime});
-    definitions.emplace("zero_leak", internal::ComptimeAttributeDefinition{methodAndType, false,
+    definitions.emplace("zero_leak", internal::ComptimeAttributeDefinition{memoryContractTargets, false,
                                                                            ComptimeAttributeRetention::CompileTime});
-    definitions.emplace(
-        "budget", internal::ComptimeAttributeDefinition{methodAndType, false, ComptimeAttributeRetention::CompileTime});
+    definitions.emplace("budget", internal::ComptimeAttributeDefinition{memoryContractTargets, false,
+                                                                        ComptimeAttributeRetention::CompileTime});
 }
 
 bool ProjectMetaprogrammingModel::collectAttributeDefinitions(
@@ -225,10 +225,21 @@ ProjectMetaprogrammingModel::buildAttributeTargetIndex(const ProjectNameLookup& 
         index[{projectOrdinal, member.sourceOrdinal}].members.emplace_back(member.range.begin().offset(),
                                                                            memberOrdinal);
     }
+    for (std::size_t fnOrdinal = 0; fnOrdinal < names.namespaceFunctions().size(); ++fnOrdinal)
+    {
+        const NamespaceFunctionDeclaration& fn = names.namespaceFunctions()[fnOrdinal];
+        if (!fn.range.isValid() || fn.range.begin().offset() >= UINT32_MAX)
+        {
+            continue;
+        }
+        index[{fn.projectOrdinal, fn.sourceOrdinal}].namespaceFunctions.emplace_back(fn.range.begin().offset(),
+                                                                                     fnOrdinal);
+    }
     for (auto& [source, candidates] : index)
     {
         std::ranges::sort(candidates.types);
         std::ranges::sort(candidates.members);
+        std::ranges::sort(candidates.namespaceFunctions);
     }
     return index;
 }
@@ -243,6 +254,7 @@ void ProjectMetaprogrammingModel::shadowCheckAttributeTarget(const AttributeTarg
     {
         std::optional<std::size_t> scannedType;
         std::optional<std::size_t> scannedMember;
+        std::optional<std::size_t> scannedNamespaceFunction;
         std::uint32_t nearest = UINT32_MAX;
         for (std::size_t typeOrdinal = 0; typeOrdinal < names.namedTypes().size(); ++typeOrdinal)
         {
@@ -257,6 +269,7 @@ void ProjectMetaprogrammingModel::shadowCheckAttributeTarget(const AttributeTarg
                 nearest = type.range.begin().offset();
                 scannedType = typeOrdinal;
                 scannedMember.reset();
+                scannedNamespaceFunction.reset();
             }
         }
         for (std::size_t memberOrdinal = 0; memberOrdinal < members.members().size(); ++memberOrdinal)
@@ -274,33 +287,50 @@ void ProjectMetaprogrammingModel::shadowCheckAttributeTarget(const AttributeTarg
                 nearest = member.range.begin().offset();
                 scannedType = member.declaringTypeOrdinal;
                 scannedMember = memberOrdinal;
+                scannedNamespaceFunction.reset();
+            }
+        }
+        for (std::size_t fnOrdinal = 0; fnOrdinal < names.namespaceFunctions().size(); ++fnOrdinal)
+        {
+            const NamespaceFunctionDeclaration& fn = names.namespaceFunctions()[fnOrdinal];
+            if (fn.projectOrdinal != record.projectOrdinal || fn.sourceOrdinal != record.sourceOrdinal ||
+                !fn.range.isValid() || fn.range.begin().offset() < directive.offset)
+            {
+                continue;
+            }
+            if (fn.range.begin().offset() < nearest)
+            {
+                nearest = fn.range.begin().offset();
+                scannedType.reset();
+                scannedMember.reset();
+                scannedNamespaceFunction = fnOrdinal;
             }
         }
         std::optional<std::size_t> indexedType;
         std::optional<std::size_t> indexedMember;
-        findAttributeTarget(targets, members, record, directive, indexedType, indexedMember);
-        if (indexedType != scannedType || indexedMember != scannedMember)
+        std::optional<std::size_t> indexedNamespaceFunction;
+        findAttributeTarget(targets, members, record, directive, indexedType, indexedMember, indexedNamespaceFunction);
+        if (indexedType != scannedType || indexedMember != scannedMember ||
+            indexedNamespaceFunction != scannedNamespaceFunction)
         {
             internal::reportIndexShadowMismatch("findAttributeTarget", directive.identity);
         }
     }
 }
 
-bool ProjectMetaprogrammingModel::findAttributeTarget(const AttributeTargetIndex& targets,
-                                                      const ProjectMemberModel& members,
-                                                      const ProjectComptimeRecord& record,
-                                                      const ComptimeAttributeDirective& directive,
-                                                      std::optional<std::size_t>& targetType,
-                                                      std::optional<std::size_t>& targetMember) const
+bool ProjectMetaprogrammingModel::findAttributeTarget(
+    const AttributeTargetIndex& targets, const ProjectMemberModel& members, const ProjectComptimeRecord& record,
+    const ComptimeAttributeDirective& directive, std::optional<std::size_t>& targetType,
+    std::optional<std::size_t>& targetMember, std::optional<std::size_t>& targetNamespaceFunction) const
 {
     // The former scans took the declaration with the smallest start offset at or after the
-    // directive, the lowest ordinal among equal offsets, and a type before a member at the same
-    // offset: the first (offset, ordinal) entry of each sorted list, then the member only when
-    // it starts strictly earlier.
+    // directive, the lowest ordinal among equal offsets, and a type before a member before a
+    // namespace function at the same offset: the first (offset, ordinal) entry of each sorted
+    // list, then a later category only when it starts strictly earlier.
     const auto candidates = targets.find({record.projectOrdinal, record.sourceOrdinal});
     if (candidates == targets.end())
     {
-        return targetType.has_value();
+        return targetType.has_value() || targetNamespaceFunction.has_value();
     }
     std::size_t nearest = UINT32_MAX;
     const auto type =
@@ -310,15 +340,26 @@ bool ProjectMetaprogrammingModel::findAttributeTarget(const AttributeTargetIndex
         nearest = type->first;
         targetType = type->second;
         targetMember.reset();
+        targetNamespaceFunction.reset();
     }
     const auto member =
         std::ranges::lower_bound(candidates->second.members, std::pair<std::size_t, std::size_t>(directive.offset, 0));
     if (member != candidates->second.members.end() && member->first < nearest)
     {
+        nearest = member->first;
         targetType = members.members()[member->second].declaringTypeOrdinal;
         targetMember = member->second;
+        targetNamespaceFunction.reset();
     }
-    return targetType.has_value();
+    const auto fn = std::ranges::lower_bound(candidates->second.namespaceFunctions,
+                                             std::pair<std::size_t, std::size_t>(directive.offset, 0));
+    if (fn != candidates->second.namespaceFunctions.end() && fn->first < nearest)
+    {
+        targetType.reset();
+        targetMember.reset();
+        targetNamespaceFunction = fn->second;
+    }
+    return targetType.has_value() || targetNamespaceFunction.has_value();
 }
 
 bool ProjectMetaprogrammingModel::appendAttributeUse(
@@ -335,13 +376,18 @@ bool ProjectMetaprogrammingModel::appendAttributeUse(
     }
     std::optional<std::size_t> targetType;
     std::optional<std::size_t> targetMember;
-    if (!findAttributeTarget(targets, members, record, directive, targetType, targetMember))
+    std::optional<std::size_t> targetNamespaceFunction;
+    if (!findAttributeTarget(targets, members, record, directive, targetType, targetMember, targetNamespaceFunction))
     {
         error_ = "attribute '" + directive.identity + "' has no following declaration target";
         return false;
     }
     ComptimeAttributeTarget targetKind = ComptimeAttributeTarget::Type;
-    if (targetMember.has_value())
+    if (targetNamespaceFunction.has_value())
+    {
+        targetKind = ComptimeAttributeTarget::Function;
+    }
+    else if (targetMember.has_value())
     {
         const ClassMemberKind kind = members.members()[*targetMember].kind;
         targetKind = kind == ClassMemberKind::Field ? ComptimeAttributeTarget::Field : ComptimeAttributeTarget::Method;
@@ -353,14 +399,17 @@ bool ProjectMetaprogrammingModel::appendAttributeUse(
     }
     const std::string targetKey =
         directive.identity + "@" +
-        (targetMember.has_value() ? "member:" + std::to_string(*targetMember) : "type:" + std::to_string(*targetType));
+        (targetNamespaceFunction.has_value() ? "function:" + std::to_string(*targetNamespaceFunction)
+                                             : (targetMember.has_value() ? "member:" + std::to_string(*targetMember)
+                                                                         : "type:" + std::to_string(*targetType)));
     if (!definition->second.repeatable && !nonRepeatableUses.emplace(targetKey, 1).second)
     {
         error_ = "non-repeatable attribute '" + directive.identity + "' appears more than once on one declaration";
         return false;
     }
-    StaticAttributeInfo attribute{directive.identity, directive.constantArguments, definition->second.retention,
-                                  targetType, targetMember};
+    StaticAttributeInfo attribute{
+        directive.identity, directive.constantArguments, definition->second.retention, targetType,
+        targetMember,       targetNamespaceFunction};
     attributes_.push_back(attribute);
     if (attribute.retention == ComptimeAttributeRetention::NativeRuntimeSection)
     {
@@ -459,6 +508,10 @@ bool ProjectMetaprogrammingModel::applyAvailabilityAttribute(
         return true;
     }
     if (attribute.identity != "deprecated" && attribute.identity != "target" && attribute.identity != "architecture")
+    {
+        return true;
+    }
+    if (!attribute.typeOrdinal.has_value() && !attribute.memberOrdinal.has_value())
     {
         return true;
     }

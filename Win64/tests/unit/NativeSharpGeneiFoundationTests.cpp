@@ -2,6 +2,8 @@
 #include "nativesharp/Driver/Driver.h"
 #include "nativesharp/Frontend/ProjectCompilation.h"
 #include "nativesharp/LLVM/GeneiSectionFormat.h"
+#include "nativesharp/LLVM/LlvmModule.h"
+#include "nativesharp/Runtime/WindowsRuntimeBuilder.h"
 
 #include "../../src/Driver/CompilerInvocation.h"
 #include "../support/TestContext.h"
@@ -160,6 +162,7 @@ struct ParsedGeneiSummary final
     bool foundBudgetContract = false;
     std::uint32_t budgetMaxAllocs = 0;
     std::uint64_t budgetMaxBytes = 0;
+    std::vector<std::pair<std::uint16_t, std::string>> contractTargets;
 };
 
 ParsedGeneiSummary parseGeneiSection(std::span<const std::uint8_t> bytes)
@@ -257,6 +260,12 @@ ParsedGeneiSummary parseGeneiSection(std::span<const std::uint8_t> bytes)
             const std::uint16_t contractKind = readLe16(payload, 8U);
             const std::uint32_t maxAllocs = readLe32(payload, 12U);
             const std::uint64_t maxBytes = readLe64(payload, 16U);
+            const std::uint32_t nameLen = readLe32(payload, 24U);
+            if (28U + nameLen == payload.size())
+            {
+                summary.contractTargets.emplace_back(
+                    contractKind, std::string(reinterpret_cast<const char*>(payload.data() + 28U), nameLen));
+            }
             if (contractKind == static_cast<std::uint16_t>(genei::ContractKind::NoAlloc))
             {
                 summary.foundNoAllocContract = true;
@@ -469,6 +478,254 @@ public class Bad
                          "linked .exe .genei section preserves ModuleInfo, TypeLayout, and MemoryContract chunks");
             tests.expect(std::system(("\"" + exePath + "\"").c_str()) == 42,
                          "linked --genei executable executes cleanly and returns 42");
+        }
+    }
+
+    // 3. Runtime allocation hooks IR verification: zero hooks when genei=false, full hook wiring when genei=true.
+    {
+        nativesharp::runtime::WindowsRuntimeBuilder plainBuilder;
+        std::string plainError;
+        auto plainModule = plainBuilder.build(plainError);
+        tests.expect(plainModule != nullptr && plainError.empty(),
+                     "default WindowsRuntimeBuilder builds cleanly (" + plainError + ")");
+        if (plainModule != nullptr)
+        {
+            const std::string ir = plainModule->text();
+            tests.expect(ir.find("__genei_set_alloc_hooks") == std::string::npos &&
+                             ir.find("__genei_alloc_hook") == std::string::npos &&
+                             ir.find("__genei_free_hook") == std::string::npos &&
+                             ir.find("__genei_hook_user_data") == std::string::npos,
+                         "when genei=false, zero Genei hook symbols or globals are emitted in runtime IR");
+        }
+
+        nativesharp::runtime::WindowsRuntimeBuilder geneiBuilder;
+        geneiBuilder.setGenei(true);
+        std::string geneiError;
+        auto geneiModule = geneiBuilder.build(geneiError);
+        tests.expect(geneiModule != nullptr && geneiError.empty(),
+                     "genei WindowsRuntimeBuilder builds cleanly (" + geneiError + ")");
+        if (geneiModule != nullptr)
+        {
+            const std::string ir = geneiModule->text();
+            tests.expect(ir.find("define void @__genei_set_alloc_hooks(") != std::string::npos,
+                         "when genei=true, runtime defines __genei_set_alloc_hooks");
+            tests.expect(ir.find("@__genei_alloc_hook = internal global ptr null") != std::string::npos &&
+                             ir.find("@__genei_free_hook = internal global ptr null") != std::string::npos &&
+                             ir.find("@__genei_hook_user_data = internal global ptr null") != std::string::npos,
+                         "when genei=true, runtime defines internal null-initialized hook globals");
+            tests.expect(ir.find("genei_alloc_hook:") != std::string::npos &&
+                             ir.find("genei_free_hook:") != std::string::npos,
+                         "when genei=true, __nativesharp_alloc and __nativesharp_free branch to hook invocations");
+        }
+    }
+
+    // 4. End-to-end --genei executable verifying __genei_set_alloc_hooks fires on real new/delete allocations.
+    const std::filesystem::path hookProject = writeProject(root, "GeneiAllocHooks", R"NS(
+public class GeneiRuntime
+{
+    extern C
+    {
+        public void __genei_set_alloc_hooks(void* onAlloc, void* onFree, void* userData);
+    }
+}
+
+public struct HookState
+{
+    public int AllocCount;
+    public int FreeCount;
+    public long LastSize;
+    public void* LastAllocPtr;
+    public void* LastFreePtr;
+    public int Magic;
+}
+
+public class Box
+{
+    public long A;
+    public long B;
+
+    public Box(long a, long b)
+    {
+        this.A = a;
+        this.B = b;
+    }
+}
+
+public class Program
+{
+    public static void OnAlloc(void* userData, void* ptr, long size)
+    {
+        HookState* state = (HookState*)userData;
+        if (state != null && state->Magic == 12345)
+        {
+            state->AllocCount = state->AllocCount + 1;
+            state->LastSize = size;
+            state->LastAllocPtr = ptr;
+        }
+    }
+
+    public static void OnFree(void* userData, void* ptr)
+    {
+        HookState* state = (HookState*)userData;
+        if (state != null && state->Magic == 12345)
+        {
+            state->FreeCount = state->FreeCount + 1;
+            state->LastFreePtr = ptr;
+        }
+    }
+
+    public static int Main()
+    {
+        HookState state;
+        state.AllocCount = 0;
+        state.FreeCount = 0;
+        state.LastSize = 0;
+        state.LastAllocPtr = null;
+        state.LastFreePtr = null;
+        state.Magic = 12345;
+
+        fn*(void*, void*, long) -> void allocCb = OnAlloc;
+        fn*(void*, void*) -> void freeCb = OnFree;
+        GeneiRuntime.__genei_set_alloc_hooks((void*)allocCb, (void*)freeCb, (void*)&state);
+        {
+            Box b = new Box(10, 20);
+            if (b.A + b.B != 30)
+            {
+                GeneiRuntime.__genei_set_alloc_hooks(null, null, null);
+                return 1;
+            }
+        }
+        GeneiRuntime.__genei_set_alloc_hooks(null, null, null);
+
+        if (state.AllocCount < 1)
+        {
+            return 2;
+        }
+        if (state.FreeCount < 1)
+        {
+            return 3;
+        }
+        if (state.LastSize <= 0)
+        {
+            return 4;
+        }
+        if (state.LastAllocPtr == null || state.LastAllocPtr != state.LastFreePtr)
+        {
+            return 5;
+        }
+        return 77;
+    }
+}
+)NS");
+    {
+        const std::filesystem::path hookExe = hookProject.parent_path() / "GeneiAllocHooks.exe";
+        std::string out;
+        std::string err;
+        const std::string projPath = hookProject.string();
+        const std::string exePath = hookExe.string();
+        const std::array<std::string_view, 6> args = {"--genei", "--emit-project-oop-exe", projPath, "-O0", "-o",
+                                                      exePath};
+        const bool linked = runDriver(args, out, err) == ExitCode::Success;
+        tests.expect(linked, "alloc-hook demo links to .exe with --genei (" + err + out + ")");
+        if (linked)
+        {
+            const int exitCode = std::system(("\"" + exePath + "\"").c_str());
+            tests.expect(exitCode == 77, "__genei_set_alloc_hooks callbacks fired on real new/delete (exitCode=" +
+                                             std::to_string(exitCode) + ")");
+        }
+    }
+
+    // 5. Namespace-level free functions with [no_alloc], [zero_leak], and [budget(...)] emit MemoryContract chunks.
+    const std::filesystem::path freeFuncProject = writeProject(root, "GeneiFreeFunctions", R"NS(
+namespace GeneiFree
+{
+    public class Item
+    {
+        public int Value;
+        public Item(int value)
+        {
+            this.Value = value;
+        }
+    }
+
+    [no_alloc]
+    public int FreeAdd(int a, int b)
+    {
+        return a + b;
+    }
+
+    [zero_leak]
+    public int FreeOwned()
+    {
+        Item item = new Item(19);
+        return item.Value;
+    }
+
+    [budget(2, 512)]
+    public int FreeBudgeted()
+    {
+        return FreeAdd(11, 12) + FreeOwned();
+    }
+
+    public int Main()
+    {
+        return FreeBudgeted();
+    }
+}
+)NS");
+    {
+        namespace genei = nativesharp::llvm_backend::genei;
+        const std::filesystem::path freeObj = freeFuncProject.parent_path() / "GeneiFreeFunctions.genei.obj";
+        const std::filesystem::path freeExe = freeFuncProject.parent_path() / "GeneiFreeFunctions.genei.exe";
+        const std::string projPath = freeFuncProject.string();
+
+        std::string out;
+        std::string err;
+        const std::string objPath = freeObj.string();
+        const std::array<std::string_view, 6> objArgs = {"--genei", "--emit-project-oop-obj", projPath, "-O0", "-o",
+                                                         objPath};
+        const bool objBuilt = runDriver(objArgs, out, err) == ExitCode::Success;
+        tests.expect(objBuilt, "namespace free-function project compiles to .obj with --genei (" + err + out + ")");
+        if (objBuilt)
+        {
+            const std::vector<std::uint8_t> bytes = readBinaryFile(freeObj);
+            std::vector<std::uint8_t> geneiBytes;
+            tests.expect(extractSectionBytes(bytes, ".genei", geneiBytes) && !geneiBytes.empty(),
+                         "namespace free-function .obj contains .genei section");
+            const ParsedGeneiSummary summary = parseGeneiSection(geneiBytes);
+            auto hasContract = [&](genei::ContractKind kind, std::string_view name)
+            {
+                for (const auto& [k, target] : summary.contractTargets)
+                {
+                    if (k == static_cast<std::uint16_t>(kind) && target == name)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            tests.expect(summary.allHeadersValid, "namespace free-function .genei chunks have valid headers");
+            tests.expect(hasContract(genei::ContractKind::NoAlloc, "GeneiFree.FreeAdd"),
+                         "namespace free function [no_alloc] emits MemoryContract chunk for GeneiFree.FreeAdd");
+            tests.expect(hasContract(genei::ContractKind::ZeroLeak, "GeneiFree.FreeOwned"),
+                         "namespace free function [zero_leak] emits MemoryContract chunk for GeneiFree.FreeOwned");
+            tests.expect(
+                hasContract(genei::ContractKind::Budget, "GeneiFree.FreeBudgeted") && summary.budgetMaxAllocs == 2U &&
+                    summary.budgetMaxBytes == 512U,
+                "namespace free function [budget(2, 512)] emits MemoryContract chunk for GeneiFree.FreeBudgeted");
+        }
+
+        out.clear();
+        err.clear();
+        const std::string exePath = freeExe.string();
+        const std::array<std::string_view, 6> exeArgs = {"--genei", "--emit-project-oop-exe", projPath, "-O0", "-o",
+                                                         exePath};
+        const bool exeBuilt = runDriver(exeArgs, out, err) == ExitCode::Success;
+        tests.expect(exeBuilt, "namespace free-function project links to .exe with --genei (" + err + out + ")");
+        if (exeBuilt)
+        {
+            const int exitCode = std::system(("\"" + exePath + "\"").c_str());
+            tests.expect(exitCode == 42, "namespace free-function --genei executable returns 42");
         }
     }
 

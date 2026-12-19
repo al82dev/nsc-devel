@@ -63,6 +63,7 @@ public:
     //     constructores globales, llama al `main` que define el modulo de entrada y ejecuta los manejadores
     //     de salida.
     void setCrtStartup(bool crtStartup) noexcept;
+    void setGenei(bool enabled) noexcept;
     bool reusedIncrementalLink() const noexcept;
 
 private:
@@ -79,6 +80,7 @@ private:
     bool programObjectsVerified_ = false;
     bool removeUnreferencedSections_ = false;
     bool crtStartup_ = false;
+    bool genei_ = false;
     bool reusedIncrementalLink_ = false;
 };
 } // namespace nativesharp::linker

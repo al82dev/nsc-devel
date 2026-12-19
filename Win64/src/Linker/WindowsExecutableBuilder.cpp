@@ -290,9 +290,9 @@ bool createExecutableTargetMachine(llvm_backend::LlvmOptimizationLevel optimizat
 
 /// True when the executable links a prebuilt runtime library and only the entry module is built.
 /// Decided from the configured library alone, so a cached runtime object needs no runtime build.
-bool executableUsesIndependentRuntime(const std::filesystem::path& runtimeLibrary)
+bool executableUsesIndependentRuntime(const std::filesystem::path& runtimeLibrary, bool genei)
 {
-    return !runtimeLibrary.empty();
+    return !genei && !runtimeLibrary.empty();
 }
 
 bool linksCRuntimeLibrary(std::span<const std::filesystem::path> extraLinkLibraries)
@@ -319,8 +319,8 @@ bool linksCRuntimeLibrary(std::span<const std::filesystem::path> extraLinkLibrar
 /// runtime builder entry point runs (`build` or `buildEntry`) and, for an independent runtime,
 /// the size and SHA-256 of the runtime library. Everything the runtime object is built from.
 bool executableRuntimeIdentity(const std::filesystem::path& runtimeLibrary, std::string_view mainSymbol,
-                               bool crtStartup, bool includeFallbackPuts, bool mainArguments, std::string& identity,
-                               std::string& error)
+                               bool crtStartup, bool includeFallbackPuts, bool mainArguments, bool genei,
+                               std::string& identity, std::string& error)
 {
     identity = "NativeSharp.ExecutableRuntime.v1\n";
     identity += "entry " + std::string(mainSymbol) + "\n";
@@ -335,7 +335,11 @@ bool executableRuntimeIdentity(const std::filesystem::path& runtimeLibrary, std:
         identity += "fallback-puts no\n";
     }
     identity += mainArguments ? "entry-arguments yes\n" : "entry-arguments no\n";
-    if (!executableUsesIndependentRuntime(runtimeLibrary))
+    if (genei)
+    {
+        identity += "genei yes\n";
+    }
+    if (!executableUsesIndependentRuntime(runtimeLibrary, genei))
     {
         // Invalidate embedded byte-at-a-time readers. Independent runtimes use their file identity.
         identity += "mode build\nconsole-input block-preview\n";
@@ -361,20 +365,22 @@ std::string executableRuntimeKey(std::string_view runtimeIdentity,
 
 /// Verifies the independent runtime library when one is configured. Callers run it before any
 /// runtime work, so a cached runtime object or a reused link never skips the verification.
-bool verifyExecutableRuntimeLibrary(const std::filesystem::path& runtimeLibrary, std::string& error)
+bool verifyExecutableRuntimeLibrary(const std::filesystem::path& runtimeLibrary, bool genei, std::string& error)
 {
-    return !executableUsesIndependentRuntime(runtimeLibrary) || verifyWindowsRuntimeLibrary(runtimeLibrary, error);
+    return !executableUsesIndependentRuntime(runtimeLibrary, genei) ||
+           verifyWindowsRuntimeLibrary(runtimeLibrary, error);
 }
 
 bool buildExecutableRuntime(const std::filesystem::path& runtimeLibrary, std::string_view mainSymbol, bool crtStartup,
-                            bool includeFallbackPuts, bool mainArguments,
+                            bool includeFallbackPuts, bool mainArguments, bool genei,
                             std::unique_ptr<llvm_backend::LlvmModule>& runtimeModule, std::string& error)
 {
-    const bool independentRuntime = executableUsesIndependentRuntime(runtimeLibrary);
+    const bool independentRuntime = executableUsesIndependentRuntime(runtimeLibrary, genei);
     runtime::WindowsRuntimeBuilder runtimeBuilder;
     runtimeBuilder.setCrtStartup(crtStartup);
     runtimeBuilder.setIncludeFallbackPuts(includeFallbackPuts);
     runtimeBuilder.setMainArguments(mainArguments);
+    runtimeBuilder.setGenei(genei);
     std::string runtimeError;
     runtimeModule = independentRuntime ? runtimeBuilder.buildEntry(mainSymbol, runtimeError)
                                        : runtimeBuilder.build(mainSymbol, runtimeError);
@@ -614,7 +620,7 @@ bool linkAndVerifyExecutable(const LldLinker& linker, std::span<const std::files
 
 /// Builds, optimizes and emits the executable runtime object to runtimeObject (cache miss path).
 bool buildExecutableRuntimeObject(const std::filesystem::path& runtimeLibrary, std::string_view mainSymbol,
-                                  bool crtStartup, bool includeFallbackPuts, bool mainArguments,
+                                  bool crtStartup, bool includeFallbackPuts, bool mainArguments, bool genei,
                                   llvm_backend::LlvmOptimizationLevel optimizationLevel,
                                   const std::filesystem::path& runtimeObject, std::string& error)
 {
@@ -624,7 +630,7 @@ bool buildExecutableRuntimeObject(const std::filesystem::path& runtimeLibrary, s
         return false;
     }
     std::unique_ptr<llvm_backend::LlvmModule> runtimeModule;
-    if (!buildExecutableRuntime(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments,
+    if (!buildExecutableRuntime(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments, genei,
                                 runtimeModule, error))
     {
         return false;
@@ -667,12 +673,12 @@ bool restoreExecutableRuntimeObject(const llvm_backend::CompilationArtifactCache
 /// Validation builds only (kCacheVerifyEnabled): rebuilds the runtime object next to the restored
 /// one and aborts when their contents differ, so a wrong cache hit cannot pass unnoticed.
 bool verifyRestoredRuntimeObject(const std::filesystem::path& runtimeLibrary, std::string_view mainSymbol,
-                                 bool crtStartup, bool includeFallbackPuts, bool mainArguments,
+                                 bool crtStartup, bool includeFallbackPuts, bool mainArguments, bool genei,
                                  llvm_backend::LlvmOptimizationLevel optimizationLevel,
                                  const std::filesystem::path& runtimeObject, std::string& error)
 {
     const std::filesystem::path rebuilt = runtimeObject.parent_path() / "runtime.verify.obj";
-    if (!buildExecutableRuntimeObject(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments,
+    if (!buildExecutableRuntimeObject(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments, genei,
                                       optimizationLevel, rebuilt, error))
     {
         return false;
@@ -701,7 +707,7 @@ bool verifyRestoredRuntimeObject(const std::filesystem::path& runtimeLibrary, st
 /// Puts runtime.obj into a new temporary directory: restored from the artifact cache on a hit,
 /// otherwise built, optimized, emitted and then stored under runtimeKey.
 bool provideExecutableRuntimeObject(const std::filesystem::path& runtimeLibrary, std::string_view mainSymbol,
-                                    bool crtStartup, bool includeFallbackPuts, bool mainArguments,
+                                    bool crtStartup, bool includeFallbackPuts, bool mainArguments, bool genei,
                                     llvm_backend::LlvmOptimizationLevel optimizationLevel, std::string_view runtimeKey,
                                     std::unique_ptr<ScopedTemporaryDirectory>& temporaryDirectory,
                                     std::filesystem::path& runtimeObject, std::string& error)
@@ -723,11 +729,11 @@ bool provideExecutableRuntimeObject(const std::filesystem::path& runtimeLibrary,
         if (llvm_backend::kCacheVerifyEnabled)
         {
             return verifyRestoredRuntimeObject(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts,
-                                               mainArguments, optimizationLevel, runtimeObject, error);
+                                               mainArguments, genei, optimizationLevel, runtimeObject, error);
         }
         return true;
     }
-    if (!buildExecutableRuntimeObject(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments,
+    if (!buildExecutableRuntimeObject(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments, genei,
                                       optimizationLevel, runtimeObject, error))
     {
         return false;
@@ -763,7 +769,7 @@ bool WindowsExecutableBuilder::build(llvm_backend::LlvmModule& programModule, co
     {
         return false;
     }
-    if (!verifyExecutableRuntimeLibrary(runtimeLibrary_, error))
+    if (!verifyExecutableRuntimeLibrary(runtimeLibrary_, genei_, error))
     {
         return false;
     }
@@ -779,16 +785,17 @@ bool WindowsExecutableBuilder::build(llvm_backend::LlvmModule& programModule, co
     const bool includeFallbackPuts = !crtStartup_ && !linksCRuntimeLibrary(extraLinkLibraries_);
     std::string runtimeIdentity;
     if (!executableRuntimeIdentity(runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_,
-                                   runtimeIdentity, error))
+                                   genei_, runtimeIdentity, error))
     {
         return false;
     }
     const std::string runtimeKey = executableRuntimeKey(runtimeIdentity, optimizationLevel);
-    const bool independentRuntime = executableUsesIndependentRuntime(runtimeLibrary_);
+    const bool independentRuntime = executableUsesIndependentRuntime(runtimeLibrary_, genei_);
     std::unique_ptr<ScopedTemporaryDirectory> temporaryDirectory;
     std::filesystem::path runtimeObject;
     if (!provideExecutableRuntimeObject(runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_,
-                                        optimizationLevel, runtimeKey, temporaryDirectory, runtimeObject, error))
+                                        genei_, optimizationLevel, runtimeKey, temporaryDirectory, runtimeObject,
+                                        error))
     {
         return false;
     }
@@ -909,14 +916,14 @@ bool WindowsExecutableBuilder::buildObjects(std::span<const std::filesystem::pat
         error = "AddressSanitizer currently supports console executables without PDB or incremental link";
         return false;
     }
-    if (!verifyExecutableRuntimeLibrary(runtimeLibrary_, error))
+    if (!verifyExecutableRuntimeLibrary(runtimeLibrary_, genei_, error))
     {
         return false;
     }
     const bool includeFallbackPuts = !crtStartup_ && !linksCRuntimeLibrary(extraLinkLibraries_);
     std::string runtimeIdentity;
     if (!executableRuntimeIdentity(runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_,
-                                   runtimeIdentity, error))
+                                   genei_, runtimeIdentity, error))
     {
         return false;
     }
@@ -934,11 +941,12 @@ bool WindowsExecutableBuilder::buildObjects(std::span<const std::filesystem::pat
     {
         return true;
     }
-    const bool independentRuntime = executableUsesIndependentRuntime(runtimeLibrary_);
+    const bool independentRuntime = executableUsesIndependentRuntime(runtimeLibrary_, genei_);
     std::unique_ptr<ScopedTemporaryDirectory> temporaryDirectory;
     std::filesystem::path runtimeObject;
     if (!provideExecutableRuntimeObject(runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_,
-                                        optimizationLevel, runtimeKey, temporaryDirectory, runtimeObject, error))
+                                        genei_, optimizationLevel, runtimeKey, temporaryDirectory, runtimeObject,
+                                        error))
     {
         return false;
     }
@@ -1075,6 +1083,11 @@ void WindowsExecutableBuilder::setIncrementalLink(bool enabled) noexcept
 void WindowsExecutableBuilder::setCrtStartup(bool crtStartup) noexcept
 {
     crtStartup_ = crtStartup;
+}
+
+void WindowsExecutableBuilder::setGenei(bool enabled) noexcept
+{
+    genei_ = enabled;
 }
 
 void WindowsExecutableBuilder::setRemoveUnreferencedSections(bool remove) noexcept
