@@ -132,5 +132,116 @@ int main()
     const bool verifiedTransitive = PublicSurfaceEmitter::verify(transitive, error);
     tests.expect(verifiedTransitive && error.empty(),
                  "transitive public surface remains valid NativeSharp source: " + error);
+
+    // Regression P68 & P69: ordinary interfaces without a local implementer and nominal classes
+    // with interleaved virtual methods and properties must preserve canonical dispatch order
+    // (properties must NOT be hoisted ahead of methods).
+    {
+        constexpr std::uint8_t kMethodKind = 2U;
+        constexpr std::uint32_t kVirtualFlag = 1U << 3U;
+        constexpr std::uint32_t kAbstractFlag = 1U << 5U;
+        constexpr std::uint32_t kPropertyFlag = 1U << 12U;
+        constexpr std::uint32_t kGetterFlag = 1U << 14U;
+
+        LibraryMetadata dispatchOrder;
+        dispatchOrder.moduleName = "DispatchOrder";
+
+        // P68: ordinary interface with method at slot 0, properties at slots 1..3, no local implementer.
+        auto appWindow = makeType(LibraryMetadataTypeKind::Interface, 3U, "DispatchOrder::Demo.IApplicationWindow",
+                                  "Demo.IApplicationWindow");
+        appWindow.traitMethodSignatures = {
+            "BindHost(int)",
+            "get_StartupTitle()",
+            "get_StartupSize()",
+            "get_StartupResizable()",
+        };
+
+        // P69: class with interleaved virtual method (slot 0), virtual property (slot 1), virtual method (slot 2).
+        auto topLevel = makeType(LibraryMetadataTypeKind::Class, 3U, "DispatchOrder::Demo.TopLevel", "Demo.TopLevel");
+
+        // Sorted by identityKey.
+        dispatchOrder.types.push_back(std::move(appWindow));
+        dispatchOrder.types.push_back(std::move(topLevel));
+
+        auto makeMember = [](std::string ownerKey, std::string name, std::string sig, std::string retType,
+                             std::uint32_t flags)
+        {
+            nativesharp::interop::LibraryMetadataMember m;
+            m.kind = kMethodKind;
+            m.accessibility = 3U;
+            m.flags = flags;
+            m.declaringTypeKey = std::move(ownerKey);
+            m.mangledName = "sym_" + name;
+            m.name = std::move(name);
+            m.signatureKey = std::move(sig);
+            m.declaredTypeKey = std::move(retType);
+            return m;
+        };
+
+        // Deliberately insert interface members out of dispatch order (getters before BindHost).
+        const std::string ifaceKey = "type:DispatchOrder::Demo.IApplicationWindow";
+        dispatchOrder.members.push_back(makeMember(ifaceKey, "get_StartupResizable", "get_StartupResizable()",
+                                                   "builtin:bool", kAbstractFlag | kPropertyFlag | kGetterFlag));
+        dispatchOrder.members.push_back(makeMember(ifaceKey, "get_StartupSize", "get_StartupSize()", "builtin:int",
+                                                   kAbstractFlag | kPropertyFlag | kGetterFlag));
+        dispatchOrder.members.push_back(makeMember(ifaceKey, "get_StartupTitle", "get_StartupTitle()", "builtin:int",
+                                                   kAbstractFlag | kPropertyFlag | kGetterFlag));
+        auto bindHost = makeMember(ifaceKey, "BindHost", "BindHost(int)", "builtin:void", kAbstractFlag);
+        nativesharp::interop::LibraryMetadataParameter hostParam;
+        hostParam.name = "host";
+        hostParam.typeKey = "builtin:int";
+        bindHost.parameters.push_back(std::move(hostParam));
+        dispatchOrder.members.push_back(std::move(bindHost));
+
+        // Deliberately insert class members out of dispatch order (ClientSize before HandleWindowEvent).
+        const std::string classKey = "type:DispatchOrder::Demo.TopLevel";
+        dispatchOrder.members.push_back(makeMember(classKey, "get_ClientSize", "get_ClientSize()", "builtin:int",
+                                                   kVirtualFlag | kPropertyFlag | kGetterFlag));
+        dispatchOrder.members.push_back(makeMember(classKey, "Close", "Close()", "builtin:void", kVirtualFlag));
+        auto handleEvent =
+            makeMember(classKey, "HandleWindowEvent", "HandleWindowEvent(int)", "builtin:int", kVirtualFlag);
+        nativesharp::interop::LibraryMetadataParameter evParam;
+        evParam.name = "ev";
+        evParam.typeKey = "builtin:int";
+        handleEvent.parameters.push_back(std::move(evParam));
+        dispatchOrder.members.push_back(std::move(handleEvent));
+
+        nativesharp::interop::LibraryMetadataDispatch topLevelDispatch;
+        topLevelDispatch.typeKey = classKey;
+        topLevelDispatch.slotSignatures = {
+            "HandleWindowEvent(int)",
+            "get_ClientSize()",
+            "Close()",
+        };
+        dispatchOrder.dispatchTables.push_back(std::move(topLevelDispatch));
+
+        std::string dispatchSource;
+        error.clear();
+        const bool builtDispatch = PublicSurfaceEmitter::build(dispatchOrder, dispatchSource, error);
+        tests.expect(builtDispatch && error.empty(),
+                     "P68/P69 dispatch order public surface builds cleanly: " + error);
+
+        const std::size_t posBindHost = dispatchSource.find("BindHost(");
+        const std::size_t posTitle = dispatchSource.find("StartupTitle");
+        const std::size_t posSize = dispatchSource.find("StartupSize");
+        const std::size_t posResizable = dispatchSource.find("StartupResizable");
+        tests.expect(posBindHost != std::string::npos && posTitle != std::string::npos &&
+                         posSize != std::string::npos && posResizable != std::string::npos &&
+                         posBindHost < posTitle && posTitle < posSize && posSize < posResizable,
+                     "P68: ordinary interface emits BindHost before StartupTitle, StartupSize, StartupResizable");
+
+        const std::size_t posHandle = dispatchSource.find("HandleWindowEvent(");
+        const std::size_t posClientSize = dispatchSource.find("ClientSize");
+        const std::size_t posClose = dispatchSource.find("Close(");
+        tests.expect(posHandle != std::string::npos && posClientSize != std::string::npos &&
+                         posClose != std::string::npos && posHandle < posClientSize && posClientSize < posClose,
+                     "P69: class emits interleaved HandleWindowEvent before ClientSize before Close");
+
+        error.clear();
+        const bool verifiedDispatch = PublicSurfaceEmitter::verify(dispatchOrder, error);
+        tests.expect(verifiedDispatch && error.empty(),
+                     "P68/P69 dispatch order public surface remains valid NativeSharp source: " + error);
+    }
+
     return tests.result();
 }

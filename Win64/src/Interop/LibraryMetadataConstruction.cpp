@@ -2117,10 +2117,6 @@ void appendDeclaredTypeInterfaces(const frontend::ProjectCompilation& compilatio
     {
         record.interfaceTypeKeys.push_back(typeKeyForOrdinal(types, interfaceOrdinal));
     }
-    if (!interfaceInfo->isTrait)
-    {
-        return;
-    }
     for (const std::size_t memberOrdinal : interfaceInfo->effectiveMethodMemberOrdinals)
     {
         record.traitMethodSignatures.push_back(signatureForMember(members, memberOrdinal));

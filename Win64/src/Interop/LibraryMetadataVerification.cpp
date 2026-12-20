@@ -157,7 +157,8 @@ bool verifyMetadataTypeCopyAndOpaqueContract([[maybe_unused]] const LibraryMetad
 
 bool verifyMetadataTraitMethodContract(const LibraryMetadataType& type, bool isTrait, std::string& error)
 {
-    if (!isTrait && !type.traitMethodSignatures.empty())
+    const bool isInterface = type.kind == LibraryMetadataTypeKind::Interface;
+    if (!isTrait && !isInterface && !type.traitMethodSignatures.empty())
     {
         error = "metadata non-trait '" + type.fullyQualifiedName + "' contains a trait method catalogue";
         return false;
@@ -167,7 +168,8 @@ bool verifyMetadataTraitMethodContract(const LibraryMetadataType& type, bool isT
     {
         if (signature.empty() || !traitSignatures.insert(signature).second)
         {
-            error = "metadata trait '" + type.fullyQualifiedName + "' contains an empty or duplicate method signature";
+            error = "metadata interface '" + type.fullyQualifiedName +
+                    "' contains an empty or duplicate dispatch method signature";
             return false;
         }
     }

@@ -211,9 +211,11 @@ void writeVariantType(const LibraryMetadataType& type, std::ostream& output)
 
 void writeTraitType(const LibraryMetadataType& type, std::ostream& output)
 {
+    const bool isTrait = (type.flags & kMetadataTypeTrait) != 0U;
+    const char* slotLabel = isTrait ? "    trait-slot #" : "    interface-slot #";
     for (std::size_t ordinal = 0; ordinal < type.traitMethodSignatures.size(); ++ordinal)
     {
-        output << "    trait-slot #" << ordinal << " signature=" << type.traitMethodSignatures[ordinal] << '\n';
+        output << slotLabel << ordinal << " signature=" << type.traitMethodSignatures[ordinal] << '\n';
     }
     if ((type.flags & kMetadataTypeTrait) != 0U)
     {

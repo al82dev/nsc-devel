@@ -853,13 +853,35 @@ bool PublicSurfaceBuilder::emitInterfaceType(const interop::LibraryMetadataType&
     {
         return false;
     }
-    std::set<const interop::LibraryMetadataMember*> materializedAccessors;
-    if (!emitAccessorContracts(orderedMethods, true, isTrait, materializedAccessors))
+    std::vector<AccessorContract> accessorContracts;
+    if (!collectAccessorContracts(orderedMethods, accessorContracts))
     {
         return false;
     }
+    std::unordered_map<const interop::LibraryMetadataMember*, const AccessorContract*> accessorByMember;
+    accessorByMember.reserve(accessorContracts.size() * 2U);
+    for (const AccessorContract& contract : accessorContracts)
+    {
+        for (const interop::LibraryMetadataMember* accessor : contract.declarationOrder)
+        {
+            accessorByMember.emplace(accessor, &contract);
+        }
+    }
+    std::set<const interop::LibraryMetadataMember*> materializedAccessors;
     for (const interop::LibraryMetadataMember* member : orderedMethods)
     {
+        if (materializedAccessors.contains(member))
+        {
+            continue;
+        }
+        if (const auto found = accessorByMember.find(member); found != accessorByMember.end())
+        {
+            if (!emitAccessorContract(*found->second, true, isTrait, materializedAccessors))
+            {
+                return false;
+            }
+            continue;
+        }
         if (!emitInterfaceMethod(*member, isTrait, materializedAccessors))
         {
             return false;
@@ -1586,13 +1608,35 @@ bool PublicSurfaceBuilder::emitNominalType(const interop::LibraryMetadataType& t
         (*generated) << "    ~" << typeName << "() { }\n";
     }
 
-    if (!emitAccessorContracts(orderedMethods, false, false, materializedAccessors))
+    std::vector<AccessorContract> accessorContracts;
+    if (!collectAccessorContracts(orderedMethods, accessorContracts))
     {
         return false;
+    }
+    std::unordered_map<const interop::LibraryMetadataMember*, const AccessorContract*> accessorByMember;
+    accessorByMember.reserve(accessorContracts.size() * 2U);
+    for (const AccessorContract& contract : accessorContracts)
+    {
+        for (const interop::LibraryMetadataMember* accessor : contract.declarationOrder)
+        {
+            accessorByMember.emplace(accessor, &contract);
+        }
     }
 
     for (const interop::LibraryMetadataMember* member : orderedMethods)
     {
+        if (materializedAccessors.contains(member))
+        {
+            continue;
+        }
+        if (const auto found = accessorByMember.find(member); found != accessorByMember.end())
+        {
+            if (!emitAccessorContract(*found->second, false, false, materializedAccessors))
+            {
+                return false;
+            }
+            continue;
+        }
         if (!emitNominalMember(*member, typeName, materializedAccessors, materializedEvents))
         {
             return false;
@@ -1709,7 +1753,7 @@ std::size_t PublicSurfaceBuilder::dispatchRank(const interop::LibraryMetadataTyp
                                                const interop::LibraryMetadataDispatch* dispatch,
                                                const interop::LibraryMetadataMember* member)
 {
-    if ((type.flags & interop::kMetadataTypeTrait) != 0U)
+    if (type.kind == interop::LibraryMetadataTypeKind::Interface)
     {
         const auto slot = std::ranges::find(type.traitMethodSignatures, member->signatureKey);
         if (slot != type.traitMethodSignatures.end())
