@@ -478,22 +478,78 @@ bool ProjectGenericModel::hasApplicableNonGenericOverload(const std::vector<Temp
     // A potentially applicable non-generic overload remains an ordinary overload-resolution
     // problem. An exact expected type can, however, prove an overload irrelevant by return type;
     // adding such an unrelated declaration must not disable otherwise deterministic inference.
+    auto returnTypeMatchesExpected = [&](const ast::TypeSyntax* siblingReturn) -> bool
+    {
+        if (expectedType == nullptr || siblingReturn == nullptr)
+        {
+            return true;
+        }
+        const std::string siblingSpelling = typeSpelling(siblingReturn);
+        const std::string expectedSpelling = typeSpelling(expectedType);
+        if (siblingSpelling == expectedSpelling)
+        {
+            return true;
+        }
+        if (const std::string* siblingId = resolvedTypeIdentity(siblingReturn); siblingId != nullptr)
+        {
+            if (const std::string* expectedId = resolvedTypeIdentity(expectedType);
+                expectedId != nullptr && *siblingId == *expectedId)
+            {
+                return true;
+            }
+        }
+        auto stripModulePrefix = [](std::string spelling) -> std::string
+        {
+            const std::size_t sep = spelling.find("::");
+            if (sep == std::string::npos)
+            {
+                return spelling;
+            }
+            const std::size_t prefixStart = spelling.find_last_of(" <,(", sep);
+            const std::size_t eraseStart = prefixStart == std::string::npos ? 0U : prefixStart + 1U;
+            spelling.erase(eraseStart, (sep + 2U) - eraseStart);
+            return spelling;
+        };
+        return stripModulePrefix(siblingSpelling) == stripModulePrefix(expectedSpelling);
+    };
     for (const TemplateState* candidate : candidates)
     {
         if (candidate == nullptr || candidate->parent == nullptr)
         {
             continue;
         }
-        for (const ast::AstNode* sibling : candidate->parent->children())
+        std::vector<const ast::AstNode*> parentNodes;
+        parentNodes.push_back(candidate->parent);
+        if (!candidate->record.ownerName.empty())
         {
-            if (sibling != nullptr && sibling->kind() == ast::AstNodeKind::MethodDeclaration &&
-                sibling->genericParameters().empty() && sibling->text() == methodName &&
-                valueParameterCount(sibling) == call->children().size())
+            std::string sourceName = qualifiedName(candidate->record.namespaceName, candidate->record.ownerName);
+            std::replace(sourceName.begin(), sourceName.end(), '+', '.');
+            if (const auto found = declaredTypeIdentitiesBySourceName_.find(sourceName);
+                found != declaredTypeIdentitiesBySourceName_.end())
             {
-                if (expectedType == nullptr || sibling->typeSyntax() == nullptr ||
-                    typeSpelling(sibling->typeSyntax()) == typeSpelling(expectedType))
+                for (const std::size_t position : found->second)
                 {
-                    return true;
+                    const DeclaredTypeIdentity& declaration = declaredTypeIdentities_[position];
+                    if (declaration.projectOrdinal == candidate->record.projectOrdinal &&
+                        declaration.syntax != nullptr && declaration.syntax != candidate->parent)
+                    {
+                        parentNodes.push_back(declaration.syntax);
+                    }
+                }
+            }
+        }
+        for (const ast::AstNode* parentNode : parentNodes)
+        {
+            for (const ast::AstNode* sibling : parentNode->children())
+            {
+                if (sibling != nullptr && sibling->kind() == ast::AstNodeKind::MethodDeclaration &&
+                    sibling->genericParameters().empty() && sibling->text() == methodName &&
+                    valueParameterCount(sibling) == call->children().size())
+                {
+                    if (returnTypeMatchesExpected(sibling->typeSyntax()))
+                    {
+                        return true;
+                    }
                 }
             }
         }
@@ -533,58 +589,81 @@ bool ProjectGenericModel::hasExactNonGenericOverload(ProjectSyntaxUnit& unit,
         {
             continue;
         }
-        for (const ast::AstNode* sibling : candidate->parent->children())
+        std::vector<const ast::AstNode*> parentNodes;
+        parentNodes.push_back(candidate->parent);
+        if (!candidate->record.ownerName.empty())
         {
-            if (sibling == nullptr || sibling->kind() != ast::AstNodeKind::MethodDeclaration ||
-                !sibling->genericParameters().empty() || sibling->text() != methodName ||
-                valueParameterCount(sibling) != call->children().size())
+            std::string sourceName = qualifiedName(candidate->record.namespaceName, candidate->record.ownerName);
+            std::replace(sourceName.begin(), sourceName.end(), '+', '.');
+            if (const auto found = declaredTypeIdentitiesBySourceName_.find(sourceName);
+                found != declaredTypeIdentitiesBySourceName_.end())
             {
-                continue;
-            }
-            if (expectedType != nullptr && sibling->typeSyntax() != nullptr &&
-                typeSpelling(sibling->typeSyntax()) != typeSpelling(expectedType))
-            {
-                continue;
-            }
-            if (!allActualsKnown)
-            {
-                return true;
-            }
-            std::vector<const ast::AstNode*> params;
-            params.reserve(call->children().size());
-            for (const ast::AstNode* child : sibling->children())
-            {
-                if (child != nullptr && child->kind() == ast::AstNodeKind::ParameterDeclaration)
+                for (const std::size_t position : found->second)
                 {
-                    params.push_back(child);
+                    const DeclaredTypeIdentity& declaration = declaredTypeIdentities_[position];
+                    if (declaration.projectOrdinal == candidate->record.projectOrdinal &&
+                        declaration.syntax != nullptr && declaration.syntax != candidate->parent)
+                    {
+                        parentNodes.push_back(declaration.syntax);
+                    }
                 }
             }
-            if (params.size() != actualSpellings.size())
+        }
+        for (const ast::AstNode* parentNode : parentNodes)
+        {
+            for (const ast::AstNode* sibling : parentNode->children())
             {
-                continue;
-            }
-            bool exact = true;
-            for (std::size_t index = 0; index < params.size(); ++index)
-            {
-                const ast::TypeSyntax* paramType = params[index]->typeSyntax();
-                if (paramType == nullptr)
+                if (sibling == nullptr || sibling->kind() != ast::AstNodeKind::MethodDeclaration ||
+                    !sibling->genericParameters().empty() || sibling->text() != methodName ||
+                    valueParameterCount(sibling) != call->children().size())
                 {
-                    exact = false;
-                    break;
+                    continue;
                 }
-                bool conflict = false;
-                const ast::TypeSyntax* resolvedParam = cloneAliasType(unit.arena(), paramType, {}, conflict);
-                const std::string paramSpelling =
-                    typeSpelling(!conflict && resolvedParam != nullptr ? resolvedParam : paramType);
-                if (paramSpelling != actualSpellings[index])
+                if (expectedType != nullptr && sibling->typeSyntax() != nullptr &&
+                    typeSpelling(sibling->typeSyntax()) != typeSpelling(expectedType))
                 {
-                    exact = false;
-                    break;
+                    continue;
                 }
-            }
-            if (exact)
-            {
-                return true;
+                if (!allActualsKnown)
+                {
+                    return true;
+                }
+                std::vector<const ast::AstNode*> params;
+                params.reserve(call->children().size());
+                for (const ast::AstNode* child : sibling->children())
+                {
+                    if (child != nullptr && child->kind() == ast::AstNodeKind::ParameterDeclaration)
+                    {
+                        params.push_back(child);
+                    }
+                }
+                if (params.size() != actualSpellings.size())
+                {
+                    continue;
+                }
+                bool exact = true;
+                for (std::size_t index = 0; index < params.size(); ++index)
+                {
+                    const ast::TypeSyntax* paramType = params[index]->typeSyntax();
+                    if (paramType == nullptr)
+                    {
+                        exact = false;
+                        break;
+                    }
+                    bool conflict = false;
+                    const ast::TypeSyntax* resolvedParam = cloneAliasType(unit.arena(), paramType, {}, conflict);
+                    const std::string paramSpelling =
+                        typeSpelling(!conflict && resolvedParam != nullptr ? resolvedParam : paramType);
+                    if (paramSpelling != actualSpellings[index])
+                    {
+                        exact = false;
+                        break;
+                    }
+                }
+                if (exact)
+                {
+                    return true;
+                }
             }
         }
     }

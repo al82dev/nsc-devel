@@ -380,6 +380,10 @@ ProjectGenericModel::resolveModuleQualifiedDeclaredTypeIdentity(std::string_view
         }
         if (exact != nullptr)
         {
+            if (exact->identityKey == declaration.identityKey)
+            {
+                continue;
+            }
             return nullptr;
         }
         exact = &declaration;
