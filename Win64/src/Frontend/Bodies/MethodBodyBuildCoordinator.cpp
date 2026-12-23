@@ -1025,12 +1025,32 @@ bool ProjectMethodBodyModel::buildWithReuse(
     writeMethodBodyTrace("FIELD-INITIALIZERS-BEGIN");
     {
         const basic::ScopedSubPhaseTimer fieldInitTimer(activePhaseTimingSink_, "method-bodies.field-initializers");
+        const auto firstFieldCall = calls_.size();
+        const auto firstFieldDelegate = delegateBindings_.size();
         analyzeFieldInitializers(memberModel, diagnostics);
         // EN: Freeze (item 130a): a field initializer can construct a closed generic type too; its
         //     constructor, and whatever that one demands, is analyzed in further waves.
         // ES: Congelamiento (elemento 130a): un inicializador de campo tambien puede construir un tipo
         //     generico cerrado; su constructor, y lo que ese demande, se analiza en olas adicionales.
         std::vector<std::size_t> fieldInitializerDemands;
+        // Initializers bind directly on the model, outside the callable wave reducer.
+        // Schedule only targets selected by the newly appended bindings.
+        const auto demandTarget = [&](const std::optional<std::size_t>& target)
+        {
+            if (target.has_value() && isDeferredGenericMethod(*target, memberModel, nameLookup) &&
+                demandedGenericMethods.insert(*target).second)
+            {
+                fieldInitializerDemands.push_back(*target);
+            }
+        };
+        for (std::size_t i = firstFieldCall; i < calls_.size(); ++i)
+        {
+            demandTarget(calls_[i].selectedMemberOrdinal);
+        }
+        for (std::size_t i = firstFieldDelegate; i < delegateBindings_.size(); ++i)
+        {
+            demandTarget(delegateBindings_[i].selectedMemberOrdinal);
+        }
         collectConstructorDemands(options.constructorDemandResolver, {}, true, nameLookup, memberModel,
                                   demandedGenericMethods, fieldInitializerDemands);
         if (!fieldInitializerDemands.empty() &&

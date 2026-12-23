@@ -1579,7 +1579,7 @@ ast::AstNode* Parser::parseEmbeddedStatementBlock()
     {
         diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
                             statement->range(),
-                            "a declaration used as an if or else body requires an explicit '{ ... }' block");
+                            "a declaration used as an embedded statement requires an explicit '{ ... }' block");
     }
     const SourceRange range = statement != nullptr ? statement->range() : current().range();
     ast::AstNode* block = arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, range);

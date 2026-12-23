@@ -1138,7 +1138,11 @@ void appendSyntheticImplicitConstructors(const frontend::ProjectCompilation& com
             continue;
         }
         const frontend::NamedTypeDeclaration& type = types[function.declaringTypeOrdinal];
-        if (type.accessibility != frontend::NamedTypeAccessibility::Public)
+        // The published closure also contains internal helpers used by exported templates.
+        // Keep their type accessibility and publish the producer's real constructor just
+        // like an explicit public constructor on the same internal type.
+        if (type.accessibility != frontend::NamedTypeAccessibility::Public &&
+            type.accessibility != frontend::NamedTypeAccessibility::Internal)
         {
             continue;
         }

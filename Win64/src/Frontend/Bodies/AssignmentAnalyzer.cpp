@@ -669,20 +669,28 @@ void ProjectMethodBodyModel::classifyArrayElementAssignmentTarget(
     const ast::AstNode* expression, const ExpressionResult& left, const std::optional<std::size_t>& raiiTargetLocal,
     std::size_t methodMemberOrdinal, std::size_t scopeOrdinal, diagnostics::DiagnosticEngine& diagnostics)
 {
-    if (raiiTargetLocal.has_value() || expression->first() == nullptr ||
-        expression->first()->kind() != ast::AstNodeKind::IndexExpression || !left.valid || !left.assignable)
+    const ast::AstNode* target = expression->first();
+    if (raiiTargetLocal.has_value() || target == nullptr || !left.valid || !left.assignable)
     {
         return;
     }
-    ExpressionResult receiver;
-    if (expression->first()->first() != nullptr)
+
+    // EN: A writable native *p consumes ownership just like p[0]. Overloaded dereference is not a pointer store.
+    // ES: Un *p nativo modificable consume propiedad igual que p[0]. Se excluye la desreferencia sobrecargada.
+    const bool indexed = target->kind() == ast::AstNodeKind::IndexExpression;
+    const bool dereference =
+        target->kind() == ast::AstNodeKind::UnaryExpression && target->tokenKind() == lexer::TokenKind::Star;
+    if ((!indexed && !dereference) || target->first() == nullptr)
     {
-        receiver = analyzeExpression(expression->first()->first(), methodMemberOrdinal, scopeOrdinal, diagnostics);
+        return;
     }
+
+    const ExpressionResult receiver =
+        analyzeExpression(target->first(), methodMemberOrdinal, scopeOrdinal, diagnostics);
     const std::string& receiverTypeKey = receiver.typeKey;
-    arrayElementMoveTarget = ProjectTypeConversion::isNativeArray(receiverTypeKey) ||
-                             ProjectMemberModel::fixedArrayElementTypeKey(receiverTypeKey).has_value() ||
-                             ProjectTypeConversion::isPointer(receiverTypeKey);
+    arrayElementMoveTarget = ProjectTypeConversion::isPointer(receiverTypeKey) ||
+                             (indexed && (ProjectTypeConversion::isNativeArray(receiverTypeKey) ||
+                                          ProjectMemberModel::fixedArrayElementTypeKey(receiverTypeKey).has_value()));
     bool receiverOwnsStorage = receiver.ownership == sema::OwnershipKind::Owned;
     if (!receiverOwnsStorage && receiver.assignmentMemberOrdinal.has_value() && memberModel_ != nullptr &&
         *receiver.assignmentMemberOrdinal < memberModel_->members().size())

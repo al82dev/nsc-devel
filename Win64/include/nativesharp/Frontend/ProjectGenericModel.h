@@ -769,7 +769,9 @@ private:
                                          const std::string& ownerName, const GenericLookupScope& scope,
                                          diagnostics::DiagnosticEngine& diagnostics, std::size_t inferenceDepth);
     bool hasApplicableNonGenericOverload(const std::vector<TemplateState*>& candidates, const ast::AstNode* call,
-                                         const std::string& methodName, const ast::TypeSyntax* expectedType) const;
+                                         const std::string& methodName, const ast::TypeSyntax* expectedType,
+                                         std::size_t projectOrdinal, std::string_view namespaceName,
+                                         const GenericLookupScope& scope) const;
     bool hasExactNonGenericOverload(ProjectSyntaxUnit& unit, const std::vector<TemplateState*>& candidates,
                                     const ast::AstNode* call, const std::string& methodName,
                                     const GenericLookupScope& scope, const ast::TypeSyntax* expectedType);

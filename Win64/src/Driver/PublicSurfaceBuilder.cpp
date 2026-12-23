@@ -1226,7 +1226,12 @@ bool PublicSurfaceBuilder::emitNominalField(const interop::LibraryMetadataType& 
     constexpr std::uint32_t kCompilerGenerated = 1U << 10U;
     const bool propertyBacking = (field.flags & kCompilerGenerated) != 0U && field.name.starts_with("__nsc_backing_") &&
                                  field.name.ends_with("$stage38");
-    const std::string fieldName = propertyBacking      ? "__nsc_layout_property_" + std::to_string(fieldIndex)
+    // A non-exported event still occupies a slot. Keep the layout, but never emit
+    // the parser's synthetic backing name as a source identifier.
+    const bool eventBacking = (field.flags & kCompilerGenerated) != 0U && field.name.starts_with("__nsc_event_") &&
+                              field.name.ends_with("$stage42");
+    const std::string fieldName = eventBacking         ? "__nsc_layout_event_" + std::to_string(fieldIndex)
+                                  : propertyBacking    ? "__nsc_layout_property_" + std::to_string(fieldIndex)
                                   : field.name.empty() ? "__nsc_layout_field_" + std::to_string(fieldIndex)
                                                        : field.name;
     const bool bitField = (field.flags & interop::kMetadataFieldBitField) != 0U;

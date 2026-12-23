@@ -473,44 +473,62 @@ void ProjectGenericModel::inferNestedGenericCallArguments(ProjectSyntaxUnit& uni
 
 bool ProjectGenericModel::hasApplicableNonGenericOverload(const std::vector<TemplateState*>& candidates,
                                                           const ast::AstNode* call, const std::string& methodName,
-                                                          const ast::TypeSyntax* expectedType) const
+                                                          const ast::TypeSyntax* expectedType,
+                                                          std::size_t projectOrdinal, std::string_view namespaceName,
+                                                          const GenericLookupScope& scope) const
 {
     // A potentially applicable non-generic overload remains an ordinary overload-resolution
     // problem. An exact expected type can, however, prove an overload irrelevant by return type;
     // adding such an unrelated declaration must not disable otherwise deterministic inference.
-    auto returnTypeMatchesExpected = [&](const ast::TypeSyntax* siblingReturn) -> bool
+    const auto* expected = resolveDeclaredTypeIdentity(expectedType, projectOrdinal, namespaceName, scope);
+    const auto returnTypeMatchesExpected = [&](const ast::TypeSyntax* result, const TemplateState& candidate)
     {
-        if (expectedType == nullptr || siblingReturn == nullptr)
+        if (expectedType == nullptr || result == nullptr)
         {
             return true;
         }
-        const std::string siblingSpelling = typeSpelling(siblingReturn);
-        const std::string expectedSpelling = typeSpelling(expectedType);
-        if (siblingSpelling == expectedSpelling)
+        // Imported signatures carry module-qualified names. Resolve each side in its own
+        // context so a consumer's using directive cannot alias two different libraries.
+        if (expected != nullptr && result->modifiers().empty() && expectedType->modifiers().empty())
+        {
+            GenericLookupScope declarationScope;
+            if (result->baseName().find("::") == std::string::npos)
+            {
+                declarationScope.importedNamespaces.write() = candidate.declarationImports;
+                declarationScope.aliases.write() = candidate.declarationAliases;
+            }
+            const auto* declared = resolveDeclaredTypeIdentity(result, candidate.record.projectOrdinal,
+                                                               candidate.record.namespaceName, declarationScope);
+            if (declared != nullptr)
+            {
+                return declared->identityKey == expected->identityKey;
+            }
+        }
+        const auto* left = resolvedTypeIdentity(result);
+        const auto* right = resolvedTypeIdentity(expectedType);
+        if (left != nullptr && right != nullptr)
+        {
+            return *left == *right;
+        }
+        if (typeSpelling(result) == typeSpelling(expectedType))
         {
             return true;
         }
-        if (const std::string* siblingId = resolvedTypeIdentity(siblingReturn); siblingId != nullptr)
+        // Only erase a module qualifier when the other spelling lacks one.
+        // Two different explicit qualifiers must remain distinct.
+        const auto& a = result->baseName();
+        const auto& b = expectedType->baseName();
+        const auto aModule = a.find("::");
+        const auto bModule = b.find("::");
+        if ((aModule == std::string::npos) == (bModule == std::string::npos))
         {
-            if (const std::string* expectedId = resolvedTypeIdentity(expectedType);
-                expectedId != nullptr && *siblingId == *expectedId)
-            {
-                return true;
-            }
+            return false;
         }
-        auto stripModulePrefix = [](std::string spelling) -> std::string
-        {
-            const std::size_t sep = spelling.find("::");
-            if (sep == std::string::npos)
-            {
-                return spelling;
-            }
-            const std::size_t prefixStart = spelling.find_last_of(" <,(", sep);
-            const std::size_t eraseStart = prefixStart == std::string::npos ? 0U : prefixStart + 1U;
-            spelling.erase(eraseStart, (sep + 2U) - eraseStart);
-            return spelling;
-        };
-        return stripModulePrefix(siblingSpelling) == stripModulePrefix(expectedSpelling);
+        const auto* qualified = aModule != std::string::npos ? result : expectedType;
+        const auto* plain = qualified == result ? expectedType : result;
+        const auto spelling = typeSpelling(qualified);
+        const auto separator = spelling.find("::");
+        return separator != std::string::npos && spelling.substr(separator + 2U) == typeSpelling(plain);
     };
     for (const TemplateState* candidate : candidates)
     {
@@ -546,7 +564,7 @@ bool ProjectGenericModel::hasApplicableNonGenericOverload(const std::vector<Temp
                     sibling->genericParameters().empty() && sibling->text() == methodName &&
                     valueParameterCount(sibling) == call->children().size())
                 {
-                    if (returnTypeMatchesExpected(sibling->typeSyntax()))
+                    if (returnTypeMatchesExpected(sibling->typeSyntax(), *candidate))
                     {
                         return true;
                     }
@@ -1541,7 +1559,8 @@ bool ProjectGenericModel::inferGenericCall(ProjectSyntaxUnit& unit, ast::AstNode
     {
         return true;
     }
-    const bool hasArityNonGeneric = hasApplicableNonGenericOverload(candidates, call, methodName, expectedType);
+    const bool hasArityNonGeneric = hasApplicableNonGenericOverload(candidates, call, methodName, expectedType,
+                                                                    unit.projectOrdinal(), namespaceName, scope);
     std::vector<std::tuple<TemplateState*, std::vector<ast::TypeSyntax*>, std::size_t>> successes;
     collectGenericCallInferences(unit, call, candidates, namespaceName, ownerName, scope, diagnostics, expectedType,
                                  inferenceDepth, successes);

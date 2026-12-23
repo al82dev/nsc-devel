@@ -73,22 +73,16 @@ void Parser::ParseContinuationCoordinator::finishUsingInitializer(const Work& wo
     scheduleUsingBody(work.frameIndex);
 }
 
-// Requires the historical braced body and publishes malformed headers without blocking drain.
+// Keep the resource in scope for exactly one embedded statement or braced block.
 void Parser::ParseContinuationCoordinator::scheduleUsingBody(std::size_t frameIndex)
 {
     UsingFrame& frame = usingFrames_[frameIndex];
-    if (!parser_.at(TokenKind::LeftBrace))
-    {
-        parser_.expect(TokenKind::LeftBrace, "'{' after using declaration");
-        completeUsing(frame, nullptr);
-        return;
-    }
     Work finish{WorkKind::FinishUsingBody, frame.resultSlot};
     finish.frameIndex = frameIndex;
     finish.childSlot = makeResultSlot();
     const std::size_t childSlot = finish.childSlot;
     work_.push_back(finish);
-    work_.push_back({WorkKind::Block, childSlot});
+    work_.push_back({WorkKind::Embedded, childSlot});
 }
 
 // Attaches the completed body and publishes the resource statement.

@@ -1061,7 +1061,7 @@ ast::AstNode* Parser::ParseContinuationCoordinator::wrapEmbedded(ast::AstNode* s
     {
         parser_.diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
                                     statement->range(),
-                                    "a declaration used as an if or else body requires an explicit '{ ... }' block");
+                                    "a declaration used as an embedded statement requires an explicit '{ ... }' block");
     }
     // C# CS1023: a labeled statement is not an embedded statement; its scope would be the
     // implicit block alone.

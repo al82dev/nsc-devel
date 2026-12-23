@@ -138,7 +138,7 @@ void Parser::ParseContinuationCoordinator::startWhile(const Work& work)
     }
 }
 
-// Completes the while header and requires the same explicit block body as the legacy path.
+// Schedules one embedded statement after the while condition.
 void Parser::ParseContinuationCoordinator::finishWhileCondition(const Work& work)
 {
     WhileFrame& frame = whileFrames_[work.frameIndex];
@@ -152,18 +152,12 @@ void Parser::ParseContinuationCoordinator::finishWhileCondition(const Work& work
         frame.state.condition = childValue(work);
     }
     parser_.expect(TokenKind::RightParen, "')'");
-    if (!parser_.at(TokenKind::LeftBrace))
-    {
-        parser_.expect(TokenKind::LeftBrace, "'{' after while condition");
-        complete(frame.resultSlot, parser_.lowerWhileStatement(frame.state, nullptr));
-        return;
-    }
     Work finish{WorkKind::FinishWhileBody, frame.resultSlot};
     finish.frameIndex = work.frameIndex;
     finish.childSlot = makeResultSlot();
     const std::size_t childSlot = finish.childSlot;
     work_.push_back(finish);
-    work_.push_back({WorkKind::Block, childSlot});
+    work_.push_back({WorkKind::Embedded, childSlot});
 }
 
 // Attaches the completed body to the canonical while lowering.
@@ -173,7 +167,7 @@ void Parser::ParseContinuationCoordinator::finishWhileBody(const Work& work)
     complete(frame.resultSlot, parser_.lowerWhileStatement(frame.state, childValue(work)));
 }
 
-// Opens a do-while and schedules its required block body on the shared worklist.
+// Parse one embedded statement before consuming the trailing while clause.
 void Parser::ParseContinuationCoordinator::startDoWhile(const Work& work)
 {
     const std::size_t frameIndex = doWhileFrames_.size();
@@ -181,16 +175,10 @@ void Parser::ParseContinuationCoordinator::startDoWhile(const Work& work)
     parser_.consume();
     Work finish{WorkKind::FinishDoBody, work.resultSlot};
     finish.frameIndex = frameIndex;
-    if (!parser_.at(TokenKind::LeftBrace))
-    {
-        parser_.expect(TokenKind::LeftBrace, "'{' after 'do'");
-        work_.push_back(finish);
-        return;
-    }
     finish.childSlot = makeResultSlot();
     const std::size_t childSlot = finish.childSlot;
     work_.push_back(finish);
-    work_.push_back({WorkKind::Block, childSlot});
+    work_.push_back({WorkKind::Embedded, childSlot});
 }
 
 // Consumes the trailing do-while prefix and schedules its condition expression.
@@ -407,12 +395,6 @@ void Parser::ParseContinuationCoordinator::startForeach(const Work& work)
             complete(frame.resultSlot, nullptr);
             return;
         }
-        if (!parser_.at(TokenKind::LeftBrace))
-        {
-            parser_.expect(TokenKind::LeftBrace, "'{' after static foreach clause");
-            complete(frame.resultSlot, parser_.lowerForeachStatement(std::move(frame.state), nullptr));
-            return;
-        }
         frame.state.descriptorTypeNameInserted =
             parser_.knownTypeNames_.insert(frame.state.elementName + ".Type").second;
         Work finish{WorkKind::FinishForeachBody, frame.resultSlot};
@@ -420,7 +402,7 @@ void Parser::ParseContinuationCoordinator::startForeach(const Work& work)
         finish.childSlot = makeResultSlot();
         const std::size_t childSlot = finish.childSlot;
         work_.push_back(finish);
-        work_.push_back({WorkKind::Block, childSlot});
+        work_.push_back({WorkKind::Embedded, childSlot});
         return;
     }
     if (!parser_.parseForeachHeaderPrefix(frame.state))
@@ -452,25 +434,19 @@ void Parser::ParseContinuationCoordinator::finishForeachCollection(const Work& w
     work_.push_back({WorkKind::Expression, childSlot});
 }
 
-// Restores the real cursor boundary and schedules the required block body.
+// Restore the collection boundary before parsing the embedded foreach body.
 void Parser::ParseContinuationCoordinator::finishForeachProbe(const Work& work)
 {
     ForeachFrame& frame = foreachFrames_[work.frameIndex];
     frame.state.collectionProbe = childValue(work);
     parser_.index_ = frame.collectionEnd;
     parser_.expect(TokenKind::RightParen, "')'");
-    if (!parser_.at(TokenKind::LeftBrace))
-    {
-        parser_.expect(TokenKind::LeftBrace, "'{' after foreach clause");
-        complete(frame.resultSlot, parser_.lowerForeachStatement(std::move(frame.state), nullptr));
-        return;
-    }
     Work finish{WorkKind::FinishForeachBody, frame.resultSlot};
     finish.frameIndex = work.frameIndex;
     finish.childSlot = makeResultSlot();
     const std::size_t childSlot = finish.childSlot;
     work_.push_back(finish);
-    work_.push_back({WorkKind::Block, childSlot});
+    work_.push_back({WorkKind::Embedded, childSlot});
 }
 
 // Publishes the canonical lowering after the shared worklist completes the body.

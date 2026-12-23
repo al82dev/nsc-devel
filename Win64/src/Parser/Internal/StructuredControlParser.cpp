@@ -80,7 +80,7 @@ ast::AstNode* Parser::StructuredControlParser::wrapEmbedded(ast::AstNode* statem
     {
         parser_.diagnostics_.report(diagnostics::DiagnosticId::ExpectedToken, diagnostics::DiagnosticSeverity::Error,
                                     statement->range(),
-                                    "a declaration used as an if or else body requires an explicit '{ ... }' block");
+                                    "a declaration used as an embedded statement requires an explicit '{ ... }' block");
     }
     const SourceRange range = statement != nullptr ? statement->range() : parser_.current().range();
     ast::AstNode* block = parser_.arena_.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, range);
@@ -299,14 +299,8 @@ void Parser::StructuredControlParser::parseWhile()
     const std::size_t index = whileStates_.size();
     whileStates_.emplace_back();
     parser_.parseWhileHeader(whileStates_.back());
-    if (!parser_.at(TokenKind::LeftBrace))
-    {
-        parser_.expect(TokenKind::LeftBrace, "'{' after while condition");
-        values_.push_back(parser_.lowerWhileStatement(whileStates_[index], nullptr));
-        return;
-    }
     work_.push_back({WorkKind::FinishWhile, index});
-    work_.push_back({WorkKind::ParseBlock, 0});
+    work_.push_back({WorkKind::ParseEmbedded, 0});
 }
 
 void Parser::StructuredControlParser::parseDoWhile()
@@ -314,14 +308,8 @@ void Parser::StructuredControlParser::parseDoWhile()
     const std::size_t index = doWhileStates_.size();
     doWhileStates_.push_back({parser_.index_});
     parser_.consume();
-    if (!parser_.at(TokenKind::LeftBrace))
-    {
-        parser_.expect(TokenKind::LeftBrace, "'{' after 'do'");
-        values_.push_back(parser_.lowerDoWhileStatement(doWhileStates_[index], nullptr));
-        return;
-    }
     work_.push_back({WorkKind::FinishDoWhile, index});
-    work_.push_back({WorkKind::ParseBlock, 0});
+    work_.push_back({WorkKind::ParseEmbedded, 0});
 }
 
 void Parser::StructuredControlParser::parseFor()
@@ -373,16 +361,8 @@ void Parser::StructuredControlParser::parseUsing()
     state.node->setTypeSyntax(resourceType);
     state.node->setText(std::move(resourceName));
     state.node->setFirst(initializer);
-    if (parser_.at(TokenKind::LeftBrace))
-    {
-        work_.push_back({WorkKind::FinishUsing, index});
-        work_.push_back({WorkKind::ParseBlock, 0});
-    }
-    else
-    {
-        parser_.expect(TokenKind::LeftBrace, "'{' after using declaration");
-        finishUsing(index, nullptr);
-    }
+    work_.push_back({WorkKind::FinishUsing, index});
+    work_.push_back({WorkKind::ParseEmbedded, 0});
 }
 
 void Parser::StructuredControlParser::finishUsing(std::size_t index, ast::AstNode* body)
@@ -554,19 +534,13 @@ void Parser::StructuredControlParser::parseForeach()
         values_.push_back(nullptr);
         return;
     }
-    if (!parser_.at(TokenKind::LeftBrace))
-    {
-        parser_.expect(TokenKind::LeftBrace, "'{' after foreach clause");
-        values_.push_back(parser_.lowerForeachStatement(std::move(foreachStates_[index]), nullptr));
-        return;
-    }
     if (foreachStates_[index].staticFieldIteration)
     {
         foreachStates_[index].descriptorTypeNameInserted =
             parser_.knownTypeNames_.insert(foreachStates_[index].elementName + ".Type").second;
     }
     work_.push_back({WorkKind::FinishForeach, index});
-    work_.push_back({WorkKind::ParseBlock, 0});
+    work_.push_back({WorkKind::ParseEmbedded, 0});
 }
 
 void Parser::StructuredControlParser::finishForeach(std::size_t index, ast::AstNode* body)
