@@ -1346,7 +1346,9 @@ Parser::TypeParseStep Parser::acceptNamedTypeChild(TypeParseFrame& frame, ast::T
 
 Parser::TypeParseStep Parser::finishNamedTypeArgument(TypeParseFrame& frame)
 {
-    if (consumeIf(TokenKind::Comma))
+    // EN: The second > in >> closes this list before any outer comma.
+    // ES: El segundo > de >> cierra esta lista antes de la coma exterior.
+    if (pendingGenericGreater_ == 0 && consumeIf(TokenKind::Comma))
     {
         frame.phase = TypeParseFramePhase::NamedArguments;
         return TypeParseStep::Continue;

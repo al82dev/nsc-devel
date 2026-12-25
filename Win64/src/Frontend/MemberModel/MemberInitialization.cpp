@@ -221,12 +221,16 @@ bool ProjectMemberModel::initializeMemberDeclaredType(ClassMemberSymbol& symbol,
                                                       const ProjectNameLookup& nameLookup,
                                                       diagnostics::DiagnosticEngine& diagnostics) const
 {
-    // NS304-T05-F03: `async` viaja como token `;async` en auxiliaryText
-    // (Parser.cpp:4033-4035). Un metodo async devuelve un Future opaco lazy
-    // (`future:<T>`) y lleva Effect::Async. El lowering productivo es F03.
+    // EN: A specialized method stores its original declaration flags after the specialization key.
+    // ES: El metodo especializado conserva sus marcas originales tras la clave de especializacion.
+    constexpr std::string_view marker = ";nsc-meta:";
+    std::string_view flags = memberNode->auxiliaryText();
+    if (const auto position = flags.find(marker); position != std::string_view::npos)
+    {
+        flags.remove_prefix(position + marker.size());
+    }
     const bool isAsyncMethod =
-        symbol.kind == ClassMemberKind::Method &&
-        (memberNode->auxiliaryText() == "async" || memberNode->auxiliaryText().starts_with("async;"));
+        symbol.kind == ClassMemberKind::Method && (flags == "async" || flags.starts_with("async;"));
     symbol.declaredTypeSyntax = memberNode->typeSyntax();
     symbol.declaredTypeKey = symbol.kind == ClassMemberKind::Constructor ? "type:" + type.identity.key()
                              : symbol.kind == ClassMemberKind::Destructor

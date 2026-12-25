@@ -803,7 +803,9 @@ bool Parser::parseTypeArgumentList(std::vector<ast::TypeSyntax*>& arguments)
         {
             return false;
         }
-        if (!consumeIf(TokenKind::Comma))
+        // EN: The second > in >> closes this list before any outer comma.
+        // ES: El segundo > de >> cierra esta lista antes de la coma exterior.
+        if (pendingGenericGreater_ != 0 || !consumeIf(TokenKind::Comma))
         {
             break;
         }

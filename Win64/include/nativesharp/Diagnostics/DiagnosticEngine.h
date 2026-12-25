@@ -7,6 +7,7 @@
 #include "nativesharp/Diagnostics/DiagnosticSeverity.h"
 
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -17,7 +18,7 @@ namespace nativesharp::diagnostics
 class DiagnosticEngine final
 {
 public:
-    static constexpr std::size_t kDefaultErrorLimit = 100;
+    static constexpr std::size_t kDefaultErrorLimit = std::numeric_limits<std::size_t>::max();
 
     explicit DiagnosticEngine(std::size_t errorLimit = kDefaultErrorLimit) noexcept;
     // EL1: `--error-limit=N` replaces the default limit of every engine of the process (0: no limit). / Reemplaza

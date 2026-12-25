@@ -421,10 +421,24 @@ ProjectGenericModel::cloneTypeWorkItem(ast::AstArena& arena, const TypeWork& ite
     }
 
     ast::TypeSyntax* child = cloneTypeGenericShallow(arena, item.source);
+    // Keep the request-site template binding on iterative clones as on recursive clones.
+    // Conserva el origen de los argumentos genericos anidados en la clonacion iterativa.
+    if (!item.source->typeArguments().empty())
+    {
+        auto& sources = workerSubstitutedTypeCloneSources_ != nullptr ? *workerSubstitutedTypeCloneSources_
+                                                                      : substitutedTypeCloneSources_;
+        sources.emplace(child, item.source);
+    }
     // An unchanged nested argument must retain the identity resolved at its request site.
-    if (substitutions.empty())
+    if (substitutions.empty() || item.source->typeArguments().empty())
     {
         applyClonedTypeSurface(item.source, child, false);
+        // An unchanged leaf can travel through multiple foreign template scopes.
+        // Una hoja sin sustitucion conserva el origen de su declaracion.
+        if (item.source->typeArguments().empty() && lookupResolvedTypeOrigin(child) != nullptr)
+        {
+            preserveOrAttachInstantiationOrigin(child);
+        }
     }
     if (item.source->constExpression() != nullptr)
     {

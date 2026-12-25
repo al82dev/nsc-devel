@@ -623,6 +623,17 @@ std::optional<bool> ProjectGenericModel::processNestedTypeSyntax(ProjectSyntaxUn
 void ProjectGenericModel::recordDeclaredTypeIdentity(ast::TypeSyntax* syntax, std::size_t projectOrdinal,
                                                      const std::string& namespaceName, const GenericLookupScope& scope)
 {
+    // A rewritten specialization still denotes its generic key, even when the
+    // generated declaration becomes visible in a later demand wave.
+    // Una especializacion reescrita conserva su clave al revisitar la declaracion.
+    if (syntax != nullptr && syntax->typeArguments().empty())
+    {
+        const std::string* identity = lookupResolvedTypeIdentity(syntax);
+        if (identity != nullptr && identity->starts_with("generic:"))
+        {
+            return;
+        }
+    }
     const DeclaredTypeIdentity* declaration = resolveDeclaredTypeIdentity(syntax, projectOrdinal, namespaceName, scope);
     if (declaration == nullptr)
     {
