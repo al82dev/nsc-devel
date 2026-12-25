@@ -261,6 +261,14 @@ void ProjectOopHirModel::appendImplicitAsyncReturn(ProjectOopHirNode& body, std:
         return;
     }
     auto implicitReturn = makeNode(ProjectOopHirNodeKind::Return, body.syntax, "builtin:void");
+    // EN: Let the original block fall through before publishing completion. It
+    //     releases exactly the owners still active on that path, including after resume.
+    // ES: El bloque original termina antes de publicar el resultado. Así libera solo
+    //     los propietarios activos en esa ruta, incluso al reanudar la corrutina.
+    auto scope = makeNode(ProjectOopHirNodeKind::Block, body.syntax, "builtin:void");
+    scope->children = std::move(body.children);
+    body.children.clear();
+    body.children.push_back(std::move(scope));
     body.children.push_back(
         rewriteAsyncReturn(std::move(implicitReturn), selfParameterOrdinal, resultTypeKey, futureKey));
 }

@@ -713,12 +713,82 @@ LLVMValueRef OopLlvmImplementation::lowerCaptureCellReference(const frontend::Pr
         {
             return found->second;
         }
+        if (currentMirFunction_ != nullptr && !currentMirFunction_->asyncFrameParameters.empty() &&
+            parameterStorage_.find(0) != parameterStorage_.end())
+        {
+            for (const auto& [paramOrdinal, offset, typeKey] : currentMirFunction_->asyncFrameParameters)
+            {
+                if (paramOrdinal != *node->parameterOrdinal)
+                {
+                    continue;
+                }
+                LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
+                LLVMValueRef self = LLVMBuildLoad2(builder_, ptr, parameterStorage_[0], "capture.param.self");
+                if (currentMirFunction_->mangledName.ends_with("$moveNext$poll"))
+                {
+                    self = LLVMBuildLoad2(builder_, ptr, byteOffset(self, 8, "capture.param.iter.addr"),
+                                          "capture.param.iter");
+                }
+                LLVMValueRef frame = LLVMBuildLoad2(builder_, ptr, byteOffset(self, 8, "capture.param.frame.addr"),
+                                                    "capture.param.frame");
+                LLVMTypeRef paramType = llvmType(typeKey, error);
+                if (paramType == nullptr)
+                {
+                    return nullptr;
+                }
+                LLVMValueRef value = LLVMBuildLoad2(
+                    builder_, paramType, byteOffset(frame, offset, "capture.param.slot"), "capture.param.val");
+                LLVMValueRef valueAddress = nullptr;
+                LLVMValueRef cell =
+                    allocateCaptureCell(typeKey, valueAddress, "capture.async.p" + std::to_string(paramOrdinal), error);
+                if (cell == nullptr || valueAddress == nullptr)
+                {
+                    return nullptr;
+                }
+                LLVMBuildStore(builder_, value, valueAddress);
+                return cell;
+            }
+        }
     }
     else if (thisCaptureCell_ != nullptr)
     {
         return thisCaptureCell_;
     }
-    return failValue(error, "E11 lambda creation cannot find the shared capture cell");
+    else if (currentMirFunction_ != nullptr && !currentMirFunction_->asyncFrameParameters.empty())
+    {
+        for (const auto& [paramOrdinal, offset, typeKey] : currentMirFunction_->asyncFrameParameters)
+        {
+            if (paramOrdinal != frontend::kAsyncFrameThisOrdinal)
+            {
+                continue;
+            }
+            (void)offset;
+            LLVMValueRef capturedThis = capturedAsyncThis(error);
+            if (capturedThis == nullptr)
+            {
+                return nullptr;
+            }
+            LLVMValueRef valueAddress = nullptr;
+            LLVMValueRef cell = allocateCaptureCell(typeKey, valueAddress, "capture.async.this", error);
+            if (cell == nullptr || valueAddress == nullptr)
+            {
+                return nullptr;
+            }
+            if (isStructValue(typeKey))
+            {
+                LLVMTypeRef type = llvmType(typeKey, error);
+                if (type == nullptr)
+                {
+                    return nullptr;
+                }
+                capturedThis = LLVMBuildLoad2(builder_, type, capturedThis, "capture.async.this.load");
+            }
+            LLVMBuildStore(builder_, capturedThis, valueAddress);
+            return cell;
+        }
+    }
+    return failValue(error, "E11 lambda creation cannot find the shared capture cell in " +
+                                (currentMirFunction_ != nullptr ? currentMirFunction_->mangledName : "<unknown>"));
 }
 
 LLVMValueRef OopLlvmImplementation::lowerLambdaCreate(const frontend::ProjectOopMirNode* node, std::string& error)

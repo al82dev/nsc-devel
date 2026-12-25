@@ -474,19 +474,56 @@ LLVMValueRef OopLlvmImplementation::lowerExpressionGroup02(const frontend::Proje
         if (node->localOrdinal.has_value())
         {
             const auto found = localStorage_.find(*node->localOrdinal);
-            if (found == localStorage_.end() || found->second == nullptr)
+            if (found != localStorage_.end() && found->second != nullptr)
             {
-                return failValue(error, "Stage 50.8 move value cannot find source local storage");
+                storage = found->second;
+                loadName = "move.load";
             }
-            storage = found->second;
-            loadName = "move.load";
+            else if (coroutine_.frame != nullptr && currentMirFunction_ != nullptr)
+            {
+                for (const auto& [frameLocalOrdinal, offset, typeKey] : currentMirFunction_->asyncFrameLocals)
+                {
+                    if (frameLocalOrdinal == *node->localOrdinal)
+                    {
+                        (void)typeKey;
+                        storage = byteOffset(coroutine_.frame, offset, "move.coro.local.slot");
+                        loadName = "move.coro.load";
+                        break;
+                    }
+                }
+            }
+            if (storage == nullptr)
+            {
+                const auto stackFound = stackObjectStorage_.find(*node->localOrdinal);
+                if (stackFound != stackObjectStorage_.end() && stackFound->second != nullptr)
+                {
+                    storage = stackFound->second;
+                    loadName = "move.stack.load";
+                }
+            }
+            if (storage == nullptr)
+            {
+                return failValue(error, "Stage 50.8 move value cannot find source local storage for " + node->typeKey +
+                                            " at ordinal " + std::to_string(*node->localOrdinal) + " in " +
+                                            (currentMirFunction_ ? currentMirFunction_->mangledName : "<unknown>"));
+            }
+        }
+        else if (LLVMValueRef captured = capturedParameterSlot(*node->parameterOrdinal, node->typeKey))
+        {
+            // EN: Transfer from the same frame slot that cleanup observes, including ordinal zero.
+            // ES: Transfiere desde el mismo campo que destruye la limpieza, incluido el ordinal cero.
+            storage = captured;
+            loadName = "move.captured.load";
         }
         else
         {
             const auto found = parameterStorage_.find(*node->parameterOrdinal);
             if (found == parameterStorage_.end() || found->second == nullptr)
             {
-                return failValue(error, "Stage 50.8 move value cannot find source parameter storage");
+                return failValue(error, "Stage 50.8 move value cannot find source parameter storage for " +
+                                            node->typeKey + " at ordinal " + std::to_string(*node->parameterOrdinal) +
+                                            " in " +
+                                            (currentMirFunction_ ? currentMirFunction_->mangledName : "<unknown>"));
             }
             storage = found->second;
             loadName = "move.param.load";

@@ -647,6 +647,22 @@ void OopLlvmImplementation::collectLocalAllocas(const frontend::ProjectOopMirNod
         {
             return;
         }
+        // Synthetic type initializers have no function cleanup table. Register the
+        // original temporary so transfer and unwinding share its ownership slot.
+        if (currentMirFunction_ == nullptr && node->kind == frontend::ProjectOopMirNodeKind::OwnedTemporaryBorrow &&
+            node->cleanupRegionOrdinal.has_value())
+        {
+            cleanupRegions_.emplace(*node->cleanupRegionOrdinal, node);
+            if (node->automaticDestruction && memberModel_ != nullptr &&
+                (memberModel_->typeTransitivelyHasCustomDestructor(node->typeKey) ||
+                 (node->referenceResult && memberModel_->typeRequiresValueDrop(node->typeKey))))
+            {
+                LLVMTypeRef flagType = LLVMInt1TypeInContext(context_);
+                LLVMValueRef flag = entryBlockAlloca(flagType, 0, "cctor.temp.drop");
+                LLVMBuildStore(builder_, LLVMConstInt(flagType, 0, 0), flag);
+                localValueDropFlags_[*node->localOrdinal] = flag;
+            }
+        }
         if (stopAfterChildren)
         {
             for (const auto& child : node->children)

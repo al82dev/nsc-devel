@@ -2786,6 +2786,16 @@ ProjectOopHirModel::lowerMoveExpressionImplCase([[maybe_unused]] const ast::AstN
     auto node = makeNode(ProjectOopHirNodeKind::MoveValue, expression, move->typeKey);
     node->localOrdinal = move->sourceLocalOrdinal;
     node->parameterOrdinal = move->sourceParameterOrdinal;
+    if (currentLambda_ != nullptr && node->localOrdinal.has_value() &&
+        *node->localOrdinal < methodBodyModel_->locals().size())
+    {
+        const MethodLocalSymbol& local = methodBodyModel_->locals()[*node->localOrdinal];
+        if (local.lambdaOrdinal == currentLambda_->lambdaOrdinal && local.lambdaParameterOrdinal.has_value())
+        {
+            node->localOrdinal = std::nullopt;
+            node->parameterOrdinal = *local.lambdaParameterOrdinal;
+        }
+    }
     // Stage 52: whether the source is actually reference-like (needs the load+null-store
     // treatment) or a plain value type closed over a generic T -- see
     // MethodMoveBinding::clearSourceStorage's comment and the MoveValue LLVM

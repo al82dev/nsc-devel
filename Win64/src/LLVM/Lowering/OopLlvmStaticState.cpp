@@ -692,6 +692,14 @@ bool OopLlvmImplementation::emitTypeInitializerBody(std::size_t typeOrdinal, LLV
             return fail(error, "Stage 37 runtime static initializer lost its field global");
         }
         classifyArrayElementAccesses(initializer.value.get());
+        // A generated type initializer has no MIR function prologue. Its argument
+        // temporaries need the same entry-block storage as ordinary calls.
+        collectLocalAllocas(initializer.value.get(), error);
+        if (!error.empty())
+        {
+            staticInitializationFailureUnwindBlock_ = nullptr;
+            return false;
+        }
         // SF1/SF2: a static C++ record with a non-trivial copy or destructor is constructed in its global, never
         //     stored bytewise; if its destructor is non-trivial, register its exit destructor thunk once
         //     construction completes (as SL1/SL2 do for static locals).

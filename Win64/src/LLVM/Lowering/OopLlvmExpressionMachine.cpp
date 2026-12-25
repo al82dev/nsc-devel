@@ -1147,7 +1147,10 @@ bool OopLlvmImplementation::lowerExpressionFrame008OwnedTemporaryBorrow(const Ll
         const auto storage = localStorage_.find(*current->localOrdinal);
         if (storage == localStorage_.end() || storage->second == nullptr)
         {
-            values.push_back(failValue(error, "NSC-LIMIT-021 owned temporary borrow has no hidden owner slot"));
+            values.push_back(
+                failValue(error, "NSC-LIMIT-021 owned temporary borrow has no hidden owner slot for " +
+                                     current->typeKey + " at ordinal " + std::to_string(*current->localOrdinal) +
+                                     " in " + (currentMirFunction_ ? currentMirFunction_->mangledName : "<unknown>")));
             return true;
         }
         // EN: X2-05. A C++ object is constructed in the owner's slot (no copy); its drop flag is set only after

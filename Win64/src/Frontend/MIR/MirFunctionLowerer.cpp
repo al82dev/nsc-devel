@@ -941,7 +941,9 @@ void appendUsedFrameParameterNodes(const ProjectOopMirNode* root, const ProjectO
         {
             continue;
         }
-        if (node->kind == ProjectOopMirNodeKind::ThisValue)
+        if (node->kind == ProjectOopMirNodeKind::ThisValue ||
+            (node->kind == ProjectOopMirNodeKind::CaptureCellReference && !node->localOrdinal.has_value() &&
+             !node->parameterOrdinal.has_value()))
         {
             usesThis = true;
         }
@@ -950,7 +952,8 @@ void appendUsedFrameParameterNodes(const ProjectOopMirNode* root, const ProjectO
         // ES: Congelamiento C-14: un parametro owned se captura aunque no se lea, para que su
         //     cleanup (o el drop del future) destruya el valor que entrego quien llama.
         if ((node->kind == ProjectOopMirNodeKind::ParameterValue ||
-             node->kind == ProjectOopMirNodeKind::ParameterAddress ||
+             node->kind == ProjectOopMirNodeKind::ParameterAddress || node->kind == ProjectOopMirNodeKind::MoveValue ||
+             node->kind == ProjectOopMirNodeKind::CaptureCellReference ||
              node->kind == ProjectOopMirNodeKind::OwnedParameterCleanup) &&
             node->parameterOrdinal.has_value())
         {
