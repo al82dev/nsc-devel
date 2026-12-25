@@ -889,7 +889,12 @@ bool ProjectMethodBodyModel::analyzeNamedParameterMove(ExpressionResult& result,
     //     escribe la plantilla sigue siendo error, como fuera de los genericos.
     const bool typeArgumentReferenceCopy = genericCopyShapedMove && parameter.typeSyntax != nullptr &&
                                            parameter.typeSyntax->originProjectOrdinal().has_value();
-    if (!sourceRequiresMove && !typeArgumentReferenceCopy && typeKeyIsOwnable(parameter.typeKey))
+    // EN: Synthesized default overloads copy ordinary references and transfer only owning parameters.
+    // ES: Las sobrecargas generadas copian referencias ordinarias y transfieren solo parámetros propietarios.
+    const bool forwardedCopy = expression->auxiliaryText() == "default-argument-forward" &&
+                               parameter.passKind == ParameterPassKind::Value &&
+                               parameter.ownership == sema::OwnershipKind::None;
+    if (!sourceRequiresMove && !typeArgumentReferenceCopy && !forwardedCopy && typeKeyIsOwnable(parameter.typeKey))
     {
         diagnostics.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
                            expression->range(), "move(...) source must be a RAII local or owned parameter");

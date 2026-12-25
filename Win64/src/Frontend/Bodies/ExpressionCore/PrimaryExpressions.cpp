@@ -164,6 +164,11 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressi
         }
         result.typeKey = std::string(*inner);
         result.valid = true;
+        if (operand.ownership == sema::OwnershipKind::Owned)
+        {
+            result.ownership = sema::OwnershipKind::Owned;
+            result.ownershipTransfer = true;
+        }
         // EN: Freeze C-13: the error of an `async throws E` future surfaces at its await.
         // ES: Congelamiento C-13: el error de un future `async throws E` aparece en su await.
         if (const std::optional<std::string_view> error = language::futureErrorTypeKey(operand.typeKey))

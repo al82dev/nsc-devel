@@ -2789,7 +2789,7 @@ private:
                                 bool ownedArrayElementOwnsStorage, bool borrowedArrayElementTarget,
                                 bool ownedFieldMoveTarget, bool genericFieldMoveTarget, bool ownedFieldOwnsStorage,
                                 const std::string& ownedFieldName, bool ownedSetterMoveTarget,
-                                std::size_t methodMemberOrdinal, std::size_t scopeOrdinal,
+                                bool nonOwningPropertySetter, std::size_t methodMemberOrdinal, std::size_t scopeOrdinal,
                                 diagnostics::DiagnosticEngine& diagnostics);
     ExpressionResult finishAssignment(
         const ast::AstNode* expression, ExpressionResult left, const ExpressionResult& right,

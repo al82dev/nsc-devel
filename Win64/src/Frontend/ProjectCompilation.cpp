@@ -8267,7 +8267,20 @@ void synthesizeDefaultArgumentOverloads(ast::AstNode& container, ast::AstArena& 
                 ast::AstNode* name = arena.make<ast::AstNode>(ast::AstNodeKind::IdentifierExpression, range);
                 name->setText(parameters[parameter]->text());
                 name->setTokenKind(lexer::TokenKind::Identifier);
-                arguments.push_back(name);
+                // EN: Forward by value once. The body model knows which resolved types require a move.
+                // ES: Reenvía por valor una vez. El modelo del cuerpo conoce los tipos que requieren move.
+                const ast::TypeSyntax* type = parameters[parameter]->typeSyntax();
+                if (type != nullptr && type->ownershipQualifier() != ast::OwnershipQualifierSyntaxKind::Borrowed)
+                {
+                    ast::AstNode* forward = arena.make<ast::AstNode>(ast::AstNodeKind::MoveExpression, range);
+                    forward->setFirst(name);
+                    forward->setAuxiliaryText("default-argument-forward");
+                    arguments.push_back(forward);
+                }
+                else
+                {
+                    arguments.push_back(name);
+                }
             }
             arguments.push_back(defaults[arity]);
             ast::AstNode* body = arena.make<ast::AstNode>(ast::AstNodeKind::BlockStatement, range);

@@ -2696,7 +2696,30 @@ void ProjectMethodBodyModel::updatePlainAssignmentState(
             }
             else
             {
-                arrayReferenceFlow_.releaseUnproven(moved->semanticOrdinal);
+                bool transferredToThisField = false;
+                if (destination != nullptr && memberModel_ != nullptr)
+                {
+                    const MethodNameBinding* destField = nameBinding(destination, methodMemberOrdinal);
+                    if (destField != nullptr &&
+                        (destField->kind == MethodNameBindingKind::ImplicitField ||
+                         destField->kind == MethodNameBindingKind::ExplicitThisField) &&
+                        destField->candidateMemberOrdinals.size() == 1U)
+                    {
+                        const std::size_t fOrd = destField->candidateMemberOrdinals.front();
+                        if (fOrd < memberModel_->members().size() &&
+                            memberModel_->members()[fOrd].kind == ClassMemberKind::Field &&
+                            !memberModel_->members()[fOrd].isStatic &&
+                            memberModel_->members()[fOrd].declaredOwnership == sema::OwnershipKind::Owned)
+                        {
+                            arrayReferenceFlow_.transferToThisField(moved->semanticOrdinal, fOrd);
+                            transferredToThisField = true;
+                        }
+                    }
+                }
+                if (!transferredToThisField)
+                {
+                    arrayReferenceFlow_.releaseUnproven(moved->semanticOrdinal);
+                }
             }
         }
     }
@@ -3805,7 +3828,7 @@ bool ProjectMethodBodyModel::prepareAssignmentValue(
     const std::optional<std::size_t>& moveOnlyTargetParameter, bool arrayElementMoveTarget,
     bool ownedArrayElementOwnsStorage, bool borrowedArrayElementTarget, bool ownedFieldMoveTarget,
     bool genericFieldMoveTarget, bool ownedFieldOwnsStorage, const std::string& ownedFieldName,
-    bool ownedSetterMoveTarget, std::size_t methodMemberOrdinal, std::size_t scopeOrdinal,
+    bool ownedSetterMoveTarget, bool nonOwningPropertySetter, std::size_t methodMemberOrdinal, std::size_t scopeOrdinal,
     diagnostics::DiagnosticEngine& diagnostics)
 {
     if (rejectUnavailableAssignmentOwner(expression, raiiTargetLocal, scopeOrdinal, diagnostics))
@@ -4246,7 +4269,8 @@ bool ProjectMethodBodyModel::prepareAssignmentValue(
     {
         return true;
     }
-    if (rejectOwnerCopyAssignment(expression, borrowedReassignment, borrowedArrayElementTarget, raiiTargetLocal,
+    if (!nonOwningPropertySetter &&
+        rejectOwnerCopyAssignment(expression, borrowedReassignment, borrowedArrayElementTarget, raiiTargetLocal,
                                   methodMemberOrdinal, scopeOrdinal, diagnostics))
     {
         return false;
@@ -4816,12 +4840,12 @@ ProjectMethodBodyModel::analyzeAssignment(const ast::AstNode* expression, std::s
     bool delegateTarget = false;
     bool raiiStringAppend = false;
     bool ownsStorageDestination = false;
-    if (!prepareAssignmentValue(right, assignmentTargetLocal, assignmentTargetParameter, borrowedReassignment,
-                                delegateTarget, raiiStringAppend, ownsStorageDestination, expression, left,
-                                raiiTargetLocal, moveOnlyTargetLocal, moveOnlyTargetParameter, arrayElementMoveTarget,
-                                ownedArrayElementOwnsStorage, borrowedArrayElementTarget, ownedFieldMoveTarget,
-                                genericFieldMoveTarget, ownedFieldOwnsStorage, ownedFieldName, ownedSetterMoveTarget,
-                                methodMemberOrdinal, scopeOrdinal, diagnostics))
+    if (!prepareAssignmentValue(
+            right, assignmentTargetLocal, assignmentTargetParameter, borrowedReassignment, delegateTarget,
+            raiiStringAppend, ownsStorageDestination, expression, left, raiiTargetLocal, moveOnlyTargetLocal,
+            moveOnlyTargetParameter, arrayElementMoveTarget, ownedArrayElementOwnsStorage, borrowedArrayElementTarget,
+            ownedFieldMoveTarget, genericFieldMoveTarget, ownedFieldOwnsStorage, ownedFieldName, ownedSetterMoveTarget,
+            getterBindingIndex.has_value() && !ownedSetterMoveTarget, methodMemberOrdinal, scopeOrdinal, diagnostics))
     {
         return {};
     }

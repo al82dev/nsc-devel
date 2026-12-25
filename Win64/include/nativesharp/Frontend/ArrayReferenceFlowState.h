@@ -470,6 +470,60 @@ struct ArrayReferenceFlowState final
     //     An untracked side degrades like releaseUnproven.
     // ES: `to` adopta todo objeto de `from` (un move demostrado a un campo owned del objeto de `to`).
     //     Un lado no rastreado degrada como releaseUnproven.
+    static constexpr std::size_t kThisReceiverOwner = std::numeric_limits<std::size_t>::max() - 1;
+    static constexpr std::size_t kThisFieldOwnerBase = std::numeric_limits<std::size_t>::max() - (1ULL << 30);
+
+    // EN: `this` adopts every object owned by `from` (including objects `from` itself adopted),
+    //     e.g. `SetContent(move(child))` or `Add(move(child))` on `this`. `this` stays alive for
+    //     the entire callable, so adopted objects remain live instead of being marked unproven.
+    void adoptIntoThis(std::size_t from)
+    {
+        deadPathWitnesses.clear();
+        deadPathEvidence.clear();
+        const auto source = owners.find(from);
+        if (source == owners.end())
+        {
+            releaseUnproven(from);
+            return;
+        }
+        const IdSet ids = source->second;
+        owners.erase(source);
+        maybeAbsentOwners.erase(from);
+        adopted.erase(from);
+        owners[kThisReceiverOwner].insert(ids.begin(), ids.end());
+    }
+
+    // EN: Move a tracked local owner into an `owned` instance field of `this` (`field_ = move(v)`).
+    //     Any previous object held by that field is cleaned up; the moved object stays alive under
+    //     the synthetic field owner unless the field is later overwritten.
+    void transferToThisField(std::size_t from, std::size_t fieldOrdinal)
+    {
+        deadPathWitnesses.clear();
+        deadPathEvidence.clear();
+        const auto source = owners.find(from);
+        if (source == owners.end())
+        {
+            releaseUnproven(from);
+            return;
+        }
+        const std::size_t fieldOwner = kThisFieldOwnerBase + fieldOrdinal;
+        if (owners.contains(fieldOwner))
+        {
+            cleanup(fieldOwner);
+        }
+        owners[fieldOwner] = std::move(source->second);
+        owners.erase(source);
+        if (maybeAbsentOwners.erase(from) != 0)
+        {
+            maybeAbsentOwners.insert(fieldOwner);
+        }
+        if (const auto fromAdopted = adopted.find(from); fromAdopted != adopted.end())
+        {
+            adopted[fieldOwner].insert(fromAdopted->second.begin(), fromAdopted->second.end());
+            adopted.erase(fromAdopted);
+        }
+    }
+
     void adopt(std::size_t from, std::size_t to)
     {
         deadPathWitnesses.clear();
@@ -486,6 +540,7 @@ struct ArrayReferenceFlowState final
         {
             maybeAbsentOwners.insert(to);
         }
+        adopted.erase(from);
         owners[to].insert(ids.begin(), ids.end());
         adopted[to].insert(ids.begin(), ids.end());
     }

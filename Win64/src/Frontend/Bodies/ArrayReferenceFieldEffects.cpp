@@ -1025,8 +1025,9 @@ bool ProjectMethodBodyModel::arrayReferenceReceiverMayHoldType(std::size_t recei
         {
             const std::string& fqn = curType.identity.fullyQualifiedName();
             // EN: Known precompiled stdlib classes whose fields contain no NativeSharp class references
-            //     (`CString`: `byte[]`, `int`; `List<string>`: `string[]`, `int`, `int`).
-            if (fqn == "NativeSharp.Core.CString" ||
+            //     (`CString`: `byte[]`, `int`; `StringBuilder`: `char[]`, `int`; `List<string>`: `string[]`, `int`,
+            //     `int`).
+            if (fqn == "NativeSharp.Core.CString" || fqn == "NativeSharp.Core.StringBuilder" ||
                 fqn.starts_with("NativeSharp.Core.Collections.Generic.List__g1__string__"))
             {
                 continue;
@@ -1262,12 +1263,37 @@ void ProjectMethodBodyModel::recordArrayReferenceFieldCall(const MethodCallBindi
         {
             return m.name == "Pointer" || m.name == "At";
         }
+        if (fqn == "NativeSharp.Core.StringBuilder")
+        {
+            return m.name == "Append" || m.name == "AppendLine" || m.name == "Clear" || m.name == "EnsureCapacity" ||
+                   m.name == "Length" || m.name == "Capacity" || m.name == "ToString" || m.name == "ToOwnedString";
+        }
         if (fqn.starts_with("NativeSharp.Core.Collections.Generic.List__g1__string__"))
         {
             return m.name == "Add" || m.name == "Count" || m.name == "Capacity" || m.name == "get_Item" ||
                    m.name == "set_Item" || m.name == "SetAt" || m.name == "Insert" || m.name == "RemoveAt" ||
                    m.name == "Clear" || m.name == "EnsureCapacity" || m.name == "TrimExcess" || m.name == "Contains" ||
                    m.name == "IndexOf";
+        }
+        // EN: Precompiled Mado value-only property setters/getters (primitives, enums, value structs,
+        //     strings) only read/write local visual/layout properties and never expose `this` into
+        //     an external borrowed reference field.
+        if ((fqn.starts_with("Mado.Core.") || fqn.starts_with("Mado.Controls.")) &&
+            (m.name.starts_with("set_") || m.name.starts_with("get_") || m.name == "SetContentText"))
+        {
+            bool allValueParams = true;
+            for (const auto& p : m.parameters)
+            {
+                if (isReferenceTypeKey(p.typeKey))
+                {
+                    allValueParams = false;
+                    break;
+                }
+            }
+            if (allValueParams && !isReferenceTypeKey(m.declaredTypeKey))
+            {
+                return true;
+            }
         }
         return false;
     };

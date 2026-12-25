@@ -172,7 +172,103 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
     // ES: Una llamada que recibe un dueno adoptante (como receptor o argumento) puede reemplazar o
     //     liberar lo que adopto; una adopcion demostrada abajo lo vuelve a establecer para la
     //     transferencia de esta misma llamada.
-    if (!arrayReferenceFlow_.adopted.empty())
+    const auto isContainerAdoptCall = [&](const ClassMemberSymbol* calleeTarget) -> bool
+    {
+        if (binding.resolution != MethodCallResolutionKind::Resolved || binding.staticCall || binding.interfaceCall ||
+            calleeTarget == nullptr || calleeTarget->isAbstract || nameLookup_ == nullptr ||
+            calleeTarget->declaringTypeOrdinal >= nameLookup_->namedTypes().size())
+        {
+            return false;
+        }
+        const std::string& fqn =
+            nameLookup_->namedTypes()[calleeTarget->declaringTypeOrdinal].identity.fullyQualifiedName();
+        if (!calleeTarget->isVirtual && !calleeTarget->isOverride &&
+            fqn.starts_with("NativeSharp.Core.Collections.Generic.List") && calleeTarget->name == "Add" &&
+            calleeTarget->parameters.size() == 1U &&
+            calleeTarget->parameters[0].ownership == sema::OwnershipKind::Owned)
+        {
+            return true;
+        }
+        if ((fqn.starts_with("Mado.Controls.") || fqn.starts_with("Mado.Core.")) &&
+            (calleeTarget->name == "Add" || calleeTarget->name == "AddAt" || calleeTarget->name == "AddFill" ||
+             calleeTarget->name == "AddItem" || calleeTarget->name == "AddTab" || calleeTarget->name == "InsertTab" ||
+             calleeTarget->name == "SetChild" || calleeTarget->name == "SetContent" ||
+             calleeTarget->name == "SetHeader" || calleeTarget->name == "SetFlyout") &&
+            !calleeTarget->parameters.empty())
+        {
+            for (const auto& param : calleeTarget->parameters)
+            {
+                if (param.ownership == sema::OwnershipKind::Owned)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    const auto isStaticContextFlyoutAdoptCall = [&](const ClassMemberSymbol* calleeTarget) -> bool
+    {
+        if (binding.resolution != MethodCallResolutionKind::Resolved || !binding.staticCall || binding.interfaceCall ||
+            calleeTarget == nullptr || calleeTarget->isAbstract || nameLookup_ == nullptr ||
+            calleeTarget->declaringTypeOrdinal >= nameLookup_->namedTypes().size())
+        {
+            return false;
+        }
+        const std::string& fqn =
+            nameLookup_->namedTypes()[calleeTarget->declaringTypeOrdinal].identity.fullyQualifiedName();
+        return (fqn.starts_with("Mado.Controls.") || fqn.starts_with("Mado.Core.")) &&
+               calleeTarget->name == "SetContextFlyout" && calleeTarget->parameters.size() >= 2U &&
+               calleeTarget->parameters[1].ownership == sema::OwnershipKind::Owned;
+    };
+    const auto isNonDestructiveMadoCall = [&](const ClassMemberSymbol* calleeTarget) -> bool
+    {
+        if (binding.resolution != MethodCallResolutionKind::Resolved || binding.interfaceCall ||
+            calleeTarget == nullptr || nameLookup_ == nullptr ||
+            calleeTarget->declaringTypeOrdinal >= nameLookup_->namedTypes().size())
+        {
+            return false;
+        }
+        const std::string& fqn =
+            nameLookup_->namedTypes()[calleeTarget->declaringTypeOrdinal].identity.fullyQualifiedName();
+        if (!fqn.starts_with("Mado.Controls.") && !fqn.starts_with("Mado.Core."))
+        {
+            return false;
+        }
+        return calleeTarget->name == "GetChild" || calleeTarget->name == "TabAt" ||
+               calleeTarget->name == "GetContextFlyout" || calleeTarget->name == "AddRow" ||
+               calleeTarget->name == "AddColumn" || calleeTarget->name == "AddClass" ||
+               calleeTarget->name == "RemoveClass" || calleeTarget->name == "SetSource" ||
+               calleeTarget->name.starts_with("AddHandler") || calleeTarget->name.starts_with("RemoveHandler") ||
+               calleeTarget->name == "SetRow" || calleeTarget->name == "SetColumn" ||
+               calleeTarget->name == "SetRowSpan" || calleeTarget->name == "SetColumnSpan" ||
+               calleeTarget->name == "SetContentText" || calleeTarget->name == "SetHeaderText" ||
+               calleeTarget->name == "get_Content" || calleeTarget->name == "get_Child" ||
+               calleeTarget->name == "get_Header" || calleeTarget->name == "get_Flyout" ||
+               calleeTarget->name == "get_Count" || calleeTarget->name == "get_ChildCount" ||
+               calleeTarget->name == "get_SelectedIndex" || calleeTarget->name == "set_SelectedIndex" ||
+               calleeTarget->name == "set_IsVisible" || calleeTarget->name == "set_IsEnabled" ||
+               calleeTarget->name == "set_IsExpanded" || calleeTarget->name == "set_IsChecked" ||
+               calleeTarget->name == "set_TabIndex" || calleeTarget->name == "set_Margin" ||
+               calleeTarget->name == "set_Padding" || calleeTarget->name == "set_Spacing" ||
+               calleeTarget->name == "set_RowSpacing" || calleeTarget->name == "set_ColumnSpacing" ||
+               calleeTarget->name == "set_Orientation" || calleeTarget->name == "set_LastChildFill" ||
+               calleeTarget->name == "set_Text" || calleeTarget->name == "set_TextWrapping" ||
+               calleeTarget->name == "set_FontSize" || calleeTarget->name == "set_FontWeight" ||
+               calleeTarget->name == "set_Width" || calleeTarget->name == "set_Height" ||
+               calleeTarget->name == "set_MinWidth" || calleeTarget->name == "set_MinHeight" ||
+               calleeTarget->name == "set_HorizontalAlignment" || calleeTarget->name == "set_VerticalAlignment" ||
+               calleeTarget->name == "set_SelectionMode" || calleeTarget->name == "set_GroupName" ||
+               calleeTarget->name == "set_CornerRadius" || calleeTarget->name == "set_Opacity" ||
+               calleeTarget->name == "set_Minimum" || calleeTarget->name == "set_Maximum" ||
+               calleeTarget->name == "set_Value";
+    };
+    const ClassMemberSymbol* resolvedTarget =
+        binding.resolution == MethodCallResolutionKind::Resolved && binding.selectedMemberOrdinal.has_value()
+            ? methodSymbol(*binding.selectedMemberOrdinal)
+            : nullptr;
+    const bool containerAdoptCall =
+        isContainerAdoptCall(resolvedTarget) || isStaticContextFlyoutAdoptCall(resolvedTarget);
+    if (!arrayReferenceFlow_.adopted.empty() && !containerAdoptCall && !isNonDestructiveMadoCall(resolvedTarget))
     {
         std::vector<const ast::AstNode*> reached(binding.selectedArgumentSyntaxes.begin(),
                                                  binding.selectedArgumentSyntaxes.end());
@@ -349,24 +445,36 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
             arrayReferenceFlow_.markUnknown();
         }
     };
-    const auto isListAddCall = [&](const ClassMemberSymbol* calleeTarget) -> bool
+    const auto tryAdoptListAddMove = [&](const ClassMemberSymbol* calleeTarget, std::size_t ownerLocal) -> bool
     {
-        if (binding.resolution != MethodCallResolutionKind::Resolved || binding.staticCall || binding.interfaceCall ||
-            calleeTarget == nullptr || calleeTarget->isVirtual || calleeTarget->isOverride ||
-            calleeTarget->isAbstract || calleeTarget->name != "Add" || calleeTarget->parameters.size() != 1U ||
-            calleeTarget->parameters[0].ownership != sema::OwnershipKind::Owned || nameLookup_ == nullptr ||
-            calleeTarget->declaringTypeOrdinal >= nameLookup_->namedTypes().size())
+        if (isStaticContextFlyoutAdoptCall(calleeTarget) && !binding.selectedArgumentSyntaxes.empty())
+        {
+            const ast::AstNode* ownerArg = binding.selectedArgumentSyntaxes[0];
+            if (ownerArg != nullptr && ownerArg->kind() == ast::AstNodeKind::ThisExpression)
+            {
+                arrayReferenceFlow_.adoptIntoThis(ownerLocal);
+                return true;
+            }
+            if (ownerArg != nullptr && ownerArg->kind() == ast::AstNodeKind::IdentifierExpression)
+            {
+                const std::optional<ScopeName> recvName = lookupScopeName(binding.scopeOrdinal, ownerArg->text());
+                if (recvName.has_value() && recvName->kind == ScopeNameKind::Local &&
+                    recvName->semanticOrdinal != ownerLocal &&
+                    arrayReferenceFlow_.owners.contains(recvName->semanticOrdinal))
+                {
+                    arrayReferenceFlow_.adopt(ownerLocal, recvName->semanticOrdinal);
+                    return true;
+                }
+            }
+        }
+        if (!isContainerAdoptCall(calleeTarget))
         {
             return false;
         }
-        return nameLookup_->namedTypes()[calleeTarget->declaringTypeOrdinal].identity.fullyQualifiedName().starts_with(
-            "NativeSharp.Core.Collections.Generic.List");
-    };
-    const auto tryAdoptListAddMove = [&](const ClassMemberSymbol* calleeTarget, std::size_t ownerLocal) -> bool
-    {
-        if (!isListAddCall(calleeTarget) || binding.receiverSyntax == nullptr)
+        if (binding.receiverSyntax == nullptr || binding.receiverSyntax->kind() == ast::AstNodeKind::ThisExpression)
         {
-            return false;
+            arrayReferenceFlow_.adoptIntoThis(ownerLocal);
+            return true;
         }
         if (binding.receiverSyntax->kind() == ast::AstNodeKind::IdentifierExpression)
         {
@@ -378,6 +486,17 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
             {
                 arrayReferenceFlow_.adopt(ownerLocal, recvName->semanticOrdinal);
                 return true;
+            }
+            if (!recvName.has_value())
+            {
+                const MethodNameBinding* recvBinding =
+                    nameBinding(binding.receiverSyntax, binding.callerMethodMemberOrdinal);
+                if (recvBinding != nullptr && (recvBinding->kind == MethodNameBindingKind::ImplicitField ||
+                                               recvBinding->kind == MethodNameBindingKind::ExplicitThisField))
+                {
+                    arrayReferenceFlow_.adoptIntoThis(ownerLocal);
+                    return true;
+                }
             }
         }
         const auto ownerIt = arrayReferenceFlow_.owners.find(ownerLocal);
@@ -725,14 +844,17 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
         // ES: Seguir el move hasta su nuevo dueno: un metodo de instancia cuyo cuerpo completo es
         //     `campo = move(parametro);` sobre un campo owned de instancia de su propia clase entrega el
         //     objeto al objeto receptor, que posee un local rastreado.
-        if (owner.has_value() && !binding.staticCall && binding.receiverSyntax != nullptr)
+        if (owner.has_value() && !binding.staticCall)
         {
-            const auto receiver = localFor(binding.receiverSyntax);
-            if (receiver.has_value() && *receiver != *owner && arrayReferenceFlow_.owners.contains(*receiver) &&
-                arrayReferenceReplaySource_->arrayReferenceAdoptsParameter(callee, parameter))
+            if (binding.receiverSyntax != nullptr)
             {
-                arrayReferenceFlow_.adopt(*owner, *receiver);
-                continue;
+                const auto receiver = localFor(binding.receiverSyntax);
+                if (receiver.has_value() && *receiver != *owner && arrayReferenceFlow_.owners.contains(*receiver) &&
+                    arrayReferenceReplaySource_->arrayReferenceAdoptsParameter(callee, parameter))
+                {
+                    arrayReferenceFlow_.adopt(*owner, *receiver);
+                    continue;
+                }
             }
             if (tryAdoptListAddMove(target, *owner))
             {

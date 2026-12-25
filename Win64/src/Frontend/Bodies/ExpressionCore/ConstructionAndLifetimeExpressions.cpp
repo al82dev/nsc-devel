@@ -404,6 +404,59 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressi
                         argumentResult.valid = false;
                     }
                 }
+                else if (argument != nullptr && argument->kind() == ast::AstNodeKind::LambdaExpression)
+                {
+                    const std::size_t position = static_cast<std::size_t>(
+                        std::find(expression->children().begin(), expression->children().end(), argument) -
+                        expression->children().begin());
+                    std::vector<std::string> targets;
+                    if (objectOrdinal)
+                    {
+                        for (const ClassMemberSymbol& candidate : memberModel_->members())
+                        {
+                            if (candidate.kind != ClassMemberKind::Constructor ||
+                                candidate.declaringTypeOrdinal != *objectOrdinal ||
+                                position >= candidate.parameters.size() ||
+                                expression->children().size() > candidate.parameters.size())
+                            {
+                                continue;
+                            }
+                            bool defaultsOk = true;
+                            for (std::size_t i = expression->children().size(); i < candidate.parameters.size(); ++i)
+                            {
+                                if (candidate.parameters[i].defaultValueSyntax == nullptr &&
+                                    !candidate.parameters[i].isParameterPack)
+                                {
+                                    defaultsOk = false;
+                                    break;
+                                }
+                            }
+                            if (!defaultsOk)
+                            {
+                                continue;
+                            }
+                            const auto& param = candidate.parameters[position];
+                            const std::string& targetKey =
+                                param.passKind == ParameterPassKind::Value ? param.typeKey : param.pointeeTypeKey;
+                            if (!targetKey.empty() && isDelegateTypeKey(targetKey) &&
+                                std::ranges::find(targets, targetKey) == targets.end())
+                            {
+                                targets.push_back(targetKey);
+                            }
+                        }
+                    }
+                    if (targets.size() == 1)
+                    {
+                        argumentResult = bindLambdaToDelegate(argument, targets.front(), methodMemberOrdinal,
+                                                              scopeOrdinal, diagnostics);
+                    }
+                    else
+                    {
+                        argumentResult =
+                            analyzeExpression(argument, methodMemberOrdinal, scopeOrdinal, diagnostics,
+                                              /*allowMethodGroup=*/true, /*allowEvent=*/false, /*allowMove=*/true);
+                    }
+                }
                 else
                 {
                     argumentResult =
