@@ -644,6 +644,10 @@ bool PublicSurfaceBuilder::emitDelegateType(const interop::LibraryMetadataType& 
         (*generated) << (((type.delegateFlags & 2U) != 0U) ? "extern vectorcall " : "extern C ");
     }
     (*generated) << "delegate ";
+    if ((type.delegateFlags & 4U) != 0U)
+    {
+        (*generated) << "owned ";
+    }
     if (type.delegateReferenceReturn)
     {
         (*generated) << "ref" << lifetimeAnnotation(type.delegateReturnLifetimeName) << ' ';
@@ -1830,6 +1834,19 @@ void PublicSurfaceBuilder::collectGenericMethodOwners()
 
 void PublicSurfaceBuilder::collectPublishedTypes()
 {
+    // Reconstruct internal arguments in the producer's lexical scope before an
+    // external template binds them. Each nested demand has its own NSMETA entry.
+    const std::string localPrefix = "type:" + metadata.moduleName + "::";
+    for (const auto& specialization : metadata.genericSpecializations)
+    {
+        for (const auto& argument : specialization.typeArguments)
+        {
+            if (argument.starts_with(localPrefix))
+            {
+                collectMaterializedContractTypes(metadata, argument, contractTypeIdentities);
+            }
+        }
+    }
     for (const interop::LibraryMetadataType& type : metadata.types)
     {
         // A public nominal type is API even when no exported method happens to mention it. This

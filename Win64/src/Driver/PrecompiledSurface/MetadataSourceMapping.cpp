@@ -173,7 +173,8 @@ bool sourceIteratorTypeForMetadataKey(std::string_view typeKey, std::string_view
     return true;
 }
 
-bool sourceFutureTypeForMetadataKey(std::string_view typeKey, std::string& sourceType, std::string& error)
+bool sourceFutureTypeForMetadataKey(std::string_view typeKey, std::string& sourceType, std::string& error,
+                                    const interop::LibraryMetadata* metadata = nullptr)
 {
     const auto inner = language::futureInnerTypeKey(typeKey);
     if (!inner.has_value())
@@ -184,11 +185,21 @@ bool sourceFutureTypeForMetadataKey(std::string_view typeKey, std::string& sourc
     const auto errorKey = language::futureErrorTypeKey(typeKey);
     std::string itemSource;
     std::string errorSource;
-    if (!sourceTypeForMetadataKey(std::string(*inner), itemSource, error))
+    // Nested generic names need the producer's specialization table even when
+    // the consumer never instantiates the corresponding template itself.
+    const auto render = [&](std::string_view key, std::string& result)
+    {
+        if (metadata != nullptr)
+        {
+            return sourceTypeForMetadataKey(*metadata, std::string(key), result, error);
+        }
+        return sourceTypeForMetadataKey(std::string(key), result, error);
+    };
+    if (!render(*inner, itemSource))
     {
         return false;
     }
-    if (errorKey.has_value() && !sourceTypeForMetadataKey(std::string(*errorKey), errorSource, error))
+    if (errorKey.has_value() && !render(*errorKey, errorSource))
     {
         return false;
     }
@@ -684,6 +695,15 @@ bool sourceTypeForMetadataKey(const interop::LibraryMetadata& metadata, const st
                               std::string& sourceType, std::string& error)
 {
     const std::string baseTypeKey = metadataBaseTypeKey(typeKey);
+    if (baseTypeKey.starts_with("future:"))
+    {
+        if (!sourceFutureTypeForMetadataKey(baseTypeKey, sourceType, error, &metadata))
+        {
+            return false;
+        }
+        sourceType += typeKey.substr(baseTypeKey.size());
+        return true;
+    }
     const bool tupleReference = typeKey.size() == baseTypeKey.size() + 1U && typeKey.ends_with('*');
     if (frontend::ProjectTypeConversion::isTuple(typeKey) ||
         (tupleReference && frontend::ProjectTypeConversion::isTuple(baseTypeKey)))

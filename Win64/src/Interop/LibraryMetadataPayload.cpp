@@ -1258,7 +1258,7 @@ bool decodeTypeIdentity(ByteReader& reader, LibraryMetadataType& type, std::stri
 
 bool decodeDelegateType(ByteReader& reader, LibraryMetadataType& type, std::string& error)
 {
-    if (!reader.u8(type.delegateFlags) || type.delegateFlags > 3U || !reader.text(type.delegateReturnTypeKey) ||
+    if (!reader.u8(type.delegateFlags) || type.delegateFlags > 7U || !reader.text(type.delegateReturnTypeKey) ||
         !readStringVector(reader, type.delegateParameterTypeKeys))
     {
         error = "truncated or invalid metadata delegate signature";

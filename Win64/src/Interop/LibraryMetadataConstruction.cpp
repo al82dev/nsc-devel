@@ -22,6 +22,7 @@
 #include "nativesharp/Frontend/ProjectTypeConversion.h"
 #include "nativesharp/Frontend/ReadonlyReferenceReturn.h"
 #include "nativesharp/Language/CallableSemantics.h"
+#include "nativesharp/Language/CoroutineSemantics.h"
 #include "nativesharp/Lexer/TokenKind.h"
 
 #include "Internal/TemplateSourceReplacement.h"
@@ -1400,6 +1401,15 @@ void rememberReferencedMetadataType(const std::string& typeKey, std::unordered_s
             continue;
         }
         const std::string base = metadataBaseTypeKey(current);
+        if (const auto result = language::futureInnerTypeKey(base))
+        {
+            pending.emplace_back(*result);
+            if (const auto error = language::futureErrorTypeKey(base))
+            {
+                pending.emplace_back(*error);
+            }
+            continue;
+        }
         if (auto elements = frontend::ProjectTypeConversion::tupleElementTypeKeys(base))
         {
             for (std::string& element : *elements)
@@ -1515,6 +1525,23 @@ void appendGenericSpecializations(std::span<const frontend::GenericSpecializatio
                                   std::unordered_set<std::string>& emittedSpecializedTypeKeys,
                                   std::unordered_set<std::string>& externalTypeKeys)
 {
+    // The public-source bridge needs the structural argument list for nested demands,
+    // even when a referenced library already supplies the corresponding machine code.
+    std::unordered_set<std::string> nestedKeys;
+    for (const auto& specialization : specializations)
+    {
+        if (requiredSpecializationKeys.contains(specialization.specializationKey) ||
+            rootTemplateKeys.contains(specialization.templateKey))
+        {
+            for (const auto& argument : specialization.typeArguments)
+            {
+                if (argument.starts_with("generic:"))
+                {
+                    nestedKeys.insert(argument.substr(8U));
+                }
+            }
+        }
+    }
     for (const frontend::GenericSpecializationRecord& specialization : specializations)
     {
         if (!rootTemplateKeys.contains(specialization.templateKey) &&
@@ -1530,8 +1557,11 @@ void appendGenericSpecializations(std::span<const frontend::GenericSpecializatio
         if (!rootTemplateKeys.contains(specialization.templateKey) && specialization.specializedSyntax == nullptr &&
             typeKey.has_value())
         {
-            externalTypeKeys.insert(*typeKey);
-            continue;
+            if (!nestedKeys.contains(specialization.specializationKey))
+            {
+                externalTypeKeys.insert(*typeKey);
+                continue;
+            }
         }
         LibraryMetadataGenericSpecialization record;
         record.kind = static_cast<std::uint8_t>(specialization.kind);
@@ -1629,18 +1659,46 @@ bool buildGenericMetadata(const frontend::ProjectCompilation& compilation,
     return true;
 }
 
-bool publishRootTypeKey(std::string typeKey, const std::unordered_map<std::string, std::size_t>& rootTypeByKey,
+struct PublishedTypeIndex
+{
+    std::unordered_map<std::string, std::size_t> types;
+    std::unordered_map<std::string, const frontend::GenericSpecializationRecord*> specializations;
+    std::unordered_set<const frontend::GenericSpecializationRecord*> expanded;
+    std::unordered_map<std::size_t, std::vector<const frontend::ClassMemberSymbol*>> members;
+    std::vector<std::size_t> pending;
+};
+
+bool publishRootTypeKey(std::string typeKey, PublishedTypeIndex& index,
                         std::unordered_set<std::size_t>& publishedRootTypes)
 {
-    typeKey = metadataBaseTypeKey(std::move(typeKey));
-    const auto found = rootTypeByKey.find(typeKey);
-    return found != rootTypeByKey.end() && publishedRootTypes.insert(found->second).second;
+    // A private layout field can require an external specialization whose arguments
+    // are internal to this producer. Keep their nominal identity and accessibility.
+    const auto before = publishedRootTypes.size();
+    std::vector<std::string> work;
+    work.push_back(std::move(typeKey));
+    while (!work.empty())
+    {
+        const auto key = metadataBaseTypeKey(std::move(work.back()));
+        work.pop_back();
+        const auto found = index.types.find(key);
+        if (found != index.types.end() && publishedRootTypes.insert(found->second).second)
+        {
+            index.pending.push_back(found->second);
+        }
+        const auto closed = index.specializations.find(key);
+        if (closed != index.specializations.end() && index.expanded.insert(closed->second).second)
+        {
+            const auto& arguments = closed->second->typeArguments;
+            work.insert(work.end(), arguments.begin(), arguments.end());
+        }
+    }
+    return publishedRootTypes.size() != before;
 }
 
 void appendPublishedInheritanceEdges(const frontend::ProjectCompilation& compilation,
                                      std::span<const frontend::NamedTypeDeclaration> types,
                                      const std::unordered_set<std::size_t>& rootProjectTypes,
-                                     const std::unordered_map<std::string, std::size_t>& rootTypeByKey,
+                                     PublishedTypeIndex& rootTypeByKey,
                                      std::unordered_set<std::size_t>& publishedRootTypes, std::size_t typeOrdinal,
                                      bool& addedPublishedType)
 {
@@ -1657,6 +1715,7 @@ void appendPublishedInheritanceEdges(const frontend::ProjectCompilation& compila
         {
             if (rootProjectTypes.contains(interfaceOrdinal) && publishedRootTypes.insert(interfaceOrdinal).second)
             {
+                rootTypeByKey.pending.push_back(interfaceOrdinal);
                 addedPublishedType = true;
             }
         }
@@ -1668,6 +1727,7 @@ void appendPublishedInheritanceEdges(const frontend::ProjectCompilation& compila
         {
             if (rootProjectTypes.contains(interfaceOrdinal) && publishedRootTypes.insert(interfaceOrdinal).second)
             {
+                rootTypeByKey.pending.push_back(interfaceOrdinal);
                 addedPublishedType = true;
             }
         }
@@ -1676,7 +1736,7 @@ void appendPublishedInheritanceEdges(const frontend::ProjectCompilation& compila
 
 void appendPublishedAssociatedItemEdges(const frontend::ProjectCompilation& compilation,
                                         std::span<const frontend::NamedTypeDeclaration> types,
-                                        const std::unordered_map<std::string, std::size_t>& rootTypeByKey,
+                                        PublishedTypeIndex& rootTypeByKey,
                                         std::unordered_set<std::size_t>& publishedRootTypes, std::size_t typeOrdinal,
                                         bool& addedPublishedType)
 {
@@ -1711,7 +1771,7 @@ void appendPublishedAssociatedItemEdges(const frontend::ProjectCompilation& comp
 
 void appendPublishedDelegateEdges(const frontend::ProjectCompilation& compilation,
                                   std::span<const frontend::NamedTypeDeclaration> types,
-                                  const std::unordered_map<std::string, std::size_t>& rootTypeByKey,
+                                  PublishedTypeIndex& rootTypeByKey,
                                   std::unordered_set<std::size_t>& publishedRootTypes, std::size_t typeOrdinal,
                                   bool& addedPublishedType)
 {
@@ -1750,8 +1810,7 @@ void appendPublishedDelegateEdges(const frontend::ProjectCompilation& compilatio
     }
 }
 
-void appendPublishedLayoutFields(std::span<const frontend::ObjectFieldLayout> fields,
-                                 const std::unordered_map<std::string, std::size_t>& rootTypeByKey,
+void appendPublishedLayoutFields(std::span<const frontend::ObjectFieldLayout> fields, PublishedTypeIndex& rootTypeByKey,
                                  std::unordered_set<std::size_t>& publishedRootTypes, bool& addedPublishedType)
 {
     for (const frontend::ObjectFieldLayout& field : fields)
@@ -1763,8 +1822,7 @@ void appendPublishedLayoutFields(std::span<const frontend::ObjectFieldLayout> fi
     }
 }
 
-void appendPublishedLayoutEdges(const frontend::ProjectCompilation& compilation,
-                                const std::unordered_map<std::string, std::size_t>& rootTypeByKey,
+void appendPublishedLayoutEdges(const frontend::ProjectCompilation& compilation, PublishedTypeIndex& rootTypeByKey,
                                 std::unordered_set<std::size_t>& publishedRootTypes, std::size_t typeOrdinal,
                                 bool& addedPublishedType)
 {
@@ -1780,13 +1838,12 @@ void appendPublishedLayoutEdges(const frontend::ProjectCompilation& compilation,
     }
 }
 
-void appendPublishedMemberEdges(std::span<const frontend::ClassMemberSymbol> members,
-                                const std::unordered_map<std::string, std::size_t>& rootTypeByKey,
-                                std::unordered_set<std::size_t>& publishedRootTypes, std::size_t typeOrdinal,
-                                bool& addedPublishedType)
+void appendPublishedMemberEdges(PublishedTypeIndex& rootTypeByKey, std::unordered_set<std::size_t>& publishedRootTypes,
+                                std::size_t typeOrdinal, bool& addedPublishedType)
 {
-    for (const frontend::ClassMemberSymbol& member : members)
+    for (const auto* entry : rootTypeByKey.members[typeOrdinal])
     {
+        const auto& member = *entry;
         const bool dispatchSlotMethod = member.kind == frontend::ClassMemberKind::Method &&
                                         (member.isVirtual || member.isOverride || member.isAbstract);
         if (member.declaringTypeOrdinal != typeOrdinal ||
@@ -1815,9 +1872,7 @@ void appendPublishedMemberEdges(std::span<const frontend::ClassMemberSymbol> mem
 
 void expandPublishedRootType(const frontend::ProjectCompilation& compilation,
                              std::span<const frontend::NamedTypeDeclaration> types,
-                             std::span<const frontend::ClassMemberSymbol> members,
-                             const std::unordered_set<std::size_t>& rootProjectTypes,
-                             const std::unordered_map<std::string, std::size_t>& rootTypeByKey,
+                             const std::unordered_set<std::size_t>& rootProjectTypes, PublishedTypeIndex& rootTypeByKey,
                              std::unordered_set<std::size_t>& publishedRootTypes, std::size_t typeOrdinal,
                              bool& addedPublishedType)
 {
@@ -1828,7 +1883,7 @@ void expandPublishedRootType(const frontend::ProjectCompilation& compilation,
     appendPublishedDelegateEdges(compilation, types, rootTypeByKey, publishedRootTypes, typeOrdinal,
                                  addedPublishedType);
     appendPublishedLayoutEdges(compilation, rootTypeByKey, publishedRootTypes, typeOrdinal, addedPublishedType);
-    appendPublishedMemberEdges(members, rootTypeByKey, publishedRootTypes, typeOrdinal, addedPublishedType);
+    appendPublishedMemberEdges(rootTypeByKey, publishedRootTypes, typeOrdinal, addedPublishedType);
 }
 
 using TemplateOwnerMemberCandidates = std::unordered_map<std::string, std::unordered_set<std::string>>;
@@ -1910,7 +1965,19 @@ bool collectPublishedRootTypeOrdinals(const frontend::ProjectCompilation& compil
                                       std::string& error)
 {
     std::unordered_set<std::size_t> rootProjectTypes;
-    std::unordered_map<std::string, std::size_t> rootTypeByKey;
+    PublishedTypeIndex rootTypeByKey;
+    for (const auto& specialization : compilation.genericModel()->specializations())
+    {
+        if (const auto key = specializedTypeKey(specialization))
+        {
+            rootTypeByKey.specializations.emplace(*key, &specialization);
+        }
+        rootTypeByKey.specializations.emplace("generic:" + specialization.specializationKey, &specialization);
+    }
+    for (const auto& member : members)
+    {
+        rootTypeByKey.members[member.declaringTypeOrdinal].push_back(&member);
+    }
     for (std::size_t ordinal = 0; ordinal < types.size(); ++ordinal)
     {
         if (types[ordinal].projectOrdinal != rootProjectOrdinal)
@@ -1924,7 +1991,7 @@ bool collectPublishedRootTypeOrdinals(const frontend::ProjectCompilation& compil
             continue;
         }
         rootProjectTypes.insert(ordinal);
-        rootTypeByKey.emplace(typeKeyForOrdinal(types, ordinal), ordinal);
+        rootTypeByKey.types.emplace(typeKeyForOrdinal(types, ordinal), ordinal);
     }
     std::unordered_set<std::size_t> publishedRootTypes;
     for (const std::size_t ordinal : rootProjectTypes)
@@ -1932,6 +1999,7 @@ bool collectPublishedRootTypeOrdinals(const frontend::ProjectCompilation& compil
         if (isPubliclyReachableRootType(types, rootProjectOrdinal, ordinal))
         {
             publishedRootTypes.insert(ordinal);
+            rootTypeByKey.pending.push_back(ordinal);
         }
     }
 
@@ -1977,7 +2045,7 @@ bool collectPublishedRootTypeOrdinals(const frontend::ProjectCompilation& compil
                 key += generic.namespaceName + ".";
             }
             key += generic.ownerName.substr(0, length);
-            if (const auto owner = rootTypeByKey.find(key); owner != rootTypeByKey.end())
+            if (const auto owner = rootTypeByKey.types.find(key); owner != rootTypeByKey.types.end())
             {
                 genericMethodOwners.insert(owner->second);
             }
@@ -2017,16 +2085,13 @@ bool collectPublishedRootTypeOrdinals(const frontend::ProjectCompilation& compil
     // public modifier (the canonical example is an `extern C delegate`). Such a type is part of
     // the contract because a public record already names it, while an unrelated internal type is
     // not. Compute that closure before serializing records instead of publishing every root type.
-    bool addedPublishedType = true;
-    while (addedPublishedType)
+    while (!rootTypeByKey.pending.empty())
     {
-        addedPublishedType = false;
-        const std::vector<std::size_t> current(publishedRootTypes.begin(), publishedRootTypes.end());
-        for (const std::size_t typeOrdinal : current)
-        {
-            expandPublishedRootType(compilation, types, members, rootProjectTypes, rootTypeByKey, publishedRootTypes,
-                                    typeOrdinal, addedPublishedType);
-        }
+        const auto typeOrdinal = rootTypeByKey.pending.back();
+        rootTypeByKey.pending.pop_back();
+        bool addedPublishedType = false;
+        expandPublishedRootType(compilation, types, rootProjectTypes, rootTypeByKey, publishedRootTypes, typeOrdinal,
+                                addedPublishedType);
     }
     rootTypeOrdinals.assign(publishedRootTypes.begin(), publishedRootTypes.end());
     std::sort(rootTypeOrdinals.begin(), rootTypeOrdinals.end(), std::bind_front(metadataTypeOrdinalLess, types));
@@ -2431,6 +2496,13 @@ void appendDelegateMetadata(const frontend::ProjectCompilation& compilation, con
     if (type.syntax->hasModifier(lexer::TokenKind::KwVectorCall))
     {
         record.delegateFlags |= 2U;
+    }
+    // EN: Bit 2 carries the owner transfer omitted by the canonical return type key.
+    // ES: El bit 2 conserva la transferencia de propiedad ausente en la clave de retorno.
+    if (type.syntax->typeSyntax() != nullptr &&
+        type.syntax->typeSyntax()->ownershipQualifier() == ast::OwnershipQualifierSyntaxKind::Owned)
+    {
+        record.delegateFlags |= 4U;
     }
     // Los dos delegates viajan en un registro LLVM `ptr`. El extern C apunta
     // al codigo; el ordinario apunta a la celda ABI versionada. La diferencia
